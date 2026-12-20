@@ -28,6 +28,9 @@ pdf = [
     "docling",
 ]
 
+[project.scripts]
+meta-engine = "meta_engine.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["meta_engine*"]
 

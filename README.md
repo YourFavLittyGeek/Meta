@@ -54,6 +54,13 @@ cp .env.example .env
 
 # Run Streamlit UI (5 tabs)
 streamlit run meta_engine/ui/app.py
+
+# Or use the headless CLI
+meta-engine status
+meta-engine project create --title "SGLT2i Review" --p "heart failure" --i "SGLT2i"
+meta-engine queries --project-id <id>
+meta-engine dedup --project-id <id>
+meta-engine export --project-id <id> --out-dir data/exports
 ```
 
 ## Running Tests
