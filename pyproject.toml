@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meta-engine"
+version = "0.1.0"
+description = "100% free, local-first, PRISMA 2020-compliant meta-analysis software"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "google-genai",
+    "httpx",
+    "rapidfuzz",
+    "rispy",
+    "pandas",
+    "openpyxl",
+    "streamlit",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+pdf = [
+    "docling",
+]
+
+[tool.setuptools.packages.find]
+include = ["meta_engine*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
