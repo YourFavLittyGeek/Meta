@@ -31,7 +31,7 @@ Copy `.env.example` to `.env` if customizing defaults. Do **not** commit `.env` 
 - **OCR engine**: pluggable `OCRAdapter` interface; scanned pages are explicitly flagged `OCRStatus.NEEDED_NOT_RUN` when no adapter is installed (META never pretends OCR ran).
 - **GROBID**: reserved adapter interface (`GROBIDPDFParser`), not required for core workflows.
 - **Institutional APIs** (Scopus, Web of Science, Embase): **OFF by default**; unlocked only when both `*_ENABLED=true` and `*_API_KEY` are configured. Query generation and `.ris`/`.nbib`/`.csv`/`.xlsx` file imports are always ON for all 5 databases.
-- **R / `metafor`**: optional external reference software; **not installed** in the verification VM (see Section 8).
+- **R / `metafor`**: optional external reference software; needed only to regenerate `tests/reference/` (see Section 6).
 
 ---
 
@@ -76,7 +76,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 4. **Dual Screening & Adjudication:** AI proposals are kept strictly separate from human decisions and never count as completed human screening. Independent Reviewer A/B decisions detect disagreements and route to formal adjudication.
 5. **PDF Parsing, OCR & Extraction Verification:** Built-in `pypdf` classifies `text_based`, `scanned`, `mixed`, `corrupt`, `encrypted`, and partial page failures. Extraction validates types, finite bounds, enums, strict `YYYY-MM-DD` dates, semicolon-preferred lists, page numbers, and verbatim quotes (`>= 3` alnum chars). Human-verified values are never overwritten or downgraded by AI reruns.
 6. **PRISMA 2020 Reporting:** Event-based accounting strictly separates **Records**, **Reports**, and **Studies**. Pending/AI-only records never count as screened; unretrieved reports never count as assessed. Exports dynamic non-truncating SVG and JSON atomically.
-7. **Statistical Meta-Analysis:** Supports binary (`OR`, `RR`, `RD`), continuous (`MD`, `SMD`, Hedges' `g`), and time-to-event (`HR`) outcomes; inverse-variance Fixed-Effect (`FE`), DerSimonian–Laird (`DL`), and exact `REML` random-effects models; Cochran's `Q`, `τ²`, `I²`, `H²`; subgroup interaction (`Q_between`); leave-one-out, estimator, and risk-of-bias sensitivity analyses; safeguarded Egger's regression & two-sided iterative Duval–Tweedie `L0` trim-and-fill (`k >= 10` minimum); deterministic SVG forest/funnel plots; atomic JSON/CSV/XLSX/SVG exports; and immutable reproducibility snapshots.
+7. **Statistical Meta-Analysis:** Supports binary (`OR`, `RR`, `RD`), continuous (`MD`, `SMD`, Hedges' `g`), time-to-event (`HR`), and single-arm outcomes (proportions via binomial GLMM, logit, or Freeman-Tukey; means), with 95% prediction intervals; inverse-variance Fixed-Effect (`FE`), DerSimonian–Laird (`DL`), and exact `REML` random-effects models; Cochran's `Q`, `τ²`, `I²`, `H²`; subgroup interaction (`Q_between`); leave-one-out, estimator, and risk-of-bias sensitivity analyses; safeguarded Egger's regression & two-sided iterative Duval–Tweedie `L0` trim-and-fill (`k >= 10` minimum); deterministic SVG forest/funnel plots; atomic JSON/CSV/XLSX/SVG exports; and immutable reproducibility snapshots.
 
 ---
 
@@ -101,14 +101,15 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 Analytical and textbook closed-form validation was executed in `tests/test_phase7_meta_analysis.py` covering `OR`, `RR`, `RD`, `MD`, `SMD`, Hedges' `g` (exact Gamma `J(df)`), `HR`, fixed-effect, `DL`, `REML` (exact score equation residual `<= 1e-4`), `Q`/`τ²`/`I²`/`H²`, subgroup `Q_between`, distribution functions, Egger regression, and mirror-symmetric two-sided trim-and-fill.
 
-**Honest external validation statement:** Live cross-validation against **R / `metafor`** was **not completed** because `Rscript` is not installed in the implementation environment.
+**External validation:** single-arm proportions (GLMM, logit REML, Freeman-Tukey), single-arm means, and prediction intervals are tested against stored **R / `metafor`** output, regenerated with `Rscript tests/reference/single_arm_metafor.R`. Two-arm results do not yet have stored `metafor` comparisons, and trim-and-fill is known to differ from `metafor`; do not report it.
 
 ---
 
 ## 7. Known Limitations Register
 
 - **External Env:** Live institutional API calls (Scopus, WoS, Embase) are tested with `httpx.MockTransport` (no live credentials available).
-- **External Env:** Live R / `metafor` cross-validation was not executed (`Rscript` unavailable).
+- **Trim-and-fill** imputes a different number of studies than `metafor` on asymmetric data.
+- **Single-arm subgroups (GLMM):** a subgroup where every study is 0% (or 100%) stops the analysis with an explanatory error.
 - **External Env:** `docling` is optional and not installed in the base environment; built-in `pypdf` is the active parser.
 - **Phase 7 LOW #1:** Unassigned subgroup studies (`subgroup=None`/blank) are omitted from `Q_between` without an explicit warning when `>= 2` named subgroups exist.
 - **Phase 7 LOW #2:** `HR` point estimate is not checked against `[ci_lower_hr, ci_upper_hr]` bounds during `StudyInput` validation.

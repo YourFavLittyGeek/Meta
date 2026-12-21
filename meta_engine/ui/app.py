@@ -79,6 +79,7 @@ from meta_engine.analysis import (
     StudyInput,
     ZeroEventMethod,
     export_analysis_bundle,
+    format_effect,
     list_analysis_history,
     render_forest_plot_svg,
     render_funnel_plot_svg,
@@ -588,9 +589,25 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
         "binary": ["OR", "RR", "RD"],
         "continuous": ["MD", "SMD", "HEDGES_G"],
         "time_to_event": ["HR"],
+        "proportion": ["PLOGIT", "PFT"],
+        "single_mean": ["MEAN"],
     }[outcome_type]
-    measure = col3.selectbox("Effect Measure", valid_measures)
-    estimator = col4.selectbox("Estimator", [e.value for e in Estimator], index=2)
+    measure_names = {
+        "PLOGIT": "Proportion (logit)",
+        "PFT": "Proportion (Freeman-Tukey)",
+        "MEAN": "Mean",
+    }
+    measure = col3.selectbox("Effect Measure", valid_measures, format_func=lambda m: measure_names.get(m, m))
+    needed = {
+        "binary": "events_treat, total_treat, events_ctrl, total_ctrl",
+        "continuous": "mean_treat, sd_treat, n_treat, mean_ctrl, sd_ctrl, n_ctrl",
+        "time_to_event": "hr with ci_lower_hr and ci_upper_hr, or log_hr with se_log_hr",
+        "proportion": "events, total",
+        "single_mean": "mean, sd, n",
+    }[outcome_type]
+    st.caption(f"Each row needs study_id, label, {needed}, and human_verified: true once you have checked it.")
+    estimators = ["GLMM", "REML", "DL", "FE"] if measure == "PLOGIT" else ["REML", "DL", "FE"]
+    estimator = col4.selectbox("Estimator", estimators)
     zero_ev = st.selectbox("Zero-Event Method", [z.value for z in ZeroEventMethod])
     req_verified = st.checkbox("Require human-verified data only (recommended)", value=True)
     uploaded = st.file_uploader("Upload StudyInput JSON", type=["json"], key="ma_json_upload")
@@ -620,18 +637,26 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
         pr = result.pooled_random
         pf = result.pooled_fixed
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric(f"Random ({pr.estimator.value})", f"{pr.display_estimate:.3f}")
-        m2.metric("95% CI", f"[{pr.display_ci_lower:.3f}, {pr.display_ci_upper:.3f}]")
+        em = result.config.effect_measure
+        m1.metric(f"Random ({pr.estimator.value})", format_effect(em, pr.display_estimate))
+        m2.metric("95% CI", f"[{format_effect(em, pr.display_ci_lower)}, {format_effect(em, pr.display_ci_upper)}]")
         m3.metric("I² / tau²", f"{pr.heterogeneity.i2:.1f}% / {pr.heterogeneity.tau2:.4f}")
-        m4.metric("Fixed (FE)", f"{pf.display_estimate:.3f}")
+        m4.metric("Fixed", format_effect(em, pf.display_estimate))
+        if pr.display_pi_lower is not None and pr.display_pi_upper is not None:
+            st.write(
+                f"**95% prediction interval:** {format_effect(em, pr.display_pi_lower)} to "
+                f"{format_effect(em, pr.display_pi_upper)}, the range expected for the true value in a new setting."
+            )
 
         for w in result.warnings:
             st.warning(w)
         st.subheader("Forest Plot")
-        components.html(render_forest_plot_svg(result), height=420, scrolling=True)
+        components.html(render_forest_plot_svg(result), height=520, scrolling=True)
         st.subheader("Funnel Plot")
         components.html(render_funnel_plot_svg(result), height=520, scrolling=True)
         st.caption(result.publication_bias.note)
+        for note in result.limitations:
+            st.caption(note)
         if st.button("Export Analysis Bundle"):
             out_dir = Path("data/exports") / project.project_id[:8] / f"analysis_{result.analysis_id[:8]}"
             files = export_analysis_bundle(result, out_dir)

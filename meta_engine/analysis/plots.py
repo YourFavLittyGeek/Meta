@@ -5,7 +5,26 @@ from __future__ import annotations
 import html
 import math
 
-from meta_engine.analysis.models import MetaAnalysisResult
+from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
+from meta_engine.analysis.single_arm import PROPORTION_MEASURES, SINGLE_ARM_MEASURES, expit
+
+_MEASURE_LABELS = {
+    EffectMeasure.PLOGIT: "Proportion",
+    EffectMeasure.PFT: "Proportion",
+    EffectMeasure.MEAN: "Mean",
+}
+
+
+def measure_label(measure: EffectMeasure) -> str:
+    return _MEASURE_LABELS.get(measure, measure.value)
+
+
+def format_effect(measure: EffectMeasure, value: float) -> str:
+    return f"{value * 100:.1f}%" if measure in PROPORTION_MEASURES else f"{value:.2f}"
+
+
+def _format_ci(measure: EffectMeasure, est: float, lower: float, upper: float) -> str:
+    return f"{format_effect(measure, est)} [{format_effect(measure, lower)}, {format_effect(measure, upper)}]"
 
 
 def _esc(text: str) -> str:
@@ -46,12 +65,23 @@ def render_forest_plot_svg(
     pooled = result.pooled_random if use_random else result.pooled_fixed
     studies = result.included_studies
     on_log = pooled.on_log_scale
+    measure = result.config.effect_measure
+    is_prop = measure in PROPORTION_MEASURES
+    has_null = measure not in SINGLE_ARM_MEASURES
     null_val = 0.0  # log(1)=0 on log scale, 0 on linear scale
 
-    # Axis bounds include all CIs and the null line
-    all_vals = [null_val, pooled.ci_lower, pooled.ci_upper]
+    def on_axis(display: float) -> float:
+        """Map a displayed value onto the plotted axis (log for ratios, linear otherwise)."""
+        return math.log(display) if on_log else display
+
+    # Axis bounds include all CIs, the prediction interval, and the null line where one exists
+    all_vals = [null_val] if has_null else []
+    all_vals += [on_axis(pooled.display_ci_lower), on_axis(pooled.display_ci_upper)]
+    has_pi = pooled.display_pi_lower is not None and pooled.display_pi_upper is not None
+    if has_pi:
+        all_vals += [on_axis(pooled.display_pi_lower), on_axis(pooled.display_pi_upper)]  # type: ignore[arg-type]
     for s in studies:
-        all_vals.extend([s.ci_lower, s.ci_upper])
+        all_vals.extend([on_axis(s.display_ci_lower), on_axis(s.display_ci_upper)])
     x_min = min(all_vals)
     x_max = max(all_vals)
     span = x_max - x_min
@@ -60,6 +90,8 @@ def render_forest_plot_svg(
     pad = span * 0.12
     x_min -= pad
     x_max += pad
+    if is_prop:
+        x_min, x_max = max(0.0, x_min), min(1.0, x_max)
 
     # Layout dimensions
     width = 960
@@ -71,23 +103,27 @@ def render_forest_plot_svg(
     header_h = 74
     footer_h = 92
     n_rows = len(studies)
-    height = header_h + (n_rows + 1) * row_h + footer_h
+    n_summary = 2 if has_pi else 1
+    height = header_h + (n_rows + n_summary) * row_h + footer_h
 
     def sx(val: float) -> float:
         return plot_x + (val - x_min) / (x_max - x_min) * plot_w
 
-    plot_title = title or f"Forest Plot — {result.config.outcome_name} ({result.config.effect_measure.value})"
+    plot_title = title or f"Forest Plot — {result.config.outcome_name} ({measure_label(measure)})"
     model_lbl = f"{pooled.model.value.title()}-effect ({pooled.estimator.value})"
-    axis_lbl = f"{result.config.effect_measure.value} (log scale)" if on_log else result.config.effect_measure.value
+    axis_lbl = f"{measure.value} (log scale)" if on_log else measure_label(measure)
+    subtitle = f"{model_lbl} | k = {pooled.k_studies}"
+    if has_null:
+        subtitle += f" | {_trunc_ellipsis(result.config.direction_description, 95)}"
 
     parts: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
         f'<text x="20" y="28" font-size="15" font-weight="bold" fill="#111827">{_esc(plot_title)}</text>',
-        f'<text x="20" y="48" font-size="11" fill="#4b5563">{_esc(model_lbl)} | k = {pooled.k_studies} | {_esc(_trunc_ellipsis(result.config.direction_description, 95))}</text>',
+        f'<text x="20" y="48" font-size="11" fill="#4b5563">{_esc(subtitle)}</text>',
         # Column headers
         f'<text x="20" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Study</text>',
-        f'<text x="{right_col_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">{_esc(result.config.effect_measure.value)} [95% CI]</text>',
+        f'<text x="{right_col_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">{_esc(measure_label(measure))} [95% CI]</text>',
         f'<text x="{width - 80}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Weight</text>',
         f'<line x1="20" y1="{header_h - 2}" x2="{width - 20}" y2="{header_h - 2}" stroke="#d1d5db" stroke-width="1"/>',
     ]
@@ -95,22 +131,23 @@ def render_forest_plot_svg(
     # Null reference line
     null_x = sx(null_val)
     pooled_y = header_h + n_rows * row_h + row_h / 2.0
-    parts.append(
-        f'<line x1="{null_x:.1f}" y1="{header_h}" x2="{null_x:.1f}" y2="{pooled_y + 18:.1f}" '
-        f'stroke="#6b7280" stroke-width="1" stroke-dasharray="4,3"/>'
-    )
+    if has_null:
+        parts.append(
+            f'<line x1="{null_x:.1f}" y1="{header_h}" x2="{null_x:.1f}" y2="{pooled_y + 18:.1f}" '
+            f'stroke="#6b7280" stroke-width="1" stroke-dasharray="4,3"/>'
+        )
 
     # Individual study rows
     weights = [s.weight_random if use_random else s.weight_fixed for s in studies]
     max_w = max(weights) if weights else 1.0
     for idx, (s, w_pct) in enumerate(zip(studies, weights)):
         cy = header_h + idx * row_h + row_h / 2.0
-        x1 = sx(s.ci_lower)
-        x2 = sx(s.ci_upper)
-        xm = sx(s.estimate)
+        x1 = sx(on_axis(s.display_ci_lower))
+        x2 = sx(on_axis(s.display_ci_upper))
+        xm = sx(on_axis(s.display_estimate))
         box = 5.0 + 9.0 * math.sqrt(max(0.0, w_pct) / max(max_w, 1e-9))
         lbl = s.label if len(s.label) <= 34 else s.label[:31] + "..."
-        ci_txt = f"{s.display_estimate:.2f} [{s.display_ci_lower:.2f}, {s.display_ci_upper:.2f}]"
+        ci_txt = _format_ci(measure, s.display_estimate, s.display_ci_lower, s.display_ci_upper)
         if idx % 2 == 1:
             parts.append(f'<rect x="16" y="{header_h + idx * row_h}" width="{width - 32}" height="{row_h}" fill="#f9fafb"/>')
         parts.append(f'<text x="20" y="{cy + 4:.1f}" font-size="11" fill="#111827">{_esc(lbl)}</text>')
@@ -122,9 +159,9 @@ def render_forest_plot_svg(
         parts.append(f'<text x="{width - 80}" y="{cy + 4:.1f}" font-size="11" fill="#374151">{w_pct:.1f}%</text>')
 
     # Pooled diamond
-    px_l = sx(pooled.ci_lower)
-    px_r = sx(pooled.ci_upper)
-    px_m = sx(pooled.estimate)
+    px_l = sx(on_axis(pooled.display_ci_lower))
+    px_r = sx(on_axis(pooled.display_ci_upper))
+    px_m = sx(on_axis(pooled.display_estimate))
     dh = 8.0
     parts.append(
         f'<line x1="20" y1="{header_h + n_rows * row_h}" x2="{width - 20}" y2="{header_h + n_rows * row_h}" stroke="#d1d5db" stroke-width="1"/>'
@@ -133,29 +170,41 @@ def render_forest_plot_svg(
         f'<polygon points="{px_l:.1f},{pooled_y:.1f} {px_m:.1f},{pooled_y - dh:.1f} {px_r:.1f},{pooled_y:.1f} {px_m:.1f},{pooled_y + dh:.1f}" '
         f'fill="#b91c1c" stroke="#7f1d1d" stroke-width="1"/>'
     )
-    pool_txt = f"{pooled.display_estimate:.2f} [{pooled.display_ci_lower:.2f}, {pooled.display_ci_upper:.2f}]"
+    pool_txt = _format_ci(measure, pooled.display_estimate, pooled.display_ci_lower, pooled.display_ci_upper)
     parts.append(f'<text x="20" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">Pooled ({_esc(pooled.estimator.value)})</text>')
     parts.append(f'<text x="{right_col_x}" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">{_esc(pool_txt)}</text>')
     parts.append(f'<text x="{width - 80}" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">100.0%</text>')
 
+    if has_pi:
+        pi_y = pooled_y + row_h
+        pi_l, pi_u = pooled.display_pi_lower, pooled.display_pi_upper
+        pi_txt = f"[{format_effect(measure, pi_l)}, {format_effect(measure, pi_u)}]"  # type: ignore[arg-type]
+        parts.append(f'<text x="20" y="{pi_y + 4:.1f}" font-size="11" fill="#7f1d1d">95% prediction interval</text>')
+        parts.append(
+            f'<line x1="{sx(on_axis(pi_l)):.1f}" y1="{pi_y:.1f}" x2="{sx(on_axis(pi_u)):.1f}" y2="{pi_y:.1f}" '  # type: ignore[arg-type]
+            f'stroke="#b91c1c" stroke-width="3"/>'
+        )
+        parts.append(f'<text x="{right_col_x}" y="{pi_y + 4:.1f}" font-size="11" fill="#7f1d1d">{_esc(pi_txt)}</text>')
+
     # X-axis & ticks
-    axis_y = header_h + (n_rows + 1) * row_h + 14
+    axis_y = header_h + (n_rows + n_summary) * row_h + 14
     parts.append(f'<line x1="{plot_x}" y1="{axis_y}" x2="{plot_x + plot_w}" y2="{axis_y}" stroke="#374151" stroke-width="1"/>')
     for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
         tv = x_min + frac * (x_max - x_min)
         tx = sx(tv)
-        disp = math.exp(tv) if on_log else tv
+        tick = format_effect(measure, math.exp(tv) if on_log else tv)
         parts.append(f'<line x1="{tx:.1f}" y1="{axis_y}" x2="{tx:.1f}" y2="{axis_y + 5}" stroke="#374151" stroke-width="1"/>')
-        parts.append(f'<text x="{tx:.1f}" y="{axis_y + 18}" text-anchor="middle" font-size="10" fill="#374151">{disp:.2f}</text>')
+        parts.append(f'<text x="{tx:.1f}" y="{axis_y + 18}" text-anchor="middle" font-size="10" fill="#374151">{tick}</text>')
     parts.append(f'<text x="{plot_x + plot_w / 2:.1f}" y="{axis_y + 34}" text-anchor="middle" font-size="11" fill="#111827">{_esc(axis_lbl)}</text>')
 
     # Heterogeneity footer
     het = pooled.heterogeneity
     het_line = (
         f"Heterogeneity: Q = {het.q:.2f} (df = {het.q_df}, p = {het.q_pvalue:.4f}) | "
-        f"tau² = {het.tau2:.4f} | I² = {het.i2:.1f}% | H² = {het.h2:.2f} | "
-        f"Test for overall effect: z = {pooled.z_value:.2f}, p = {pooled.p_value:.4g}"
+        f"tau² = {het.tau2:.4f} | I² = {het.i2:.1f}% | H² = {het.h2:.2f}"
     )
+    if pooled.z_value is not None and pooled.p_value is not None:
+        het_line += f" | Test for overall effect: z = {pooled.z_value:.2f}, p = {pooled.p_value:.4g}"
     parts.append(f'<text x="20" y="{height - 16}" font-size="10.5" fill="#374151">{_esc(het_line)}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
@@ -171,6 +220,7 @@ def render_funnel_plot_svg(
     pooled = result.pooled_random if use_random else result.pooled_fixed
     studies = result.included_studies
     on_log = pooled.on_log_scale
+    measure = result.config.effect_measure
 
     width = 760
     height = 500
@@ -195,14 +245,17 @@ def render_funnel_plot_svg(
         # Inverted SE axis: 0 at top, max_se at bottom
         return pad_t + (se_val / max_se) * plot_h
 
-    plot_title = title or f"Funnel Plot — {result.config.outcome_name} ({result.config.effect_measure.value})"
-    axis_lbl = f"{result.config.effect_measure.value} (log scale)" if on_log else result.config.effect_measure.value
+    plot_title = title or f"Funnel Plot — {result.config.outcome_name} ({measure_label(measure)})"
+    axis_lbl = {
+        EffectMeasure.PLOGIT: "Proportion (logit scale)",
+        EffectMeasure.PFT: "Freeman-Tukey transformed proportion",
+    }.get(measure, f"{measure.value} (log scale)" if on_log else measure_label(measure))
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
         f'<text x="20" y="28" font-size="15" font-weight="bold" fill="#111827">{_esc(plot_title)}</text>',
-        f'<text x="20" y="46" font-size="11" fill="#4b5563">k = {len(studies)} | Pseudo 95% CI region around pooled estimate ({pooled.display_estimate:.2f})</text>',
+        f'<text x="20" y="46" font-size="11" fill="#4b5563">k = {len(studies)} | Pseudo 95% CI region around pooled estimate ({format_effect(measure, pooled.display_estimate)})</text>',
         f'<rect x="{pad_l}" y="{pad_t}" width="{plot_w}" height="{plot_h}" fill="#f9fafb" stroke="#d1d5db"/>',
     ]
 
@@ -224,15 +277,17 @@ def render_funnel_plot_svg(
         cy = sy(s.se)
         parts.append(
             f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.5" fill="#1e40af" stroke="#ffffff" stroke-width="1">'
-            f'<title>{_esc(s.label)}: {s.display_estimate:.3f}, SE={s.se:.3f}</title></circle>'
+            f'<title>{_esc(s.label)}: {format_effect(measure, s.display_estimate)}, SE={s.se:.3f}</title></circle>'
         )
 
     # Axes ticks
     for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
         tv = x_min + frac * (x_max - x_min)
         tx = sx(tv)
-        disp = math.exp(tv) if on_log else tv
-        parts.append(f'<text x="{tx:.1f}" y="{pad_t + plot_h + 18}" text-anchor="middle" font-size="10" fill="#374151">{disp:.2f}</text>')
+        tick = f"{math.exp(tv) if on_log else tv:.2f}"
+        if measure == EffectMeasure.PLOGIT:
+            tick = format_effect(measure, expit(tv))
+        parts.append(f'<text x="{tx:.1f}" y="{pad_t + plot_h + 18}" text-anchor="middle" font-size="10" fill="#374151">{tick}</text>')
         sv = frac * max_se
         sy_pos = sy(sv)
         parts.append(f'<text x="{pad_l - 8}" y="{sy_pos + 3:.1f}" text-anchor="end" font-size="10" fill="#374151">{sv:.2f}</text>')

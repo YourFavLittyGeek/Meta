@@ -15,6 +15,15 @@ from typing import Any
 
 import numpy as np
 
+from meta_engine.analysis.single_arm import (
+    PROPORTION_MEASURES,
+    SINGLE_ARM_MEASURES,
+    back_transform,
+    exact_binomial_ci,
+    fit_binomial_glmm,
+    freeman_tukey,
+    harmonic_mean,
+)
 from meta_engine.analysis.models import (
     EffectMeasure,
     Estimator,
@@ -41,6 +50,8 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.BINARY: {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD},
     OutcomeType.CONTINUOUS: {EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G},
     OutcomeType.TIME_TO_EVENT: {EffectMeasure.HR},
+    OutcomeType.PROPORTION: {EffectMeasure.PLOGIT, EffectMeasure.PFT},
+    OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
 }
 
 
@@ -185,6 +196,22 @@ def t_sf_two_sided(t_stat: float, df: int) -> float:
     return max(0.0, min(1.0, _reg_beta_i(x, df / 2.0, 0.5)))
 
 
+def _bisect(func, lo: float, hi: float) -> float:
+    """Root of a decreasing function on [lo, hi]."""
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if func(mid) > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def t_crit(alpha: float, df: int) -> float:
+    """Two-sided critical value of Student's t."""
+    return _bisect(lambda t: t_sf_two_sided(t, df) - alpha, 0.0, 1e6)
+
+
 # ---------------------------------------------------------------------------
 # Effect-size calculations (matching R metafor::escalc conventions)
 # ---------------------------------------------------------------------------
@@ -308,6 +335,34 @@ def compute_study_effect(
             "n_ctrl": study.n_ctrl,
         }
 
+    elif measure in PROPORTION_MEASURES:
+        if study.events is None or study.total is None:
+            return None, "Missing required single-arm inputs (events, total)."
+        x, n = float(study.events), float(study.total)
+        cc_applied = None
+        if measure == EffectMeasure.PFT:
+            est = freeman_tukey(x, n)
+            var = 1.0 / (4.0 * n + 2.0)
+        else:
+            if x == 0 or x == n:
+                if zero_event_method == ZeroEventMethod.EXCLUDE:
+                    return None, "0% or 100% proportion excluded (zero_event_method='exclude'); this biases the pooled value. Use the GLMM estimator to keep it."
+                cc_applied = 0.5
+                x, n = x + 0.5, n + 1.0
+            est = math.log(x / (n - x))
+            var = 1.0 / x + 1.0 / (n - x)
+        direction = "Proportion of participants with the outcome (single arm, no comparison)."
+        raw_inputs = {"events": study.events, "total": study.total}
+
+    elif measure == EffectMeasure.MEAN:
+        if study.mean is None or study.sd is None or study.n is None:
+            return None, "Missing required single-arm inputs (mean, sd, n)."
+        cc_applied = None
+        est = float(study.mean)
+        var = float(study.sd) ** 2 / study.n
+        direction = "Mean in a single arm (no comparison)."
+        raw_inputs = {"mean": study.mean, "sd": study.sd, "n": study.n}
+
     else:  # HR
         cc_applied = None
         if study.log_hr is not None and study.se_log_hr is not None:
@@ -342,6 +397,10 @@ def compute_study_effect(
     disp_est = math.exp(est) if on_log else est
     disp_l = math.exp(ci_l) if on_log else ci_l
     disp_u = math.exp(ci_u) if on_log else ci_u
+    if measure in PROPORTION_MEASURES:
+        # Report what the study observed, with an exact (Clopper-Pearson) interval
+        disp_est = study.events / study.total  # type: ignore[operator]
+        disp_l, disp_u = exact_binomial_ci(study.events, study.total, alpha, _reg_beta_i)  # type: ignore[arg-type]
 
     return (
         StudyEffect(
@@ -460,8 +519,19 @@ def _pool_effects(
     yi = np.array([e.estimate for e in effects], dtype=float)
     vi = np.array([e.variance for e in effects], dtype=float)
     z_crit = norm_ppf(1.0 - alpha / 2.0)
+    measure = effects[0].effect_measure
 
-    if model == ModelType.FIXED or estimator == Estimator.FE:
+    glmm: tuple[float, float, float] | None = None
+    if estimator == Estimator.GLMM:
+        glmm = fit_binomial_glmm(
+            [e.raw_inputs["events"] for e in effects],
+            [e.raw_inputs["total"] for e in effects],
+            random=model == ModelType.RANDOM,
+        )
+        tau2 = glmm[2]
+        eff_estimator = Estimator.GLMM
+        eff_model = model
+    elif model == ModelType.FIXED or estimator == Estimator.FE:
         tau2 = 0.0
         eff_estimator = Estimator.FE
         eff_model = ModelType.FIXED
@@ -478,15 +548,26 @@ def _pool_effects(
     sw = float(np.sum(w))
     mu = float(np.sum(w * yi) / sw)
     se = math.sqrt(1.0 / sw)
+    if glmm is not None:
+        mu, se = glmm[0], glmm[1]
     ci_l = mu - z_crit * se
     ci_u = mu + z_crit * se
-    z_val = mu / se if se > 0.0 else 0.0
-    p_val = norm_sf_two_sided(z_val)
+    z_val: float | None = None
+    p_val: float | None = None
+    if measure not in SINGLE_ARM_MEASURES:
+        z_val = mu / se if se > 0.0 else 0.0
+        p_val = norm_sf_two_sided(z_val)
 
     on_log = effects[0].on_log_scale
-    disp_est = math.exp(mu) if on_log else mu
-    disp_l = math.exp(ci_l) if on_log else ci_l
-    disp_u = math.exp(ci_u) if on_log else ci_u
+    n_harm = harmonic_mean([e.raw_inputs["total"] for e in effects]) if measure == EffectMeasure.PFT else None
+
+    def disp(val: float) -> float:
+        return math.exp(val) if on_log else back_transform(measure, val, n_harm)
+
+    pi_l = pi_u = None
+    if eff_model == ModelType.RANDOM and len(effects) >= 3:
+        half = t_crit(alpha, len(effects) - 2) * math.sqrt(tau2 + se * se)
+        pi_l, pi_u = disp(mu - half), disp(mu + half)
     het = _compute_heterogeneity(yi, vi, tau2)
     weights_pct = [float(wi / sw * 100.0) for wi in w]
 
@@ -496,12 +577,14 @@ def _pool_effects(
         effect_measure=effects[0].effect_measure,
         on_log_scale=on_log,
         estimate=mu,
-        display_estimate=disp_est,
+        display_estimate=disp(mu),
         se=se,
         ci_lower=ci_l,
         ci_upper=ci_u,
-        display_ci_lower=disp_l,
-        display_ci_upper=disp_u,
+        display_ci_lower=disp(ci_l),
+        display_ci_upper=disp(ci_u),
+        display_pi_lower=pi_l,
+        display_pi_upper=pi_u,
         z_value=z_val,
         p_value=p_val,
         k_studies=len(effects),
@@ -513,6 +596,11 @@ def _pool_effects(
 # ---------------------------------------------------------------------------
 # Subgroups, Sensitivity & Publication Bias
 # ---------------------------------------------------------------------------
+
+
+def _glmm_undefined(effects: list[StudyEffect]) -> bool:
+    events = sum(e.raw_inputs["events"] for e in effects)
+    return events == 0 or events == sum(e.raw_inputs["total"] for e in effects)
 
 
 def _run_subgroup_analysis(
@@ -532,7 +620,10 @@ def _run_subgroup_analysis(
     sub_results: list[SubgroupResult] = []
     for name in sorted(grouped.keys()):
         g_eff = grouped[name]
-        pf, _ = _pool_effects(g_eff, model=ModelType.FIXED, estimator=Estimator.FE, alpha=alpha)
+        if estimator == Estimator.GLMM and _glmm_undefined(g_eff):
+            raise ValueError(f"Subgroup '{name}' has only 0% or only 100% studies, so its logit cannot be estimated. Turn subgroups off or combine it.")
+        fe_estimator = Estimator.GLMM if estimator == Estimator.GLMM else Estimator.FE
+        pf, _ = _pool_effects(g_eff, model=ModelType.FIXED, estimator=fe_estimator, alpha=alpha)
         pr, _ = _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha)
         sub_results.append(SubgroupResult(subgroup_name=name, k_studies=len(g_eff), pooled_fixed=pf, pooled_random=pr))
 
@@ -578,6 +669,15 @@ def _run_publication_bias(
     alpha: float = 0.05,
 ) -> PublicationBiasResult:
     k = len(effects)
+    if pooled_random.effect_measure in SINGLE_ARM_MEASURES:
+        return PublicationBiasResult(
+            performed=False,
+            k_studies=k,
+            note=(
+                "Egger's test and trim-and-fill were NOT performed: they are not valid for single-arm "
+                "proportions or means, where funnel asymmetry does not indicate publication bias."
+            ),
+        )
     if k < 10:
         return PublicationBiasResult(
             performed=False,
@@ -690,14 +790,18 @@ def run_meta_analysis(
     if len(follow_ups) > 1:
         warnings.append(f"Multiple follow-up periods detected across studies: {sorted(follow_ups)}. Consider subgrouping.")
 
+    # The GLMM uses the raw counts; the 0.5 correction then only affects weights, Q and I²
+    is_glmm = config.estimator == Estimator.GLMM
+    zero_method = ZeroEventMethod.CONTINUITY_0_5 if is_glmm else config.zero_event_method
+
     for study in studies:
         if config.require_human_verified and not study.human_verified:
-            excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason="Excluded: unverified extraction value (require_human_verified=True)."))
+            excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason="Excluded: unverified extraction value (require_human_verified=True; set \"human_verified\": true once checked)."))
             continue
         eff, err = compute_study_effect(
             study,
             config.effect_measure,
-            zero_event_method=config.zero_event_method,
+            zero_event_method=zero_method,
             alpha=config.alpha,
         )
         if eff is None:
@@ -706,9 +810,13 @@ def run_meta_analysis(
             included.append(eff)
 
     if not included:
-        raise ValueError("No eligible studies remain after validation and exclusions.")
+        reasons = "; ".join(sorted({e.reason for e in excluded}))
+        raise ValueError(f"No eligible studies remain after validation and exclusions. {reasons}".strip())
 
-    pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=Estimator.FE, alpha=config.alpha)
+    if any("biases the pooled value" in e.reason for e in excluded):
+        warnings.append("Studies with 0% or 100% were excluded, which biases the pooled proportion. The GLMM estimator keeps them.")
+    fe_estimator = Estimator.GLMM if is_glmm else Estimator.FE
+    pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)
     re_estimator = Estimator.REML if config.estimator == Estimator.FE else config.estimator
     pooled_random, w_random = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
 
@@ -723,6 +831,9 @@ def run_meta_analysis(
     if len(included) >= 3:
         for idx, omitted in enumerate(included):
             subset = [e for j, e in enumerate(included) if j != idx]
+            if is_glmm and _glmm_undefined(subset):
+                warnings.append(f"Leave-one-out without {omitted.label} could not be computed (all remaining studies are 0% or all 100%).")
+                continue
             pr, _ = _pool_effects(subset, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
             leave_one_out.append(
                 SensitivityEntry(
@@ -738,7 +849,10 @@ def run_meta_analysis(
             )
 
     sens_est: list[SensitivityEntry] = []
-    for est_choice, mod in ((Estimator.FE, ModelType.FIXED), (Estimator.DL, ModelType.RANDOM), (Estimator.REML, ModelType.RANDOM)):
+    choices = [(Estimator.FE, ModelType.FIXED), (Estimator.DL, ModelType.RANDOM), (Estimator.REML, ModelType.RANDOM)]
+    if is_glmm:
+        choices.append((Estimator.GLMM, ModelType.RANDOM))
+    for est_choice, mod in choices:
         pr, _ = _pool_effects(included, model=mod, estimator=est_choice, alpha=config.alpha)
         sens_est.append(
             SensitivityEntry(
@@ -756,7 +870,7 @@ def run_meta_analysis(
     sens_rob: list[SensitivityEntry] = []
     if config.exclude_high_rob_sensitivity and any((e.risk_of_bias or "").lower() == "high" for e in included):
         non_high = [e for e in included if (e.risk_of_bias or "").lower() != "high"]
-        if non_high:
+        if non_high and not (is_glmm and _glmm_undefined(non_high)):
             pr, _ = _pool_effects(non_high, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
             sens_rob.append(
                 SensitivityEntry(
@@ -775,6 +889,8 @@ def run_meta_analysis(
 
     limitations = [
         "Statistical significance does not establish clinical importance; interpret pooled estimates alongside absolute risk/effect magnitude, confidence intervals, and heterogeneity.",
+        *(["GLMM: study weights, Q and I² are inverse-variance approximations on the logit scale; the model itself uses exact binomial counts."] if is_glmm else []),
+        *(["Freeman-Tukey back-transformation uses the harmonic mean sample size and can mislead when study sizes differ greatly; check it against the GLMM."] if config.effect_measure == EffectMeasure.PFT else []),
         "Zero-event studies are handled strictly according to the configured zero_event_method; no continuity correction is applied unless explicitly requested.",
     ]
 

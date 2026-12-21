@@ -31,6 +31,8 @@ from meta_engine.analysis.models import (
     ZeroEventMethod,
 )
 from meta_engine.analysis.plots import (
+    format_effect,
+    measure_label,
     render_forest_plot_svg,
     render_funnel_plot_svg,
 )
@@ -56,7 +58,9 @@ __all__ = [
     "export_meta_csv",
     "export_meta_excel",
     "export_meta_json",
+    "format_effect",
     "list_analysis_history",
+    "measure_label",
     "render_forest_plot_svg",
     "render_funnel_plot_svg",
     "reproduce_analysis",

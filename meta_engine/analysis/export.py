@@ -77,12 +77,16 @@ def export_meta_excel(result: MetaAnalysisResult, out_path: str | Path) -> Path:
             summary_rows = [
                 {"model": "fixed", "estimator": result.pooled_fixed.estimator.value, "measure": result.config.effect_measure.value,
                  "estimate": result.pooled_fixed.display_estimate, "ci_lower": result.pooled_fixed.display_ci_lower,
-                 "ci_upper": result.pooled_fixed.display_ci_upper, "p_value": result.pooled_fixed.p_value,
+                 "ci_upper": result.pooled_fixed.display_ci_upper,
+                 "prediction_lower": result.pooled_fixed.display_pi_lower, "prediction_upper": result.pooled_fixed.display_pi_upper,
+                 "p_value": result.pooled_fixed.p_value,
                  "q": result.pooled_fixed.heterogeneity.q, "tau2": result.pooled_fixed.heterogeneity.tau2,
                  "i2": result.pooled_fixed.heterogeneity.i2, "h2": result.pooled_fixed.heterogeneity.h2},
                 {"model": "random", "estimator": result.pooled_random.estimator.value, "measure": result.config.effect_measure.value,
                  "estimate": result.pooled_random.display_estimate, "ci_lower": result.pooled_random.display_ci_lower,
-                 "ci_upper": result.pooled_random.display_ci_upper, "p_value": result.pooled_random.p_value,
+                 "ci_upper": result.pooled_random.display_ci_upper,
+                 "prediction_lower": result.pooled_random.display_pi_lower, "prediction_upper": result.pooled_random.display_pi_upper,
+                 "p_value": result.pooled_random.p_value,
                  "q": result.pooled_random.heterogeneity.q, "tau2": result.pooled_random.heterogeneity.tau2,
                  "i2": result.pooled_random.heterogeneity.i2, "h2": result.pooled_random.heterogeneity.h2},
             ]

@@ -591,7 +591,8 @@ def record_human_verification(
 ) -> tuple[ExtractionValueVersion, CellValidationResult]:
     """Append a human-verified extraction version after deterministic validation.
 
-    Rejects invalid values or missing/non-matching quotes/pages when `parsed_doc` is supplied.
+    A reported value always needs a source quote and page number. When `parsed_doc` is
+    supplied they are also checked against the document itself.
     """
     reviewer = db.get_reviewer(reviewer_id)
     if reviewer is None or reviewer.project_id != project_id:
@@ -615,6 +616,13 @@ def record_human_verification(
         raise ValueError(
             f"Cannot verify invalid value for '{field_def.name}': {'; '.join(val_res.errors)}"
         )
+    if val_res.value_state == ValueState.PRESENT:
+        quote_chars = sum(1 for ch in (source_quote or "") if ch.isalnum())
+        if quote_chars < 3 or page_number is None:
+            raise ValueError(
+                f"Cannot verify ungrounded value for '{field_def.name}': "
+                "both a source_quote and a page_number are required."
+            )
     if parsed_doc is not None and val_res.value_state == ValueState.PRESENT:
         if not val_res.quote_verified or not val_res.page_verified:
             raise ValueError(

@@ -14,6 +14,8 @@ class OutcomeType(str, Enum):
     BINARY = "binary"
     CONTINUOUS = "continuous"
     TIME_TO_EVENT = "time_to_event"
+    PROPORTION = "proportion"  # single-arm: prevalence, incidence proportion, event rate
+    SINGLE_MEAN = "single_mean"  # single-arm mean
 
 
 class EffectMeasure(str, Enum):
@@ -24,6 +26,9 @@ class EffectMeasure(str, Enum):
     SMD = "SMD"
     HEDGES_G = "HEDGES_G"
     HR = "HR"
+    PLOGIT = "PLOGIT"  # logit-transformed proportion
+    PFT = "PFT"  # Freeman-Tukey double-arcsine proportion
+    MEAN = "MEAN"
 
 
 class ModelType(str, Enum):
@@ -35,6 +40,7 @@ class Estimator(str, Enum):
     FE = "FE"
     DL = "DL"
     REML = "REML"
+    GLMM = "GLMM"  # binomial-normal random-intercept logistic model (PLOGIT only)
 
 
 class ZeroEventMethod(str, Enum):
@@ -51,7 +57,7 @@ class StudyInput(BaseModel):
     label: str = Field(..., min_length=1)
     report_id: str | None = None
     extraction_version_ids: list[str] = Field(default_factory=list)
-    human_verified: bool = True
+    human_verified: bool = False  # must be stated explicitly; never assumed
     outcome_name: str = ""
     unit: str | None = None
     follow_up: str | None = None
@@ -72,6 +78,13 @@ class StudyInput(BaseModel):
     sd_ctrl: float | None = Field(default=None, gt=0)
     n_ctrl: int | None = Field(default=None, gt=1)
 
+    # Single-arm inputs (proportion: events/total; mean: mean/sd/n)
+    events: int | None = Field(default=None, ge=0)
+    total: int | None = Field(default=None, gt=0)
+    mean: float | None = None
+    sd: float | None = Field(default=None, gt=0)
+    n: int | None = Field(default=None, gt=1)
+
     # Time-to-event outcome inputs
     hr: float | None = Field(default=None, gt=0)
     log_hr: float | None = None
@@ -89,11 +102,13 @@ class StudyInput(BaseModel):
         if self.events_ctrl is not None and self.total_ctrl is not None:
             if self.events_ctrl > self.total_ctrl:
                 raise ValueError(f"Study '{self.label}': events_ctrl ({self.events_ctrl}) exceeds total_ctrl ({self.total_ctrl}).")
+        if self.events is not None and self.total is not None and self.events > self.total:
+            raise ValueError(f"Study '{self.label}': events ({self.events}) exceeds total ({self.total}).")
         if self.ci_lower_hr is not None and self.ci_upper_hr is not None:
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)
@@ -154,8 +169,12 @@ class PooledEstimate(BaseModel):
     ci_upper: float
     display_ci_lower: float
     display_ci_upper: float
-    z_value: float
-    p_value: float
+    # None for single-arm measures, where "effect = 0" is not a meaningful hypothesis
+    z_value: float | None = None
+    p_value: float | None = None
+    # 95% range for the true value in a new setting (random-effects, k >= 3)
+    display_pi_lower: float | None = None
+    display_pi_upper: float | None = None
     k_studies: int
     heterogeneity: HeterogeneityStats
 
@@ -183,7 +202,7 @@ class SensitivityEntry(BaseModel):
     display_estimate: float
     display_ci_lower: float
     display_ci_upper: float
-    p_value: float
+    p_value: float | None = None
     tau2: float
     i2: float
 
@@ -222,6 +241,14 @@ class MetaAnalysisConfig(BaseModel):
     subgroup_analysis: bool = True
     exclude_high_rob_sensitivity: bool = True
     direction_description: str = "Positive/higher values favor treatment unless otherwise specified by outcome definition."
+
+    @model_validator(mode="after")
+    def _resolve_estimator(self) -> MetaAnalysisConfig:
+        if self.effect_measure == EffectMeasure.PLOGIT and "estimator" not in self.model_fields_set:
+            self.estimator = Estimator.GLMM
+        if self.estimator == Estimator.GLMM and self.effect_measure != EffectMeasure.PLOGIT:
+            raise ValueError("The GLMM estimator is only available for proportions on the logit scale (PLOGIT).")
+        return self
 
 
 class MetaAnalysisResult(BaseModel):

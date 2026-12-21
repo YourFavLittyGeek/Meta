@@ -40,20 +40,20 @@ from meta_engine.core.models import Project
 def _binary_dataset_5() -> list[StudyInput]:
     """Deterministic 5-trial binary dataset with moderate heterogeneity."""
     return [
-        StudyInput(study_id="s1", label="Trial A (2020)", events_treat=10, total_treat=100, events_ctrl=20, total_ctrl=100, subgroup="HighDose", risk_of_bias="low"),
-        StudyInput(study_id="s2", label="Trial B (2021)", events_treat=15, total_treat=120, events_ctrl=25, total_ctrl=120, subgroup="HighDose", risk_of_bias="low"),
-        StudyInput(study_id="s3", label="Trial C (2022)", events_treat=8, total_treat=80, events_ctrl=22, total_ctrl=80, subgroup="LowDose", risk_of_bias="high"),
-        StudyInput(study_id="s4", label="Trial D (2023)", events_treat=30, total_treat=150, events_ctrl=32, total_ctrl=150, subgroup="LowDose", risk_of_bias="low"),
-        StudyInput(study_id="s5", label="Trial E (2024)", events_treat=12, total_treat=90, events_ctrl=28, total_ctrl=90, subgroup="HighDose", risk_of_bias="low"),
+        StudyInput(study_id="s1", human_verified=True, label="Trial A (2020)", events_treat=10, total_treat=100, events_ctrl=20, total_ctrl=100, subgroup="HighDose", risk_of_bias="low"),
+        StudyInput(study_id="s2", human_verified=True, label="Trial B (2021)", events_treat=15, total_treat=120, events_ctrl=25, total_ctrl=120, subgroup="HighDose", risk_of_bias="low"),
+        StudyInput(study_id="s3", human_verified=True, label="Trial C (2022)", events_treat=8, total_treat=80, events_ctrl=22, total_ctrl=80, subgroup="LowDose", risk_of_bias="high"),
+        StudyInput(study_id="s4", human_verified=True, label="Trial D (2023)", events_treat=30, total_treat=150, events_ctrl=32, total_ctrl=150, subgroup="LowDose", risk_of_bias="low"),
+        StudyInput(study_id="s5", human_verified=True, label="Trial E (2024)", events_treat=12, total_treat=90, events_ctrl=28, total_ctrl=90, subgroup="HighDose", risk_of_bias="low"),
     ]
 
 
 def _continuous_dataset_4() -> list[StudyInput]:
     return [
-        StudyInput(study_id="c1", label="Cont 1", mean_treat=10.2, sd_treat=2.1, n_treat=40, mean_ctrl=12.5, sd_ctrl=2.4, n_ctrl=40),
-        StudyInput(study_id="c2", label="Cont 2", mean_treat=9.8, sd_treat=1.9, n_treat=55, mean_ctrl=11.0, sd_ctrl=2.2, n_ctrl=50),
-        StudyInput(study_id="c3", label="Cont 3", mean_treat=11.0, sd_treat=2.5, n_treat=30, mean_ctrl=14.1, sd_ctrl=2.8, n_ctrl=30),
-        StudyInput(study_id="c4", label="Cont 4", mean_treat=10.5, sd_treat=2.0, n_treat=60, mean_ctrl=11.8, sd_ctrl=2.1, n_ctrl=60),
+        StudyInput(study_id="c1", human_verified=True, label="Cont 1", mean_treat=10.2, sd_treat=2.1, n_treat=40, mean_ctrl=12.5, sd_ctrl=2.4, n_ctrl=40),
+        StudyInput(study_id="c2", human_verified=True, label="Cont 2", mean_treat=9.8, sd_treat=1.9, n_treat=55, mean_ctrl=11.0, sd_ctrl=2.2, n_ctrl=50),
+        StudyInput(study_id="c3", human_verified=True, label="Cont 3", mean_treat=11.0, sd_treat=2.5, n_treat=30, mean_ctrl=14.1, sd_ctrl=2.8, n_ctrl=30),
+        StudyInput(study_id="c4", human_verified=True, label="Cont 4", mean_treat=10.5, sd_treat=2.0, n_treat=60, mean_ctrl=11.8, sd_ctrl=2.1, n_ctrl=60),
     ]
 
 
@@ -160,9 +160,9 @@ def test_continuous_md_smd_hedges_g_and_tte_hr() -> None:
     assert abs(res_g.included_studies[0].estimate) < abs(res_smd.included_studies[0].estimate)
 
     tte = [
-        StudyInput(study_id="t1", label="OS 1", log_hr=-0.35, se_log_hr=0.12),
-        StudyInput(study_id="t2", label="OS 2", hr=0.72, ci_lower_hr=0.55, ci_upper_hr=0.94),
-        StudyInput(study_id="t3", label="OS 3", hr=0.80, se_log_hr=0.15),
+        StudyInput(study_id="t1", human_verified=True, label="OS 1", log_hr=-0.35, se_log_hr=0.12),
+        StudyInput(study_id="t2", human_verified=True, label="OS 2", hr=0.72, ci_lower_hr=0.55, ci_upper_hr=0.94),
+        StudyInput(study_id="t3", human_verified=True, label="OS 3", hr=0.80, se_log_hr=0.15),
     ]
     res_hr = run_meta_analysis(tte, MetaAnalysisConfig(outcome_type=OutcomeType.TIME_TO_EVENT, effect_measure=EffectMeasure.HR))
     assert res_hr.k_included == 3
@@ -202,15 +202,15 @@ def test_subgroup_interaction_sensitivity_and_pub_bias_safeguards() -> None:
 
     # Mirror symmetry test: two-sided trim-and-fill detects both right- and left-skewed asymmetry identically
     base_sym = [
-        StudyInput(study_id=f"sym{i}", label=f"Sym {i}", log_hr=0.0, se_log_hr=0.02)
+        StudyInput(study_id=f"sym{i}", human_verified=True, label=f"Sym {i}", log_hr=0.0, se_log_hr=0.02)
         for i in range(8)
     ]
     pos_skew = base_sym + [
-        StudyInput(study_id=f"p{i}", label=f"Pos {i}", log_hr=val, se_log_hr=se)
+        StudyInput(study_id=f"p{i}", human_verified=True, label=f"Pos {i}", log_hr=val, se_log_hr=se)
         for i, (val, se) in enumerate([(0.5, 0.20), (0.7, 0.22), (0.9, 0.25), (1.1, 0.28)])
     ]
     neg_skew = base_sym + [
-        StudyInput(study_id=f"n{i}", label=f"Neg {i}", log_hr=-val, se_log_hr=se)
+        StudyInput(study_id=f"n{i}", human_verified=True, label=f"Neg {i}", log_hr=-val, se_log_hr=se)
         for i, (val, se) in enumerate([(0.5, 0.20), (0.7, 0.22), (0.9, 0.25), (1.1, 0.28)])
     ]
     r_pos = run_meta_analysis(pos_skew, MetaAnalysisConfig(outcome_type=OutcomeType.TIME_TO_EVENT, effect_measure=EffectMeasure.HR))

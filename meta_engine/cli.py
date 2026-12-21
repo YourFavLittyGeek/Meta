@@ -284,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
     a_run.add_argument("--outcome-name", default="Primary Outcome")
     a_run.add_argument("--outcome-type", choices=[o.value for o in OutcomeType], required=True)
     a_run.add_argument("--measure", choices=[m.value for m in EffectMeasure], required=True)
-    a_run.add_argument("--estimator", choices=[e.value for e in Estimator], default=Estimator.REML.value)
+    a_run.add_argument("--estimator", choices=[e.value for e in Estimator], default=None, help="Default: GLMM for PLOGIT, REML otherwise.")
     a_run.add_argument("--zero-event", choices=[z.value for z in ZeroEventMethod], default=ZeroEventMethod.EXCLUDE.value)
     a_run.add_argument("--allow-unverified", action="store_true", help="Include unverified rows (sensitivity analysis).")
     a_run.add_argument("--out-dir", default=None, help="Optional directory to export JSON/CSV/XLSX/SVG bundle.")
@@ -676,7 +676,7 @@ def main(argv: list[str] | None = None) -> int:
                     outcome_name=args.outcome_name,
                     outcome_type=OutcomeType(args.outcome_type),
                     effect_measure=EffectMeasure(args.measure),
-                    estimator=Estimator(args.estimator),
+                    **({"estimator": Estimator(args.estimator)} if args.estimator else {}),
                     zero_event_method=ZeroEventMethod(args.zero_event),
                     require_human_verified=not args.allow_unverified,
                 )
