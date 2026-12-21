@@ -1,0 +1,173 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Criterion, StudyRecord, Verdict } from './api'
+
+const DECISION = { include: 'Included', exclude: 'Excluded', uncertain: 'Unsure', conflict: 'Disagreement' }
+
+export const decisionText = (r: StudyRecord) => (r.decision ? DECISION[r.decision] : '')
+
+/** Records left to decide, starting after the current one. */
+export function nextOpen<T extends StudyRecord>(records: T[], id: string | null, open: (r: T) => boolean): T | undefined {
+  const at = records.findIndex((r) => r.id === id)
+  return [...records.slice(at + 1), ...records.slice(0, at + 1)].find(open)
+}
+
+interface ListProps<T> {
+  records: T[]
+  current: string | null
+  todo: (r: T) => boolean
+  status: (r: T) => string
+  onOpen: (id: string) => void
+}
+
+export function RecordList<T extends StudyRecord>({ records, current, todo, status, onOpen }: ListProps<T>) {
+  const [filter, setFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const list = useRef<HTMLUListElement>(null)
+  const shown = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+    return records.filter(
+      (r) =>
+        (filter === 'all' || (filter === 'todo' ? todo(r) : r.decision === filter)) &&
+        words.every((w) => `${r.title} ${r.authors.join(' ')} ${r.year} ${r.abstract}`.toLowerCase().includes(w)),
+    )
+  }, [records, filter, search, todo])
+  useEffect(() => {
+    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  }, [current])
+  const count = (value: string) => records.filter((r) => (value === 'todo' ? todo(r) : r.decision === value)).length
+  return (
+    <section className="records" aria-label="Records">
+      <input type="search" aria-label="Search records" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <option value="all">All ({records.length})</option>
+        <option value="todo">To decide ({count('todo')})</option>
+        {Object.entries(DECISION).map(([value, name]) =>
+          value === 'conflict' && !count(value) ? null : <option key={value} value={value}>{name} ({count(value)})</option>,
+        )}
+      </select>
+      <ul ref={list}>
+        {shown.map((r) => (
+          <li key={r.id}>
+            <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
+              <span className="record-title">{r.title || 'Untitled'}</span>
+              <span className="muted">{[r.year, status(r)].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!shown.length && <p className="muted">No records match.</p>}
+    </section>
+  )
+}
+
+export function Citation({ record: r }: { record: StudyRecord }) {
+  const authors = r.authors.length > 4 ? `${r.authors.slice(0, 3).join(', ')} and ${r.authors.length - 3} more` : r.authors.join(', ')
+  return (
+    <div className="citation muted">
+      <p>{[authors, r.journal, r.year].filter(Boolean).join('. ')}</p>
+      <p className="row">
+        {r.doi && <a href={`https://doi.org/${encodeURI(r.doi)}`} target="_blank" rel="noreferrer">Open by DOI</a>}
+        {r.pmid && <a href={`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(r.pmid)}/`} target="_blank" rel="noreferrer">Open in PubMed</a>}
+      </p>
+    </div>
+  )
+}
+
+/** AI suggestions stay hidden until asked for, so that they don't steer the first judgement. */
+export function Suggestion({ record: r }: { record: StudyRecord }) {
+  if (!r.ai) return null
+  return (
+    <details key={r.id}>
+      <summary>Show the AI suggestion</summary>
+      <p>{{ include: 'Include', exclude: 'Exclude', uncertain: 'Unsure' }[r.ai.decision]}{r.ai.reason && ` (${r.ai.reason})`}{r.ai.why && `. ${r.ai.why}`}</p>
+      {r.ai.quote && <blockquote>{r.ai.quote}</blockquote>}
+    </details>
+  )
+}
+
+export function Criteria({ title, items }: { title: string; items: Criterion[] }) {
+  if (!items.length) return null
+  return (
+    <section>
+      <h2>{title}</h2>
+      <ul className="criteria">{items.map((c) => <li key={c.code}><b>{c.code}</b> {c.text}</li>)}</ul>
+    </section>
+  )
+}
+
+interface DecideProps {
+  record: StudyRecord
+  exclusion: Criterion[]
+  needReason: boolean
+  blocked: string
+  onDecide: (decision: Verdict, reason: string | null, note: string) => Promise<string | null>
+  onBack: (() => void) | null
+}
+
+/** Decision buttons with keyboard shortcuts: I, U, E, and 1 to 9 for exclusion reasons. */
+export function Decide({ record, exclusion, needReason, blocked, onDecide, onBack }: DecideProps) {
+  const [error, setError] = useState('')
+  const [note, setNote] = useState(record.note ?? '')
+  const [own, setOwn] = useState(exclusion.length ? '' : (record.reason ?? ''))
+  const busy = useRef(false)
+  const decide = async (decision: Verdict, reason: string | null = null) => {
+    if (busy.current || blocked) return
+    busy.current = true
+    setError((await onDecide(decision, reason, note)) ?? '')
+    busy.current = false
+  }
+  const freeReason = needReason && !exclusion.length
+
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    const typing = (e.target as HTMLElement).closest?.('input, textarea, select')
+    if (typing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+    const key = e.key.toLowerCase()
+    const reason = exclusion[Number(key) - 1]
+    if (key === 'i') void decide('include')
+    else if (key === 'u') void decide('uncertain')
+    else if (key === 'e' && !needReason) void decide('exclude')
+    else if (key === 'b' && onBack) onBack()
+    else if (reason && Number(key) <= 9) void decide('exclude', reason.code)
+    else return
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keys.current(e)
+    addEventListener('keydown', listen)
+    return () => removeEventListener('keydown', listen)
+  }, [])
+
+  const pressed = (d: Verdict, reason?: string) => record.decision === d && (reason === undefined || record.reason === reason)
+  return (
+    <section className="decide" aria-label="Decision">
+      {record.decision === 'conflict' && <p className="warn">Reviewers disagree on this record. Settle it in the original app.</p>}
+      {record.final && record.decision !== 'conflict' && <p className="muted">A final decision was recorded in the original app, so a new one here won't change the result.</p>}
+      <div className="row">
+        <button className="choice" disabled={!!blocked} aria-pressed={pressed('include')} onClick={() => void decide('include')}>Include <kbd>I</kbd></button>
+        <button className="choice" disabled={!!blocked} aria-pressed={pressed('uncertain')} onClick={() => void decide('uncertain')}>Unsure <kbd>U</kbd></button>
+        {!needReason && <button className="choice" disabled={!!blocked} aria-pressed={pressed('exclude')} onClick={() => void decide('exclude')}>Exclude <kbd>E</kbd></button>}
+        {onBack && <button className="link" onClick={onBack}>Back to the last one <kbd>B</kbd></button>}
+      </div>
+      {exclusion.length > 0 && (
+        <div className="reasons">
+          <span className="muted">Exclude because:</span>
+          {exclusion.map((c, i) => (
+            <button key={c.code} disabled={!!blocked} aria-pressed={pressed('exclude', c.code)} onClick={() => void decide('exclude', c.code)}>
+              {i < 9 && <kbd>{i + 1}</kbd>}<span>{c.text}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {freeReason && (
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void decide('exclude', own) }}>
+          <input className="grow" aria-label="Reason for excluding" placeholder="Reason for excluding" value={own} onChange={(e) => setOwn(e.target.value)} />
+          <button disabled={!!blocked}>Exclude</button>
+        </form>
+      )}
+      <input aria-label="Note" placeholder="Note (optional), saved with your decision" value={note} onChange={(e) => setNote(e.target.value)} />
+      {blocked && <p className="muted">{blocked}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}

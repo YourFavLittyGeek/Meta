@@ -14,8 +14,8 @@ function App() {
     addEventListener('hashchange', update)
     return () => removeEventListener('hashchange', update)
   }, [])
-  const [, area, pid, paper] = hash.split('/')
-  return area === 'p' && pid ? <Workspace key={pid} pid={pid} paperKey={paper ?? null} /> : <Projects />
+  const [, area, pid, view, item] = hash.split('/')
+  return area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} /> : <Projects />
 }
 
 function Projects() {

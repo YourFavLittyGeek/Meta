@@ -33,9 +33,40 @@ export interface Paper {
   verified: number
 }
 
+export interface Criterion {
+  code: string
+  text: string
+}
+
+export type Verdict = 'include' | 'exclude' | 'uncertain'
+
+export interface StudyRecord {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  journal: string | null
+  doi: string | null
+  pmid: string | null
+  abstract: string | null
+  decision: Verdict | 'conflict' | null
+  reason: string | null
+  note: string | null
+  final: boolean
+  ai: { decision: Verdict; reason: string | null; quote: string | null; why: string | null } | null
+}
+
+export interface FullText extends StudyRecord {
+  report: string | null
+  has_pdf: boolean
+  retrieval: 'not_sought' | 'sought' | 'retrieved' | 'not_retrieved'
+  retrieval_reason: string | null
+}
+
 export interface Project {
   id: string
   title: string
+  criteria: { inclusion: Criterion[]; exclusion: Criterion[] }
   elements: { name: string; value: string }[]
   stages: { name: string; info: string }[]
   papers: Paper[]
@@ -76,6 +107,11 @@ export const api = {
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
   verify: (pid: string, key: string, body: object) => post<PaperData>(`${paper(pid, key)}/verify`, body),
   propose: (pid: string, key: string, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose`, { consent }),
+  screening: (pid: string) => request<StudyRecord[]>(`${project(pid)}/screening`),
+  fulltext: (pid: string) => request<FullText[]>(`${project(pid)}/fulltext`),
+  decide: (pid: string, body: object) => post<StudyRecord>(`${project(pid)}/decisions`, body),
+  retrieval: (pid: string, study_id: string, status: string, reason = '') =>
+    post<object>(`${project(pid)}/retrieval`, { study_id, status, reason }),
   addFields: (pid: string, outcome: string, outcome_type: string) =>
     post<{ created: number }>(`${project(pid)}/fields`, { outcome, outcome_type }),
   addReviewer: (pid: string, name: string) => post<{ id: string; name: string }>(`${project(pid)}/reviewers`, { name }),

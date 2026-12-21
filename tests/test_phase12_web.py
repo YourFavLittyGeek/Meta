@@ -10,10 +10,12 @@ from starlette.testclient import TestClient
 
 from meta_engine.analysis.dataset import create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
+from meta_engine.core.models import Reviewer, ReviewerRole, ScreeningEvent, ScreeningEventSource, ScreeningVerdict
 from meta_engine.pipeline.extractor import find_exact_quote
 from meta_engine.pipeline.fulltext import add_standalone_pdf, add_study_pdf
 from meta_engine.web.server import STATIC, create_app
 from tests.test_phase11_fulltext_dataset import _pdf, _screened
+from tests.test_phase9_review_flow import _seed
 
 QUOTE = "Hypertension was present in 12 of 100 adults."
 
@@ -162,3 +164,44 @@ def test_fields_keep_the_order_they_were_added(web) -> None:
         client.post(f"/api/projects/{pid}/fields", json={"outcome": f"O{n}", "outcome_type": "proportion"})
     labels = [f["label"] for f in client.get(f"/api/projects/{pid}/papers/{rid}").json()["fields"]]
     assert labels == ["Events", "Total"] * 6
+
+
+def test_screening_and_fulltext_decisions(tmp_path: Path) -> None:
+    db, pid, raw, rev = _seed(tmp_path / "s.db")
+    client = TestClient(create_app(tmp_path / "s.db"), base_url="http://127.0.0.1:8600")
+    base = f"/api/projects/{pid}"
+
+    def stage(name):
+        return next(s["info"] for s in client.get(base).json()["stages"] if s["name"] == name)
+
+    def decide(study, decision, stage="abstract", **extra):
+        return client.post(f"{base}/decisions", json={"study_id": study, "stage": stage, "decision": decision, "reviewer_id": rev, **extra})
+
+    records = client.get(f"{base}/screening").json()
+    assert len(records) == 3 and all(r["decision"] is None and r["ai"] is None for r in records)
+    a, b, c = (r["id"] for r in records)
+    ai = db.create_reviewer(Reviewer(project_id=pid, display_name="AI", role=ReviewerRole.AI_ASSISTANT, is_ai=True))
+    db.append_screening_event(ScreeningEvent(
+        project_id=pid, study_id=b, source_type=ScreeningEventSource.AI_PROPOSAL, reviewer_id=ai.reviewer_id, decision=ScreeningVerdict.EXCLUDE, rule_code="E1"
+    ))
+    proposed = next(r for r in client.get(f"{base}/screening").json() if r["id"] == b)
+    assert proposed["decision"] is None and proposed["ai"]["decision"] == "exclude"  # a proposal is not a decision
+
+    assert decide(a, "exclude").json()["decision"] == "exclude"  # no reason needed at this stage
+    assert decide(a, "include", note="Changed my mind").json()["note"] == "Changed my mind"
+    decide(b, "include")
+    assert decide(c, "exclude", reason="E1").json()["reason"] == "E1"
+    assert decide(c, "exclude", reason="E9").status_code == 400
+    assert decide("none", "include").status_code == 400
+    assert stage("Screening") == "3 of 3 records"
+
+    assert {r["id"] for r in client.get(f"{base}/fulltext").json()} == {a, b}
+    assert decide(a, "include", "fulltext").status_code == 400  # not retrieved yet
+    client.post(f"{base}/pdfs?study_id={a}", content=_pdf(), headers={"content-type": "application/pdf"})
+    assert "PRISMA" in decide(a, "exclude", "fulltext").json()["error"]
+    assert decide(a, "exclude", "fulltext", reason="E1").json()["decision"] == "exclude"
+    assert client.post(f"{base}/retrieval", json={"study_id": b, "status": "not_retrieved"}).status_code == 400
+    assert client.post(f"{base}/retrieval", json={"study_id": b, "status": "not_retrieved", "reason": "No access"}).status_code == 200
+    assert next(r for r in client.get(f"{base}/fulltext").json() if r["id"] == b)["retrieval_reason"] == "No access"
+    assert stage("Full text") == "2 of 2 papers"
+    db.close()

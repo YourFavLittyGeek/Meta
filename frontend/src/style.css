@@ -37,7 +37,7 @@ header h1 { font-size: 17px; font-weight: 600; flex: 1 1 240px; overflow-wrap: a
 .columns { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 310px; }
 .columns > main { padding: 16px 20px 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 aside { background: #fff; border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 26px; }
-aside section, aside form { display: grid; gap: 8px; }
+aside section, aside nav, aside form { display: grid; gap: 8px; }
 aside h2, summary { font-size: 15px; font-weight: 600; }
 aside section:first-child h2 { font-size: 18px; }
 summary { cursor: pointer; padding: 4px 0 8px; }
@@ -48,9 +48,11 @@ progress::-moz-progress-bar { background: var(--accent); }
 .next { border-color: var(--accent); color: var(--accent); font-weight: 500; justify-content: flex-start; text-align: left; padding: 8px 14px; overflow-wrap: anywhere; }
 .ask { background: var(--ground); border-radius: 8px; padding: 12px; display: grid; gap: 10px; font-size: 14px; }
 .stages { list-style: none; }
-.stages li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; margin: 0 -8px; border-radius: 6px; }
-.stages li span:last-child { color: var(--soft); font-size: 14px; }
-.stages li[aria-current] { background: var(--tint); font-weight: 600; }
+.stages :is(a, div) { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; margin: 0 -8px; border-radius: 6px; color: inherit; text-decoration: none; }
+.stages a span:first-child { color: var(--accent); text-decoration: underline; }
+.stages span:last-child { color: var(--soft); font-size: 14px; font-weight: 400; }
+.stages a[aria-current] { background: var(--tint); font-weight: 600; }
+.stages a[aria-current] span:first-child { color: inherit; text-decoration: none; }
 dl { display: grid; gap: 6px; font-size: 14px; }
 dl div { display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
 dt { color: var(--soft); }
@@ -100,6 +102,35 @@ dd { overflow-wrap: anywhere; }
 .short { width: 68px; }
 .confirm { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
 
+.columns.with-list { grid-template-columns: 260px minmax(0, 1fr) 310px; }
+.records { padding: 16px 0 0 16px; display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.records ul { list-style: none; overflow-y: auto; flex: 1; min-height: 0; padding: 3px; }
+.records li { content-visibility: auto; contain-intrinsic-size: auto 62px; }
+.records li button { width: 100%; height: 62px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; display: grid; justify-items: start; align-content: center; text-align: left; outline-offset: -2px; }
+.records li button:hover { background: var(--tint); }
+.records li button[aria-current] { background: #fff; box-shadow: inset 0 0 0 1px var(--accent); }
+.record-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.abstract { width: 100%; max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
+.abstract h2, .paper-review h2 { font-size: 22px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+.abstract > p { font-size: 17px; line-height: 1.6; overflow-wrap: anywhere; }
+blockquote { margin: 8px 0 0; padding: 10px 14px; background: var(--tint); border-radius: 6px; }
+.decide { display: grid; gap: 10px; }
+.abstract .decide { position: sticky; bottom: 0; background: var(--ground); padding: 14px 0; border-top: 1px solid var(--line); }
+.choice { min-width: 112px; min-height: 44px; gap: 8px; font-weight: 500; }
+button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+kbd { font: inherit; font-size: 13px; font-weight: 400; min-width: 20px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; opacity: .65; text-align: center; }
+.link kbd { margin-left: 6px; text-decoration: none; }
+.reasons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.reasons button { gap: 8px; min-height: 36px; padding: 4px 10px; font-size: 14px; text-align: left; }
+.criteria { list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.criteria li { overflow-wrap: anywhere; }
+.paper-review { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.retrieve { display: grid; gap: 12px; justify-items: start; }
+.retrieve h3 { font-size: 16px; font-weight: 600; }
+.retrieve form { width: 100%; }
+a.button { text-decoration: none; }
+
 /* On a wide screen each column scrolls by itself, so the PDF and the next step stay in view */
 @media (min-width: 1181px) {
   .workspace { height: 100dvh; }
@@ -108,13 +139,21 @@ dd { overflow-wrap: anywhere; }
   .split { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   .pdf { position: relative; top: 0; height: auto; min-height: 0; }
   .fields { overflow-y: auto; align-content: start; padding: 3px; }
+  .with-list > main { overflow-y: auto; }
+  .paper-review .pdf { flex: 1 0 460px; }
 }
 @media (max-width: 1180px) {
   .use-quote { position: fixed; width: max-content; }
   .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns.with-list { grid-template-columns: 220px minmax(0, 1fr); }
+  .with-list > aside { grid-column: 1 / -1; }
+  .records { position: sticky; top: 0; height: 100dvh; }
   aside { border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 760px) {
+  .columns.with-list { grid-template-columns: minmax(0, 1fr); }
+  .abstract .decide { position: static; }
+  .records { position: static; height: 210px; padding: 12px 12px 0; }
   .columns > main { padding: 12px; }
   .paper-bar { flex-wrap: wrap; }
   .paper-bar > label { flex-basis: 100%; }

@@ -26,12 +26,16 @@ from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.logging_utils import redact_secrets
 from meta_engine.core.models import (
+    CanonicalStudy,
     ExtractionField,
     ExtractionValueVersion,
     FieldDataType,
     Project,
+    RetrievalStatus,
     Reviewer,
     ReviewerRole,
+    ScreeningEvent,
+    ScreeningStage,
     ScreeningVerdict,
 )
 from meta_engine.export.prisma import compute_prisma_counts
@@ -42,8 +46,16 @@ from meta_engine.pipeline.extractor import (
     record_human_verification,
     validate_extracted_cell,
 )
-from meta_engine.pipeline.fulltext import add_standalone_pdf, add_study_pdf, list_fulltext_items, resolve_pdf_path
+from meta_engine.pipeline.fulltext import (
+    add_standalone_pdf,
+    add_study_pdf,
+    decide,
+    list_fulltext_items,
+    record_retrieval,
+    resolve_pdf_path,
+)
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
+from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 
 STATIC = Path(__file__).parent / "static"
 MAX_PDF_BYTES = 200 * 1024 * 1024
@@ -116,12 +128,11 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
     protocol = db.get_latest_protocol_version(project_id)
     analyses = len(list_analysis_history(db, project_id))
     done = sum(1 for p in papers if n_fields and p["verified"] == n_fields)
-    selected = [p for p in papers if p["from_search"]]
     return [
         {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved"},
         {"name": "Search", "info": f"{counts.identified_total} records" if runs else "Not started"},
-        {"name": "Screening", "info": f"{counts.screened} of {counts.records_remaining_for_screening}" if counts.records_remaining_for_screening else "Not started"},
-        {"name": "Full text", "info": f"{counts.fulltext_assessed} decided" if selected or counts.fulltext_assessed else "Not started"},
+        {"name": "Screening", "info": f"{counts.screened} of {counts.records_remaining_for_screening} records" if counts.records_remaining_for_screening else "Not started"},
+        {"name": "Full text", "info": f"{counts.fulltext_assessed + counts.reports_not_retrieved} of {counts.reports_sought} papers" if counts.reports_sought else "Not started"},
         {"name": "Extraction", "info": f"{done} of {len(papers)} papers" if papers else "Not started"},
         {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started"},
     ]
@@ -148,6 +159,10 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "id": pid,
         "title": project.title,
         "framework": project.pico.framework,
+        "criteria": {
+            "inclusion": [{"code": c.code, "text": c.description} for c in project.criteria.inclusion],
+            "exclusion": [{"code": c.code, "text": c.description} for c in project.criteria.exclusion],
+        },
         "elements": [{"name": n, "value": v} for n, v in project.pico.elements()],
         "stages": _stages(db, pid, papers, len(fields)),
         "papers": papers,
@@ -258,6 +273,71 @@ def propose(db: Database, request: Request, body: Any) -> Any:
     return get_paper(db, request, None)
 
 
+def _record_view(study: CanonicalStudy, state: DerivedScreeningState) -> dict[str, Any]:
+    """A study with its human decision. AI proposals are kept apart, as they never count as decisions."""
+    human = state.adjudication_event or (list(state.human_events_by_reviewer.values()) or [None])[-1]
+    ai = state.ai_event
+    return {
+        "id": study.study_id, "title": study.title, "authors": study.authors, "year": study.year, "journal": study.journal,
+        "doi": study.doi, "pmid": study.pmid, "abstract": study.abstract,
+        "decision": "conflict" if state.has_disagreement else (human.decision.value if human else None),
+        "reason": human.rule_code if human else None,
+        "note": human.rationale if human else None,
+        "final": state.adjudication_event is not None,
+        "ai": {"decision": ai.decision.value, "reason": ai.rule_code, "quote": ai.evidence_quote, "why": ai.rationale} if ai else None,
+    }
+
+
+def get_screening(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    _project(db, pid)
+    events: dict[str, list[ScreeningEvent]] = {}
+    for event in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT):
+        if event.study_id:
+            events.setdefault(event.study_id, []).append(event)
+    return [_record_view(s, derive_screening_state(events.get(s.study_id, []))) for s in db.list_canonical_studies(pid)]
+
+
+def get_fulltext(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    _project(db, pid)
+    return [
+        _record_view(item.study, item.state)
+        | {
+            "report": item.report.report_id if item.report else None,
+            "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
+            "retrieval": item.retrieval.value,
+            "retrieval_reason": item.report.retrieval_reason if item.report else None,
+        }
+        for item in list_fulltext_items(db, pid)
+    ]
+
+
+def save_decision(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    _project(db, pid)
+    study_id = str(body.get("study_id"))
+    stage = ScreeningStage(body.get("stage"))
+    decision = ScreeningVerdict(body.get("decision"))
+    reason = str(body.get("reason") or "").strip()
+    if stage == ScreeningStage.FULLTEXT and decision == ScreeningVerdict.EXCLUDE and not reason:
+        raise ValueError("Choose why this paper is excluded. PRISMA reports the reasons.")
+    state = decide(
+        db, pid, str(body.get("reviewer_id")), stage, decision, study_id,
+        rule_code=reason or None, rationale=str(body.get("note") or "").strip() or None,
+    )
+    study = db.get_canonical_study(study_id)
+    assert study is not None  # decide() refuses unknown studies
+    return _record_view(study, state)
+
+
+def save_retrieval(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    _project(db, pid)
+    record_retrieval(db, pid, str(body.get("study_id")), RetrievalStatus(body.get("status")), reason=str(body.get("reason") or ""))
+    return {}
+
+
 def add_fields(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     _project(db, pid)
@@ -341,6 +421,10 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/fields", add_fields, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/pdfs", upload_pdf, "POST", "application/pdf"),
+            route(p + "/screening", get_screening),
+            route(p + "/fulltext", get_fulltext),
+            route(p + "/decisions", save_decision, "POST"),
+            route(p + "/retrieval", save_retrieval, "POST"),
             route(p + "/papers/{rid}", get_paper),
             route(p + "/papers/{rid}/pdf", get_pdf),
             route(p + "/papers/{rid}/verify", verify, "POST"),

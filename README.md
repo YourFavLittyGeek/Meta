@@ -43,7 +43,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 # Launch Streamlit GUI (8 tabs)
 .venv/bin/streamlit run meta_engine/ui/app.py
 
-# New browser app: extraction with the PDF beside the values (http://127.0.0.1:8600)
+# New browser app: screening, full-text review and extraction (http://127.0.0.1:8600)
 .venv/bin/meta-engine app
 
 # Headless CLI examples
@@ -89,7 +89,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 ### New browser app
 
-`meta-engine app` runs only on this computer and works on the same database as the Streamlit GUI, so both can be used side by side. It covers extraction so far; use the Streamlit GUI for the other steps. The built app is committed in `meta_engine/web/static`, so Node.js is only needed to change it:
+`meta-engine app` runs only on this computer and works on the same database as the Streamlit GUI, so both can be used side by side. It covers screening, full-text review and extraction; use the Streamlit GUI for the other steps. Screening shortcuts: `I` include, `U` unsure, `E` exclude, `1`-`9` exclude for a listed reason, `B` back to the last record. The built app is committed in `meta_engine/web/static`, so Node.js is only needed to change it:
 
 ```bash
 cd frontend && npm ci && npm run build   # rebuilds meta_engine/web/static
