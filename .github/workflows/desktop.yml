@@ -1,6 +1,6 @@
 name: Desktop apps
 
-# A version tag (v0.2.0) publishes a release. Other pushes only build and check.
+# A version tag (v1.1.0) publishes a release. Other pushes only build and check.
 on:
   push:
     tags: ["v*"]
@@ -142,5 +142,8 @@ jobs:
         with: { path: files, pattern: "META-*", merge-multiple: true }
       - run: |
           (cd files && sha256sum META-* > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" files/* --title "META ${GITHUB_REF_NAME#v}" --notes-file packaging/RELEASE_NOTES.md --prerelease
+          # A release made on the website already exists and only needs the files
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --prerelease --title "META ${GITHUB_REF_NAME#v}" --notes ""
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md
         env: { GH_TOKEN: "${{ github.token }}" }
