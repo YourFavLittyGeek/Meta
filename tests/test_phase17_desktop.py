@@ -164,3 +164,12 @@ def test_the_program_is_checked_and_a_download_goes_on(client, ollama, tmp_path,
     assert ollama.ranges == [None, "bytes=20-"]
     assert (tmp_path / "local-ai" / "ollama" / "ollama").read_bytes() == b"prog"
     assert [p.name for p in (tmp_path / "local-ai").iterdir()] == ["ollama"]
+
+
+def test_the_window_fits_a_small_screen():
+    from types import SimpleNamespace as Screen
+
+    from meta_engine.desktop import _fit
+
+    assert _fit([Screen(width=1366, height=768)]) == (1326, 658)
+    assert _fit([Screen(width=2560, height=1440)]) == _fit([]) == (1360, 880)

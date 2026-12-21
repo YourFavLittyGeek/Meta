@@ -53,6 +53,13 @@ def _socket():
     raise RuntimeError("META could not open a local address.")
 
 
+def _fit(screens) -> tuple[int, int]:
+    """Room for the PDF beside the values, but never larger than a small laptop's screen."""
+    if not screens:
+        return 1360, 880
+    return max(420, min(1360, int(screens[0].width) - 40)), max(560, min(880, int(screens[0].height) - 110))
+
+
 def _watch(app, seen: threading.Event):
     """For the build check: notices when the page's own code runs, since that is what asks for the projects."""
 
@@ -99,7 +106,8 @@ def main() -> int:
         import webview
 
         webview.settings["ALLOW_DOWNLOADS"] = True
-        window = webview.create_window(TITLE, url, width=1360, height=880, min_size=(420, 560), background_color="#000000", text_select=True)
+        width, height = _fit(webview.screens)
+        window = webview.create_window(TITLE, url, width=width, height=height, min_size=(420, 560), background_color="#000000", text_select=True)
         window.events.closing += local_ai.stop_program  # quitting from the Mac menu ends the process without coming back here
         webview.start(_check if check else None, (window, seen) if check else None, private_mode=False, storage_path=str(folder / "window"))
     except Exception as exc:  # no usable web view: the app still works in the browser
