@@ -154,3 +154,11 @@ def test_find_exact_quote() -> None:
     assert find_exact_quote("The e\ufb03cacy was  5 of\n10.", "efficacy was5 of 10") == "e\ufb03cacy was  5 of\n10"
     assert find_exact_quote("5 of 10", "5 of 11") is None
     assert find_exact_quote("5 of 10", " ") is None
+
+
+def test_fields_keep_the_order_they_were_added(web) -> None:
+    client, _, pid, rid, *_ = web
+    for n in range(5):
+        client.post(f"/api/projects/{pid}/fields", json={"outcome": f"O{n}", "outcome_type": "proportion"})
+    labels = [f["label"] for f in client.get(f"/api/projects/{pid}/papers/{rid}").json()["fields"]]
+    assert labels == ["Events", "Total"] * 6

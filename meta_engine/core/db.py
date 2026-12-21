@@ -1509,7 +1509,7 @@ class Database:
 
     def list_extraction_fields(self, project_id: str) -> list[ExtractionField]:
         rows = self.conn.execute(
-            "SELECT * FROM extraction_fields WHERE project_id = ? ORDER BY field_id ASC",
+            "SELECT * FROM extraction_fields WHERE project_id = ? ORDER BY rowid ASC",
             (project_id,),
         ).fetchall()
         return [
