@@ -22,6 +22,7 @@ from meta_engine.core.models import (
     Criteria,
     PICO,
     Project,
+    RetrievalStatus,
     Reviewer,
     ReviewerRole,
     ScreeningStage,
@@ -58,6 +59,7 @@ from meta_engine.pipeline.extractor import (
     extract_report_data,
     record_human_verification,
 )
+from meta_engine.pipeline.fulltext import add_study_pdf, record_retrieval
 from meta_engine.pipeline.pdf_parser import PDFProcessingError, inspect_pdf, parse_pdf
 from meta_engine.analysis import (
     EffectMeasure,
@@ -72,6 +74,7 @@ from meta_engine.analysis import (
     run_meta_analysis,
     save_analysis_result,
 )
+from meta_engine.analysis.dataset import build_study_inputs, guess_field_map
 from meta_engine.pipeline.screener import (
     derive_screening_state,
     get_screening_history,
@@ -122,6 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--i", default="", help="Intervention terms.")
     p_create.add_argument("--c", default="", help="Comparison terms.")
     p_create.add_argument("--o", default="", help="Outcome terms.")
+    p_create.add_argument("--framework", choices=["pico", "cocopop"], default="pico", help="cocopop: prevalence questions.")
+    p_create.add_argument("--condition", default="", help="Condition (cocopop).")
+    p_create.add_argument("--context", default="", help="Context, e.g. country or setting (cocopop).")
     p_create.add_argument("--start-year", type=int, default=None)
     p_create.add_argument("--end-year", type=int, default=None)
 
@@ -139,6 +145,8 @@ def build_parser() -> argparse.ArgumentParser:
     pr_amend.add_argument("--i", default=None)
     pr_amend.add_argument("--c", default=None)
     pr_amend.add_argument("--o", default=None)
+    pr_amend.add_argument("--condition", default=None)
+    pr_amend.add_argument("--context", default=None)
     pr_amend.add_argument("--note", default="Protocol amendment via CLI")
 
     # queries
@@ -223,6 +231,13 @@ def build_parser() -> argparse.ArgumentParser:
     s_dec.add_argument("--stage", choices=[st.value for st in ScreeningStage], default=ScreeningStage.ABSTRACT.value)
     s_dec.add_argument("--rule-code", default=None)
     s_dec.add_argument("--rationale", default="")
+    s_ft = scr_sub.add_parser("fulltext", help="Attach a PDF or record retrieval for a study that passed abstract screening.")
+    s_ft.add_argument("--project-id", required=True)
+    s_ft.add_argument("--study-id", required=True)
+    ft_what = s_ft.add_mutually_exclusive_group(required=True)
+    ft_what.add_argument("--file", help="PDF to store with the study (marks it retrieved).")
+    ft_what.add_argument("--retrieved", action="store_true", help="Full text obtained, without storing a PDF.")
+    ft_what.add_argument("--not-retrieved", metavar="REASON", help="Full text could not be obtained.")
     s_adj = scr_sub.add_parser("adjudicate", help="Record an adjudicator decision for a study.")
     s_adj.add_argument("--project-id", required=True)
     s_adj.add_argument("--study-id", required=True)
@@ -280,7 +295,9 @@ def build_parser() -> argparse.ArgumentParser:
     an_sub = p_an.add_subparsers(dest="analyze_cmd", required=True)
     a_run = an_sub.add_parser("run", help="Run a validated meta-analysis from a JSON study-input file.")
     a_run.add_argument("--project-id", required=True)
-    a_run.add_argument("--input", required=True, help="JSON file containing list of StudyInput records.")
+    a_src = a_run.add_mutually_exclusive_group(required=True)
+    a_src.add_argument("--input", help="JSON file containing list of StudyInput records.")
+    a_src.add_argument("--from-extraction", action="store_true", help="Use included studies' extracted values; fields are matched by '<outcome name>: <label>'.")
     a_run.add_argument("--outcome-name", default="Primary Outcome")
     a_run.add_argument("--outcome-type", choices=[o.value for o in OutcomeType], required=True)
     a_run.add_argument("--measure", choices=[m.value for m in EffectMeasure], required=True)
@@ -371,6 +388,9 @@ def main(argv: list[str] | None = None) -> int:
                 title=args.title,
                 research_question=args.rq,
                 pico=PICO(
+                    framework=args.framework,
+                    condition=args.condition,
+                    context=args.context,
                     population=args.p,
                     intervention=args.i,
                     comparison=args.c,
@@ -401,6 +421,8 @@ def main(argv: list[str] | None = None) -> int:
                         "intervention": args.i,
                         "comparison": args.c,
                         "outcome": args.o,
+                        "condition": args.condition,
+                        "context": args.context,
                     }.items()
                     if v is not None
                 }
@@ -615,6 +637,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 0
             try:
+                if args.screen_cmd == "fulltext":
+                    if args.file:
+                        rep = add_study_pdf(db, args.project_id, args.study_id, Path(args.file).read_bytes())
+                    elif args.retrieved:
+                        rep = record_retrieval(db, args.project_id, args.study_id, RetrievalStatus.RETRIEVED)
+                    else:
+                        rep = record_retrieval(db, args.project_id, args.study_id, RetrievalStatus.NOT_RETRIEVED, reason=args.not_retrieved)
+                    _print_json({"report_id": rep.report_id, "retrieval_status": rep.retrieval_status.value, "pdf_path": rep.pdf_path})
+                    return 0
                 if args.screen_cmd == "decide":
                     ev, dstate = submit_human_screening_decision(
                         db,
@@ -640,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 _print_json({"event": ev.model_dump(), "state": dstate.state.value})
                 return 0
-            except ValueError as exc:
+            except (FileNotFoundError, ValueError) as exc:
                 print(json.dumps({"error": str(exc)}), file=sys.stderr)
                 return 2
 
@@ -670,8 +701,16 @@ def main(argv: list[str] | None = None) -> int:
                     re_res = reproduce_analysis(prev)
                     _print_json(re_res.model_dump())
                     return 0
-                raw_rows = json.loads(Path(args.input).read_text(encoding="utf-8"))
-                studies = [StudyInput.model_validate(row) for row in raw_rows]
+                if args.from_extraction:
+                    o_type = OutcomeType(args.outcome_type)
+                    field_map = guess_field_map(db.list_extraction_fields(args.project_id), args.outcome_name, o_type)
+                    build = build_study_inputs(db, args.project_id, args.outcome_name, o_type, field_map)
+                    for issue in build.issues:
+                        print(issue, file=sys.stderr)
+                    studies = build.studies
+                else:
+                    raw_rows = json.loads(Path(args.input).read_text(encoding="utf-8"))
+                    studies = [StudyInput.model_validate(row) for row in raw_rows]
                 cfg = MetaAnalysisConfig(
                     outcome_name=args.outcome_name,
                     outcome_type=OutcomeType(args.outcome_type),

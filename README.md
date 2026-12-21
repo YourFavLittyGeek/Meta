@@ -40,11 +40,12 @@ Copy `.env.example` to `.env` if customizing defaults. Do **not** commit `.env` 
 Both interfaces share the exact same underlying engines and `meta_engine/core/services.py` layer (zero direct SQL writes in UI code).
 
 ```bash
-# Launch Streamlit GUI (7 tabs)
+# Launch Streamlit GUI (8 tabs)
 .venv/bin/streamlit run meta_engine/ui/app.py
 
 # Headless CLI examples
 .venv/bin/meta-engine project create --title "My Review" --rq "Does X reduce Y?" --p "adults" --i "drug X"
+.venv/bin/meta-engine project create --title "Prevalence" --framework cocopop --condition "hypertension" --context "Egypt" --p "adults"
 .venv/bin/meta-engine project inspect --project-id <id>
 .venv/bin/meta-engine protocol versions --project-id <id>
 .venv/bin/meta-engine queries --project-id <id> --detailed
@@ -54,10 +55,13 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 .venv/bin/meta-engine reviewer add --project-id <id> --name "Dr. A" --role reviewer_a
 .venv/bin/meta-engine screen status --project-id <id>
 .venv/bin/meta-engine screen decide --project-id <id> --study-id <sid> --reviewer-id <rid> --decision include
+.venv/bin/meta-engine screen fulltext --project-id <id> --study-id <sid> --file paper.pdf
+.venv/bin/meta-engine screen fulltext --project-id <id> --study-id <sid> --not-retrieved "No library access"
 .venv/bin/meta-engine pdf inspect --file paper.pdf
 .venv/bin/meta-engine extract verify --project-id <id> --report-id <rid> --field-id <fid> --reviewer-id <rev> --value 120 --quote "n=120" --page 2
 .venv/bin/meta-engine prisma --project-id <id> --json prisma.json --svg prisma.svg
 .venv/bin/meta-engine analyze run --project-id <id> --input studies.json --outcome-type binary --measure OR --estimator REML --out-dir out/
+.venv/bin/meta-engine analyze run --project-id <id> --from-extraction --outcome-name "HTN" --outcome-type proportion --measure PLOGIT --out-dir out/
 .venv/bin/meta-engine analyze history --project-id <id>
 .venv/bin/meta-engine analyze reproduce --project-id <id> --analysis-id <aid>
 .venv/bin/meta-engine export --project-id <id> --out-dir data/exports
@@ -70,11 +74,11 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 ## 3. Core Workflow Summary
 
-1. **Project & Protocol Versioning:** Immutable `protocol_versions` preserve PICO, inclusion/exclusion rules, and amendment notes. Changes always create a new version.
+1. **Project & Protocol Versioning:** Immutable `protocol_versions` preserve PICO, inclusion/exclusion rules, and amendment notes. Changes always create a new version. Prevalence questions use condition, context and population (CoCoPop); context is left out of generated searches because abstracts often omit it.
 2. **Search & File Import:** PubMed (recursive `[dp]` splitting above 9,999 hits), OpenAlex (cursor pagination + inverted-index reconstruction), gated Scopus/WoS/Embase (multi-page pagination, bounded retries, loop guards), and `.ris`/`.nbib`/`.csv`/`.xlsx` imports. Partial/capped runs are explicitly labeled `partial` (`is_partial=True`), never `complete`.
 3. **Deduplication:** Deterministic ordering; exact passes (`doi` → `pmid` → `scopus_eid` → `wos_ut`) run before fuzzy matching (`fuzzy_title_year_author`, `0–100` RapidFuzz scale). Fuzzy auto-merge is blocked on conflicting DOIs/PMIDs and respects rejected pairs. Merges are reviewable and reversible via `record_report_links` (`is_active=0`) and append-only `audit_events`.
 4. **Dual Screening & Adjudication:** AI proposals are kept strictly separate from human decisions and never count as completed human screening. Independent Reviewer A/B decisions detect disagreements and route to formal adjudication.
-5. **PDF Parsing, OCR & Extraction Verification:** Built-in `pypdf` classifies `text_based`, `scanned`, `mixed`, `corrupt`, `encrypted`, and partial page failures. Extraction validates types, finite bounds, enums, strict `YYYY-MM-DD` dates, semicolon-preferred lists, page numbers, and verbatim quotes (`>= 3` alnum chars). Human-verified values are never overwritten or downgraded by AI reruns.
+5. **PDF Parsing, OCR & Extraction Verification:** Built-in `pypdf` classifies `text_based`, `scanned`, `mixed`, `corrupt`, `encrypted`, and partial page failures. Extraction validates types, finite bounds, enums, strict `YYYY-MM-DD` dates, semicolon-preferred lists, page numbers, and verbatim quotes (`>= 3` alnum chars). Human-verified values are never overwritten or downgraded by AI reruns. PDFs are stored with their study. "Add the fields an outcome needs" creates fields named `<outcome>: <label>`, which the analysis then fills from extracted values without a JSON file.
 6. **PRISMA 2020 Reporting:** Event-based accounting strictly separates **Records**, **Reports**, and **Studies**. Pending/AI-only records never count as screened; unretrieved reports never count as assessed. Exports dynamic non-truncating SVG and JSON atomically.
 7. **Statistical Meta-Analysis:** Supports binary (`OR`, `RR`, `RD`), continuous (`MD`, `SMD`, Hedges' `g`), time-to-event (`HR`), and single-arm outcomes (proportions via binomial GLMM, logit, or Freeman-Tukey; means), with 95% prediction intervals; inverse-variance Fixed-Effect (`FE`), DerSimonian–Laird (`DL`), and exact `REML` random-effects models; Cochran's `Q`, `τ²`, `I²`, `H²`; subgroup interaction (`Q_between`); leave-one-out, estimator, and risk-of-bias sensitivity analyses; safeguarded Egger's regression & two-sided iterative Duval–Tweedie `L0` trim-and-fill (`k >= 10` minimum); deterministic SVG forest/funnel plots; atomic JSON/CSV/XLSX/SVG exports; and immutable reproducibility snapshots.
 
@@ -85,6 +89,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 - SQLite database runs in WAL mode with `PRAGMA foreign_keys = ON`, `busy_timeout`, and versioned migrations via `PRAGMA user_version`.
 - Always create a verified backup before upgrades or manual restores (`meta-engine db backup --out ...`).
 - `restore` verifies the backup's `PRAGMA integrity_check` and `foreign_key_check`, refuses to overwrite an existing database without `--yes`, creates a timestamped pre-restore safety backup, restores into a temporary file, verifies it, and atomically replaces the target file.
+- **PDFs are not part of `db backup`.** They are stored in a `pdfs/` folder next to the database file; copy that folder as well.
 
 ---
 
@@ -115,5 +120,5 @@ Analytical and textbook closed-form validation was executed in `tests/test_phase
 - **Phase 7 LOW #2:** `HR` point estimate is not checked against `[ci_lower_hr, ci_upper_hr]` bounds during `StudyInput` validation.
 - **Phase 7 LOW #3:** Double-all `RR` studies receive a generic non-positive variance exclusion message rather than an RR-specific label.
 - **Phase 7 LOW #4:** Reproduced analyses via `reproduce_analysis()` do not record a `reproduced_from_analysis_id` link.
-- **PRISMA retrieval:** when PRISMA counts screened (`canonical_studies`) items, every study selected for full text is reported as retrieved, because retrieval is not yet recorded in the GUI or CLI.
+- **One row per paper:** two papers reporting the same trial are not combined, so exclude one of them or its participants are counted twice in the analysis.
 - **Phase 4 LOW:** `classify_value_state` intercepts `"unknown"` / `"N/A"` before checking `allowed_values`.

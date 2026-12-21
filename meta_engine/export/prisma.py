@@ -459,40 +459,52 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
 
     selected_for_retrieval = len(selected_ids)
     excluded_reasons: Counter[str] = Counter()
+    not_retrieved_reasons: Counter[str] = Counter()
     excluded_fulltext = 0
     included_final = 0
     pending_fulltext = 0
+    reports_not_retrieved = 0
+    reports_pending_retrieval = 0
+    study_reports = db.map_study_reports(project_id)
 
     for sid in selected_ids:
-        ft_ev = ft_events.get(sid, [])
         ft_dec = ft_legacy.get(sid)
-        if ft_ev:
-            derived_ft = derive_screening_state(ft_ev)
+        derived_ft = derive_screening_state(ft_events.get(sid, []))
+        verdict: ScreeningVerdict | None = None
+        rule_code: str | None = None
+        human_reviewed = bool(derived_ft.human_events_by_reviewer or derived_ft.adjudication_event)
+        if ft_events.get(sid):
             if derived_ft.state in _COMPLETED_EXCLUDE_STATES:
-                excluded_fulltext += 1
-                reason = (derived_ft.effective_rule_code or "").strip() or "UNSPECIFIED"
-                if reason == "UNSPECIFIED":
-                    warnings.append(f"Full-text excluded study '{sid}' is missing exclusion rule_code.")
-                excluded_reasons[reason] += 1
+                verdict, rule_code = ScreeningVerdict.EXCLUDE, derived_ft.effective_rule_code
             elif derived_ft.state in _COMPLETED_INCLUDE_STATES:
-                included_final += 1
-            else:
-                pending_fulltext += 1
+                verdict = ScreeningVerdict.INCLUDE
         elif ft_dec is not None and ft_dec.human_decision is not None:
-            if ft_dec.human_decision == ScreeningVerdict.EXCLUDE:
-                excluded_fulltext += 1
-                reason = (ft_dec.human_rule_code or "").strip() or "UNSPECIFIED"
-                if reason == "UNSPECIFIED":
-                    warnings.append(f"Full-text excluded study '{sid}' is missing exclusion rule_code.")
-                excluded_reasons[reason] += 1
-            elif ft_dec.human_decision == ScreeningVerdict.INCLUDE:
-                included_final += 1
-            else:
-                pending_fulltext += 1
-        else:
+            human_reviewed = True
+            verdict, rule_code = ft_dec.human_decision, ft_dec.human_rule_code
+
+        rep = study_reports.get(sid)
+        retrieval = rep.retrieval_status if rep else RetrievalStatus.NOT_SOUGHT
+        if retrieval == RetrievalStatus.NOT_RETRIEVED:
+            if human_reviewed:
+                errors.append(f"Contradictory data: study '{sid}' is marked not retrieved but has a full-text decision.")
+            reports_not_retrieved += 1
+            not_retrieved_reasons[(rep.retrieval_reason or "").strip() or "UNSPECIFIED"] += 1  # type: ignore[union-attr]
+        elif verdict == ScreeningVerdict.EXCLUDE:
+            excluded_fulltext += 1
+            reason = (rule_code or "").strip() or "UNSPECIFIED"
+            if reason == "UNSPECIFIED":
+                warnings.append(f"Full-text excluded study '{sid}' is missing exclusion rule_code.")
+            excluded_reasons[reason] += 1
+        elif verdict == ScreeningVerdict.INCLUDE:
+            included_final += 1
+        elif human_reviewed or retrieval == RetrievalStatus.RETRIEVED:
             pending_fulltext += 1
+        else:
+            reports_pending_retrieval += 1
 
     fulltext_assessed = excluded_fulltext + included_final
+    # A full-text decision implies the paper was read, even in projects that predate retrieval tracking
+    reports_retrieved = fulltext_assessed + pending_fulltext
     if identified_total != sum(identified_per_db.values()):
         errors.append("identified_total != sum(identified_per_db)")
     if identified_total - duplicates_removed != records_remaining:
@@ -510,10 +522,10 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
             f"excluded_abstract ({excluded_abstract}) + selected_for_retrieval ({selected_for_retrieval}) "
             f"!= screened ({screened})"
         )
-    if fulltext_assessed + pending_fulltext != selected_for_retrieval:
+    if reports_retrieved + reports_not_retrieved + reports_pending_retrieval != selected_for_retrieval:
         errors.append(
-            f"fulltext_assessed ({fulltext_assessed}) + pending_fulltext ({pending_fulltext}) "
-            f"!= reports_sought ({selected_for_retrieval})"
+            f"reports_retrieved ({reports_retrieved}) + reports_not_retrieved ({reports_not_retrieved}) "
+            f"+ reports_pending_retrieval ({reports_pending_retrieval}) != reports_sought ({selected_for_retrieval})"
         )
     if sum(excluded_reasons.values()) != excluded_fulltext:
         errors.append("sum(excluded_fulltext_by_reason) != excluded_fulltext")
@@ -523,6 +535,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
         reconciles
         and pending_abstract == 0
         and ai_only_abstract == 0
+        and reports_pending_retrieval == 0
         and pending_fulltext == 0
         and incomplete_runs == 0
         and not warnings
@@ -551,10 +564,10 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
         excluded_abstract=excluded_abstract,
         selected_for_retrieval=selected_for_retrieval,
         reports_sought=selected_for_retrieval,
-        reports_retrieved=selected_for_retrieval,
-        reports_not_retrieved=0,
-        reports_pending_retrieval=0,
-        not_retrieved_by_reason={},
+        reports_retrieved=reports_retrieved,
+        reports_not_retrieved=reports_not_retrieved,
+        reports_pending_retrieval=reports_pending_retrieval,
+        not_retrieved_by_reason=dict(sorted(not_retrieved_reasons.items())),
         fulltext_assessed=fulltext_assessed,
         pending_fulltext=pending_fulltext,
         excluded_fulltext=excluded_fulltext,

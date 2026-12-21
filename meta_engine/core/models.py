@@ -128,10 +128,13 @@ class ReportStudyRelationship(str, Enum):
 
 
 class PICO(BaseModel):
-    """Structured PICO protocol definition."""
+    """Structured review question: PICO, or CoCoPop (condition, context, population) for prevalence."""
 
     model_config = ConfigDict(extra="ignore")
 
+    framework: Literal["pico", "cocopop"] = "pico"
+    condition: str = ""
+    context: str = ""
     population: str = ""
     intervention: str = ""
     comparison: str = ""
@@ -139,6 +142,17 @@ class PICO(BaseModel):
     study_design: str = ""
     start_year: int | None = None
     end_year: int | None = None
+
+    def elements(self) -> list[tuple[str, str]]:
+        """Labelled question elements for the chosen framework, in reading order."""
+        if self.framework == "cocopop":
+            return [("Condition", self.condition), ("Context", self.context), ("Population", self.population)]
+        return [
+            ("Population", self.population),
+            ("Intervention", self.intervention),
+            ("Comparison", self.comparison),
+            ("Outcome", self.outcome),
+        ]
 
 
 class Criterion(BaseModel):

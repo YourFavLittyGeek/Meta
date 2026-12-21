@@ -468,6 +468,35 @@ def _ensure_report_for_record(db: Database, project_id: str, rec: RawRecord) -> 
     return report
 
 
+def ensure_report_for_study(db: Database, project_id: str, study_id: str) -> Report:
+    """The report that holds a screened study's PDF and extracted values, created on first use."""
+    existing = db.map_study_reports(project_id).get(study_id)
+    if existing is not None:
+        return existing
+    entries = [e for e in db.list_dedup_log(project_id) if e.canonical_study_id == study_id]
+    if not entries:
+        raise ValueError(f"Study '{study_id}' has no source record in project '{project_id}'.")
+    entries.sort(key=lambda e: e.match_method != "primary")
+    return _ensure_report_for_record(db, project_id, _get_project_raw_record(db, project_id, entries[0].raw_id))
+
+
+def _report_progress(db: Database, project_id: str, raw_id: str) -> tuple[bool, int, bool]:
+    """How much work a record's report already holds, so a merge keeps the richer one."""
+    row = db.conn.execute(
+        """
+        SELECT r.retrieval_status,
+               (SELECT COUNT(*) FROM extraction_value_versions v
+                WHERE v.report_id = r.report_id AND v.is_human_verified = 1) AS verified
+        FROM record_report_links l JOIN reports r ON r.report_id = l.report_id
+        WHERE l.project_id = ? AND l.raw_id = ? AND l.is_active = 1
+        """,
+        (project_id, raw_id),
+    ).fetchone()
+    if row is None:
+        return (False, 0, False)
+    return (row["retrieval_status"] == "retrieved", row["verified"], row["retrieval_status"] == "not_retrieved")
+
+
 def confirm_duplicate_pair(
     db: Database,
     project_id: str,
@@ -486,6 +515,8 @@ def confirm_duplicate_pair(
 
     pair_key = _canonical_pair_key(raw_id_a, raw_id_b)
     primary, secondary = (rec_a, rec_b) if _deterministic_record_sort_key(rec_a) <= _deterministic_record_sort_key(rec_b) else (rec_b, rec_a)
+    if _report_progress(db, project_id, secondary.raw_id) > _report_progress(db, project_id, primary.raw_id):
+        primary, secondary = secondary, primary
     target_report = _ensure_report_for_record(db, project_id, primary)
 
     with db.transaction():

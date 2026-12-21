@@ -233,8 +233,12 @@ def validate_query_syntax(query: str) -> QueryValidationResult:
 
 
 def _pico_groups(pico: PICO) -> list[list[str]]:
-    """Collect non-empty concept groups from PICO fields."""
-    raw_fields = [
+    """Collect non-empty concept groups from the question.
+
+    Prevalence searches use condition and population only: context (place, setting) is
+    often missing from abstracts, so requiring it would lose eligible studies.
+    """
+    raw_fields = [pico.condition, pico.population, pico.study_design] if pico.framework == "cocopop" else [
         pico.population,
         pico.intervention,
         pico.comparison,
@@ -250,6 +254,8 @@ def _pico_groups(pico: PICO) -> list[list[str]]:
 
 
 def _pico_summary(pico: PICO) -> str:
+    if pico.framework == "cocopop":
+        return " | ".join(f"{name}={value}" for name, value in pico.elements() if value.strip())
     parts = [
         f"P={pico.population}" if pico.population.strip() else "",
         f"I={pico.intervention}" if pico.intervention.strip() else "",

@@ -810,6 +810,25 @@ class Database:
             created_at=row["created_at"],
         )
 
+    def map_study_reports(self, project_id: str) -> dict[str, Report]:
+        """The report behind each screened study, preferring one whose retrieval has been recorded."""
+        rows = self.conn.execute(
+            """
+            SELECT d.canonical_study_id AS screened_study_id, r.* FROM dedup_log d
+            JOIN record_report_links l ON l.raw_id = d.raw_id AND l.is_active = 1
+            JOIN reports r ON r.report_id = l.report_id
+            WHERE d.project_id = ?
+            ORDER BY CASE r.retrieval_status
+                WHEN 'retrieved' THEN 0 WHEN 'not_retrieved' THEN 1 WHEN 'sought' THEN 2 ELSE 3 END,
+                r.created_at, r.report_id
+            """,
+            (project_id,),
+        ).fetchall()
+        out: dict[str, Report] = {}
+        for row in rows:
+            out.setdefault(row["screened_study_id"], self._row_to_report(row))
+        return out
+
     def link_record_to_report(
         self, link: RecordReportLink, *, actor_reviewer_id: str | None = None
     ) -> RecordReportLink:
