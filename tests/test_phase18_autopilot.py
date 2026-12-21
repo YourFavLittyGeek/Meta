@@ -221,7 +221,7 @@ def test_wrong_paper_is_recognised() -> None:
 
 
 def test_formulas_are_not_run_by_a_spreadsheet() -> None:
-    assert autopilot._cell("=HYPERLINK(1)") == "'=HYPERLINK(1)" and autopilot._cell("-3.5") == "-3.5"
+    assert autopilot._cell("=HYPERLINK(1)") == "'=HYPERLINK(1)" and autopilot._cell("-3.5") == "-3.5" and autopilot._cell("") == ""
 
 
 def _client(monkeypatch, address="93.184.216.34"):

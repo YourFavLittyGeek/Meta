@@ -91,7 +91,7 @@ export function Auto(props: ViewProps) {
           )}
           {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}
           {!state && !error && <p className="muted">Loading…</p>}
-          {state && !running && state.duplicates > 0 && shown === current && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
+          {state && !running && state.duplicates > 0 && shown !== 'search' && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
           {state && Body && !(running && shown === 'search') && (
             <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
           )}

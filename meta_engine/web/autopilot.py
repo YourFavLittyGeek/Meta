@@ -477,7 +477,7 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         "step": step,
         "records": records,
         # Slow for large searches, so not while the page is asking every second
-        "duplicates": find_open_duplicate_studies(db, pid)[1] if records and not running and step in ("screen", "papers") else 0,
+        "duplicates": find_open_duplicate_studies(db, pid)[1] if records and not running and step != "table" else 0,
         "waiting": sum(1 for r in undecided if r["ai"] is None),
         "papers": papers,
         "field_count": len(fields),
@@ -635,7 +635,7 @@ def get_table(db: Database, request: Request, body: Any) -> Any:
 
 def _cell(text: Any) -> Any:
     # Text from a paper must not run as a formula when a spreadsheet opens the file
-    return f"'{text}" if isinstance(text, str) and text[:1] in "=+-@\t\r" and not re.fullmatch(r"[+-]?[\d.,]+%?", text) else text
+    return f"'{text}" if isinstance(text, str) and text.startswith(("=", "+", "-", "@", "\t", "\r")) and not re.fullmatch(r"[+-]?[\d.,]+%?", text) else text
 
 
 def get_table_file(db: Database, request: Request, body: Any) -> Response:

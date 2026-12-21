@@ -186,7 +186,7 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
         if check.value_state != ValueState.PRESENT:
             status, note = "check", "The AI did not find this in the paper."
         elif validate_extracted_cell(field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number).normalized_value is None:
-            status, note = "problem", "This value is not the right type for the field."
+            status, note = "problem", "This must be a number and nothing else." if field.data_type in _NUMERIC else "This value is not the right type for the field."
         elif not (check.quote_verified and check.page_verified):
             status, note = "problem", "The quote is not on that page word for word."
         elif field.data_type in _NUMERIC and float(check.normalized_value or "nan") not in _numbers(value.source_quote or ""):
