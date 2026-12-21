@@ -6,6 +6,8 @@ META for Mac and Windows. Python and all libraries are inside, so there is nothi
 | Mac with an Intel processor | `META-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `META-…-Windows-Setup.exe` |
 
+**Let the AI do it:** type your question and what to collect from each paper. The AI plans, searches, screens and collects the values, and META gets the free PDFs. Add the PDFs that are not free yourself. You check and confirm each step.
+
 **The first time you open it**, your computer warns you, because the app is not signed with a paid developer certificate.
 
 - **Mac:** open the file and drag META to Applications. Open META and close the warning. Then go to System Settings, Privacy & Security, scroll down and choose **Open Anyway**.

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import { draftOf, Fields, type Draft } from './Fields'
+import { NEW, Variables } from './Plan'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -141,7 +142,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 }}
               />
             </Suspense>
-            {data && !fields.length && <div className="blank"><h2>Nothing to extract yet</h2><p>Name an outcome under "Add an outcome" in the panel. The values it needs are added here.</p></div>}
+            {data && !fields.length && <div className="blank"><h2>Nothing to extract yet</h2><p>Add an outcome or your own variables in the panel. They appear here for every paper.</p></div>}
             {data && fields.length > 0 && (
               <Fields
                 fields={fields} openId={openId} drafts={drafts} scanned={data.scanned_pages} canVerify={!!reviewerId} lastQuote={lastQuote}
@@ -171,6 +172,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
         )}
         {panel}
         <AddFields project={project} reload={reload} />
+        <AddVariables project={project} reload={reload} />
       </aside>
     </div>
   )
@@ -228,3 +230,18 @@ function AddFields({ project, reload }: { project: Project; reload: () => Promis
   )
 }
 
+/** Anything else to collect, in the reviewer's own words. */
+function AddVariables({ project, reload }: { project: Project; reload: () => Promise<unknown> }) {
+  const [rows, setRows] = useState([NEW])
+  const [error, setError] = useState('')
+  return (
+    <details>
+      <summary>Add your own variables</summary>
+      <form className="own" onSubmit={(e) => { e.preventDefault(); setError(''); api.addVariables(project.id, rows).then(() => { setRows([NEW]); return reload() }, (x) => setError(message(x))) }}>
+        <Variables rows={rows} onChange={setRows} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <button disabled={!rows.some((r) => r.name.trim())}>Add to every paper</button>
+      </form>
+    </details>
+  )
+}

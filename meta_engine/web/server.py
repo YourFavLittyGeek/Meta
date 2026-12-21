@@ -55,7 +55,7 @@ from meta_engine.pipeline.fulltext import (
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
-from meta_engine.web import analysis, appraisal, assistant, local_ai, preferences, setup
+from meta_engine.web import analysis, appraisal, assistant, autopilot, local_ai, preferences, setup
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -151,6 +151,7 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
     return {
         "id": pid,
         "title": project.title,
+        "automatic": autopilot.is_automatic(db, pid),
         "has_records": bool(db.list_search_runs(pid)),
         "framework": project.pico.framework,
         "criteria": {
@@ -184,10 +185,10 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
         )
         if check.value_state != ValueState.PRESENT:
             status, note = "check", "The AI did not find this in the paper."
-        elif check.errors and check.normalized_value is None:
+        elif validate_extracted_cell(field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number).normalized_value is None:
             status, note = "problem", "This value is not the right type for the field."
         elif not (check.quote_verified and check.page_verified):
-            status, note = "problem", "The quote was not found on that page."
+            status, note = "problem", "The quote is not on that page word for word."
         elif field.data_type in _NUMERIC and float(check.normalized_value or "nan") not in _numbers(value.source_quote or ""):
             status, note = "problem", f"{value.raw_value} does not appear in the quote."
         else:
@@ -335,6 +336,8 @@ def save_retrieval(db: Database, request: Request, body: Any) -> Any:
 def add_fields(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
+    if "variables" in body:
+        return {"created": autopilot.add_variables(db, pid, body["variables"])}
     created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), OutcomeType(body.get("outcome_type")))
     return {"created": len(created)}
 
@@ -417,7 +420,17 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/settings", preferences.save_preferences, "POST"),
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
+            route("/api/auto/plan", autopilot.plan, "POST"),
+            route("/api/auto/projects", autopilot.create, "POST"),
             route(p, get_project),
+            route(p + "/auto", autopilot.get_state),
+            route(p + "/auto/run", autopilot.run, "POST"),
+            route(p + "/auto/stop", autopilot.stop, "POST"),
+            route(p + "/auto/screening", autopilot.confirm_screening, "POST"),
+            route(p + "/auto/table", autopilot.get_table),
+            route(p + "/auto/table.csv", autopilot.get_table_file),
+            route(p + "/auto/papers/{rid}", autopilot.get_values),
+            route(p + "/auto/papers/{rid}", autopilot.confirm_values, "POST"),
             route(p + "/assistant", assistant.ask, "POST"),
             route(p + "/assistant/apply", assistant.apply, "POST"),
             route(p + "/protocol", setup.get_protocol),

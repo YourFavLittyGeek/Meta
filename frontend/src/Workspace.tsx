@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
+import { Auto } from './Auto'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
 import { Prisma } from './Prisma'
@@ -23,7 +24,7 @@ export interface ViewProps {
 }
 
 const VIEWS = {
-  Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
+  Automatic: 'auto', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
 } as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
@@ -33,6 +34,7 @@ function startView(project: Project): View {
     const match = project.stages.find((s) => s.name === name)?.info.match(/^(\d+) of (\d+)/)
     return !!match && Number(match[1]) < Number(match[2])
   }
+  if (project.automatic) return 'auto'
   if (!project.has_records) {
     if (project.papers.length || project.field_count) return 'extract'
     return project.stages.some((s) => s.name === 'Analysis' && s.info !== 'Not started') ? 'analysis' : 'search'
@@ -81,7 +83,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
-    protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
+    auto: Auto, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
   }[known]
   return (
     <div className="workspace">
@@ -105,6 +107,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
               onChanged={() => { setRevision((r) => r + 1); void reload() }}
             />
             <Reviewer project={project} id={reviewerId} onPick={setReviewer} reload={reload} />
+            {known !== 'auto' && (project.automatic || project.ai.ready) && <a className="button next" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let the AI do the steps'}</a>}
             <nav aria-label="Stages">
               <h2>Stages</h2>
               <ol className="stages">

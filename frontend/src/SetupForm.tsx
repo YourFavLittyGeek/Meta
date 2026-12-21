@@ -9,10 +9,11 @@ interface Props {
   value: Setup
   onChange: (value: Setup) => void
   full: boolean
+  automatic?: boolean
 }
 
 /** The question and rules, used both to start a project and to amend its protocol. */
-export function SetupForm({ value, onChange, full }: Props) {
+export function SetupForm({ value, onChange, full, automatic }: Props) {
   const set = (change: Partial<Setup>) => onChange({ ...value, ...change })
   return (
     <>
@@ -30,7 +31,7 @@ export function SetupForm({ value, onChange, full }: Props) {
         <>
           <p className="muted">
             Separate synonyms with commas, for example: hypertension, high blood pressure. The search finds papers with any of them.
-            {value.framework === 'cocopop' && " Context isn't searched, because abstracts often leave it out."}
+            {value.framework === 'cocopop' && (automatic ? ' In the next step you choose whether papers must name the context.' : " Context isn't searched, because abstracts often leave it out.")}
           </p>
           <div className="pair">
             <label>Published from<input inputMode="numeric" placeholder="Any year" value={value.start_year ?? ''} onChange={(e) => set({ start_year: e.target.value })} /></label>

@@ -8,6 +8,7 @@ pillow
 pydantic
 pydantic-settings
 pypdf
+fonttools
 rapidfuzz
 rispy
 starlette

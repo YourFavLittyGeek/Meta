@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, message, type Framework, type Kind, type Setup } from './api'
+import { api, message, type AutoPlan, type Framework, type Kind, type Preferences, type Setup } from './api'
+import { PlanForm } from './Plan'
 import { SetupForm } from './SetupForm'
 
 const START: Record<Kind, { name: string; info: string; view: string }> = {
@@ -33,9 +34,26 @@ export function Home() {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [wanted, setWanted] = useState('')
+  const [plan, setPlan] = useState<AutoPlan | null>(null)
+  const [ai, setAi] = useState<Preferences['ai'] | null>(null)
+  const [agreed, setAgreed] = useState(false)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     document.title = 'META'
+    api.preferences().then((p) => setAi(p.ai), () => {})
   }, [])
+  const automatic = async () => {
+    if (!text.trim() || busy || !ai?.ready || !(ai.local || agreed)) return
+    setBusy(true)
+    setError('')
+    try {
+      setPlan(await api.autoPlan(text, wanted, true))
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
   const start = async () => {
     if (!text.trim()) return
     try {
@@ -48,25 +66,32 @@ export function Home() {
   }
   return (
       <main className="home">
-        {draft ? (
+        {plan ? (
+          <PlanForm plan={plan} onChange={setPlan} onBack={() => setPlan(null)} />
+        ) : draft ? (
           <Confirm draft={draft} onChange={setDraft} onCancel={() => setDraft(null)} />
         ) : (
           <div className="ask-box">
             <h1>What do you want to work on?</h1>
-            <form onSubmit={(e) => { e.preventDefault(); void start() }}>
+            <form onSubmit={(e) => { e.preventDefault(); void automatic() }}>
               <textarea
-                autoFocus rows={3} aria-label="What do you want to work on?" value={text}
+                autoFocus rows={2} aria-label="What do you want to work on?" value={text} disabled={busy}
                 placeholder="Prevalence of hypertension among adults in Egypt"
                 onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault()
-                    void start()
-                  }
-                }}
               />
-              <button className="primary" disabled={!text.trim()}>Continue</button>
+              <label className="wanted">What to collect from each paper
+                <textarea rows={3} value={wanted} disabled={busy} placeholder="Sample size, number with hypertension, mean age, region, how blood pressure was measured" onChange={(e) => setWanted(e.target.value)} />
+              </label>
+              {ai?.ready && !ai.local && (
+                <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Send my question to Google Gemini, an outside service</label>
+              )}
+              <div className="row">
+                <button type="button" disabled={busy || !text.trim()} onClick={() => void start()}>Do it myself</button>
+                {ai && !ai.ready ? <a className="button primary" href="#/settings">Set up the AI to do it for you</a>
+                  : <button className="primary" disabled={busy || !text.trim() || !ai || !(ai.local || agreed)}>{busy ? 'Making a plan…' : 'Let the AI do it'}</button>}
+              </div>
             </form>
+            <p className="muted">The AI searches, screens, gets the free PDFs and collects the values. You confirm each step.</p>
             {error && <p className="error" role="alert">{error}</p>}
             <div className="starters">
               {(Object.keys(START) as Kind[]).map((kind) => (

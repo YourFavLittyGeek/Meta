@@ -52,7 +52,7 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
         "version": __version__,
         "folder": str(db.db_path.resolve().parent),
         # Keys never go back to the page, only whether there is one
-        "ai": {"provider": s.llm_provider, "gemini_key": bool((s.gemini_api_key or "").strip()), "model": s.ollama_screening_model},
+        "ai": {"provider": s.llm_provider, "gemini_key": bool((s.gemini_api_key or "").strip()), "model": s.ollama_screening_model, "ready": s.llm_ready, "local": s.llm_stays_local},
         "plugins": [
             {
                 "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY,

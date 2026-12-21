@@ -110,7 +110,7 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
         lines.append(f"Paper {n}{here}: {paper['title']} ({paper['year'] or 'no year'}), {state}")
     if len(papers) > MAX_PAPERS:
         lines.append(f"and {len(papers) - MAX_PAPERS} more papers")
-    lines.append(f"The reviewer is on the page: {VIEWS.get(str(body.get('view')), 'unknown')}")
+    lines.append(f"The reviewer is on the page: {(VIEWS | {'auto': 'Automatic mode'}).get(str(body.get('view')), 'unknown')}")
     return "\n".join(lines)
 
 

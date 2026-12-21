@@ -151,6 +151,23 @@ def find_exact_quote(page_text: str, selected: str) -> str | None:
     return page_text[origin[start] : origin[start + len(needle) - 1] + 1] if start >= 0 else None
 
 
+def _locate_quote(cell: GroundedFieldValue, doc: ParsedDocument) -> GroundedFieldValue:
+    """Use the paper's own wording when the quote differs only in spacing, and the page the quote is really on.
+
+    The value is never touched. A quote that is not in the paper stays as it is and fails validation.
+    """
+    quote = (cell.source_quote or "").strip()
+    if sum(ch.isalnum() for ch in quote) < 3:
+        return cell
+    exact = find_exact_quote(doc.page_text(cell.page_number) or "", quote) if cell.page_number else None
+    if exact is not None:
+        return cell.model_copy(update={"source_quote": exact})
+    if sum(ch.isalnum() for ch in quote) < 20:
+        return cell  # too short to say which page it came from
+    found = [(p.page_number, text) for p in doc.pages if (text := find_exact_quote(doc.page_text(p.page_number) or "", quote)) is not None]
+    return cell.model_copy(update={"page_number": found[0][0], "source_quote": found[0][1]}) if len(found) == 1 else cell
+
+
 def validate_extracted_cell(
     field_def: ExtractionField,
     *,
@@ -411,8 +428,10 @@ def build_extraction_prompt(
         "1. Every extracted cell MUST include `raw_value`, a verbatim `source_quote`, "
         "exact `page_number` matching the `[[PAGE N]]` marker, and `confidence` (0.0 to 1.0).\n"
         "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
-        "3. Preserve negative numbers, zeros, and false booleans verbatim.\n"
-        "4. Return ONLY valid JSON matching the requested schema.\n\n"
+        "3. `source_quote` is ONE unbroken passage of the document. Never join separate sentences or add '...'.\n"
+        "4. Unless a field asks for one group, take the value for the whole study. If only separate groups are reported, use null.\n"
+        "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
+        "6. Return ONLY valid JSON matching the requested schema.\n\n"
         "EXTRACTION SCHEMA:\n"
         + "\n".join(schema_lines)
         + "\n\nFULL-TEXT DOCUMENT:\n"
@@ -509,7 +528,7 @@ def extract_report_data(
                             preserved_verified.append(field_def.name)
                     continue
 
-                cell = GroundedFieldValue.model_validate(parsed_payload[key])
+                cell = _locate_quote(GroundedFieldValue.model_validate(parsed_payload[key]), parsed_doc)
                 val_res = validate_extracted_cell(
                     field_def,
                     raw_value=cell.raw_value,

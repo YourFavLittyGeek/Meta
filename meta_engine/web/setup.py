@@ -145,6 +145,16 @@ def _pending_pairs(db: Database, project: Project) -> dict[str, Any]:
     return {"total": total, "pairs": [{"score": round(score), "a": view(a), "b": view(b)} for score, a, b in pairs]}
 
 
+def _in_place(pico: PICO, source: SourceDB, query: str) -> str | None:
+    """The search limited to papers naming the place. It finds fewer papers, so it is offered as a choice."""
+    places = [p.replace('"', "").strip() for p in pico.context.split(",") if p.strip()] if pico.framework == "cocopop" else []
+    if not places or not query or source not in (SourceDB.PUBMED, SourceDB.OPENALEX):
+        return None
+    # Authors' addresses often name the country when the abstract does not
+    words = [f'"{p}"{tag}' for p in places for tag in (("[tiab]", "[ad]") if source == SourceDB.PUBMED else ("",))]
+    return f"({' OR '.join(words)}) AND {query}"
+
+
 def get_search(db: Database, request: Request, body: Any) -> Any:
     project = require_project(db, request.path_params["pid"])
     active = get_settings().active_api_connectors()
@@ -155,12 +165,14 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
     if len(records) > len(db.list_dedup_log(project.project_id)):
         deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
     return {
+        "place": project.pico.context if project.pico.framework == "cocopop" else "",
         "sources": [
             {
                 "id": s.value,
                 "online": bool(active.get(s.value)),
                 "cap": KEYLESS_PREVIEW_LIMIT if s == SourceDB.OPENALEX and not (get_settings().openalex_api_key or "").strip() else None,
                 "query": build_query_translation(project.pico, s, include_controlled_vocab=False).translated_query,
+                "in_place": _in_place(project.pico, s, build_query_translation(project.pico, s, include_controlled_vocab=False).translated_query),
                 "last_query": next((r.query_string for r in reversed(runs) if r.source_db == s and r.method == SearchMethod.API), None),
             }
             for s in SourceDB

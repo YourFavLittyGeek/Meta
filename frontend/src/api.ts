@@ -69,6 +69,7 @@ export interface Project {
   criteria: { inclusion: Criterion[]; exclusion: Criterion[] }
   elements: { name: string; value: string }[]
   has_records: boolean
+  automatic: boolean
   stages: { name: string; info: string }[]
   papers: Paper[]
   field_count: number
@@ -105,7 +106,8 @@ export interface RawRecord {
 }
 
 export interface SearchData {
-  sources: { id: string; online: boolean; cap: number | null; query: string; last_query: string | null }[]
+  sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
+  place: string
   runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
   records: number
   studies: number
@@ -204,7 +206,7 @@ export interface ProjectSummary {
 export interface Preferences {
   version: string
   folder: string
-  ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string }
+  ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string; ready: boolean; local: boolean }
   plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; has_key: boolean }[]
 }
 
@@ -220,6 +222,54 @@ export interface LocalAi {
   memory_gb: number | null
   free_bytes: number
   job: { running: boolean; step: string; done: number; total: number; error: string }
+}
+
+export interface AutoVariable {
+  name: string
+  type: string
+  description: string
+  unit: string
+  options: string
+}
+
+export interface AutoPlan {
+  title: string
+  setup: Setup
+  outcomes: { name: string; type: string }[]
+  variables: AutoVariable[]
+}
+
+export interface AutoPaper {
+  id: string
+  key: string | null
+  title: string
+  year: number | null
+  doi: string | null
+  pmid: string | null
+  has_pdf: boolean
+  retrieval: FullText['retrieval']
+  read: boolean
+  failed: string | null
+  verified: number
+  decision: Verdict | null
+}
+
+export interface AutoState {
+  step: 'search' | 'screen' | 'papers' | 'values' | 'table'
+  records: StudyRecord[]
+  waiting: number
+  duplicates: number
+  papers: AutoPaper[]
+  field_count: number
+  job: { running: boolean; kind: string; step: string; done: number; total: number; error: string }
+}
+
+/** `ready` says what confirming records: the value, that the paper lacks it, or nothing yet. */
+export type AutoField = Field & { ready: 'value' | 'absent' | '' }
+
+export interface AutoTable {
+  fields: string[]
+  rows: { key: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -247,6 +297,19 @@ export const api = {
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
+  autoPlan: (text: string, variables: string, consent: boolean) => post<AutoPlan>('/api/auto/plan', { text, variables, consent }),
+  autoCreate: (body: object) => post<{ id: string }>('/api/auto/projects', body),
+  auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
+  autoRun: (pid: string, what: 'search' | 'screen' | 'pdfs' | 'read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
+  autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>
+    post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions }),
+  autoValues: (pid: string, key: string) => request<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`),
+  autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>) =>
+    post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen }),
+  autoTable: (pid: string) => request<AutoTable>(`${project(pid)}/auto/table`),
+  autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
+  addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
   preferences: () => request<Preferences>('/api/settings'),
   savePreferences: (body: object) => post<Preferences>('/api/settings', body),
   localAi: () => request<LocalAi>('/api/local-ai'),

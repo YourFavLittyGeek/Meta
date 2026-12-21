@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, type AutoTable, type SearchData, type StudyRecord, type Verdict } from './api'
+import { Upload } from './Upload'
+import type { ViewProps } from './Workspace'
+
+const STEPS = [['search', 'Search'], ['screen', 'Screening'], ['papers', 'PDFs'], ['values', 'Values'], ['table', 'Table']] as const
+type Step = AutoState['step']
+
+interface StepProps extends ViewProps {
+  state: AutoState
+  /** Runs a request that returns the new state, and shows what went wrong */
+  act: (call: () => Promise<AutoState>) => Promise<void>
+  refresh: () => Promise<void>
+  busy: boolean
+  agreed: boolean
+  consent: React.ReactNode
+}
+
+/** The AI does a step, then this page waits until the reviewer has confirmed it. */
+export function Auto(props: ViewProps) {
+  const { project, itemKey, open, reload, panel, revision, reviewerId } = props
+  const [state, setState] = useState<AutoState | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const pid = project.id
+  const take = useCallback((s: AutoState) => {
+    setState(s)
+    setError('')
+  }, [])
+  const refresh = useCallback(() => api.auto(pid).then(take, (e) => setError(message(e))), [pid, take])
+  useEffect(() => void refresh(), [refresh, revision])
+
+  const running = state?.job.running ?? false
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => void refresh(), 1500)
+    return () => {
+      clearInterval(timer)
+      void reload() // the stages in the panel, once the work has ended
+    }
+  }, [running, refresh, reload])
+
+  const current = state?.step
+  const shown = (STEPS.find(([id]) => id === itemKey)?.[0] ?? current) as Step | undefined
+  // When a step is finished, move on to the next one
+  const before = useRef(current)
+  useEffect(() => {
+    if (current && before.current && before.current !== current) open(current, true)
+    before.current = current
+  }, [current, open])
+
+  const act = async (call: () => Promise<AutoState>) => {
+    setBusy(true)
+    setError('')
+    try {
+      take(await call())
+      void reload()
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const reached = STEPS.findIndex(([id]) => id === current)
+  const consent = project.ai.local ? null : (
+    <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Send {shown === 'papers' ? 'the text of these papers' : 'these titles and abstracts'} to {project.ai.name}, an outside service</label>
+  )
+  const Body = shown && { search: SearchStep, screen: ScreenStep, papers: PapersStep, values: ValuesStep, table: TableStep }[shown]
+  return (
+    <div className="columns">
+      <main>
+        <div className="setup wide">
+          <nav aria-label="Automatic steps">
+            <ol className="steps">
+              {STEPS.map(([id, name], i) => (
+                <li key={id}>
+                  {i <= reached || (id === 'papers' && state?.papers.length) || (id === 'table' && state?.papers.some((p) => p.decision === 'include'))
+                    ? <a href={`#/p/${pid}/auto/${id}`} aria-current={shown === id ? 'step' : undefined}>{i + 1}. {name}</a> : <span>{i + 1}. {name}</span>}
+                </li>
+              ))}
+            </ol>
+          </nav>
+          {!project.ai.ready && <p className="warn">Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p>}
+          {!reviewerId && <p className="warn">Enter your name in the panel first, so what you confirm is recorded under it.</p>}
+          {state?.job.running && (
+            <section role="status" className="working">
+              <h3>{state.job.step || 'Starting'}{state.job.total ? `: ${state.job.done} of ${state.job.total}` : '…'}</h3>
+              {state.job.total ? <progress value={state.job.done} max={state.job.total} aria-label={state.job.step} /> : <progress aria-label="Starting" />}
+              <div className="row"><span className="muted grow">You can use other pages meanwhile. Keep META open.</span><button onClick={() => void act(() => api.autoStop(pid))}>Stop</button></div>
+            </section>
+          )}
+          {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}
+          {!state && !error && <p className="muted">Loading…</p>}
+          {state && !running && state.duplicates > 0 && shown === current && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
+          {state && Body && !(running && shown === 'search') && (
+            <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
+          )}
+        </div>
+      </main>
+      <aside aria-label="Project status">{panel}</aside>
+    </div>
+  )
+}
+
+function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
+  const [data, setData] = useState<SearchData | null>(null)
+  const [rows, setRows] = useState<{ source: string; query: string; limit: number; on: boolean }[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.search(project.id).then((d) => {
+      setData(d)
+      setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+    }, (e) => setError(message(e)))
+  }, [project.id, state.records.length])
+  const set = (i: number, change: object) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)))
+  const inPlace = !!data && rows.some((r) => r.query === data.sources.find((s) => s.id === r.source)?.in_place)
+  const total = rows.filter((r) => r.on).reduce((n, r) => n + r.limit, 0)
+  return (
+    <>
+      <h2>Check the search</h2>
+      <p className="muted">This comes from your plan. Then the AI reads every abstract and suggests what to include.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
+      {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
+      {rows.map((r, i) => (
+        <section key={r.source}>
+          <label className="confirm"><input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /><strong>{SOURCES[r.source]}</strong></label>
+          {r.on && <textarea rows={3} aria-label={`${SOURCES[r.source]} search`} value={r.query} onChange={(e) => set(i, { query: e.target.value })} />}
+          {r.on && <label className="row">Papers to get, at most<input className="limit" inputMode="numeric" value={r.limit || ''} onChange={(e) => set(i, { limit: parseInt(e.target.value, 10) || 0 })} />{data?.sources.find((s) => s.id === r.source)?.cap && <span className="muted">Up to {data.sources.find((s) => s.id === r.source)!.cap} without a <a href="#/plugins">free key</a></span>}</label>}
+        </section>
+      ))}
+      {data?.place && rows.length > 0 && (
+        <label className="confirm"><input type="checkbox" checked={inPlace} onChange={(e) => setRows(rows.map((r) => { const s = data.sources.find((x) => x.id === r.source)!; return { ...r, query: e.target.checked && s.in_place ? s.in_place : s.query } }))} />
+          <span>Only papers that name the place ({data.place})<span className="muted"> · Quicker, but it misses papers that name it only in the full text. For a complete review, turn this off and raise the limits.</span></span></label>
+      )}
+      {consent}
+      <div><button className="primary" disabled={busy || !agreed || !total || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'search', { consent: agreed, searches: rows.filter((r) => r.on) }))}>Search and screen up to {total.toLocaleString()} papers</button></div>
+    </>
+  )
+}
+
+const GROUPS = [['uncertain', 'The AI is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
+
+function ScreenStep({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
+  const [changes, setChanges] = useState<Record<string, Verdict>>({})
+  const changed = Object.keys(changes).length > 0
+  useEffect(() => {
+    onUnsaved(changed)
+    return () => onUnsaved(false)
+  }, [changed, onUnsaved])
+  const open = state.records.filter((r) => r.decision === null)
+  const choice = (r: StudyRecord) => changes[r.id] ?? r.ai?.decision
+  const ready = open.filter(choice)
+  const count = (v: Verdict) => ready.filter((r) => choice(r) === v).length
+  if (!state.records.length) return <p>The search found nothing. <a href={`#/p/${project.id}/auto/search`}>Change the search</a> and try again.</p>
+  if (!open.length) {
+    const kept = state.records.filter((r) => r.decision === 'include' || r.decision === 'uncertain').length
+    return <><h2>Screening is done</h2><p>{kept} of {state.records.length} papers go on to the full text. To change a decision, use the <a href={`#/p/${project.id}/screen`}>Screening page</a>.{!kept && <> Nothing was included, so there is nothing to read. <a href={`#/p/${project.id}/auto/search`}>Search again</a> with other words.</>}</p></>
+  }
+  return (
+    <>
+      <h2>Check the AI's suggestions</h2>
+      <p className="muted">Look through each group and change what is wrong. Papers left as Unsure are kept and read in full. Nothing counts until you confirm.</p>
+      {state.waiting > 0 && !busy && (
+        <section>
+          <p>{state.waiting} papers have no suggestion yet.</p>
+          {consent}
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let the AI read them</button></div>
+        </section>
+      )}
+      {GROUPS.map(([id, name]) => {
+        const rows = open.filter((r) => (r.ai?.decision ?? 'none') === id)
+        if (!rows.length) return null
+        return (
+          <section key={id}>
+            <h3>{name} ({rows.length})</h3>
+            <ul className="options">{rows.map((r) => <Row key={r.id} record={r} rules={project.criteria.exclusion} choice={choice(r)} onChoose={(v) => setChanges({ ...changes, [r.id]: v })} />)}</ul>
+          </section>
+        )
+      })}
+      <div className="bar">
+        <button className="primary" disabled={busy || !reviewerId || !ready.length} onClick={() => void act(async () => {
+          const next = await api.autoScreening(project.id, reviewerId, ready.map((r) => ({ id: r.id, decision: choice(r)! })))
+          setChanges({})
+          return next
+        })}>Confirm {ready.length} and get the PDFs</button>
+        <span className="muted">{count('include')} include, {count('uncertain')} unsure, {count('exclude')} exclude</span>
+      </div>
+    </>
+  )
+}
+
+function Row({ record: r, rules, choice, onChoose }: { record: StudyRecord; rules: { code: string; text: string }[]; choice: Verdict | undefined; onChoose: (v: Verdict) => void }) {
+  const rule = r.ai?.decision === 'exclude' && rules.find((c) => c.code === r.ai?.reason)?.text
+  return (
+    <li>
+      <div>
+        <strong>{r.title || 'Untitled'}</strong>
+        <p className="muted">{[r.authors[0], r.journal, r.year].filter(Boolean).join(', ')}</p>
+        {(rule || r.ai?.why) && <p className="reason">{[rule, r.ai?.why].filter(Boolean).join('. ')}</p>}
+        {r.abstract ? <details><summary>Abstract</summary><p>{r.abstract}</p></details> : <p className="muted">No abstract</p>}
+      </div>
+      <div className="row" role="group" aria-label={`Decision for ${r.title}`}>
+        {(['include', 'uncertain', 'exclude'] as const).map((v) => (
+          <button key={v} aria-pressed={choice === v} onClick={() => onChoose(v)}>{{ include: 'Include', uncertain: 'Unsure', exclude: 'Exclude' }[v]}</button>
+        ))}
+      </div>
+    </li>
+  )
+}
+
+function PapersStep({ project, state, act, refresh, busy, agreed, consent }: StepProps) {
+  const active = state.papers.filter((p) => p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
+  const unsought = active.filter((p) => !p.has_pdf && p.retrieval === 'not_sought')
+  const missing = active.filter((p) => !p.has_pdf && p.retrieval !== 'not_sought')
+  const have = active.filter((p) => p.has_pdf)
+  const unread = have.filter((p) => !p.read)
+  const given = state.papers.filter((p) => p.retrieval === 'not_retrieved')
+  const searching = busy && state.job.kind === 'pdfs'
+  return (
+    <>
+      <h2>{have.length} of {active.length} papers have a PDF</h2>
+      {missing.length > 0 && (
+        <section>
+          <h3>Add these yourself ({missing.length})</h3>
+          <p className="muted">No free PDF was found. Open the paper, download it with your library or university access, then add it here.</p>
+          <ul className="options">
+            {missing.map((p) => (
+              <li key={p.id}>
+                <Name paper={p} />
+                <div className="row">
+                  <Upload label="Add PDF" pid={project.id} studyId={p.id} onDone={() => void refresh()} />
+                  <button className="link" disabled={busy} onClick={() => void act(async () => { await api.retrieval(project.id, p.id, 'not_retrieved', 'No full text available'); return api.auto(project.id) })}>I can't get this one</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {unsought.length > 0 && !searching && (
+        <section>
+          <p>{unsought.length} papers have not been looked for yet.</p>
+          <div><button disabled={busy} onClick={() => void act(() => api.autoRun(project.id, 'pdfs'))}>Find their free PDFs</button></div>
+        </section>
+      )}
+      {have.length > 0 && (
+        <section>
+          <h3>Ready ({have.length})</h3>
+          <ul className="options">
+            {have.map((p) => (
+              <li key={p.id}>
+                <Name paper={p} />
+                {p.failed && !p.read && <p className="warn">{p.failed}</p>}
+                <p className="row"><a href={`/api/projects/${project.id}/papers/${p.key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a>{p.failed && !p.read && <a href={`#/p/${project.id}/extract/${p.key}`}>Fill in by hand</a>}<span className="muted">{p.read ? 'Read by the AI' : 'Not read yet'}</span></p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {given.length > 0 && <p className="muted">{given.length} marked as not available. PRISMA reports them. Adding the PDF on the <a href={`#/p/${project.id}/fulltext`}>Full text page</a> brings one back.</p>}
+      {unread.length > 0 && (
+        <div className="bar">
+          {!busy && consent}
+          <button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>
+          {missing.length > 0 && <span className="muted">You can add the missing PDFs later.</span>}
+        </div>
+      )}
+    </>
+  )
+}
+
+function Name({ paper: p }: { paper: AutoPaper }) {
+  const link = p.doi ? `https://doi.org/${encodeURI(p.doi)}` : p.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(p.pmid)}/` : null
+  return <div><strong>{p.title || 'Untitled'}</strong> <span className="muted">{p.year}</span>{link && !p.has_pdf && <p><a href={link} target="_blank" rel="noreferrer">Open the paper's page</a></p>}</div>
+}
+
+function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
+  const todo = (p: AutoPaper) => p.verified < state.field_count || p.decision !== 'include'
+  const read = state.papers.filter((p) => p.key && p.read && p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
+  const [chosen, setChosen] = useState<string | null>(null)
+  const paper = read.find((p) => p.key === chosen) ?? read.find(todo) ?? read[0]
+  const [fields, setFields] = useState<AutoField[] | null>(null)
+  const [error, setError] = useState('')
+  const [reason, setReason] = useState('')
+  const key = paper?.key
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    setFields(null)
+    setError('')
+    setReason('')
+    api.autoValues(project.id, key).then((d) => live && setFields(d.fields), (e) => live && setError(message(e)))
+    return () => { live = false }
+  }, [project.id, key, paper?.verified])
+  if (!paper || !key) return <p>No paper has been read yet.</p>
+  const ready = fields?.filter((f) => f.ready) ?? []
+  const left = fields?.filter((f) => !f.ready && f.status !== 'verified') ?? []
+  const next = () => setChosen(read.find((p) => p.key !== key && todo(p))?.key ?? key)
+  return (
+    <>
+      <h2>Check the values</h2>
+      <label>Paper {read.indexOf(paper) + 1} of {read.length}, {read.filter((p) => !todo(p)).length} done
+        <select value={key} onChange={(e) => setChosen(e.target.value)}>{read.map((p) => <option key={p.key} value={p.key!}>{p.title}{p.year ? ` (${p.year})` : ''}{todo(p) ? '' : ' · done'}</option>)}</select>
+      </label>
+      <p className="row"><a href={`/api/projects/${project.id}/papers/${key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a><a href={`#/p/${project.id}/extract/${key}`}>Correct values beside the PDF</a></p>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!fields && !error && <p className="muted">Loading…</p>}
+      {fields && (
+        <div className="table"><table>
+          <thead><tr><th>Variable</th><th>Value</th><th>Quote from the paper</th><th>Status</th></tr></thead>
+          <tbody>
+            {fields.map((f) => (
+              <tr key={f.id}>
+                <td>{f.name}</td>
+                <td><strong>{f.ready === 'absent' ? 'Not found' : (f.value ?? '')}</strong>{f.value && f.ready !== 'absent' && f.unit ? ` ${f.unit}` : ''}</td>
+                <td>{f.quote && f.ready !== 'absent' && <>“{f.quote}” <span className="muted">page {f.page}</span></>}</td>
+                <td className={f.status === 'problem' ? 'warn' : 'muted'}>{f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? 'Quote is on the page' : f.note || 'The AI gave no answer'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      {fields && left.length > 0 && <p className="warn">{left.length} {left.length === 1 ? 'value needs' : 'values need'} you. <a href={`#/p/${project.id}/extract/${key}`}>Fix them beside the PDF</a>.</p>}
+      {fields && todo(paper) && (
+        <div className="bar">
+          <button className="primary" disabled={busy || !reviewerId || (!ready.length && paper.decision === 'include')} onClick={() => void act(async () => {
+            await api.autoConfirm(project.id, key, reviewerId, Object.fromEntries(ready.map((f) => [f.id, f.value])))
+            if (!left.length) next()
+            return api.auto(project.id)
+          })}>{ready.length ? `Include this paper and confirm ${ready.length} ${ready.length === 1 ? 'value' : 'values'}` : 'Include this paper'}</button>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void act(async () => {
+            await api.decide(project.id, { study_id: paper.id, stage: 'fulltext', decision: 'exclude', reason, reviewer_id: reviewerId })
+            next()
+            return api.auto(project.id)
+          }) }}>
+            {project.criteria.exclusion.length
+              ? <select className="auto" aria-label="Reason for excluding" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Or exclude because…</option>{project.criteria.exclusion.map((c) => <option key={c.code} value={c.code}>{c.text}</option>)}</select>
+              : <input className="auto" aria-label="Reason for excluding" placeholder="Or exclude because…" value={reason} onChange={(e) => setReason(e.target.value)} />}
+            {reason && <button disabled={busy || !reviewerId}>Exclude</button>}
+          </form>
+        </div>
+      )}
+    </>
+  )
+}
+
+function TableStep({ project, state }: StepProps) {
+  const [data, setData] = useState<AutoTable | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.autoTable(project.id).then(setData, (e) => setError(message(e)))
+  }, [project.id, state])
+  if (!data) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
+  if (!data.rows.length) return <><h2>The table is empty</h2><p>Papers appear here once you have confirmed their values.</p></>
+  return (
+    <>
+      <h2>Your confirmed values</h2>
+      <p className="muted">{data.rows.length} {data.rows.length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The file also has the quote and page of each one.</p>
+      <div className="table"><table>
+        <thead><tr><th>Paper</th>{data.fields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
+        <tbody>
+          {data.rows.map((r) => (
+            <tr key={r.key}>
+              <td><a href={`#/p/${project.id}/extract/${r.key}`}>{r.author || r.title} {r.year}</a></td>
+              {r.cells.map((c, i) => <td key={i} title={c?.quote ? `“${c.quote}” page ${c.page}` : undefined}>{c ? c.value : ''}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      <div className="row"><a className="button" href={api.autoTableFile(project.id)} download>Download for Excel (CSV)</a><a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a><a className="button" href={`#/p/${project.id}/analysis`}>Go to the analysis</a></div>
+    </>
+  )
+}
