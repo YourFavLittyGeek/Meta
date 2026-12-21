@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react'
+import { api, message, type Protocol } from './api'
+import { SetupForm } from './SetupForm'
+import type { ViewProps } from './Workspace'
+
+export function ProtocolView({ project, reload, panel }: ViewProps) {
+  const [saved, setSaved] = useState<Protocol | null>(null)
+  const [draft, setDraft] = useState<Protocol | null>(null)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const show = (p: Protocol) => {
+    setSaved(p)
+    setDraft(p)
+    setNote('')
+    setError('')
+  }
+  useEffect(() => {
+    api.protocol(project.id).then(show, (e) => setError(message(e)))
+  }, [project.id])
+  const changed = draft && JSON.stringify(draft) !== JSON.stringify(saved)
+  return (
+    <div className="columns">
+      <main>
+        {draft && (
+          <form className="setup" onSubmit={(e) => { e.preventDefault(); api.saveProtocol(project.id, { ...draft, note }).then((p) => { show(p); void reload() }, (x) => setError(message(x))) }}>
+            <h2>Protocol</h2>
+            <label>Research question<textarea rows={2} value={draft.question} onChange={(e) => setDraft({ ...draft, question: e.target.value })} /></label>
+            <SetupForm value={draft} full onChange={(next) => setDraft({ ...draft, ...next })} />
+            {changed && (
+              <div className="ask">
+                {project.has_records && <p>Your searches and screening decisions stay as they are. If this change affects them, run the search again and recheck the records.</p>}
+                <label>Why does it change?<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+                <div className="row"><button className="primary">Save as a new version</button><button type="button" onClick={() => saved && show(saved)}>Discard</button></div>
+              </div>
+            )}
+          </form>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+      </main>
+      <aside aria-label="Project status">
+        {saved && (
+          <section>
+            <h2>Versions</h2>
+            <ul className="criteria">{saved.versions.map((v) => <li key={v.number}><b>{v.number}</b> {v.note} <span className="muted">{new Date(v.date).toLocaleDateString()}</span></li>)}</ul>
+          </section>
+        )}
+        {panel}
+      </aside>
+    </div>
+  )
+}

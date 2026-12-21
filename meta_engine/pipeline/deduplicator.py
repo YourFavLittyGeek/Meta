@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, Field
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, process
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -427,6 +427,61 @@ def find_duplicate_candidates(
                 )
 
     return candidates
+
+
+def find_open_duplicate_studies(
+    db: Database, project_id: str, *, limit: int = 50
+) -> tuple[list[tuple[float, RawRecord, RawRecord]], int]:
+    """Likely duplicates that nobody has judged yet, best match first, and how many there are.
+
+    Compares studies rather than every pair of records, and compares titles in bulk, so it
+    stays fast for thousands of studies. A pair is likely when it shares an identifier, or
+    has a similar title and either the same first author within a year or a title match of 95%.
+    """
+    studies = {s.study_id for s in db.list_canonical_studies(project_id)}
+    records: dict[str, list[RawRecord]] = {}
+    by_raw = {r.raw_id: r for r in db.list_raw_records(project_id)}
+    for entry in db.list_dedup_log(project_id):
+        if entry.canonical_study_id in studies and entry.raw_id in by_raw:
+            records.setdefault(entry.canonical_study_id, []).append(by_raw[entry.raw_id])
+    order = sorted(records)
+    first = [min(records[s], key=_deterministic_record_sort_key) for s in order]
+    titles = [normalize_title(r.title) or "" for r in first]
+    surnames = [extract_first_author_surname(r.authors) for r in first]
+    judged = _load_pair_decisions(db, project_id)
+
+    position = {r.raw_id: n for n, s in enumerate(order) for r in records[s]}
+    settled = {
+        tuple(sorted((position[a], position[b])))
+        for key in judged
+        for a, b in [key.split("::")]
+        if a in position and b in position
+    }
+    scores: dict[tuple[int, int], float] = {}
+    known: dict[tuple[str, str], int] = {}
+    for n, study_id in enumerate(order):
+        for r in records[study_id]:
+            for kind, value in (
+                ("doi", normalize_doi(r.doi)), ("pmid", normalize_pmid(r.pmid)),
+                ("eid", _extract_scopus_eid(r)), ("ut", _extract_wos_ut(r)),
+            ):
+                other = known.setdefault((kind, value), n) if value else n
+                if other != n:
+                    scores[(other, n)] = 100.0
+    step = 500
+    for start in range(0, len(titles), step):
+        block = process.cdist(titles[start : start + step], titles[start:], scorer=fuzz.ratio, score_cutoff=80, workers=-1)
+        for row, col in zip(*block.nonzero()):
+            a, b = start + int(row), start + int(col)
+            if a >= b or not titles[a]:
+                continue
+            score = float(block[row, col])
+            year_a, year_b = first[a].year, first[b].year
+            close = year_a is not None and year_b is not None and abs(year_a - year_b) <= 1
+            if score >= 95 or (close and surnames[a] and surnames[a] == surnames[b]):
+                scores.setdefault((a, b), score)
+    found = sorted(((score, pair) for pair, score in scores.items() if pair not in settled), key=lambda x: (-x[0], x[1]))
+    return [(score, first[a], first[b]) for score, (a, b) in found[:limit]], len(found)
 
 
 def _ensure_report_for_record(db: Database, project_id: str, rec: RawRecord) -> Report:

@@ -43,7 +43,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 # Launch Streamlit GUI (8 tabs)
 .venv/bin/streamlit run meta_engine/ui/app.py
 
-# New browser app: screening, full-text review and extraction (http://127.0.0.1:8600)
+# New browser app: the whole review, from question to forest plot (http://127.0.0.1:8600)
 .venv/bin/meta-engine app
 
 # Headless CLI examples
@@ -89,7 +89,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 ### New browser app
 
-`meta-engine app` runs only on this computer and works on the same database as the Streamlit GUI, so both can be used side by side. It covers screening, full-text review and extraction; use the Streamlit GUI for the other steps. Screening shortcuts: `I` include, `U` unsure, `E` exclude, `1`-`9` exclude for a listed reason, `B` back to the last record. The built app is committed in `meta_engine/web/static`, so Node.js is only needed to change it:
+`meta-engine app` runs only on this computer and works on the same database as the Streamlit GUI, so both can be used side by side. Type what you want to work on, check the suggested setup (plain rules, no AI), and it opens a full review, an extraction from PDFs, or an analysis of numbers you already have. It covers the protocol, search, duplicates, screening, full text, extraction, analysis and the PRISMA diagram. AI screening runs, reviewer disagreements, backups and the full export bundle are still only in the Streamlit GUI and CLI. Screening shortcuts: `I` include, `U` unsure, `E` exclude, `1`-`9` exclude for a listed reason, `B` back to the last record. The built app is committed in `meta_engine/web/static`, so Node.js is only needed to change it:
 
 ```bash
 cd frontend && npm ci && npm run build   # rebuilds meta_engine/web/static

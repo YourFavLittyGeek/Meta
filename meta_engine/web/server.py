@@ -30,7 +30,6 @@ from meta_engine.core.models import (
     ExtractionField,
     ExtractionValueVersion,
     FieldDataType,
-    Project,
     RetrievalStatus,
     Reviewer,
     ReviewerRole,
@@ -56,6 +55,8 @@ from meta_engine.pipeline.fulltext import (
 )
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
+from meta_engine.web import analysis, setup
+from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
 MAX_PDF_BYTES = 200 * 1024 * 1024
@@ -71,21 +72,10 @@ for _type, _ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("a
     mimetypes.add_type(_type, _ext)
 
 
-class NotFound(ValueError):
-    pass
-
-
 @lru_cache(maxsize=20)
 def _parse(path: str) -> ParsedDocument:
     """Stored PDFs never change (their name includes a content hash), so parsing once is enough."""
     return parse_pdf(path)
-
-
-def _project(db: Database, project_id: str) -> Project:
-    project = db.get_project(project_id)
-    if project is None:
-        raise NotFound("This project no longer exists.")
-    return project
 
 
 def _papers(db: Database, project_id: str) -> list[dict[str, Any]]:
@@ -135,6 +125,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
         {"name": "Full text", "info": f"{counts.fulltext_assessed + counts.reports_not_retrieved} of {counts.reports_sought} papers" if counts.reports_sought else "Not started"},
         {"name": "Extraction", "info": f"{done} of {len(papers)} papers" if papers else "Not started"},
         {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started"},
+        {"name": "PRISMA", "info": "Diagram" if runs else "Needs a search"},
     ]
 
 
@@ -144,7 +135,7 @@ def get_projects(db: Database, request: Request, body: Any) -> Any:
 
 def get_project(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    project = _project(db, pid)
+    project = require_project(db, pid)
     fields = db.list_extraction_fields(pid)
     field_ids = {f.field_id for f in fields}
     papers = _papers(db, pid)
@@ -158,6 +149,7 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
     return {
         "id": pid,
         "title": project.title,
+        "has_records": bool(db.list_search_runs(pid)),
         "framework": project.pico.framework,
         "criteria": {
             "inclusion": [{"code": c.code, "text": c.description} for c in project.criteria.inclusion],
@@ -215,7 +207,7 @@ def _numbers(text: str) -> set[float]:
 
 def get_paper(db: Database, request: Request, body: Any) -> Any:
     pid, rid = request.path_params["pid"], request.path_params["rid"]
-    _project(db, pid)
+    require_project(db, pid)
     doc = _parse(str(_report_pdf(db, pid, rid)))
     return {
         "pages": doc.total_pages,
@@ -290,7 +282,7 @@ def _record_view(study: CanonicalStudy, state: DerivedScreeningState) -> dict[st
 
 def get_screening(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     events: dict[str, list[ScreeningEvent]] = {}
     for event in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT):
         if event.study_id:
@@ -300,7 +292,7 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
 
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     return [
         _record_view(item.study, item.state)
         | {
@@ -315,7 +307,7 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
 
 def save_decision(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     study_id = str(body.get("study_id"))
     stage = ScreeningStage(body.get("stage"))
     decision = ScreeningVerdict(body.get("decision"))
@@ -333,21 +325,21 @@ def save_decision(db: Database, request: Request, body: Any) -> Any:
 
 def save_retrieval(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     record_retrieval(db, pid, str(body.get("study_id")), RetrievalStatus(body.get("status")), reason=str(body.get("reason") or ""))
     return {}
 
 
 def add_fields(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), OutcomeType(body.get("outcome_type")))
     return {"created": len(created)}
 
 
 def add_reviewer(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     name = str(body.get("name") or "").strip()
     if not name:
         raise ValueError("Enter your name.")
@@ -357,7 +349,7 @@ def add_reviewer(db: Database, request: Request, body: Any) -> Any:
 
 def upload_pdf(db: Database, request: Request, body: bytes) -> Any:
     pid = request.path_params["pid"]
-    _project(db, pid)
+    require_project(db, pid)
     study_id = request.query_params.get("study_id")
     if study_id:
         report = add_study_pdf(db, pid, study_id, body)
@@ -383,9 +375,9 @@ def _endpoint(db_path: str, handler: Any, content_type: str = "application/json"
                 ):
                     return JSONResponse({"error": "Request refused."}, status_code=403)
                 if int(request.headers.get("content-length") or 0) > MAX_PDF_BYTES:
-                    raise ValueError("This PDF is larger than 200 MB.")
+                    raise ValueError("This file is larger than 200 MB.")
                 raw = await request.body()
-                body = raw if content_type == "application/pdf" else json.loads(raw)
+                body = json.loads(raw) if content_type == "application/json" else raw
                 if content_type == "application/json" and not isinstance(body, dict):
                     raise ValueError("Request refused.")
             return await run_in_threadpool(call, request, body)
@@ -417,7 +409,21 @@ def create_app(db_path: str | Path) -> Starlette:
     return Starlette(
         routes=[
             route("/api/projects", get_projects),
+            route("/api/projects", setup.create_project, "POST"),
+            route("/api/suggest", setup.suggest, "POST"),
             route(p, get_project),
+            route(p + "/protocol", setup.get_protocol),
+            route(p + "/protocol", setup.save_protocol, "POST"),
+            route(p + "/search", setup.get_search),
+            route(p + "/search", setup.run_search, "POST"),
+            route(p + "/import", setup.import_file, "POST", "application/octet-stream"),
+            route(p + "/duplicates", setup.settle_pair, "POST"),
+            route(p + "/analysis", analysis.get_analysis),
+            route(p + "/analysis", analysis.run_analysis, "POST"),
+            route(p + "/dataset", analysis.get_dataset),
+            route(p + "/analysis/{aid}", analysis.get_result),
+            route(p + "/analysis/{aid}/{name}", analysis.get_result_file),
+            route(p + "/prisma.svg", analysis.get_prisma),
             route(p + "/fields", add_fields, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/pdfs", upload_pdf, "POST", "application/pdf"),

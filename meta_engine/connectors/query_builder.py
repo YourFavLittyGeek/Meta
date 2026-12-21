@@ -295,13 +295,16 @@ def build_pubmed_query(pico: PICO, *, include_mesh: bool = True) -> str:
 
 
 def build_openalex_query(pico: PICO) -> str:
-    """Build a Boolean search string compatible with OpenAlex's `search` parameter."""
+    """Build a title/abstract Boolean search, ending in the years when the protocol sets them."""
     groups = _pico_groups(pico)
     clauses: list[str] = []
     for terms in groups:
         formatted = [_quote_phrase(term, '"') for term in terms]
         clauses.append("(" + " OR ".join(formatted) + ")")
-    return " AND ".join(clauses)
+    query = " AND ".join(clauses)
+    if query and (pico.start_year is not None or pico.end_year is not None):
+        query += f" AND publication_year:{pico.start_year or ''}-{pico.end_year or ''}"
+    return query
 
 
 def build_scopus_query(pico: PICO) -> str:

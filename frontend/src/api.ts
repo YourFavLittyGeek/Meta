@@ -68,12 +68,81 @@ export interface Project {
   title: string
   criteria: { inclusion: Criterion[]; exclusion: Criterion[] }
   elements: { name: string; value: string }[]
+  has_records: boolean
   stages: { name: string; info: string }[]
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
   outcome_types: { id: string; labels: string[] }[]
   ai: { provider: string; local: boolean }
+}
+
+export type Kind = 'review' | 'extraction' | 'analysis'
+export type Framework = 'pico' | 'cocopop'
+
+export interface Setup {
+  framework: Framework
+  question: string
+  elements: Record<string, string>
+  start_year: string | number | null
+  end_year: string | number | null
+  inclusion: { code?: string; text: string }[]
+  exclusion: { code?: string; text: string }[]
+}
+
+export interface Protocol extends Setup {
+  versions: { number: number; date: string; note: string }[]
+}
+
+export interface RawRecord {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  journal: string | null
+  doi: string | null
+  source: string
+}
+
+export interface SearchData {
+  sources: { id: string; online: boolean; cap: number | null; query: string; last_query: string | null }[]
+  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
+  records: number
+  studies: number
+  duplicates: { total: number; pairs: { score: number; a: RawRecord; b: RawRecord }[] }
+}
+
+export interface AnalysisData {
+  outcomes: { name: string; type: string }[]
+  types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
+  standalone: number
+  history: { id: string; outcome: string; date: string; studies: number; estimate: string }[]
+}
+
+export interface Dataset {
+  rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
+  issues: string[]
+}
+
+export interface Result {
+  id: string
+  outcome: string
+  measure: string
+  model: string
+  studies: number
+  main: string
+  fixed: string | null
+  p: number | null
+  prediction: string | null
+  i2: number
+  tau2: number | null
+  q_p: number
+  egger_p: number | null
+  min_bias_studies: number
+  subgroups: { name: string; studies: number; estimate: string }[]
+  subgroup_p: number | null
+  excluded: { label: string; reason: string }[]
+  warnings: string[]
 }
 
 export interface ProjectSummary {
@@ -101,6 +170,27 @@ const project = (pid: string) => `/api/projects/${pid}`
 const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 
 export const api = {
+  suggest: (text: string) =>
+    post<{ kind: Kind; framework: Framework; title: string; elements: Record<string, string> }>('/api/suggest', { text }),
+  create: (body: object) => post<{ id: string }>('/api/projects', body),
+  protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
+  saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
+  search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
+  runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
+  importFile: (pid: string, source: string, file: File) =>
+    request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    }),
+  settlePair: (pid: string, a: string, b: string, same: boolean) => post<object>(`${project(pid)}/duplicates`, { a, b, same }),
+  analysis: (pid: string) => request<AnalysisData>(`${project(pid)}/analysis`),
+  dataset: (pid: string, outcome: string, type: string, standalone: boolean) =>
+    request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0' })}`),
+  analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
+  result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
+  resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
+  prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),
   paper: (pid: string, key: string) => request<PaperData>(paper(pid, key)),
@@ -123,6 +213,16 @@ export const api = {
       body: file,
     })
   },
+}
+
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase' }
+
+export const TYPES: Record<string, string> = {
+  proportion: 'Proportion, one group',
+  single_mean: 'Mean, one group',
+  binary: 'Events, two groups',
+  continuous: 'Means, two groups',
+  time_to_event: 'Hazard ratio',
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

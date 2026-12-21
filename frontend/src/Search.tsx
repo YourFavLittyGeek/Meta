@@ -1,0 +1,172 @@
+import { useEffect, useState } from 'react'
+import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
+import type { ViewProps } from './Workspace'
+
+export function Search({ project, reload, panel }: ViewProps) {
+  const [data, setData] = useState<SearchData | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.search(project.id).then(setData, (e) => setError(message(e)))
+  }, [project.id])
+  const update = (d: SearchData) => {
+    setData(d)
+    void reload()
+  }
+  return (
+    <div className="columns">
+      <main>
+        <div className="setup wide">
+          <h2>Search</h2>
+          {error && <p className="error" role="alert">{error}</p>}
+          {!data && !error && <p className="muted">Loading…</p>}
+          {data && (
+            <>
+              {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} onDone={update} />)}
+              <Import pid={project.id} data={data} onDone={update} />
+              {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
+              {data.runs.length > 0 && (
+                <section>
+                  <h3>Searches so far</h3>
+                  <ul className="runs">
+                    {data.runs.map((r) => (
+                      <li key={r.id}>
+                        <strong>{SOURCES[r.source]}</strong> {r.file ?? ''} <span className="muted">{new Date(r.date).toLocaleDateString()}</span>
+                        <div>{r.file ? `${r.saved.toLocaleString()} records imported` : r.found === 0 ? 'Nothing found. Try fewer words, more synonyms or a wider range of years.' : `${r.saved.toLocaleString()} of ${r.found.toLocaleString()} records saved`}</div>
+                        {r.partial && <div className="warn">This search is incomplete.{r.error ? ` ${r.error}` : ' Not every record was saved.'}</div>}
+                        {r.query && <details><summary>Search used</summary><code>{r.query}</code></details>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+      <aside aria-label="Project status">
+        {data && data.records > 0 && (
+          <section aria-live="polite">
+            <h2>{data.studies.toLocaleString()} studies to screen</h2>
+            <p className="muted">{data.records.toLocaleString()} records found, duplicates removed: {(data.records - data.studies).toLocaleString()}.</p>
+            <a className="button next" href={`#/p/${project.id}/screen`}>Next: screen the abstracts</a>
+          </section>
+        )}
+        {panel}
+      </aside>
+    </div>
+  )
+}
+
+function Source({ pid, source, onDone }: { pid: string; source: SearchData['sources'][number]; onDone: (d: SearchData) => void }) {
+  const [query, setQuery] = useState(source.last_query ?? source.query)
+  const [limit, setLimit] = useState('2000')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      onDone(await api.runSearch(pid, source.id, query, Number(limit)))
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  return (
+    <section>
+      <h3>{SOURCES[source.id]}</h3>
+      <form onSubmit={(e) => { e.preventDefault(); void run() }}>
+        <textarea aria-label={`Search for ${SOURCES[source.id]}`} className="query" rows={4} value={query} placeholder="Fill in the protocol to get a suggested search, or type one" onChange={(e) => setQuery(e.target.value)} />
+        <div className="row">
+          <button className="primary" disabled={busy || !query.trim()}>{busy ? 'Searching…' : `Search ${SOURCES[source.id]}`}</button>
+          <label className="row">Save up to<input className="limit" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} />records</label>
+          {source.query && query !== source.query && <button type="button" className="link" onClick={() => setQuery(source.query)}>Use the suggested search</button>}
+        </div>
+        {source.cap && <p className="warn">Only the first {source.cap} records are saved without an {SOURCES[source.id]} key. Get a free key at openalex.org, add it to the .env file as OPENALEX_API_KEY, and restart the app.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+      </form>
+    </section>
+  )
+}
+
+function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
+  const [source, setSource] = useState(data.sources.find((s) => !s.online)?.id ?? 'pubmed')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const query = data.sources.find((s) => s.id === source)?.query
+  return (
+    <section>
+      <h3>Import from another database</h3>
+      <p className="muted">Search on the database's own site, export the results as RIS, NBIB, CSV or Excel, then import the file.</p>
+      <div className="row">
+        <select className="auto" aria-label="Database the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
+          {data.sources.map((s) => <option key={s.id} value={s.id}>{SOURCES[s.id]}</option>)}
+        </select>
+        <div className="upload">
+          <label className="button">{busy ? 'Importing…' : 'Import a file'}
+            <input
+              type="file" accept=".ris,.nbib,.csv,.xlsx" disabled={busy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                setBusy(true)
+                setError('')
+                try {
+                  onDone(await api.importFile(pid, source, file))
+                } catch (x) {
+                  setError(message(x))
+                }
+                setBusy(false)
+              }}
+            />
+          </label>
+        </div>
+        {query && <button className="link" onClick={() => navigator.clipboard.writeText(query).then(() => setCopied(true), () => setError('The search could not be copied.'))}>{copied ? 'Copied' : `Copy the suggested ${SOURCES[source]} search`}</button>}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+function Duplicates({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const { total, pairs } = data.duplicates
+  const pair = pairs[0]
+  const settle = async (same: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.settlePair(pid, pair.a.id, pair.b.id, same)
+      onDone(await api.search(pid))
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  return (
+    <section>
+      <h3>Possible duplicates: {total.toLocaleString()} left</h3>
+      <p className="muted">Records with the same DOI or PubMed number were joined for you. These look alike, so you decide.</p>
+      <div className="versus"><Side record={pair.a} /><Side record={pair.b} /></div>
+      <div className="row">
+        <button disabled={busy} onClick={() => void settle(true)}>Same study</button>
+        <button disabled={busy} onClick={() => void settle(false)}>Different studies</button>
+        <span className="muted">Titles match {pair.score}%</span>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+function Side({ record: r }: { record: RawRecord }) {
+  return (
+    <div>
+      <strong>{r.title}</strong>
+      <span className="muted">{[r.authors.slice(0, 3).join(', '), r.journal, r.year].filter(Boolean).join('. ')}</span>
+      <span className="muted">{SOURCES[r.source]}{r.doi ? ` · ${r.doi}` : ''}</span>
+    </div>
+  )
+}

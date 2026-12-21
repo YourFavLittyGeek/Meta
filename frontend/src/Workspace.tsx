@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
+import { Analysis } from './Analysis'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
+import { Prisma } from './Prisma'
+import { ProtocolView } from './Protocol'
 import { Screen } from './Screen'
+import { Search } from './Search'
 
 export interface ViewProps {
   project: Project
@@ -13,7 +17,9 @@ export interface ViewProps {
   panel: React.ReactNode
 }
 
-const VIEWS = { Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract' } as const
+const VIEWS = {
+  Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', Analysis: 'analysis', PRISMA: 'prisma',
+} as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
 /** The earliest stage with work left, so a project opens where you stopped. */
@@ -22,7 +28,11 @@ function startView(project: Project): View {
     const match = project.stages.find((s) => s.name === name)?.info.match(/^(\d+) of (\d+)/)
     return !!match && Number(match[1]) < Number(match[2])
   }
-  return left('Screening') ? 'screen' : left('Full text') ? 'fulltext' : 'extract'
+  if (!project.has_records) {
+    if (project.papers.length || project.field_count) return 'extract'
+    return project.stages.some((s) => s.name === 'Analysis' && s.info !== 'Not started') ? 'analysis' : 'search'
+  }
+  return left('Screening') ? 'screen' : left('Full text') ? 'fulltext' : left('Extraction') || !project.papers.length ? 'extract' : 'analysis'
 }
 
 export function Workspace({ pid, view, itemKey }: { pid: string; view: string | null; itemKey: string | null }) {
@@ -62,7 +72,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (error && !project) return <main className="page"><a href="#/">All projects</a><p className="error" role="alert">{error}</p></main>
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
-  const Current = { screen: Screen, fulltext: FullTextReview, extract: Extract }[known]
+  const Current = {
+    protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, analysis: Analysis, prisma: Prisma,
+  }[known]
   return (
     <div className="workspace">
       <header>
@@ -117,7 +129,7 @@ function Reviewer({ project, id, onPick, reload }: { project: Project; id: strin
       <form onSubmit={(e) => { e.preventDefault(); api.addReviewer(project.id, name).then(reload, (x) => setError(message(x))) }}>
         <label htmlFor="reviewer">Your name</label>
         <div className="row"><input id="reviewer" className="grow" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary">Save</button></div>
-        <p className="muted">Recorded with every value you verify.</p>
+        <p className="muted">Recorded with every decision you make.</p>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
     </section>

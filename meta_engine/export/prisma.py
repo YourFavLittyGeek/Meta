@@ -752,7 +752,11 @@ def render_prisma_svg(
     total_h = y_inc + h_inc + 36
 
     stage_sc_h = (y_ft + h_ft) - y_sc
-    status_label = f"Status: {counts.flow_status} | Reconciles: {counts.reconciles}"
+    status_label = {
+        "complete_reconciled": "",  # nothing to warn about, so the figure can go straight into a paper
+        "incomplete_consistent": "Review in progress",
+        "contradictory": "The numbers do not add up. Check the review before using this diagram.",
+    }[counts.flow_status]
 
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 {total_h}" width="900" height="{total_h}" font-family="Arial, sans-serif">
   <rect x="0" y="0" width="900" height="{total_h}" fill="{pal['bg']}"/>

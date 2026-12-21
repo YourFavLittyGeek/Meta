@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, message, type Field, type Paper, type PaperData, type Project } from './api'
+import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import { draftOf, Fields, type Draft } from './Fields'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
@@ -164,7 +164,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel }:
             ) : nextPaper ? (
               <button className="next" onClick={() => leave(nextPaper)}>Next: open {project.papers.find((p) => p.key === nextPaper)?.title}</button>
             ) : (
-              <p>Every paper is done. Run the analysis in the original app.</p>
+              <a className="button next" href={`#/p/${pid}/analysis`}>Next: run the analysis</a>
             )}
             {next && <Propose project={project} paperKey={key} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
           </section>
@@ -210,10 +210,6 @@ function AddFields({ project, reload }: { project: Project; reload: () => Promis
   const [type, setType] = useState(project.elements[0]?.name === 'Condition' ? 'proportion' : 'binary')
   const [error, setError] = useState('')
   const labels = project.outcome_types.find((t) => t.id === type)?.labels ?? []
-  const NAMES: Record<string, string> = {
-    proportion: 'Proportion, one group', single_mean: 'Mean, one group', binary: 'Events, two groups',
-    continuous: 'Means, two groups', time_to_event: 'Hazard ratio',
-  }
   return (
     <details open={project.field_count === 0}>
       <summary>Add an outcome</summary>
@@ -222,7 +218,7 @@ function AddFields({ project, reload }: { project: Project; reload: () => Promis
         <input id="outcome" value={outcome} placeholder="Mortality at 12 months" onChange={(e) => setOutcome(e.target.value)} />
         <label htmlFor="outcome-type">Type of result</label>
         <select id="outcome-type" value={type} onChange={(e) => setType(e.target.value)}>
-          {project.outcome_types.map((t) => <option key={t.id} value={t.id}>{NAMES[t.id] ?? t.id}</option>)}
+          {project.outcome_types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id] ?? t.id}</option>)}
         </select>
         <p className="muted">Adds to every paper: {labels.join('; ')}</p>
         {error && <p className="error" role="alert">{error}</p>}

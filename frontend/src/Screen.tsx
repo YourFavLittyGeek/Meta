@@ -31,7 +31,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel }: Vi
       {records && total > 0 && <RecordList records={records} current={current ?? null} todo={todo} status={decisionText} onOpen={open} />}
       <main ref={page}>
         {error && <p className="error" role="alert">{error}</p>}
-        {records && !total && <div className="blank"><h2>Nothing to screen yet</h2><p>Run or import a search and remove duplicates in the original app. The records then appear here.</p></div>}
+        {records && !total && <div className="blank"><h2>Nothing to screen yet</h2><p>Records appear here once you have searched.</p><a className="button primary" href={`#/p/${project.id}/search`}>Search</a></div>}
         {record && (
           <article className="abstract" key={record.id}>
             <h2>{record.title || 'Untitled'}</h2>

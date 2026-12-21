@@ -14,6 +14,7 @@ from meta_engine.core.models import RawRecord, SearchMethod, SearchRun, SourceDB
 
 OPENALEX_WORKS_URL = "https://api.openalex.org/works"
 KEYLESS_PREVIEW_LIMIT = 25
+_YEARS = re.compile(r"\s+AND\s+publication_year:(\d{4}-\d{4}|\d{4}-|-\d{4}|\d{4})\s*$", re.IGNORECASE)
 
 
 def reconstruct_abstract(inverted_index: dict[str, list[int]] | None) -> str | None:
@@ -165,16 +166,22 @@ class OpenAlexClient:
         if effective_max is not None:
             page_size = min(page_size, max(1, effective_max))
 
+        # The years are part of the saved query, so a recorded search can be repeated exactly
+        years = _YEARS.search(query)
+        text = query[: years.start()] if years else query
+
         cursor: str | None = "*"
         total_count = 0
         collected: list[dict[str, Any]] = []
 
         while cursor:
             params: dict[str, Any] = {
-                "search": query,
+                "search.title_and_abstract": text,  # plain `search` also matches full text and reference lists
                 "per-page": page_size,
                 "cursor": cursor,
             }
+            if years:
+                params["filter"] = f"publication_year:{years[1]}"
             if self.has_api_key:
                 params["api_key"] = self.settings.openalex_api_key.strip()  # type: ignore[union-attr]
             if self.settings.openalex_email and self.settings.openalex_email.strip():
