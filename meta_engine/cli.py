@@ -109,6 +109,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    # app
+    app_p = sub.add_parser("app", help="Open the new browser app (extraction workspace).")
+    app_p.add_argument("--port", type=int, default=8600)
+    app_p.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
+
     # status
     sub.add_parser("status", help="Show LLM provider, cloud consent default, and API connector status.")
 
@@ -331,6 +336,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     settings = get_settings()
     db_path = args.db or str(settings.db_path)
+
+    if args.command == "app":
+        from meta_engine.web.server import serve
+
+        serve(db_path, args.port, open_browser=not args.no_browser)
+        return 0
 
     if args.command == "status":
         _print_json(

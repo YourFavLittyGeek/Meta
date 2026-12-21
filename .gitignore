@@ -19,6 +19,10 @@ data/backups/
 data/pdfs/
 data/exports/
 
+# Frontend dependencies (the built app in meta_engine/web/static is committed)
+node_modules/
+frontend/public/pdfjs/
+
 # Testing & tooling
 .pytest_cache/
 .coverage

@@ -43,6 +43,9 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 # Launch Streamlit GUI (8 tabs)
 .venv/bin/streamlit run meta_engine/ui/app.py
 
+# New browser app: extraction with the PDF beside the values (http://127.0.0.1:8600)
+.venv/bin/meta-engine app
+
 # Headless CLI examples
 .venv/bin/meta-engine project create --title "My Review" --rq "Does X reduce Y?" --p "adults" --i "drug X"
 .venv/bin/meta-engine project create --title "Prevalence" --framework cocopop --condition "hypertension" --context "Egypt" --p "adults"
@@ -81,6 +84,17 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 5. **PDF Parsing, OCR & Extraction Verification:** Built-in `pypdf` classifies `text_based`, `scanned`, `mixed`, `corrupt`, `encrypted`, and partial page failures. Extraction validates types, finite bounds, enums, strict `YYYY-MM-DD` dates, semicolon-preferred lists, page numbers, and verbatim quotes (`>= 3` alnum chars). Human-verified values are never overwritten or downgraded by AI reruns. PDFs are stored with their study. "Add the fields an outcome needs" creates fields named `<outcome>: <label>`, which the analysis then fills from extracted values without a JSON file.
 6. **PRISMA 2020 Reporting:** Event-based accounting strictly separates **Records**, **Reports**, and **Studies**. Pending/AI-only records never count as screened; unretrieved reports never count as assessed. Exports dynamic non-truncating SVG and JSON atomically.
 7. **Statistical Meta-Analysis:** Supports binary (`OR`, `RR`, `RD`), continuous (`MD`, `SMD`, Hedges' `g`), time-to-event (`HR`), and single-arm outcomes (proportions via binomial GLMM, logit, or Freeman-Tukey; means), with 95% prediction intervals; inverse-variance Fixed-Effect (`FE`), DerSimonian–Laird (`DL`), and exact `REML` random-effects models; Cochran's `Q`, `τ²`, `I²`, `H²`; subgroup interaction (`Q_between`); leave-one-out, estimator, and risk-of-bias sensitivity analyses; safeguarded Egger's regression & two-sided iterative Duval–Tweedie `L0` trim-and-fill (`k >= 10` minimum); deterministic SVG forest/funnel plots; atomic JSON/CSV/XLSX/SVG exports; and immutable reproducibility snapshots.
+
+---
+
+### New browser app
+
+`meta-engine app` runs only on this computer and works on the same database as the Streamlit GUI, so both can be used side by side. It covers extraction so far; use the Streamlit GUI for the other steps. The built app is committed in `meta_engine/web/static`, so Node.js is only needed to change it:
+
+```bash
+cd frontend && npm ci && npm run build   # rebuilds meta_engine/web/static
+npm run dev                              # live reload, with `meta-engine app` running
+```
 
 ---
 

@@ -1,0 +1,123 @@
+:root {
+  --ink: #17211e; --soft: #51605b; --line: #d3dcd9; --edge: #a9b8b3; --ground: #f3f6f5; --tint: #e3ece9;
+  --accent: #0b5f53; --alert: #9a3412;
+  font: 15px/1.45 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); background: var(--ground);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, .button {
+  min-height: 40px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: .55; cursor: default; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
+button.link { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0 6px; }
+input, select, textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; }
+textarea { resize: vertical; }
+input[type='checkbox'] { width: 18px; min-height: 18px; flex: none; accent-color: var(--accent); }
+:focus-visible, .button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted, .hint { color: var(--soft); font-size: 14px; }
+.error, .warn { color: var(--alert); font-size: 14px; }
+.grow { flex: 1; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.page { max-width: 720px; margin: 0 auto; padding: 48px 24px; display: grid; gap: 20px; }
+.projects { list-style: none; border-top: 1px solid var(--line); }
+.projects a { display: grid; padding: 14px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.projects a:hover strong { color: var(--accent); text-decoration: underline; }
+
+.workspace { min-height: 100dvh; display: flex; flex-direction: column; }
+header { background: #fff; border-bottom: 1px solid var(--line); padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+header h1 { font-size: 17px; font-weight: 600; flex: 1 1 240px; overflow-wrap: anywhere; }
+.workspace > .error { padding: 10px 24px; }
+.columns { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 310px; }
+.columns > main { padding: 16px 20px 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+aside { background: #fff; border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 26px; }
+aside section, aside form { display: grid; gap: 8px; }
+aside h2, summary { font-size: 15px; font-weight: 600; }
+aside section:first-child h2 { font-size: 18px; }
+summary { cursor: pointer; padding: 4px 0 8px; }
+progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--tint); }
+progress::-webkit-progress-bar { background: var(--tint); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+.next { border-color: var(--accent); color: var(--accent); font-weight: 500; justify-content: flex-start; text-align: left; padding: 8px 14px; overflow-wrap: anywhere; }
+.ask { background: var(--ground); border-radius: 8px; padding: 12px; display: grid; gap: 10px; font-size: 14px; }
+.stages { list-style: none; }
+.stages li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; margin: 0 -8px; border-radius: 6px; }
+.stages li span:last-child { color: var(--soft); font-size: 14px; }
+.stages li[aria-current] { background: var(--tint); font-weight: 600; }
+dl { display: grid; gap: 6px; font-size: 14px; }
+dl div { display: grid; grid-template-columns: 96px 1fr; gap: 10px; }
+dt { color: var(--soft); }
+dd { overflow-wrap: anywhere; }
+
+.paper-bar { display: flex; align-items: flex-end; gap: 12px; }
+.paper-bar > label { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.paper-bar select { font-weight: 500; text-overflow: ellipsis; }
+.upload input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; }
+.upload .button { position: relative; white-space: nowrap; }
+.blank { align-self: center; justify-self: center; margin: 8vh 24px; max-width: 420px; display: grid; gap: 12px; justify-items: start; }
+.blank h2 { font-size: 20px; font-weight: 500; }
+
+.split { flex: 1; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 20px; align-items: start; }
+.pdf { position: sticky; top: 12px; height: calc(100dvh - 24px); min-height: 420px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pdf-bar { display: flex; align-items: center; gap: 6px; }
+.pdf-bar button { width: 40px; padding: 0; font-size: 18px; }
+.page-box { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.page-box input { width: 56px; text-align: center; }
+.pdf-scroll { flex: 1; overflow: auto; border: 1px solid var(--line); background: #fff; scrollbar-gutter: stable; }
+.sheet { position: relative; --scale-round-x: 1px; --scale-round-y: 1px; }
+.sheet canvas { display: block; width: 100%; height: 100%; }
+.mark { position: absolute; background: #ffd84d; mix-blend-mode: multiply; pointer-events: none; }
+.use-quote { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 3; min-height: 44px; max-width: 90%; }
+
+/* Text positions from pdf.js, placed over the drawn page so that it can be selected */
+.textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; text-size-adjust: none; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgb(11 95 83 / .28); }
+.textLayer br::selection { background: transparent; }
+
+.fields { display: grid; gap: 16px; }
+.group { display: grid; gap: 6px; }
+.group h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.field { border: 1px solid var(--line); border-radius: 8px; scroll-margin: 16px; }
+.field.open { background: #fff; border-color: var(--accent); }
+.field-head { width: 100%; min-height: 46px; border: 0; background: none; gap: 12px; text-align: left; }
+.field-head .value { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status { min-width: 62px; font-size: 14px; color: var(--soft); }
+.status.verified { color: var(--accent); font-weight: 500; }
+.status.problem { color: var(--alert); font-weight: 500; }
+.field form { padding: 2px 14px 14px; display: grid; gap: 8px; }
+.field form > label:not(.confirm), .field form .row > label { font-size: 14px; color: var(--soft); }
+.same { justify-self: start; min-height: 32px; }
+.short { width: 68px; }
+.confirm { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+
+/* On a wide screen each column scrolls by itself, so the PDF and the next step stay in view */
+@media (min-width: 1181px) {
+  .workspace { height: 100dvh; }
+  .columns { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  aside { overflow-y: auto; }
+  .split { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .pdf { position: relative; top: 0; height: auto; min-height: 0; }
+  .fields { overflow-y: auto; align-content: start; padding: 3px; }
+}
+@media (max-width: 1180px) {
+  .use-quote { position: fixed; width: max-content; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  .columns > main { padding: 12px; }
+  .paper-bar { flex-wrap: wrap; }
+  .paper-bar > label { flex-basis: 100%; }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .pdf { position: relative; top: 0; height: 70dvh; }
+}

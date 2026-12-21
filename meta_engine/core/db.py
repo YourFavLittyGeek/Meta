@@ -1193,6 +1193,19 @@ class Database:
         ).fetchall()
         return [self._row_to_extraction_value_version(r) for r in rows]
 
+    def map_effective_extraction_values(self, project_id: str) -> dict[tuple[str, str], ExtractionValueVersion]:
+        """Effective values of every report in one query, keyed by (report_id, field_id)."""
+        rows = self.conn.execute(
+            """
+            SELECT * FROM extraction_value_versions
+            WHERE project_id = ? AND report_id IS NOT NULL AND research_study_id IS NULL
+            ORDER BY is_human_verified ASC, version_number ASC
+            """,
+            (project_id,),
+        ).fetchall()
+        # Verified rows sort last, so they win, as in get_effective_extraction_value
+        return {(r["report_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows}
+
     def get_effective_extraction_value(
         self,
         project_id: str,

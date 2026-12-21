@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from datetime import date
 from enum import Enum
 from typing import Any
@@ -125,6 +126,29 @@ def classify_value_state(raw_value: str | None) -> ValueState:
     if low in _NOT_APPLICABLE_TOKENS:
         return ValueState.NOT_APPLICABLE
     return ValueState.PRESENT
+
+
+def find_exact_quote(page_text: str, selected: str) -> str | None:
+    """Return the page's own wording for text copied from a PDF viewer.
+
+    Viewers and the parser differ in spacing, line breaks and ligatures, so these are
+    ignored when matching. Every other character has to match.
+    """
+
+    def compact(text: str) -> tuple[str, list[int]]:
+        chars: list[str] = []
+        origin: list[int] = []
+        for i, ch in enumerate(text):
+            for c in unicodedata.normalize("NFKC", ch):
+                if not c.isspace() and c not in "\u00ad\u200b":
+                    chars.append(c)
+                    origin.append(i)
+        return "".join(chars), origin
+
+    haystack, origin = compact(page_text)
+    needle, _ = compact(selected)
+    start = haystack.find(needle) if needle else -1
+    return page_text[origin[start] : origin[start + len(needle) - 1] + 1] if start >= 0 else None
 
 
 def validate_extracted_cell(

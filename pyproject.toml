@@ -19,7 +19,9 @@ dependencies = [
     "numpy>=1.26",
     "openpyxl",
     "pypdf>=5.0",
+    "starlette",
     "streamlit",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
@@ -36,6 +38,9 @@ meta-engine = "meta_engine.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["meta_engine*"]
+
+[tool.setuptools.package-data]
+meta_engine = ["web/static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
