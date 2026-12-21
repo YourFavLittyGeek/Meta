@@ -4,6 +4,16 @@ A free, local-first, PRISMA 2020-compliant systematic review and meta-analysis a
 
 ---
 
+## Mac and Windows app
+
+Download the file for your computer from the [Releases page](https://github.com/YourFavLittyGeek/Meta/releases). Python and all libraries are inside. The release page explains the warning you see the first time, because the app is not signed.
+
+**Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
+
+To make a release: change `__version__` in `meta_engine/__init__.py`, then push the matching tag (`v0.2.0`). The *Desktop apps* workflow builds each app, opens it, and publishes it only if every check passes. `packaging/` holds the build files.
+
+---
+
 ## 1. Installation & Environment Setup
 
 Requires **Python 3.11+**.

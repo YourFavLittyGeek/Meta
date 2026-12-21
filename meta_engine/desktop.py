@@ -53,17 +53,20 @@ def _socket():
     raise RuntimeError("META could not open a local address.")
 
 
-def _check(window, result: list[str]) -> None:
-    """For the build: prove that the packed app opens, draws its page, and closes."""
-    for _ in range(60):
-        time.sleep(1)
-        try:
-            text = window.evaluate_js("document.querySelector('h1')?.innerText ?? ''")
-        except Exception as exc:  # the page may still be loading
-            text = f"({exc})"
-        if text and not text.startswith("("):
-            result.append(text)
-            break
+def _watch(app, seen: threading.Event):
+    """For the build check: notices when the page's own code runs, since that is what asks for the projects."""
+
+    async def watched(scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == "/api/projects":
+            seen.set()
+        await app(scope, receive, send)
+
+    return watched
+
+
+def _check(window, seen: threading.Event) -> None:
+    seen.wait(60)
+    time.sleep(12)  # long enough for the build to take a picture
     window.destroy()
 
 
@@ -84,19 +87,21 @@ def main() -> int:
     from meta_engine.web import local_ai
     from meta_engine.web.server import create_app
 
+    seen = threading.Event()
+    app = create_app(folder / "meta_engine.db")
     sock = _socket()
     url = f"http://127.0.0.1:{sock.getsockname()[1]}"
-    server = uvicorn.Server(uvicorn.Config(create_app(folder / "meta_engine.db"), log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(_watch(app, seen) if check else app, log_level="warning"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     local_ai.start_if_chosen()
-    shown: list[str] = []
     try:
         import webview
 
         webview.settings["ALLOW_DOWNLOADS"] = True
         window = webview.create_window(TITLE, url, width=1360, height=880, min_size=(420, 560), background_color="#000000", text_select=True)
-        webview.start(_check if check else None, (window, shown) if check else None, private_mode=False, storage_path=str(folder / "window"))
+        window.events.closing += local_ai.stop_program  # quitting from the Mac menu ends the process without coming back here
+        webview.start(_check if check else None, (window, seen) if check else None, private_mode=False, storage_path=str(folder / "window"))
     except Exception as exc:  # no usable web view: the app still works in the browser
         print(f"The window could not open: {exc}")
         if check:
@@ -109,9 +114,9 @@ def main() -> int:
         server.should_exit = True
         thread.join(5)
         local_ai.stop_program()
-    if check:
-        Path(os.environ.get("META_CHECK_FILE", "check.txt")).write_text(shown[0] if shown else "NOTHING SHOWN", "utf-8")
-        return 0 if shown else 1
+    if check and not seen.is_set():
+        print("The window opened, but the page did not start.")
+        return 1
     return 0
 
 

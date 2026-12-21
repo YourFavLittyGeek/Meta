@@ -79,12 +79,14 @@ jobs:
       - name: Open the Mac app from the disk image
         if: runner.os == 'macOS'
         timeout-minutes: 5
-        env: { META_DATA_DIR: "${{ runner.temp }}/data", META_CHECK_FILE: "${{ runner.temp }}/check.txt" }
+        env: { META_DATA_DIR: "${{ runner.temp }}/data" }
         run: |
           hdiutil attach -nobrowse -mountpoint /tmp/meta "dist/META-$VERSION-${{ matrix.name }}.dmg"
           cp -R /tmp/meta/META.app "$RUNNER_TEMP/"
-          "$RUNNER_TEMP/META.app/Contents/MacOS/META" --check || { cat "$META_DATA_DIR/meta.log"; exit 1; }
-          cat "$META_CHECK_FILE"; grep -q "What do you want" "$META_CHECK_FILE"
+          "$RUNNER_TEMP/META.app/Contents/MacOS/META" --check & app=$!
+          mkdir pictures
+          for n in 1 2 3 4 5 6; do sleep 4; kill -0 $app 2>/dev/null && screencapture -x "pictures/$n.png" || true; done
+          wait $app
 
       - name: Windows installer
         if: runner.os == 'Windows'
@@ -98,15 +100,29 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         timeout-minutes: 6
-        env: { META_DATA_DIR: "${{ runner.temp }}\\data", META_CHECK_FILE: "${{ runner.temp }}\\check.txt" }
+        env: { META_DATA_DIR: "${{ runner.temp }}\\data" }
         run: |
           $setup = Start-Process -Wait -PassThru "dist\META-$env:VERSION-Windows-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($setup.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; exit 1 }
-          $app = Start-Process -Wait -PassThru "$env:LOCALAPPDATA\Programs\META\META.exe" -ArgumentList "--check"
+          $app = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\META\META.exe" -ArgumentList "--check"
+          $null = $app.Handle  # keeps the exit code readable
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          mkdir pictures | Out-Null
+          foreach ($n in 1..6) {
+            Start-Sleep 4
+            if ($app.HasExited) { break }
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+            $picture.Save("$PWD\pictures\$n.png")
+          }
+          $app.WaitForExit()
           Get-Content "$env:META_DATA_DIR\meta.log" -ErrorAction SilentlyContinue
-          Get-Content $env:META_CHECK_FILE
-          if ($app.ExitCode -or -not (Select-String -Quiet "What do you want" $env:META_CHECK_FILE)) { exit 1 }
+          if ($app.ExitCode) { exit 1 }
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.name }}", path: pictures, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with:
           name: META-${{ matrix.name }}
@@ -123,7 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: files, merge-multiple: true }
+        with: { path: files, pattern: "META-*", merge-multiple: true }
       - run: |
           (cd files && sha256sum META-* > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" files/* --title "META ${GITHUB_REF_NAME#v}" --notes-file packaging/RELEASE_NOTES.md --prerelease

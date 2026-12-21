@@ -230,7 +230,8 @@ atexit.register(stop_program)
 
 def _pull(model: str) -> None:
     """Ollama checks each part of the model, and goes on after a stopped download."""
-    _job.step, _job.done, _job.total = "Downloading the AI model", 0, 0
+    expected = next((int(str(m["bytes"])) for m in MODELS if m["id"] == model), 0)  # Ollama names the parts one at a time
+    _job.step, _job.done, _job.total = "Downloading the AI model", 0, expected
     parts: dict[str, tuple[int, int]] = {}
     with httpx.stream("POST", f"{_base()}/api/pull", json={"model": model}, timeout=httpx.Timeout(30.0, read=300.0)) as response:
         if response.status_code >= 400:
@@ -246,7 +247,7 @@ def _pull(model: str) -> None:
                 raise RuntimeError(f"The model could not be downloaded: {news['error']}")
             if news.get("digest") and news.get("total"):
                 parts[news["digest"]] = (int(news.get("completed") or 0), int(news["total"]))
-                _job.done, _job.total = sum(d for d, _ in parts.values()), sum(t for _, t in parts.values())
+                _job.done, _job.total = sum(d for d, _ in parts.values()), max(expected, sum(t for _, t in parts.values()))
             finished = news.get("status") == "success"
         if not finished:
             raise RuntimeError("The download stopped early. Try again.")
@@ -310,7 +311,8 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "installed": ready or [],
         "in_use": settings.ollama_screening_model if settings.llm_provider == "ollama" else None,
         "models": MODELS,
-        "recommended": MODELS[1 if (memory or 0) >= 16 else 0]["id"],
+        # Without an Apple chip or a good graphics card the larger model takes minutes for each answer
+        "recommended": MODELS[1 if (memory or 0) >= 16 and sys.platform == "darwin" and platform.machine() == "arm64" else 0]["id"],
         "memory_gb": memory,
         "free_bytes": shutil.disk_usage(space).free,
         "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error},

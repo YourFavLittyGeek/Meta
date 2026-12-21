@@ -17,7 +17,12 @@ export function Plugins() {
     document.title = 'Plugins · META'
     api.preferences().then(setData, (e) => setError(message(e)))
   }, [])
-  const turn = (id: string, on: boolean) => api.savePreferences({ [`${id}_enabled`]: on }).then((p) => { setData(p); setError('') }, (e) => setError(message(e)))
+  const turn = (id: string, on: boolean) => {
+    const before = data
+    // The switch moves at once, and back if it could not be saved
+    setData((d) => d && { ...d, plugins: d.plugins.map((p) => (p.id === id ? { ...p, on, active: on && (p.has_key || !p.needs_key) } : p)) })
+    api.savePreferences({ [`${id}_enabled`]: on }).then((p) => { setData(p); setError('') }, (e) => { setData(before); setError(message(e)) })
+  }
   return (
     <main className="page">
       <h1>Plugins</h1>
@@ -29,7 +34,7 @@ export function Plugins() {
             <li key={p.id}>
               <label className="option">
                 <div><strong>{SOURCES[p.id]}</strong><p className="muted">{ABOUT[p.id]}</p></div>
-                <input type="checkbox" role="switch" className="switch" aria-label={`Search ${SOURCES[p.id]}`} checked={p.on} onChange={(e) => void turn(p.id, e.target.checked)} />
+                <input type="checkbox" role="switch" className="switch" aria-label={`Search ${SOURCES[p.id]}`} checked={p.on} onChange={(e) => turn(p.id, e.target.checked)} />
               </label>
               {p.on && <KeyForm name={SOURCES[p.id]} setting={`${p.id}_api_key`} has={p.has_key} onSaved={setData} />}
               {p.on && !p.active && <p className="warn">Add a key before you can search here.</p>}

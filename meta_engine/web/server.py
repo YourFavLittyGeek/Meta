@@ -458,12 +458,16 @@ def create_app(db_path: str | Path) -> Starlette:
 
 
 def serve(db_path: str | Path, port: int = 8600, *, open_browser: bool = True) -> None:
+    import signal
+    import sys
     import threading
     import webbrowser
 
     import uvicorn
 
     url = f"http://127.0.0.1:{port}"
+    # Ends in the normal way, so that the local AI is stopped too
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     local_ai.start_if_chosen()
     print(f"META is running at {url}. Press Ctrl+C to stop.")
     if open_browser:
