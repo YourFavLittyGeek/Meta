@@ -17,6 +17,8 @@ export interface Field {
   /** What does not fit about the value: another answer in the second reading, or sums that are wrong */
   checks: string[]
   read_twice: boolean
+  /** The second reading did not find this number, which proves nothing either way */
+  read_once: boolean
 }
 
 export interface PaperResult {

@@ -69,7 +69,11 @@ def _float(text: str | None) -> float | None:
 
 
 def compare_readings(value: ExtractionValueVersion | None, second: dict[str, Any] | None) -> tuple[str, str]:
-    """('same' | 'different' | '', what to tell the reviewer)."""
+    """('same' | 'different' | 'once' | '', what to tell the reviewer).
+
+    A second reading that finds nothing is weak evidence: small models often miss a number that is
+    there. It is reported as read once, not as a contradiction.
+    """
     if second is None or value is None or value.is_human_verified:
         return "", ""
     first = value.raw_value if classify_value_state(value.raw_value) == ValueState.PRESENT else None
@@ -79,7 +83,7 @@ def compare_readings(value: ExtractionValueVersion | None, second: dict[str, Any
     if first is not None and again is not None and (first.strip() == str(again).strip() or (_float(first) is not None and _float(first) == _float(str(again)))):
         return "same", ""
     if again is None:
-        return "different", "The second reading did not find this value."
+        return "once", ""
     page = f" (page {second['page']})" if second.get("page") else ""
     return "different", f"The second reading gave {again}{page}."
 
@@ -111,9 +115,9 @@ def check_numbers(
         if outcome:
             outcomes.setdefault(outcome, {})[label] = f
         n, value = number(f), values.get(f.field_id)
-        if n is None or value is None:
+        if value is None or f.data_type not in NUMERIC or classify_value_state(value.raw_value) != ValueState.PRESENT:
             continue
-        if f.unit == "%" and not 0 <= n <= 100:
+        if f.unit == "%" and n is not None and not 0 <= n <= 100:
             tell(f, "A percentage must be from 0 to 100.")
         about = f"{f.name} {f.description}"
         if not outcome and result is None and _ONE_GROUP.search(value.source_quote or "") and not _ONE_GROUP.search(about):

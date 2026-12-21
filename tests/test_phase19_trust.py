@@ -217,7 +217,7 @@ def test_numbers_that_do_not_add_up() -> None:
 def test_readings_are_compared_as_numbers() -> None:
     v = ExtractionValueVersion(project_id="p", report_id="r", field_id="f", version_number=1, raw_value="1,369")
     assert compare_readings(v, {"value": "1369.0"}) == ("same", "")
-    assert compare_readings(v, {"value": None})[0] == "different" and compare_readings(v, None) == ("", "")
+    assert compare_readings(v, {"value": None}) == ("once", "") and compare_readings(v, {"value": "9"})[0] == "different" and compare_readings(v, None) == ("", "")
 
 
 @pytest.mark.parametrize("line, kind, value", [
@@ -258,3 +258,9 @@ def test_search_check(auto, monkeypatch) -> None:
     assert client.get(f"{base}/auto").json()["known_missing"] == ["10.1/missed", "10.1/none"]
     client.post(f"{base}/known-papers", json={"papers": "", "searches": []})
     assert client.get(f"{base}/auto").json()["known_missing"] == []
+
+
+def test_one_group_is_noticed_even_when_the_number_is_not_usable() -> None:
+    f = ExtractionField(project_id="p", name="Mean age", data_type=FieldDataType.FLOAT)
+    v = ExtractionValueVersion(project_id="p", report_id="r", field_id=f.field_id, version_number=1, raw_value="62.13 ± 7.56", source_quote="true RHTN group (mean ± Std. = 62.13 ± 7.56)")
+    assert "one group" in check_numbers([f], {f.field_id: v})[f.field_id][0]

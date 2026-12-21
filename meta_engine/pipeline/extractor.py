@@ -404,6 +404,22 @@ def build_extraction_backend(
     return GeminiBackend(cfg, model=cfg.gemini_extraction_model, cloud_consent_granted=cloud_consent_granted)
 
 
+_MEANINGS = {
+    "Events": "number of people who have {0}. A count, not a percentage", "Total": "number of people who were examined for {0}, with and without it",
+    "Mean": "mean of {0}", "SD": "standard deviation of {0}, not the standard error", "N": "number of people in whom {0} was measured",
+    "Hazard ratio": "hazard ratio for {0}", "HR 95% CI lower": "lower limit of its 95% interval", "HR 95% CI upper": "upper limit of its 95% interval",
+}
+
+
+def _meaning(name: str) -> str:
+    """What the number of an outcome is, for fields that were made without a description."""
+    outcome, _, label = name.rpartition(": ")
+    label, _, arm = label.partition(", ")
+    if not outcome or label not in _MEANINGS:
+        return "—"
+    return _MEANINGS[label].format(outcome) + (f", in the {arm} group" if arm else "")
+
+
 def build_extraction_prompt(
     project: Project,
     parsed_doc: ParsedDocument,
@@ -420,7 +436,7 @@ def build_extraction_prompt(
             extras.append(f"unit={f.unit}")
         if f.allowed_values:
             extras.append(f"allowed_values={f.allowed_values}")
-        schema_lines.append(f"- `{key}` ({f.name}): {f.description or '—'} [{', '.join(extras)}]")
+        schema_lines.append(f"- `{key}` ({f.name}): {f.description or _meaning(f.name)} [{', '.join(extras)}]")
 
     scope = (
         f"Take values ONLY for this group or time point: {json.dumps(focus)}. Use null when a value is given only for everyone or for another group.\n"

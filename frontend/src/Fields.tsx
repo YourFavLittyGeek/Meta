@@ -81,6 +81,7 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
           {field.note && <p className={field.status === 'problem' ? 'warn' : 'muted'}>{field.note}</p>}
           {field.checks.map((c) => <p key={c} className="warn">{c}</p>)}
           {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">The AI read this twice and got the same answer.</p>}
+          {field.read_once && <p className="muted">The AI did not find this number in its second reading.</p>}
           <label htmlFor={`${id}-v`}>Value{field.unit ? ` (${field.unit})` : ''}</label>
           {options ? (
             <select id={`${id}-v`} value={draft.value} onChange={(e) => set({ value: e.target.value })}>
