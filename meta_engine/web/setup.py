@@ -27,6 +27,7 @@ from meta_engine.pipeline.deduplicator import (
     find_open_duplicate_studies,
     reject_duplicate_pair,
 )
+from meta_engine.web import known
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import suggest_setup
 
@@ -189,6 +190,7 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
         "studies": len(db.list_canonical_studies(project.project_id)),
         "records": len(records),
         "duplicates": _pending_pairs(db, project),
+        "known": known.saved(db, project.project_id, records),
     }
 
 

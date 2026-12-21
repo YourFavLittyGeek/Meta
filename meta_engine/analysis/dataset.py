@@ -12,6 +12,7 @@ from meta_engine.core.db import Database
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Report, StudyStatus
 from meta_engine.core.normalize import extract_first_author_surname
+from meta_engine.pipeline.results import Result, list_results
 
 _INT, _FLOAT, _TEXT = FieldDataType.INTEGER, FieldDataType.FLOAT, FieldDataType.STRING
 
@@ -49,6 +50,7 @@ OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
 class DatasetBuild:
     studies: list[StudyInput] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
+    papers: list[dict[str, object]] = field(default_factory=list)  # those with more than one result to choose from
 
 
 def field_name(outcome: str, label: str) -> str:
@@ -114,8 +116,13 @@ def build_study_inputs(
     field_map: dict[str, str],
     *,
     include_standalone: bool = False,
+    choices: dict[str, list[str]] | None = None,
 ) -> DatasetBuild:
-    """One row per included study. Unverified or incomplete rows are kept but flagged, so nothing drops silently."""
+    """One row per included study. Unverified or incomplete rows are kept but flagged, so nothing drops silently.
+
+    `choices` picks other results of a paper than the whole study, by study id. Two results of one
+    paper are only pooled together when they are about different people, or those would count twice.
+    """
     required = OUTCOME_ROLES[outcome_type]
     missing_roles = [required[r][0] for r in required if r not in field_map]
     if missing_roles:
@@ -130,7 +137,22 @@ def build_study_inputs(
         sources += [(r.report_id, r, r) for r in list_standalone_reports(db, project_id)]
 
     build = DatasetBuild()
+    results = list_results(db, project_id)
+    whole_values, result_values = db.map_effective_extraction_values(project_id), db.map_result_values(project_id)
+    rows: list[tuple[str, str, Report | None, Result | None]] = []
     for (study_id, _, report), label in zip(sources, _distinct([_label(src) for _, src, _ in sources])):
+        available = {r.id: r for r in results.get(report.report_id, [])} if report else {}
+        if available:
+            build.papers.append({"id": study_id, "label": label, "results": [{"id": r.id, "name": r.name, "separate": r.separate} for r in available.values()]})
+        chosen = list(dict.fromkeys((choices or {}).get(study_id) or [""]))
+        if any(c and c not in available for c in chosen):
+            raise ValueError(f"{label}: a chosen result is not in the paper any more. Choose again.")
+        if len(chosen) > 1 and not all(c and available[c].separate for c in chosen):
+            raise ValueError(f"{label}: these results share people, who would count twice. Choose one of them.")
+        rows += [(study_id, f"{label}: {available[c].name}" if c else label, report, available.get(c)) for c in chosen]
+        if len(chosen) > 1:
+            build.issues.append(f"{label}: gives {len(chosen)} separate groups, each counted as a study.")
+    for study_id, label, report, result in rows:
         values: dict[str, object] = {}
         versions: list[str] = []
         absent: list[str] = []
@@ -140,7 +162,7 @@ def build_study_inputs(
             if role not in field_map:
                 continue
             value = (
-                db.get_effective_extraction_value(project_id, field_map[role], report_id=report.report_id)
+                (result_values.get((result.id, field_map[role])) if result else whole_values.get((report.report_id, field_map[role])))
                 if report
                 else None
             )
@@ -172,7 +194,7 @@ def build_study_inputs(
         try:
             build.studies.append(
                 StudyInput(
-                    study_id=study_id,
+                    study_id=result.id if result else study_id,
                     label=label,
                     report_id=report.report_id if report else None,
                     extraction_version_ids=versions,

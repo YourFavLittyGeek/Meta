@@ -58,6 +58,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   const [interval, setInterval] = useState('hksj')
   const [zero, setZero] = useState('exclude')
   const [standalone, setStandalone] = useState(false)
+  const [choices, setChoices] = useState<Record<string, string[]>>({})
   const [dataset, setDataset] = useState<Dataset | null>(null)
   const [rows, setRows] = useTypedRows(pid)
   const [checked, setChecked] = useState(false)
@@ -66,14 +67,14 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   const chosen = type.measures.includes(measure) ? measure : type.measures[0]
 
   useEffect(() => {
-    setDataset(null)
-    if (typed) return
+    if (typed) return setDataset(null)
+    setError('')
     let live = true
-    api.dataset(pid, outcome.name, outcome.type, standalone).then((d) => live && setDataset(d), (e) => live && setError(message(e)))
+    api.dataset(pid, outcome.name, outcome.type, standalone, choices).then((d) => live && setDataset(d), (e) => live && setError(message(e)))
     return () => {
       live = false
     }
-  }, [pid, typed, outcome.name, outcome.type, standalone])
+  }, [pid, typed, outcome.name, outcome.type, standalone, choices])
 
   const run = async () => {
     setBusy(true)
@@ -82,7 +83,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
       const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
       const { id } = await api.analyse(pid, {
-        outcome: outcome.name, type: outcome.type, measure: chosen, model, ci_method: interval, zero_events: zero, standalone, checked, rows: typed ? clean : null,
+        outcome: outcome.name, type: outcome.type, measure: chosen, model, ci_method: interval, zero_events: zero, standalone, choices, checked, rows: typed ? clean : null,
       })
       onDone(id)
     } catch (e) {
@@ -119,6 +120,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       ) : dataset && (
         <>
           {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
+          {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
           {dataset.rows.length ? (
             <div className="table"><table>
               <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
@@ -132,6 +134,25 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       {error && <p className="error" role="alert">{error}</p>}
       <div><button className="primary" disabled={busy || (!typed && !verified)}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
     </form>
+  )
+}
+
+/** Which result of a paper to use. Several at once only when no person is in two of them. */
+function Choose({ paper, chosen, onChange }: { paper: Dataset['papers'][number]; chosen: string[]; onChange: (ids: string[]) => void }) {
+  const groups = paper.results.filter((r) => r.separate)
+  const value = chosen.length > 1 ? 'groups' : (chosen[0] ?? '')
+  const flip = (id: string) => onChange(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
+  return (
+    <div className="row">
+      <label className="row">{paper.label} gives several results. Use
+        <select className="auto" value={value} onChange={(e) => onChange(e.target.value === 'groups' ? groups.map((g) => g.id) : e.target.value ? [e.target.value] : [])}>
+          <option value="">Whole study</option>
+          {paper.results.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {groups.length > 1 && <option value="groups">Several separate groups</option>}
+        </select>
+      </label>
+      {chosen.length > 1 && groups.map((g) => <label key={g.id} className="confirm"><input type="checkbox" checked={chosen.includes(g.id)} onChange={() => flip(g.id)} />{g.name}</label>)}
+    </div>
   )
 }
 

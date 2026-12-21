@@ -207,8 +207,13 @@ class Database:
             created_at=now,
         )
 
-    def list_audit_events(self, project_id: str | None = None) -> list[AuditEvent]:
-        if project_id is None:
+    def list_audit_events(self, project_id: str | None = None, *, entity_type: str | None = None) -> list[AuditEvent]:
+        if project_id is not None and entity_type is not None:
+            rows = self.conn.execute(
+                "SELECT * FROM audit_events WHERE project_id = ? AND entity_type = ? ORDER BY event_id ASC",
+                (project_id, entity_type),
+            ).fetchall()
+        elif project_id is None:
             rows = self.conn.execute(
                 "SELECT * FROM audit_events ORDER BY event_id ASC"
             ).fetchall()
@@ -1206,6 +1211,18 @@ class Database:
         # Verified rows sort last, so they win, as in get_effective_extraction_value
         return {(r["report_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows}
 
+    def map_result_values(self, project_id: str) -> dict[tuple[str, str], ExtractionValueVersion]:
+        """Effective values of the further results of papers, keyed by (result id, field_id)."""
+        rows = self.conn.execute(
+            """
+            SELECT * FROM extraction_value_versions
+            WHERE project_id = ? AND report_id IS NOT NULL AND research_study_id IS NOT NULL
+            ORDER BY is_human_verified ASC, version_number ASC
+            """,
+            (project_id,),
+        ).fetchall()
+        return {(r["research_study_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows}
+
     def get_effective_extraction_value(
         self,
         project_id: str,
@@ -1506,6 +1523,20 @@ class Database:
         )
         self._maybe_commit()
         return field
+
+    def update_extraction_field_description(self, project_id: str, field_id: str, description: str) -> None:
+        """Clarify what a field means. The old wording stays in the audit log."""
+        with self.transaction():
+            row = self.conn.execute(
+                "SELECT description FROM extraction_fields WHERE project_id = ? AND field_id = ?", (project_id, field_id)
+            ).fetchone()
+            if row is None:
+                raise ValueError("This variable is not in the project.")
+            self.conn.execute("UPDATE extraction_fields SET description = ? WHERE field_id = ?", (description, field_id))
+            self.append_audit_event(
+                project_id=project_id, entity_type="extraction_field", entity_id=field_id, action="described",
+                payload={"before": row["description"], "after": description}, _commit=False,
+            )
 
     def list_extraction_fields(self, project_id: str) -> list[ExtractionField]:
         rows = self.conn.execute(

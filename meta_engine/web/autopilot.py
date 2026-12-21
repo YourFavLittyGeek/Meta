@@ -42,6 +42,7 @@ from meta_engine.core.models import (
     SourceDB,
 )
 from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline.checks import read_again
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import (
     ValueState,
@@ -52,6 +53,7 @@ from meta_engine.pipeline.extractor import (
 )
 from meta_engine.pipeline.fulltext import add_study_pdf, decide, list_fulltext_items, record_retrieval, resolve_pdf_path
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
+from meta_engine.pipeline.results import WHOLE, Result, list_results
 from meta_engine.pipeline.screener import (
     _call_with_retries,
     _is_transient_error,
@@ -59,7 +61,7 @@ from meta_engine.pipeline.screener import (
     derive_screening_state,
     screen_abstracts,
 )
-from meta_engine.web import assistant, setup
+from meta_engine.web import assistant, known, practice, setup
 from meta_engine.web.common import NotFound, require_project
 from meta_engine.web.intent import suggest_setup
 
@@ -316,16 +318,16 @@ def stop(db: Database, request: Request, body: Any) -> Any:
     return get_state(db, request, None)
 
 
-def _screen(db: Database, job: Job, pid: str, consent: bool) -> None:
+def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | None = None) -> None:
     settings = _require_ai(consent)
-    left = assistant._unscreened(db, pid)
+    left = assistant._unscreened(db, pid) if only is None else len(only - set(_events(db, pid)))
     if not left:
         return
     job.show("Reading the abstracts", 0, left)
     backend = build_screening_backend(settings, cloud_consent_granted=consent)
     try:
         screen_abstracts(
-            db, pid, backend=backend, settings=settings, cloud_consent_granted=consent,
+            db, pid, backend=backend, settings=settings, only=only, cloud_consent_granted=consent,
             batch_size=4 if settings.llm_stays_local else 12, max_retries=4, backoff_seconds=6.0,
             sleep_fn=job.wait, progress_callback=lambda _b, _t, done: job.show("Reading the abstracts", done, left),
         )
@@ -381,22 +383,31 @@ def _get_pdfs(db: Database, job: Job, pid: str) -> None:
         client.close()
 
 
-def _read_papers(db: Database, job: Job, pid: str, consent: bool) -> None:
+def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None) -> None:
     from meta_engine.web.server import _parse
 
     settings = _require_ai(consent)
     read = _read(db, pid)
-    todo = [i for i in _chosen(db, pid) if _has_pdf(db, i) and i.report.report_id not in read]  # type: ignore[union-attr]
+    todo = [
+        i for i in _chosen(db, pid)
+        if _has_pdf(db, i) and (i.report.report_id in only if only is not None else i.report.report_id not in read)  # type: ignore[union-attr]
+    ]
     for n, item in enumerate(todo):
         job.show("Reading the papers", n, len(todo))
         report = item.report
         assert report is not None
+        done = False
         for attempt in range(4):
             try:
                 doc = _parse(str(resolve_pdf_path(db, report)))
                 if len(doc.ocr_needed_pages) >= doc.total_pages:
                     raise ValueError("This PDF is a scan without text, so the AI cannot read it. Fill in its values by hand.")
-                extract_report_data(db, pid, report.report_id, doc, settings=settings, cloud_consent_granted=consent)
+                if not done:
+                    extract_report_data(db, pid, report.report_id, doc, settings=settings, cloud_consent_granted=consent)
+                    done = True
+                if twice:
+                    job.show("Checking the numbers a second time", n, len(todo))
+                    second_reading(db, pid, report.report_id, doc, settings, consent)
                 break
             except Exception as exc:  # provider libraries raise many unrelated types
                 if _is_transient_error(exc) and attempt < 3 and not isinstance(exc, httpx.ConnectError):
@@ -405,9 +416,18 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool) -> None:
                 why = str(exc) if type(exc) is ValueError else assistant.explain(exc)
                 if _is_transient_error(exc) or "refused the key" in why:
                     raise ValueError(why) from exc  # the next papers would fail too
-                job.failed[report.report_id] = redact_secrets(why)[:300]
+                if not done:  # without the second reading the values are still there to check
+                    job.failed[report.report_id] = redact_secrets(why)[:300]
                 break
         job.show("Reading the papers", n + 1, len(todo))
+
+
+def second_reading(db: Database, pid: str, rid: str, doc: ParsedDocument, settings: Any, consent: bool, result: Result | None = None) -> None:
+    backend = build_extraction_backend(settings, cloud_consent_granted=consent)
+    try:
+        read_again(db, pid, rid, doc, backend, result)
+    finally:
+        backend.close()  # type: ignore[attr-defined]
 
 
 # --- What is saved so far ------------------------------------------------------------------------
@@ -426,7 +446,7 @@ def _has_pdf(db: Database, item: Any) -> bool:
 
 
 def _read(db: Database, pid: str) -> set[str]:
-    return {r.report_id for r in db.list_extraction_runs(pid) if r.status == "completed" and r.report_id}
+    return {r.report_id for r in db.list_extraction_runs(pid) if r.status == "completed" and r.report_id and not r.research_study_id}
 
 
 def _events(db: Database, pid: str) -> dict[str, list[ScreeningEvent]]:
@@ -463,10 +483,13 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
     undecided = [r for r in records if r["decision"] is None]
     active = [p for p in papers if p["decision"] != "exclude" and p["retrieval"] != "not_retrieved"]
     unfinished = [p for p in active if p["has_pdf"] and p["read"] and (p["verified"] < len(fields) or p["decision"] != "include")]
+    paper_practice = practice.papers(db, pid, active, len(fields), running)
     if not db.list_search_runs(pid) and not records:
         step = "search"
     elif undecided or not papers:
         step = "screen"
+    elif paper_practice["status"] in ("fill", "ready", "compare"):
+        step = "papers"
     elif unfinished:
         step = "values"
     elif any(not p["has_pdf"] or not p["read"] for p in active):
@@ -480,6 +503,9 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         "duplicates": find_open_duplicate_studies(db, pid)[1] if records and not running and step != "table" else 0,
         "waiting": sum(1 for r in undecided if r["ai"] is None),
         "papers": papers,
+        "practice": practice.abstracts(db, pid, events, running),
+        "paper_practice": paper_practice,
+        "known_missing": known.saved(db, pid)["missing"] if step in ("screen", "papers") and not running else [],
         "field_count": len(fields),
         "job": {
             "running": running, "kind": job.kind if job else "", "step": job.step if job else "",
@@ -515,17 +541,26 @@ def run(db: Database, request: Request, body: Any) -> Any:
             for n, search in enumerate(searches):
                 job.show(f"Searching {assistant.SOURCES[search['source']]}", n, len(searches))
                 setup.run_search(own, request, search)
-            _screen(own, job, pid, consent)
+            if body.get("practice") is not True or not practice.wanted(own, pid, _events(own, pid)):
+                _screen(own, job, pid, consent)
 
         _start(db, pid, what, work)
     elif what == "screen":
         _require_ai(consent)
         _start(db, pid, what, lambda own, job: _screen(own, job, pid, consent))
+    elif what == "practice":
+        _require_ai(consent)
+        only = practice.open_ids(db, pid)
+        _start(db, pid, what, lambda own, job: _screen(own, job, pid, consent, only))
+    elif what == "practice_read":
+        _require_ai(consent)
+        chosen = practice.paper_ids(db, pid)
+        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, False, chosen))
     elif what == "pdfs":
         _start(db, pid, what, lambda own, job: _get_pdfs(own, job, pid))
     elif what == "read":
         _require_ai(consent)
-        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent))
+        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False))
     else:
         raise ValueError("Request refused.")
     return get_state(db, request, None)
@@ -561,13 +596,11 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
 
 
 def _paper_fields(db: Database, pid: str, rid: str) -> tuple[ParsedDocument, list[tuple[ExtractionField, Any, dict[str, Any]]]]:
-    from meta_engine.web.server import _field_view, _parse, _report_pdf
+    from meta_engine.web.server import _parse, _report_pdf, _views
 
     doc = _parse(str(_report_pdf(db, pid, rid)))
     rows = []
-    for f in db.list_extraction_fields(pid):
-        history = db.list_extraction_value_history(pid, f.field_id, report_id=rid)
-        view = _field_view(f, history, doc)
+    for f, history, view in _views(db, pid, rid, None, doc):
         value = next((v for v in reversed(history) if v.is_human_verified), history[-1] if history else None)
         found = value is not None and classify_value_state(value.raw_value) == ValueState.PRESENT
         # A field that was never looked for must not be confirmed as absent from the paper
@@ -579,14 +612,18 @@ def _paper_fields(db: Database, pid: str, rid: str) -> tuple[ParsedDocument, lis
 def get_values(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
-    return {"fields": [view for _, _, view in _paper_fields(db, pid, request.path_params["rid"])[1]]}
+    rid = request.path_params["rid"]
+    return {
+        "fields": [view for _, _, view in _paper_fields(db, pid, rid)[1]],
+        "results": [r.name for r in list_results(db, pid).get(rid, [])],
+    }
 
 
 def confirm_values(db: Database, request: Request, body: Any) -> Any:
     """Verify the values of one paper that passed the quote check and that the reviewer saw. Problems stay open."""
     pid, rid, reviewer = request.path_params["pid"], request.path_params["rid"], str(body.get("reviewer_id") or "")
     require_project(db, pid)
-    seen = body.get("seen")
+    seen, checked = body.get("seen"), body.get("checked") or []
     if not isinstance(seen, dict):
         raise ValueError("Request refused.")
     doc, rows = _paper_fields(db, pid, rid)
@@ -597,6 +634,8 @@ def confirm_values(db: Database, request: Request, body: Any) -> Any:
         for f, value, view in rows:
             if not view["ready"] or f.field_id not in seen:
                 continue
+            if view["checks"] and f.field_id not in checked:
+                continue  # something does not fit, and the reviewer has not said that they looked
             if seen[f.field_id] != view["value"]:
                 raise ValueError("The values have changed since this page was loaded. Look at them again.")
             absent = view["ready"] == "absent"
@@ -610,19 +649,25 @@ def confirm_values(db: Database, request: Request, body: Any) -> Any:
 
 
 def _table(db: Database, pid: str) -> tuple[list[str], list[dict[str, Any]]]:
+    """One row for each paper, and one more for each further result of it."""
     fields = db.list_extraction_fields(pid)
-    values = db.map_effective_extraction_values(pid)
+    values = {**db.map_effective_extraction_values(pid), **db.map_result_values(pid)}  # ids never clash
+    results = list_results(db, pid)
     rows = []
     for item in list_fulltext_items(db, pid):
         if item.state.effective_decision != ScreeningVerdict.INCLUDE or not item.report:
             continue
         study = item.study
-        cells = []
-        for f in fields:
-            v = values.get((item.report.report_id, f.field_id))
-            cells.append({"value": v.raw_value, "quote": v.source_quote, "page": v.page_number} if v and v.is_human_verified else None)
-        author = study.authors[0] if study.authors else ""
-        rows.append({"key": item.report.report_id, "title": study.title, "author": author, "year": study.year, "doi": study.doi, "cells": cells})
+        rid, author = item.report.report_id, study.authors[0] if study.authors else ""
+        for owner, name in [(rid, WHOLE), *((r.id, r.name) for r in results.get(rid, []))]:
+            cells = []
+            for f in fields:
+                v = values.get((owner, f.field_id))
+                cells.append({"value": v.raw_value, "quote": v.source_quote, "page": v.page_number} if v and v.is_human_verified else None)
+            rows.append({
+                "key": rid, "result": None if owner == rid else owner, "name": name, "title": study.title, "author": author,
+                "year": study.year, "doi": study.doi, "cells": cells,
+            })
     return [f"{f.name} ({f.unit})" if f.unit else f.name for f in fields], rows
 
 
@@ -644,10 +689,10 @@ def get_table_file(db: Database, request: Request, body: Any) -> Response:
     names, rows = _table(db, pid)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["Title", "First author", "Year", "DOI", *(_cell(h) for n in names for h in (n, f"{n}: quote", f"{n}: page"))])
+    writer.writerow(["Title", "First author", "Year", "DOI", "Result", *(_cell(h) for n in names for h in (n, f"{n}: quote", f"{n}: page"))])
     for r in rows:
         cells = [x for c in r["cells"] for x in ((c["value"], c["quote"], c["page"]) if c else ("", "", ""))]
-        writer.writerow([_cell(x) for x in (r["title"], r["author"], r["year"], r["doi"], *cells)])
+        writer.writerow([_cell(x) for x in (r["title"], r["author"], r["year"], r["doi"], r["name"], *cells)])
     return Response(
         ("\ufeff" + out.getvalue()).encode("utf-8"), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="extracted-values.csv"'}
     )

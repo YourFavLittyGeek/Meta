@@ -409,6 +409,8 @@ def build_extraction_prompt(
     parsed_doc: ParsedDocument,
     fields: list[ExtractionField],
     key_map: dict[str, ExtractionField],
+    *,
+    focus: str | None = None,
 ) -> str:
     """Build a quote-grounded extraction prompt referencing explicit `[[PAGE N]]` markers."""
     schema_lines = []
@@ -420,6 +422,11 @@ def build_extraction_prompt(
             extras.append(f"allowed_values={f.allowed_values}")
         schema_lines.append(f"- `{key}` ({f.name}): {f.description or '—'} [{', '.join(extras)}]")
 
+    scope = (
+        f"Take values ONLY for this group or time point: {json.dumps(focus)}. Use null when a value is given only for everyone or for another group.\n"
+        if focus
+        else "Unless a field asks for one group, take the value for the whole study. If only separate groups are reported, use null.\n"
+    )
     return (
         "You are an expert systematic-review data extractor.\n"
         f"Review Title: {project.title}\n\n"
@@ -429,7 +436,7 @@ def build_extraction_prompt(
         "exact `page_number` matching the `[[PAGE N]]` marker, and `confidence` (0.0 to 1.0).\n"
         "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
         "3. `source_quote` is ONE unbroken passage of the document. Never join separate sentences or add '...'.\n"
-        "4. Unless a field asks for one group, take the value for the whole study. If only separate groups are reported, use null.\n"
+        f"4. {scope}"
         "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
         "6. Return ONLY valid JSON matching the requested schema.\n\n"
         "EXTRACTION SCHEMA:\n"
@@ -446,6 +453,7 @@ def extract_report_data(
     parsed_doc: ParsedDocument,
     *,
     research_study_id: str | None = None,
+    focus: str | None = None,
     backend: ScreeningBackend | None = None,
     settings: Settings | None = None,
     cloud_consent_granted: bool = False,
@@ -502,7 +510,7 @@ def extract_report_data(
         )
 
         try:
-            prompt = build_extraction_prompt(project, parsed_doc, fields, key_map)
+            prompt = build_extraction_prompt(project, parsed_doc, fields, key_map, focus=focus)
             raw_json = llm.generate_json(prompt, model_cls)
             parsed_payload = json.loads(strip_code_fences(raw_json))
             if not isinstance(parsed_payload, dict):

@@ -14,11 +14,23 @@ export interface Field {
   page: number | null
   status: FieldStatus
   note: string
+  /** What does not fit about the value: another answer in the second reading, or sums that are wrong */
+  checks: string[]
+  read_twice: boolean
+}
+
+export interface PaperResult {
+  id: string
+  name: string
+  separate: boolean
 }
 
 export interface PaperData {
   pages: number
   scanned_pages: number[]
+  /** The result shown. Null is the whole study */
+  result: string | null
+  results: PaperResult[]
   fields: Field[]
 }
 
@@ -111,6 +123,7 @@ export interface SearchData {
   runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
   records: number
   studies: number
+  known: { text: string; missing: string[] }
   duplicates: { total: number; pairs: { score: number; a: RawRecord; b: RawRecord }[] }
 }
 
@@ -124,6 +137,14 @@ export interface AnalysisData {
 export interface Dataset {
   rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
   issues: string[]
+  papers: { id: string; label: string; results: PaperResult[] }[]
+}
+
+export interface KnownPaper {
+  text: string
+  status: 'found' | 'missed' | 'absent'
+  sources: Record<string, 'found' | 'missed' | 'absent'>
+  because: string[]
 }
 
 export interface Result {
@@ -261,6 +282,19 @@ export interface AutoState {
   duplicates: number
   papers: AutoPaper[]
   field_count: number
+  known_missing: string[]
+  practice: {
+    status: '' | 'offer' | 'decide' | 'waiting' | 'compare'
+    round: number
+    can_start: boolean
+    ai_left?: number
+    items: { id: string; mine: Verdict | null; ai: Verdict | null }[]
+  }
+  paper_practice: {
+    status: '' | 'offer' | 'fill' | 'ready' | 'compare'
+    papers: { key: string; title: string; verified: number; read: boolean }[]
+    rows: { key: string; title: string; field_id: string; field: string; description: string; text: boolean; mine: string | null; ai: string | null; quote: string | null; page: number | null; same: boolean }[]
+  }
   job: { running: boolean; kind: string; step: string; done: number; total: number; error: string }
 }
 
@@ -269,7 +303,7 @@ export type AutoField = Field & { ready: 'value' | 'absent' | '' }
 
 export interface AutoTable {
   fields: string[]
-  rows: { key: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
+  rows: { key: string; result: string | null; name: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -290,6 +324,8 @@ const post = <T,>(url: string, body: unknown) =>
 const project = (pid: string) => `/api/projects/${pid}`
 const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 
+const shown = (result: string | null) => (result ? `?result=${result}` : '')
+
 export const api = {
   suggest: (text: string) =>
     post<{ kind: Kind; framework: Framework; title: string; elements: Record<string, string> }>('/api/suggest', { text }),
@@ -300,13 +336,17 @@ export const api = {
   autoPlan: (text: string, variables: string, consent: boolean) => post<AutoPlan>('/api/auto/plan', { text, variables, consent }),
   autoCreate: (body: object) => post<{ id: string }>('/api/auto/projects', body),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
-  autoRun: (pid: string, what: 'search' | 'screen' | 'pdfs' | 'read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
   autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>
     post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions }),
-  autoValues: (pid: string, key: string) => request<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`),
-  autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>) =>
-    post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen }),
+  autoValues: (pid: string, key: string) => request<{ fields: AutoField[]; results: string[] }>(`${project(pid)}/auto/papers/${key}`),
+  autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>, checked: string[]) =>
+    post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen, checked }),
+  practice: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice`, body),
+  practicePapers: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice-papers`, body),
+  checkSearch: (pid: string, papers: string, searches: { source: string; query: string }[]) =>
+    post<{ papers: KnownPaper[] }>(`${project(pid)}/known-papers`, { papers, searches }),
   autoTable: (pid: string) => request<AutoTable>(`${project(pid)}/auto/table`),
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
   addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
@@ -326,8 +366,8 @@ export const api = {
     }),
   settlePair: (pid: string, a: string, b: string, same: boolean) => post<object>(`${project(pid)}/duplicates`, { a, b, same }),
   analysis: (pid: string) => request<AnalysisData>(`${project(pid)}/analysis`),
-  dataset: (pid: string, outcome: string, type: string, standalone: boolean) =>
-    request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0' })}`),
+  dataset: (pid: string, outcome: string, type: string, standalone: boolean, choices: Record<string, string[]>) =>
+    request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
@@ -341,10 +381,14 @@ export const api = {
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),
-  paper: (pid: string, key: string) => request<PaperData>(paper(pid, key)),
+  paper: (pid: string, key: string, result: string | null) => request<PaperData>(paper(pid, key) + shown(result)),
+  addResult: (pid: string, key: string, name: string, separate: boolean) => post<{ id: string }>(`${paper(pid, key)}/results`, { name, separate }),
+  removeResult: (pid: string, key: string, id: string) => post<object>(`${paper(pid, key)}/results`, { remove: id }),
+  findResults: (pid: string, key: string, consent: boolean) =>
+    post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
-  verify: (pid: string, key: string, body: object) => post<PaperData>(`${paper(pid, key)}/verify`, body),
-  propose: (pid: string, key: string, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose`, { consent }),
+  verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
+  propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
   screening: (pid: string) => request<StudyRecord[]>(`${project(pid)}/screening`),
   fulltext: (pid: string) => request<FullText[]>(`${project(pid)}/fulltext`),
   decide: (pid: string, body: object) => post<StudyRecord>(`${project(pid)}/decisions`, body),

@@ -187,7 +187,7 @@ def test_the_whole_way(auto) -> None:
     assert client.get(f"{base}/auto").json()["step"] == "papers"  # one paper still has no PDF
 
     table = list(csv.reader(io.StringIO(client.get(f"{base}/auto/table.csv").content.decode("utf-8-sig"))))
-    assert table[1][0] == "Hypertension among adults" and table[1][4:7] == ["12", QUOTE, "2"] and "not reported" in table[1]
+    assert table[1][0] == "Hypertension among adults" and table[1][4:8] == ["Whole study", "12", QUOTE, "2"] and "not reported" in table[1]
     client.post(f"{base}/retrieval", json={"study_id": papers["Pressure in villages"]["id"], "status": "not_retrieved", "reason": "x"})
     assert client.get(f"{base}/auto").json()["step"] == "table"
 

@@ -1083,6 +1083,7 @@ def screen_abstracts(
     batch_size: int = DEFAULT_BATCH_SIZE,
     rescreen: bool = False,
     limit: int | None = None,
+    only: set[str] | None = None,
     cloud_consent_granted: bool = False,
     max_retries: int | None = None,
     backoff_seconds: float | None = None,
@@ -1138,7 +1139,7 @@ def screen_abstracts(
             skipped += 1
             continue
         pending.append(study)
-    pending = pending[:limit]
+    pending = [s for s in pending if only is None or s.study_id in only][:limit]
 
     summary = ScreeningSummary(
         project_id=project_id,

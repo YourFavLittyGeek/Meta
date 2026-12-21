@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, type AutoTable, type SearchData, type StudyRecord, type Verdict } from './api'
+import { checkKey, KnownPapers, type Checked } from './Known'
+import { AbstractPractice, PaperPractice } from './Practice'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
 const STEPS = [['search', 'Search'], ['screen', 'Screening'], ['papers', 'PDFs'], ['values', 'Values'], ['table', 'Table']] as const
 type Step = AutoState['step']
 
-interface StepProps extends ViewProps {
+export interface StepProps extends ViewProps {
   state: AutoState
   /** Runs a request that returns the new state, and shows what went wrong */
   act: (call: () => Promise<AutoState>) => Promise<void>
@@ -92,6 +94,7 @@ export function Auto(props: ViewProps) {
           {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}
           {!state && !error && <p className="muted">Loading…</p>}
           {state && !running && state.duplicates > 0 && shown !== 'search' && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
+          {state && !running && state.known_missing.length > 0 && <p className="warn">{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p>}
           {state && Body && !(running && shown === 'search') && (
             <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
           )}
@@ -106,19 +109,34 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   const [data, setData] = useState<SearchData | null>(null)
   const [rows, setRows] = useState<{ source: string; query: string; limit: number; on: boolean }[]>([])
   const [error, setError] = useState('')
+  const [known, setKnown] = useState('')
+  const [checked, setChecked] = useState<Checked>(null)
   useEffect(() => {
     api.search(project.id).then((d) => {
       setData(d)
+      setKnown((k) => k || d.known.text)
       setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
     }, (e) => setError(message(e)))
   }, [project.id, state.records.length])
   const set = (i: number, change: object) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)))
   const inPlace = !!data && rows.some((r) => r.query === data.sources.find((s) => s.id === r.source)?.in_place)
+  const searches = rows.filter((r) => r.on).map(({ source, query }) => ({ source, query }))
+  const key = checkKey(known, searches)
+  const missed = checked?.key === key && checked.papers.some((p) => p.status === 'missed')
+  // The papers the reviewer knows are tested before anything is fetched. If one is missed, a second click goes on.
+  const search = () => act(async () => {
+    if (known.trim() && checked?.key !== key) {
+      const { papers } = await api.checkSearch(project.id, known, searches)
+      setChecked({ key, papers })
+      if (papers.some((p) => p.status === 'missed')) throw new Error('The search misses a paper you know. Look at it below, or search anyway.')
+    }
+    return api.autoRun(project.id, 'search', { consent: agreed, practice: true, searches: rows.filter((r) => r.on) })
+  })
   const total = rows.filter((r) => r.on).reduce((n, r) => n + r.limit, 0)
   return (
     <>
       <h2>Check the search</h2>
-      <p className="muted">This comes from your plan. Then the AI reads every abstract and suggests what to include.</p>
+      <p className="muted">This comes from your plan. Next, the AI reads the abstracts and suggests what to include.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
@@ -133,15 +151,20 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
         <label className="confirm"><input type="checkbox" checked={inPlace} onChange={(e) => setRows(rows.map((r) => { const s = data.sources.find((x) => x.id === r.source)!; return { ...r, query: e.target.checked && s.in_place ? s.in_place : s.query } }))} />
           <span>Only papers that name the place ({data.place})<span className="muted"> · Quicker, but it misses papers that name it only in the full text. For a complete review, turn this off and raise the limits.</span></span></label>
       )}
+      {rows.length > 0 && <KnownPapers pid={project.id} text={known} onText={setKnown} searches={searches} checked={checked} onChecked={setChecked} />}
       {consent}
-      <div><button className="primary" disabled={busy || !agreed || !total || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'search', { consent: agreed, searches: rows.filter((r) => r.on) }))}>Search and screen up to {total.toLocaleString()} papers</button></div>
+      <div><button className="primary" disabled={busy || !agreed || !total || !project.ai.ready} onClick={() => void search()}>{missed ? 'Search anyway' : 'Search'} for up to {total.toLocaleString()} papers</button></div>
     </>
   )
 }
 
 const GROUPS = [['uncertain', 'The AI is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
 
-function ScreenStep({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
+function ScreenStep(props: StepProps) {
+  return props.state.practice.status ? <AbstractPractice {...props} /> : <Suggestions {...props} />
+}
+
+function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
   const [changes, setChanges] = useState<Record<string, Verdict>>({})
   const changed = Object.keys(changes).length > 0
   useEffect(() => {
@@ -209,7 +232,10 @@ function Row({ record: r, rules, choice, onChoose }: { record: StudyRecord; rule
   )
 }
 
-function PapersStep({ project, state, act, refresh, busy, agreed, consent }: StepProps) {
+function PapersStep(props: StepProps) {
+  const { project, state, act, refresh, busy, agreed, consent } = props
+  const [twice, setTwice] = useState(true)
+  const practising = state.paper_practice.status !== '' && state.paper_practice.status !== 'offer'
   const active = state.papers.filter((p) => p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
   const unsought = active.filter((p) => !p.has_pdf && p.retrieval === 'not_sought')
   const missing = active.filter((p) => !p.has_pdf && p.retrieval !== 'not_sought')
@@ -220,6 +246,7 @@ function PapersStep({ project, state, act, refresh, busy, agreed, consent }: Ste
   return (
     <>
       <h2>{have.length} of {active.length} papers have a PDF</h2>
+      {state.paper_practice.status && <PaperPractice {...props} />}
       {missing.length > 0 && (
         <section>
           <h3>Add these yourself ({missing.length})</h3>
@@ -258,10 +285,11 @@ function PapersStep({ project, state, act, refresh, busy, agreed, consent }: Ste
         </section>
       )}
       {given.length > 0 && <p className="muted">{given.length} marked as not available. PRISMA reports them. Adding the PDF on the <a href={`#/p/${project.id}/fulltext`}>Full text page</a> brings one back.</p>}
-      {unread.length > 0 && (
+      {unread.length > 0 && !practising && (
         <div className="bar">
           {!busy && consent}
-          <button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>
+          {!busy && <label className="confirm"><input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} /><span>Read every number twice<span className="muted"> · Safer, but takes longer</span></span></label>}
+          <button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>
           {missing.length > 0 && <span className="muted">You can add the missing PDFs later.</span>}
         </div>
       )}
@@ -282,6 +310,8 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
   const [fields, setFields] = useState<AutoField[] | null>(null)
   const [error, setError] = useState('')
   const [reason, setReason] = useState('')
+  const [looked, setLooked] = useState<string[]>([])
+  const [results, setResults] = useState<string[]>([])
   const key = paper?.key
   useEffect(() => {
     if (!key) return
@@ -289,12 +319,14 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
     setFields(null)
     setError('')
     setReason('')
-    api.autoValues(project.id, key).then((d) => live && setFields(d.fields), (e) => live && setError(message(e)))
+    setLooked([])
+    api.autoValues(project.id, key).then((d) => { if (live) { setFields(d.fields); setResults(d.results) } }, (e) => live && setError(message(e)))
     return () => { live = false }
   }, [project.id, key, paper?.verified])
   if (!paper || !key) return <p>No paper has been read yet.</p>
-  const ready = fields?.filter((f) => f.ready) ?? []
-  const left = fields?.filter((f) => !f.ready && f.status !== 'verified') ?? []
+  const passed = (f: AutoField) => f.ready && (!f.checks.length || looked.includes(f.id))
+  const ready = fields?.filter(passed) ?? []
+  const left = fields?.filter((f) => !passed(f) && f.status !== 'verified') ?? []
   const next = () => setChosen(read.find((p) => p.key !== key && todo(p))?.key ?? key)
   return (
     <>
@@ -303,6 +335,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
         <select value={key} onChange={(e) => setChosen(e.target.value)}>{read.map((p) => <option key={p.key} value={p.key!}>{p.title}{p.year ? ` (${p.year})` : ''}{todo(p) ? '' : ' · done'}</option>)}</select>
       </label>
       <p className="row"><a href={`/api/projects/${project.id}/papers/${key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a><a href={`#/p/${project.id}/extract/${key}`}>Correct values beside the PDF</a></p>
+      <p className="muted">{results.length ? `Also has its own values for: ${results.join(', ')}. Check those beside the PDF.` : 'If the paper reports several groups or time points, add them beside the PDF.'}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {!fields && !error && <p className="muted">Loading…</p>}
       {fields && (
@@ -314,7 +347,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
                 <td>{f.name}</td>
                 <td><strong>{f.ready === 'absent' ? 'Not found' : (f.value ?? '')}</strong>{f.value && f.ready !== 'absent' && f.unit ? ` ${f.unit}` : ''}</td>
                 <td>{f.quote && f.ready !== 'absent' && <>“{f.quote}” <span className="muted">page {f.page}</span></>}</td>
-                <td className={f.status === 'problem' ? 'warn' : 'muted'}>{f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? 'Quote is on the page' : f.note || 'The AI gave no answer'}</td>
+                <td className={f.status === 'problem' || f.checks.length ? 'warn' : 'muted'}>{f.checks.length > 0 ? <>{f.checks.join(' ')}{f.ready && <label className="confirm"><input type="checkbox" checked={looked.includes(f.id)} onChange={(e) => setLooked(e.target.checked ? [...looked, f.id] : looked.filter((x) => x !== f.id))} />I checked it in the paper</label>}</> : f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? (f.read_twice ? 'Quote is on the page. Read twice, same answer' : 'Quote is on the page') : f.note || 'The AI gave no answer'}</td>
               </tr>
             ))}
           </tbody>
@@ -324,7 +357,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
       {fields && todo(paper) && (
         <div className="bar">
           <button className="primary" disabled={busy || !reviewerId || (!ready.length && paper.decision === 'include')} onClick={() => void act(async () => {
-            await api.autoConfirm(project.id, key, reviewerId, Object.fromEntries(ready.map((f) => [f.id, f.value])))
+            await api.autoConfirm(project.id, key, reviewerId, Object.fromEntries(ready.map((f) => [f.id, f.value])), looked)
             if (!left.length) next()
             return api.auto(project.id)
           })}>{ready.length ? `Include this paper and confirm ${ready.length} ${ready.length === 1 ? 'value' : 'values'}` : 'Include this paper'}</button>
@@ -355,13 +388,13 @@ function TableStep({ project, state }: StepProps) {
   return (
     <>
       <h2>Your confirmed values</h2>
-      <p className="muted">{data.rows.length} {data.rows.length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The file also has the quote and page of each one.</p>
+      <p className="muted">{data.rows.filter((r) => !r.result).length} {data.rows.filter((r) => !r.result).length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The file also has the quote and page of each one.</p>
       <div className="table"><table>
         <thead><tr><th>Paper</th>{data.fields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
         <tbody>
           {data.rows.map((r) => (
-            <tr key={r.key}>
-              <td><a href={`#/p/${project.id}/extract/${r.key}`}>{r.author || r.title} {r.year}</a></td>
+            <tr key={r.result ?? r.key}>
+              <td><a href={`#/p/${project.id}/extract/${r.key}`}>{r.author || r.title} {r.year}</a>{r.result && `: ${r.name}`}</td>
               {r.cells.map((c, i) => <td key={i} title={c?.quote ? `“${c.quote}” page ${c.page}` : undefined}>{c ? c.value : ''}</td>)}
             </tr>
           ))}

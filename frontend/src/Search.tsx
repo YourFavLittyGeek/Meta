@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
+import { KnownPapers, type Checked } from './Known'
 import type { ViewProps } from './Workspace'
 
 export function Search({ project, reload, panel, revision }: ViewProps) {
@@ -22,6 +23,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
           {data && (
             <>
               {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} onDone={update} />)}
+              <Known pid={project.id} data={data} />
               <Import pid={project.id} data={data} onDone={update} />
               {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
               {data.runs.length > 0 && (
@@ -54,6 +56,20 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
         {panel}
       </aside>
     </div>
+  )
+}
+
+function Known({ pid, data }: { pid: string; data: SearchData }) {
+  const [text, setText] = useState(data.known.text)
+  const [checked, setChecked] = useState<Checked>(null)
+  const searches = data.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id) && (s.last_query ?? s.query)).map((s) => ({ source: s.id, query: s.last_query ?? s.query }))
+  if (!searches.length) return null
+  return (
+    <>
+      <KnownPapers pid={pid} text={text} onText={setText} searches={searches} checked={checked} onChecked={setChecked} />
+      <p className="muted">This tests your last search in each database, or the suggested one if you have not searched yet.</p>
+      {data.known.missing.length > 0 && <p className="warn">Not among your records yet: {data.known.missing.join('; ')}</p>}
+    </>
   )
 }
 

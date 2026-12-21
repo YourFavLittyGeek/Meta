@@ -208,6 +208,27 @@ class OpenAlexClient:
 
         return total_count, collected
 
+    def _params(self, **params: Any) -> dict[str, Any]:
+        if self.has_api_key:
+            params["api_key"] = self.settings.openalex_api_key.strip()  # type: ignore[union-attr]
+        if self.settings.openalex_email and self.settings.openalex_email.strip():
+            params["mailto"] = self.settings.openalex_email.strip()
+        return params
+
+    def find_work(self, condition: str) -> dict[str, Any] | None:
+        """The best match for a filter such as `doi:10.1/x`, or None."""
+        data = self._get_with_retry(self._params(**{"filter": condition, "per-page": 1, "select": "id,title,doi"}))
+        return next(iter(data.get("results") or []), None)
+
+    def matching(self, query: str, work_ids: list[str]) -> set[str]:
+        """Which of these works a search returns, asked exactly as `search_works` asks."""
+        years = _YEARS.search(query)
+        only = f"openalex:{'|'.join(work_ids)}" + (f",publication_year:{years[1]}" if years else "")
+        data = self._get_with_retry(self._params(**{
+            "search.title_and_abstract": query[: years.start()] if years else query, "filter": only, "per-page": 100, "select": "id",
+        }))
+        return {str(w["id"]).rsplit("/", 1)[-1] for w in data.get("results") or []}
+
     def fetch_and_store(
         self,
         db: Database,

@@ -311,3 +311,9 @@ aside .assistant h2 { font-size: 15px; }
 .own .variable .row input { flex: 1 0 100%; }
 .own .variable select { flex: 1; width: auto; }
 .own .nowrap button { flex: none; width: 40px; padding: 0; }
+.results { display: grid; gap: 8px; padding: 0 0 12px; }
+.results > .row button:not(.link) { min-height: 34px; padding: 0 12px; font-size: 14px; }
+.practice { border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; max-width: 75ch; }
+.plain { padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+td .confirm { color: var(--ink); margin-top: 6px; }
+.setup .describe { display: flex; }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from starlette.responses import Response
 from meta_engine.analysis.dataset import (
     OPTIONAL_ROLES,
     OUTCOME_ROLES,
+    DatasetBuild,
     build_study_inputs,
     guess_field_map,
     list_standalone_reports,
@@ -70,18 +72,22 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
     }
 
 
-def _build(db: Database, pid: str, outcome: str, kind: OutcomeType, standalone: bool) -> tuple[list[StudyInput], list[str]]:
+def _build(db: Database, pid: str, outcome: str, kind: OutcomeType, standalone: bool, choices: Any = None) -> DatasetBuild:
     mapping = guess_field_map(db.list_extraction_fields(pid), outcome, kind)
-    build = build_study_inputs(db, pid, outcome, kind, mapping, include_standalone=standalone)
-    return build.studies, build.issues
+    if not isinstance(choices, dict) or not all(isinstance(c, list) for c in choices.values()):
+        choices = {}
+    return build_study_inputs(db, pid, outcome, kind, mapping, include_standalone=standalone, choices=choices)
 
 
 def get_dataset(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
     query = request.query_params
-    studies, issues = _build(db, pid, query.get("outcome", ""), OutcomeType(query.get("type")), query.get("standalone") == "1")
-    return {"rows": [s.model_dump(include={"study_id", "label", "human_verified", *_ROLES}) for s in studies], "issues": issues}
+    build = _build(
+        db, pid, query.get("outcome", ""), OutcomeType(query.get("type")), query.get("standalone") == "1", json.loads(query.get("choices") or "{}")
+    )
+    rows = [s.model_dump(include={"study_id", "label", "human_verified", *_ROLES}) for s in build.studies]
+    return {"rows": rows, "issues": build.issues, "papers": build.papers}
 
 
 _ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES)
@@ -127,7 +133,7 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
             raise ValueError("Confirm that you checked these numbers against the papers.")
         studies = _typed_studies(rows, outcome, kind)
     else:
-        studies, _ = _build(db, pid, outcome, kind, body.get("standalone") is True)
+        studies = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices")).studies
     if not studies:
         raise ValueError("There are no studies to analyse yet.")
     settings: dict[str, Any] = {}
@@ -194,7 +200,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             for g in result.subgroups.subgroups
         ] if result.subgroups else [],
         "subgroup_p": result.subgroups.p_between if result.subgroups else None,
-        "excluded": [{"label": e.label, "reason": e.reason} for e in result.excluded_studies],
+        "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
         "warnings": result.warnings,
     }
 

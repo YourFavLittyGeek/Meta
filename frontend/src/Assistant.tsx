@@ -75,7 +75,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
     try {
       let result: string
       if (action.type === 'read_paper') {
-        await api.propose(pid, action.key!, true)
+        await api.propose(pid, action.key!, null, true)
         result = 'The proposed values are ready to check on the extraction page.'
       } else {
         const done = await api.applySuggestion(pid, action, true)

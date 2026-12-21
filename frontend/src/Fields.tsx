@@ -68,7 +68,7 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
       <button className="field-head" aria-expanded={open} onClick={() => onOpen(open ? null : field.id)}>
         <span className="grow">{field.label}</span>
         <span className="value">{field.value}</span>
-        <span className={`status ${field.status}`}>{STATUS[field.status]}</span>
+        <span className={`status ${field.checks.length ? 'problem' : field.status}`}>{field.checks.length ? (field.status === 'verified' ? 'Verified, look again' : 'Look again') : STATUS[field.status]}</span>
       </button>
       {open && (
         <form
@@ -79,6 +79,8 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
         >
           {field.description && <p className="muted">{field.description}</p>}
           {field.note && <p className={field.status === 'problem' ? 'warn' : 'muted'}>{field.note}</p>}
+          {field.checks.map((c) => <p key={c} className="warn">{c}</p>)}
+          {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">The AI read this twice and got the same answer.</p>}
           <label htmlFor={`${id}-v`}>Value{field.unit ? ` (${field.unit})` : ''}</label>
           {options ? (
             <select id={`${id}-v`} value={draft.value} onChange={(e) => set({ value: e.target.value })}>

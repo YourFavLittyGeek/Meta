@@ -36,6 +36,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
+  const [result, setResult] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [lastQuote, setLastQuote] = useState<{ label: string; quote: string; page: number } | null>(null)
   const pid = project.id
@@ -51,7 +52,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   useEffect(() => {
     if (!key) return
     let live = true
-    api.paper(pid, key).then(
+    api.paper(pid, key, result).then(
       (d) => {
         if (!live) return
         setData(d)
@@ -62,7 +63,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
     return () => {
       live = false
     }
-  }, [pid, key, project.field_count, revision])
+  }, [pid, key, result, project.field_count, revision])
 
   const unsaved = Object.keys(drafts).length > 0
   useEffect(() => {
@@ -78,7 +79,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
 
   const verify = async (field: Field, draft: Draft, read_from_scan: boolean) => {
     try {
-      const updated = await api.verify(pid, key!, { field_id: field.id, reviewer_id: reviewerId, ...draft, read_from_scan })
+      const updated = await api.verify(pid, key!, result, { field_id: field.id, reviewer_id: reviewerId, ...draft, read_from_scan })
       setData(updated)
       if (draft.quote && draft.page) setLastQuote({ label: field.label, quote: draft.quote, page: draft.page })
       setDrafts(({ [field.id]: _, ...others }) => others)
@@ -89,6 +90,13 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
     } catch (e) {
       return message(e)
     }
+  }
+
+  const showResult = (id: string | null) => {
+    if (id === result || (unsaved && !confirm('You have changes that are not verified yet. Leave this result and lose them?'))) return
+    setDrafts({})
+    setError('')
+    setResult(id)
   }
 
   const fields = data?.fields ?? []
@@ -124,6 +132,10 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             <Upload label="Add the PDF" primary pid={pid} studyId={paper.study_id} onDone={async (k) => { await reload(); go(k) }} />
           </div>
         )}
+        {paper && key && data && fields.length > 0 && (
+          <Results key={key} project={project} paperKey={key} data={data} result={result} onShow={showResult}
+            onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
+        )}
         {paper && key && (
           <div className="split">
             <Suspense fallback={<section className="pdf" />}>
@@ -158,7 +170,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
       <aside aria-label="Project status">
         {data && fields.length > 0 && key && (
           <section aria-live="polite">
-            <h2>{done === fields.length ? 'This paper is done' : `${done} of ${fields.length} values verified`}</h2>
+            <h2>{done === fields.length ? (result ? 'This result is done' : 'This paper is done') : `${done} of ${fields.length} values verified`}</h2>
             <progress max={fields.length} value={done} aria-label="Values verified" />
             {next ? (
               <button className="next" onClick={() => show(next, drafts[next.id])}>Next: {next.value ? 'check' : 'find'} {next.name}</button>
@@ -167,7 +179,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             ) : (
               <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
             )}
-            {next && <Propose project={project} paperKey={key} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
+            {next && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
           </section>
         )}
         {panel}
@@ -178,7 +190,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   )
 }
 
-function Propose({ project, paperKey, onDone }: { project: Project; paperKey: string; onDone: (d: PaperData) => void }) {
+function Propose({ project, paperKey, result, onDone }: { project: Project; paperKey: string; result: string | null; onDone: (d: PaperData) => void }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -187,7 +199,7 @@ function Propose({ project, paperKey, onDone }: { project: Project; paperKey: st
     setBusy(true)
     setError('')
     try {
-      onDone(await api.propose(project.id, paperKey, true))
+      onDone(await api.propose(project.id, paperKey, result, true))
     } catch (e) {
       setError(message(e))
     }
@@ -204,6 +216,70 @@ function Propose({ project, paperKey, onDone }: { project: Project; paperKey: st
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </>
+  )
+}
+
+/** Another group, time point or subgroup of the same paper has its own values. */
+function Results({ project, paperKey, data, result, onShow, onChanged }: {
+  project: Project; paperKey: string; data: PaperData; result: string | null; onShow: (id: string | null) => void; onChanged: (id: string | null) => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [separate, setSeparate] = useState(true)
+  const [asking, setAsking] = useState(false)
+  const [found, setFound] = useState<{ name: string; separate: boolean; quote: string; page: number }[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const pid = project.id
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const add = (n: string, s: boolean, go: boolean) => act(async () => {
+    const { id } = await api.addResult(pid, paperKey, n, s)
+    setFound((all) => all && all.filter((g) => g.name !== n))
+    setName('')
+    if (go) setAdding(false)
+    onChanged(go ? id : result)
+  })
+  const find = () => act(async () => { setAsking(false); setFound((await api.findResults(pid, paperKey, true)).groups) })
+  const shown = data.results.find((r) => r.id === result)
+  return (
+    <section className="results" aria-label="Results of this paper">
+      <div className="row">
+        <button aria-pressed={!result} onClick={() => onShow(null)}>Whole study</button>
+        {data.results.map((r) => <button key={r.id} aria-pressed={r.id === result} onClick={() => onShow(r.id)}>{r.name}</button>)}
+        <button className="link" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'Add a group or time point'}</button>
+      </div>
+      {shown && (
+        <p className="muted row">{shown.separate ? 'A group of its own.' : 'The same people as another result.'} Fill in only what the paper gives for {shown.name}.
+          <button className="link" disabled={busy} onClick={() => confirm(`Remove ${shown.name} from this paper? Its values will no longer be used.`) && void act(async () => { await api.removeResult(pid, paperKey, shown.id); onChanged(null) })}>Remove it</button></p>
+      )}
+      {adding && (
+        <div className="ask">
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void add(name, separate, true) }}>
+            <input className="grow" aria-label="Name of the group or time point" placeholder="For example: Men, or 12 months" value={name} onChange={(e) => setName(e.target.value)} />
+            <select className="auto" aria-label="Who is in it" value={separate ? 'yes' : 'no'} onChange={(e) => setSeparate(e.target.value === 'yes')}>
+              <option value="yes">A group of its own, such as men</option><option value="no">The same people, such as a later time</option>
+            </select>
+            <button className="primary" disabled={busy || !name.trim()}>Add</button>
+          </form>
+          {project.ai.ready && !asking && <div><button disabled={busy} onClick={() => (project.ai.local ? void find() : setAsking(true))}>{busy ? 'Working…' : 'Let the AI look for them'}</button></div>}
+          {asking && <><p>This sends the text of this paper to {project.ai.name}, an outside service.</p><div className="row"><button className="primary" onClick={() => void find()}>Send this paper</button><button onClick={() => setAsking(false)}>Cancel</button></div></>}
+          {found?.length === 0 && <p>The AI found no {data.results.length ? 'other ' : ''}groups with their own numbers.</p>}
+          {found?.map((g) => (
+            <div key={g.name} className="row nowrap"><div className="grow"><strong>{g.name}</strong> <span className="muted">{g.separate ? 'its own group' : 'same people'}</span><p className="muted">“{g.quote}” page {g.page}</p></div><button disabled={busy} onClick={() => void add(g.name, g.separate, false)}>Add</button></div>
+          ))}
+        </div>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
   )
 }
 
