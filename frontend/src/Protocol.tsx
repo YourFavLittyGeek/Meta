@@ -3,7 +3,7 @@ import { api, message, type Protocol } from './api'
 import { SetupForm } from './SetupForm'
 import type { ViewProps } from './Workspace'
 
-export function ProtocolView({ project, reload, panel }: ViewProps) {
+export function ProtocolView({ project, reload, panel, revision, onUnsaved }: ViewProps) {
   const [saved, setSaved] = useState<Protocol | null>(null)
   const [draft, setDraft] = useState<Protocol | null>(null)
   const [note, setNote] = useState('')
@@ -16,8 +16,12 @@ export function ProtocolView({ project, reload, panel }: ViewProps) {
   }
   useEffect(() => {
     api.protocol(project.id).then(show, (e) => setError(message(e)))
-  }, [project.id])
-  const changed = draft && JSON.stringify(draft) !== JSON.stringify(saved)
+  }, [project.id, revision])
+  const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved)
+  useEffect(() => {
+    onUnsaved(changed)
+    return () => onUnsaved(false)
+  }, [changed, onUnsaved])
   return (
     <div className="columns">
       <main>

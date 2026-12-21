@@ -74,7 +74,7 @@ export interface Project {
   field_count: number
   reviewers: { id: string; name: string }[]
   outcome_types: { id: string; labels: string[] }[]
-  ai: { provider: string; local: boolean }
+  ai: { name: string; local: boolean; ready: boolean }
 }
 
 export type Kind = 'review' | 'extraction' | 'analysis'
@@ -145,6 +145,18 @@ export interface Result {
   warnings: string[]
 }
 
+export interface AssistantAction {
+  type: string
+  title: string
+  detail: string
+  button: string
+  view?: string
+  key?: string
+  source?: string
+  query?: string
+  from_protocol?: boolean
+}
+
 export interface ProjectSummary {
   id: string
   title: string
@@ -173,6 +185,9 @@ export const api = {
   suggest: (text: string) =>
     post<{ kind: Kind; framework: Framework; title: string; elements: Record<string, string> }>('/api/suggest', { text }),
   create: (body: object) => post<{ id: string }>('/api/projects', body),
+  ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
+  applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
+    post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),

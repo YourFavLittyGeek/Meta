@@ -125,6 +125,18 @@ class Settings(BaseSettings):
             f"Automated API connector '{key}' is disabled ({key.upper()}_ENABLED=false)."
         )
 
+    @property
+    def llm_stays_local(self) -> bool:
+        """True only when the model runs on this computer. Ollama can also be set to a remote address."""
+        from urllib.parse import urlparse
+
+        host = (urlparse(self.ollama_base_url).hostname or "").strip().lower()
+        return self.llm_provider == "ollama" and host in ("localhost", "127.0.0.1", "::1")
+
+    @property
+    def llm_ready(self) -> bool:
+        return self.llm_provider == "ollama" or _has_non_empty_key(self.gemini_api_key)
+
     def require_cloud_llm_consent(
         self,
         provider: str | None = None,

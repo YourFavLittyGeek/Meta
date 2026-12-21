@@ -24,7 +24,6 @@ from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
-from meta_engine.core.logging_utils import redact_secrets
 from meta_engine.core.models import (
     CanonicalStudy,
     ExtractionField,
@@ -55,7 +54,7 @@ from meta_engine.pipeline.fulltext import (
 )
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
-from meta_engine.web import analysis, setup
+from meta_engine.web import analysis, assistant, setup
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -161,7 +160,7 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "field_count": len(fields),
         "reviewers": [{"id": r.reviewer_id, "name": r.display_name} for r in db.list_reviewers(pid) if not r.is_ai],
         "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items()],
-        "ai": {"provider": settings.llm_provider, "local": settings.llm_provider == "ollama"},
+        "ai": {"local": settings.llm_stays_local, "ready": settings.llm_ready, "name": assistant.provider_name()},
     }
 
 
@@ -257,11 +256,11 @@ def propose(db: Database, request: Request, body: Any) -> Any:
     pid, rid = request.path_params["pid"], request.path_params["rid"]
     doc = _parse(str(_report_pdf(db, pid, rid)))
     settings = get_settings()
-    consent = settings.llm_provider == "ollama" or body.get("consent") is True
+    consent = body.get("consent") is True
     try:
         extract_report_data(db, pid, rid, doc, settings=settings, cloud_consent_granted=consent)
     except Exception as exc:  # provider libraries raise many unrelated types
-        raise ValueError(f"The AI could not propose values: {redact_secrets(str(exc))}") from exc
+        raise ValueError(f"The AI could not propose values. {assistant.explain(exc)}") from exc
     return get_paper(db, request, None)
 
 
@@ -412,6 +411,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/projects", setup.create_project, "POST"),
             route("/api/suggest", setup.suggest, "POST"),
             route(p, get_project),
+            route(p + "/assistant", assistant.ask, "POST"),
+            route(p + "/assistant/apply", assistant.apply, "POST"),
             route(p + "/protocol", setup.get_protocol),
             route(p + "/protocol", setup.save_protocol, "POST"),
             route(p + "/search", setup.get_search),

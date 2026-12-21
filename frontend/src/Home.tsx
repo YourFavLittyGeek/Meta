@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type Framework, type Kind, type ProjectSummary, type Setup } from './api'
 import { SetupForm } from './SetupForm'
+import { ThemeButton } from './ThemeButton'
 
 const START: Record<Kind, { name: string; info: string; view: string }> = {
   review: { name: 'Full review', info: 'Search, screen, extract and analyse', view: 'search' },
@@ -54,6 +55,7 @@ export function Home() {
         <h2>Projects</h2>
         {projects?.length === 0 && <p className="muted">Your projects will be listed here.</p>}
         <ul>{projects?.map((p) => <li key={p.id}><a href={`#/p/${p.id}`}>{p.title}</a></li>)}</ul>
+        <ThemeButton />
       </nav>
       <main>
         {draft ? (

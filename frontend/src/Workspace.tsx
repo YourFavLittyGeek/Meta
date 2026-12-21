@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
 import { Analysis } from './Analysis'
+import { Assistant, type Turn } from './Assistant'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
 import { Screen } from './Screen'
 import { Search } from './Search'
+import { ThemeButton } from './ThemeButton'
 
 export interface ViewProps {
   project: Project
@@ -15,6 +17,9 @@ export interface ViewProps {
   reload: () => Promise<unknown>
   open: (key: string, replace?: boolean) => void
   panel: React.ReactNode
+  /** Goes up when the assistant changed something, so the page loads it again */
+  revision: number
+  onUnsaved: (unsaved: boolean) => void
 }
 
 const VIEWS = {
@@ -39,6 +44,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [project, setProject] = useState<Project | null>(null)
   const [error, setError] = useState('')
   const [reviewer, setReviewer] = useState('')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [revision, setRevision] = useState(0)
+  const [unsaved, setUnsaved] = useState(false)
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const call = ++latest.current
@@ -81,6 +89,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <a href="#/">All projects</a>
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you ask the AI.'}</span>
+        <ThemeButton />
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Current
@@ -89,8 +98,14 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         reviewerId={reviewerId}
         reload={reload}
         open={open}
+        revision={revision}
+        onUnsaved={setUnsaved}
         panel={
           <>
+            <Assistant
+              project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
+              onChanged={() => { setRevision((r) => r + 1); void reload() }}
+            />
             <Reviewer project={project} id={reviewerId} onPick={setReviewer} reload={reload} />
             <nav aria-label="Stages">
               <h2>Stages</h2>

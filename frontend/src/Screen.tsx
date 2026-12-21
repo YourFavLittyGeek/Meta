@@ -5,7 +5,7 @@ import type { ViewProps } from './Workspace'
 
 const todo = (r: StudyRecord) => r.decision === null
 
-export function Screen({ project, itemKey, reviewerId, reload, open, panel }: ViewProps) {
+export function Screen({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
   const [records, setRecords] = useState<StudyRecord[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
@@ -14,7 +14,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel }: Vi
   useEffect(() => {
     api.screening(project.id).then(setRecords, (e) => setError(message(e)))
     return () => clearTimeout(timer.current)
-  }, [project.id])
+  }, [project.id, revision])
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find(todo) ?? records[0])
   const current = record?.id

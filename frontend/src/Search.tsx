@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
 import type { ViewProps } from './Workspace'
 
-export function Search({ project, reload, panel }: ViewProps) {
+export function Search({ project, reload, panel, revision }: ViewProps) {
   const [data, setData] = useState<SearchData | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     api.search(project.id).then(setData, (e) => setError(message(e)))
-  }, [project.id])
+  }, [project.id, revision])
   const update = (d: SearchData) => {
     setData(d)
     void reload()
@@ -58,7 +58,8 @@ export function Search({ project, reload, panel }: ViewProps) {
 }
 
 function Source({ pid, source, onDone }: { pid: string; source: SearchData['sources'][number]; onDone: (d: SearchData) => void }) {
-  const [query, setQuery] = useState(source.last_query ?? source.query)
+  const [typed, setQuery] = useState<string | null>(null)
+  const query = typed ?? source.last_query ?? source.query // follows the protocol until someone types
   const [limit, setLimit] = useState('2000')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

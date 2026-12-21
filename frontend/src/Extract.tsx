@@ -30,7 +30,7 @@ interface PaperProps extends ViewProps {
   nextPaper: string | null
 }
 
-function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel }: PaperProps) {
+function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, revision }: PaperProps) {
   const [data, setData] = useState<PaperData | null>(null)
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -61,7 +61,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel }:
     return () => {
       live = false
     }
-  }, [pid, key, project.field_count])
+  }, [pid, key, project.field_count, revision])
 
   const unsaved = Object.keys(drafts).length > 0
   useEffect(() => {
@@ -196,7 +196,7 @@ function Propose({ project, paperKey, onDone }: { project: Project; paperKey: st
       {!asking && <button disabled={busy} onClick={() => (project.ai.local ? void run() : setAsking(true))}>{busy ? 'Reading the paper…' : 'Ask the AI to propose values'}</button>}
       {asking && (
         <div className="ask">
-          <p>This sends the text of this paper to {project.ai.provider === 'gemini' ? 'Google Gemini' : project.ai.provider}, an outside service. You still check every value.</p>
+          <p>This sends the text of this paper to {project.ai.name}, an outside service. You still check every value.</p>
           <div className="row"><button className="primary" onClick={() => void run()}>Send this paper</button><button onClick={() => setAsking(false)}>Cancel</button></div>
         </div>
       )}

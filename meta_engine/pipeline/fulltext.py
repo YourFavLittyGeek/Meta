@@ -55,8 +55,13 @@ def list_fulltext_items(db: Database, project_id: str) -> list[FullTextItem]:
             and bool(abstract.human_events_by_reviewer)
             and not abstract.has_disagreement
         )
-        if study.status in _SELECTED_STATUSES or human_uncertain:
-            fulltext = derive_screening_state(events.get((study.study_id, ScreeningStage.FULLTEXT), []))
+        fulltext_events = events.get((study.study_id, ScreeningStage.FULLTEXT), [])
+        # An AI proposal also sets the study's status, but only a person can select a study
+        only_ai = abstract.ai_event is not None and not (
+            abstract.human_events_by_reviewer or abstract.adjudication_event or fulltext_events
+        )
+        if (study.status in _SELECTED_STATUSES and not only_ai) or human_uncertain:
+            fulltext = derive_screening_state(fulltext_events)
             items.append(FullTextItem(study, reports.get(study.study_id), fulltext))
     return items
 

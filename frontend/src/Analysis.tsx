@@ -9,11 +9,11 @@ const MEASURES: Record<string, string> = {
 const TYPED = 'typed'
 const EMPTY = 4
 
-export function Analysis({ project, itemKey, reload, open, panel }: ViewProps) {
+export function Analysis({ project, itemKey, reload, open, panel, revision }: ViewProps) {
   const [data, setData] = useState<AnalysisData | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => api.analysis(project.id).then(setData, (e) => setError(message(e))), [project.id])
-  useEffect(() => void load(), [load])
+  useEffect(() => void load(), [load, revision])
   return (
     <div className="columns">
       <main>
