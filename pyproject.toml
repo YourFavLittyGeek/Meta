@@ -16,13 +16,16 @@ dependencies = [
     "rapidfuzz",
     "rispy",
     "pandas",
+    "numpy>=1.26",
     "openpyxl",
+    "pypdf>=5.0",
     "streamlit",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "pillow>=10.0",
 ]
 pdf = [
     "docling",

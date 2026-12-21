@@ -1,0 +1,248 @@
+"""Pydantic v2 schemas for validated, reproducible statistical meta-analysis."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from meta_engine.core.models import new_id, utc_now_iso
+
+
+class OutcomeType(str, Enum):
+    BINARY = "binary"
+    CONTINUOUS = "continuous"
+    TIME_TO_EVENT = "time_to_event"
+
+
+class EffectMeasure(str, Enum):
+    OR = "OR"
+    RR = "RR"
+    RD = "RD"
+    MD = "MD"
+    SMD = "SMD"
+    HEDGES_G = "HEDGES_G"
+    HR = "HR"
+
+
+class ModelType(str, Enum):
+    FIXED = "fixed"
+    RANDOM = "random"
+
+
+class Estimator(str, Enum):
+    FE = "FE"
+    DL = "DL"
+    REML = "REML"
+
+
+class ZeroEventMethod(str, Enum):
+    EXCLUDE = "exclude"
+    CONTINUITY_0_5 = "continuity_0.5"
+
+
+class StudyInput(BaseModel):
+    """Validated study-level statistical input linked to extraction provenance."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    study_id: str = Field(..., min_length=1)
+    label: str = Field(..., min_length=1)
+    report_id: str | None = None
+    extraction_version_ids: list[str] = Field(default_factory=list)
+    human_verified: bool = True
+    outcome_name: str = ""
+    unit: str | None = None
+    follow_up: str | None = None
+    subgroup: str | None = None
+    risk_of_bias: str | None = None
+
+    # Binary outcome inputs (2x2 table)
+    events_treat: int | None = Field(default=None, ge=0)
+    total_treat: int | None = Field(default=None, gt=0)
+    events_ctrl: int | None = Field(default=None, ge=0)
+    total_ctrl: int | None = Field(default=None, gt=0)
+
+    # Continuous outcome inputs
+    mean_treat: float | None = None
+    sd_treat: float | None = Field(default=None, gt=0)
+    n_treat: int | None = Field(default=None, gt=1)
+    mean_ctrl: float | None = None
+    sd_ctrl: float | None = Field(default=None, gt=0)
+    n_ctrl: int | None = Field(default=None, gt=1)
+
+    # Time-to-event outcome inputs
+    hr: float | None = Field(default=None, gt=0)
+    log_hr: float | None = None
+    se_log_hr: float | None = Field(default=None, gt=0)
+    ci_lower_hr: float | None = Field(default=None, gt=0)
+    ci_upper_hr: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _validate_counts_and_finiteness(self) -> StudyInput:
+        import math
+
+        if self.events_treat is not None and self.total_treat is not None:
+            if self.events_treat > self.total_treat:
+                raise ValueError(f"Study '{self.label}': events_treat ({self.events_treat}) exceeds total_treat ({self.total_treat}).")
+        if self.events_ctrl is not None and self.total_ctrl is not None:
+            if self.events_ctrl > self.total_ctrl:
+                raise ValueError(f"Study '{self.label}': events_ctrl ({self.events_ctrl}) exceeds total_ctrl ({self.total_ctrl}).")
+        if self.ci_lower_hr is not None and self.ci_upper_hr is not None:
+            if self.ci_lower_hr >= self.ci_upper_hr:
+                raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
+        for fname in (
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl",
+            "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
+        ):
+            val = getattr(self, fname)
+            if val is not None and not math.isfinite(val):
+                raise ValueError(f"Study '{self.label}': field '{fname}' must be finite, got {val}.")
+        return self
+
+
+class StudyEffect(BaseModel):
+    """Calculated study-level effect size with variance, CI, weights, and provenance."""
+
+    study_id: str
+    label: str
+    report_id: str | None = None
+    extraction_version_ids: list[str] = Field(default_factory=list)
+    human_verified: bool = True
+    subgroup: str | None = None
+    risk_of_bias: str | None = None
+    effect_measure: EffectMeasure
+    on_log_scale: bool
+    estimate: float  # log scale for OR/RR/HR; raw scale for RD/MD/SMD/HEDGES_G
+    display_estimate: float  # back-transformed for ratio measures
+    se: float
+    variance: float
+    ci_lower: float
+    ci_upper: float
+    display_ci_lower: float
+    display_ci_upper: float
+    weight_fixed: float = 0.0
+    weight_random: float = 0.0
+    continuity_correction_applied: float | None = None
+    direction_note: str = ""
+    raw_inputs: dict[str, Any] = Field(default_factory=dict)
+
+
+class HeterogeneityStats(BaseModel):
+    """Cochran's Q, df, p-value, tau², I², and H²."""
+
+    q: float
+    q_df: int
+    q_pvalue: float
+    tau2: float
+    i2: float
+    h2: float
+
+
+class PooledEstimate(BaseModel):
+    """Pooled fixed-effect or random-effects meta-analysis result."""
+
+    model: ModelType
+    estimator: Estimator
+    effect_measure: EffectMeasure
+    on_log_scale: bool
+    estimate: float
+    display_estimate: float
+    se: float
+    ci_lower: float
+    ci_upper: float
+    display_ci_lower: float
+    display_ci_upper: float
+    z_value: float
+    p_value: float
+    k_studies: int
+    heterogeneity: HeterogeneityStats
+
+
+class SubgroupResult(BaseModel):
+    subgroup_name: str
+    k_studies: int
+    pooled_fixed: PooledEstimate
+    pooled_random: PooledEstimate
+
+
+class SubgroupAnalysisResult(BaseModel):
+    """Subgroup pooling with formal between-subgroup interaction test (Q_between)."""
+
+    subgroups: list[SubgroupResult]
+    q_between: float
+    df_between: int
+    p_between: float
+    interpretation_note: str
+
+
+class SensitivityEntry(BaseModel):
+    label: str
+    k_studies: int
+    display_estimate: float
+    display_ci_lower: float
+    display_ci_upper: float
+    p_value: float
+    tau2: float
+    i2: float
+
+
+class PublicationBiasResult(BaseModel):
+    """Egger's regression test and exploratory trim-and-fill (safeguarded by k >= 10)."""
+
+    performed: bool
+    k_studies: int
+    min_studies_required: int = 10
+    egger_intercept: float | None = None
+    egger_se: float | None = None
+    egger_t: float | None = None
+    egger_p: float | None = None
+    trim_and_fill_k0: int | None = None
+    trim_and_fill_adjusted_display: float | None = None
+    note: str = ""
+
+
+class ExcludedStudy(BaseModel):
+    study_id: str
+    label: str
+    reason: str
+
+
+class MetaAnalysisConfig(BaseModel):
+    """Reproducible analysis configuration snapshot."""
+
+    outcome_name: str = "Primary Outcome"
+    outcome_type: OutcomeType
+    effect_measure: EffectMeasure
+    estimator: Estimator = Estimator.REML
+    zero_event_method: ZeroEventMethod = ZeroEventMethod.EXCLUDE
+    require_human_verified: bool = True
+    alpha: float = Field(default=0.05, gt=0.0, lt=0.5)
+    subgroup_analysis: bool = True
+    exclude_high_rob_sensitivity: bool = True
+    direction_description: str = "Positive/higher values favor treatment unless otherwise specified by outcome definition."
+
+
+class MetaAnalysisResult(BaseModel):
+    """Complete, immutable, provenance-linked meta-analysis output."""
+
+    analysis_id: str = Field(default_factory=new_id)
+    project_id: str = ""
+    created_at: str = Field(default_factory=utc_now_iso)
+    config: MetaAnalysisConfig
+    library_versions: dict[str, str] = Field(default_factory=dict)
+    k_eligible: int
+    k_included: int
+    included_studies: list[StudyEffect]
+    excluded_studies: list[ExcludedStudy] = Field(default_factory=list)
+    pooled_fixed: PooledEstimate
+    pooled_random: PooledEstimate
+    subgroups: SubgroupAnalysisResult | None = None
+    leave_one_out: list[SensitivityEntry] = Field(default_factory=list)
+    sensitivity_estimators: list[SensitivityEntry] = Field(default_factory=list)
+    sensitivity_rob: list[SensitivityEntry] = Field(default_factory=list)
+    publication_bias: PublicationBiasResult
+    warnings: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    input_snapshot: list[dict[str, Any]] = Field(default_factory=list)

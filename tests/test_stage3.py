@@ -145,10 +145,10 @@ class TestScreener:
         with Database(tmp_path / "resume.db") as db:
             project, _ = _seed_project_with_studies(db, 15)
 
-            # First run fails on batch 2 after batch 1 (10 papers) is committed
+            # First run fails on batch 2 after batch 1 (10 papers) is committed (retries exhausted)
             failing_backend = FakeBatchBackend(fail_on_call=2)
             with pytest.raises(RuntimeError, match="Simulated HTTP 429"):
-                screen_abstracts(db, project.project_id, backend=failing_backend, batch_size=10)
+                screen_abstracts(db, project.project_id, backend=failing_backend, batch_size=10, max_retries=0)
 
             checkpointed = db.list_screening_decisions(project.project_id, stage=ScreeningStage.ABSTRACT)
             assert len(checkpointed) == 10

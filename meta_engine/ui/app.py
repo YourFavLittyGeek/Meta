@@ -1,27 +1,29 @@
-"""Streamlit UI for meta_engine (decoupled from core business logic).
+"""Streamlit UI for meta_engine (thin view layer over Phases 1–5 services).
 
-Run with:
-    streamlit run meta_engine/ui/app.py
+Shares the exact same backend services and validation rules as `meta_engine/cli.py`.
+Contains zero direct SQL writes.
 """
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 import streamlit as st
 import streamlit.components.v1 as components
 
-_REPO_ROOT = str(Path(__file__).resolve().parents[2])
-if _REPO_ROOT not in sys.path:
-    sys.path.insert(0, _REPO_ROOT)
-
 from meta_engine.connectors.file_importer import import_records_from_path
+from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
-from meta_engine.connectors.query_builder import build_all_queries
-from meta_engine.core.config import get_settings
+from meta_engine.connectors.query_builder import build_query_translation
+from meta_engine.core.config import CloudLLMConsentError, ConnectorDisabledError, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
     Criteria,
@@ -30,42 +32,82 @@ from meta_engine.core.models import (
     FieldDataType,
     PICO,
     Project,
+    Report,
+    Reviewer,
+    ReviewerRole,
     ScreeningStage,
     ScreeningVerdict,
     SourceDB,
-    StudyStatus,
+)
+from meta_engine.core.services import (
+    backup_project_db,
+    create_project_with_protocol,
+    get_project_overview,
+    get_search_history,
+    restore_project_db,
+    update_project_protocol,
+    verify_db_integrity,
 )
 from meta_engine.export.prisma import (
     compute_prisma_counts,
+    export_prisma_json,
+    export_prisma_svg,
     render_prisma_svg,
 )
 from meta_engine.export.tabular import (
-    build_analysis_dataframe,
+    export_analysis_csv,
     export_analysis_excel,
     export_provenance_workbook,
 )
-from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.pipeline.extractor import (
-    extract_study_data,
-    record_fulltext_decision,
-    verify_extracted_value,
+from meta_engine.pipeline.deduplicator import (
+    confirm_duplicate_pair,
+    deduplicate_project,
+    find_duplicate_candidates,
+    reject_duplicate_pair,
+    split_record_from_report,
 )
-from meta_engine.pipeline.pdf_parser import parse_pdf
-from meta_engine.pipeline.screener import apply_human_override, screen_abstracts
+from meta_engine.pipeline.extractor import (
+    extract_report_data,
+    record_human_verification,
+)
+from meta_engine.pipeline.pdf_parser import PDFProcessingError, inspect_pdf, parse_pdf
+from meta_engine.analysis import (
+    EffectMeasure,
+    Estimator,
+    MetaAnalysisConfig,
+    OutcomeType,
+    StudyInput,
+    ZeroEventMethod,
+    export_analysis_bundle,
+    list_analysis_history,
+    render_forest_plot_svg,
+    render_funnel_plot_svg,
+    run_meta_analysis,
+    save_analysis_result,
+)
+from meta_engine.pipeline.screener import (
+    derive_screening_state,
+    get_screening_history,
+    screen_abstracts,
+    submit_adjudication,
+    submit_human_screening_decision,
+)
 
 
 def _parse_rules(text: str, kind: str) -> list[Criterion]:
     rules: list[Criterion] = []
-    prefix = "I" if kind == "include" else "E"
-    for idx, line in enumerate(text.splitlines(), start=1):
-        stripped = line.strip()
-        if not stripped:
+    for line in text.splitlines():
+        raw = line.strip()
+        if not raw:
             continue
-        if ":" in stripped:
-            code, desc = stripped.split(":", 1)
-            rules.append(Criterion(code=code.strip(), kind=kind, description=desc.strip()))  # type: ignore[arg-type]
+        if ":" in raw:
+            code, desc = raw.split(":", 1)
+            code, desc = code.strip(), desc.strip()
         else:
-            rules.append(Criterion(code=f"{prefix}{idx}", kind=kind, description=stripped))  # type: ignore[arg-type]
+            prefix = "I" if kind == "include" else "E"
+            code, desc = f"{prefix}{len(rules) + 1}", raw
+        if code and desc:
+            rules.append(Criterion(code=code, kind=kind, description=desc))  # type: ignore[arg-type]
     return rules
 
 
@@ -74,481 +116,581 @@ def _format_rules(rules: list[Criterion]) -> str:
 
 
 def _render_tab_protocol(db: Database) -> Project | None:
-    st.subheader("1. Protocol Setup (PICO + Screening Rules)")
+    st.header("1. Protocol Setup & Version History")
     projects = db.list_projects()
+    options = ["+ Create New Project"] + [f"{p.title} ({p.project_id[:8]})" for p in projects]
+    choice = st.selectbox("Select project", options, key="proj_selector")
+    is_new = choice == "+ Create New Project"
+    active = None if is_new else projects[options.index(choice) - 1]
 
-    col_sel, col_new = st.columns([2, 1])
-    with col_new:
-        new_title = st.text_input("New Project Title", placeholder="e.g., SGLT2i in Heart Failure")
-        if st.button("Create Project", use_container_width=True) and new_title.strip():
-            created = db.create_project(Project(title=new_title.strip()))
-            st.session_state["active_project_id"] = created.project_id
-            st.rerun()
-
-    if not projects:
-        st.info("Create a project to begin setting up your PICO protocol.")
-        return None
-
-    options = {p.project_id: f"{p.title} ({p.project_id[:6]})" for p in projects}
-    default_id = st.session_state.get("active_project_id", projects[0].project_id)
-    if default_id not in options:
-        default_id = projects[0].project_id
-
-    with col_sel:
-        selected_id = st.selectbox(
-            "Active Project",
-            options=list(options.keys()),
-            index=list(options.keys()).index(default_id),
-            format_func=lambda pid: options[pid],
-        )
-    st.session_state["active_project_id"] = selected_id
-    project = db.get_project(selected_id)
-    if project is None:
-        return None
+    if active is not None:
+        ov = get_project_overview(db, active.project_id)
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Protocol Versions", ov["protocol_versions"])
+        c2.metric("Search Runs (Incomplete)", f"{ov['search_runs']} ({ov['incomplete_search_runs']})")
+        c3.metric("Raw Records / Reports", f"{ov['raw_records']} / {ov['reports']}")
+        c4.metric("Canonical Studies", ov["canonical_studies"])
 
     with st.form("protocol_form"):
-        rq = st.text_area("Research Question", value=project.research_question)
-        c1, c2 = st.columns(2)
-        with c1:
-            pop = st.text_input("Population (P)", value=project.pico.population)
-            comp = st.text_input("Comparison (C)", value=project.pico.comparison)
-            start_year = st.number_input(
-                "Start Year (0 = none)", min_value=0, max_value=2100, value=project.pico.start_year or 0
-            )
-        with c2:
-            interv = st.text_input("Intervention (I)", value=project.pico.intervention)
-            outcome = st.text_input("Outcome (O)", value=project.pico.outcome)
-            end_year = st.number_input(
-                "End Year (0 = none)", min_value=0, max_value=2100, value=project.pico.end_year or 0
-            )
-
-        inc_text = st.text_area(
-            "Inclusion Criteria (one per line, e.g. `I1: Randomized controlled trial`)",
-            value=_format_rules(project.criteria.inclusion),
-            height=110,
+        title = st.text_input("Project Title", value="" if is_new else active.title)  # type: ignore[union-attr]
+        rq = st.text_area("Research Question", value="" if is_new else active.research_question, height=80)  # type: ignore[union-attr]
+        col1, col2 = st.columns(2)
+        with col1:
+            pop = st.text_input("Population (P)", value="" if is_new else active.pico.population)  # type: ignore[union-attr]
+            inter = st.text_input("Intervention (I)", value="" if is_new else active.pico.intervention)  # type: ignore[union-attr]
+            comp = st.text_input("Comparison (C)", value="" if is_new else active.pico.comparison)  # type: ignore[union-attr]
+        with col2:
+            outc = st.text_input("Outcome (O)", value="" if is_new else active.pico.outcome)  # type: ignore[union-attr]
+            sy = st.number_input("Start Year", min_value=1900, max_value=2100, value=2015 if is_new else (active.pico.start_year or 2015))  # type: ignore[union-attr]
+            ey = st.number_input("End Year", min_value=1900, max_value=2100, value=2026 if is_new else (active.pico.end_year or 2026))  # type: ignore[union-attr]
+        inc_txt = st.text_area(
+            "Inclusion Rules (one per line: CODE: description)",
+            value="I1: Randomized controlled trial" if is_new else _format_rules(active.criteria.inclusion),  # type: ignore[union-attr]
         )
-        exc_text = st.text_area(
-            "Exclusion Criteria (one per line, e.g. `E1: Animal or in-vitro study`)",
-            value=_format_rules(project.criteria.exclusion),
-            height=110,
+        exc_txt = st.text_area(
+            "Exclusion Rules (one per line: CODE: description)",
+            value="E1: Non-human or preclinical study" if is_new else _format_rules(active.criteria.exclusion),  # type: ignore[union-attr]
         )
+        note = st.text_input("Amendment Note", value="Initial protocol" if is_new else "Protocol amendment")
+        submitted = st.form_submit_button("Save Protocol Version")
 
-        if st.form_submit_button("Save Protocol"):
-            updated_pico = PICO(
-                population=pop.strip(),
-                intervention=interv.strip(),
-                comparison=comp.strip(),
-                outcome=outcome.strip(),
-                start_year=int(start_year) if start_year else None,
-                end_year=int(end_year) if end_year else None,
-            )
-            updated_criteria = Criteria(
-                inclusion=_parse_rules(inc_text, "include"),
-                exclusion=_parse_rules(exc_text, "exclude"),
-            )
-            db.conn.execute(
-                "UPDATE projects SET research_question=?, pico_json=?, criteria_json=? WHERE project_id=?",
-                (rq.strip(), updated_pico.model_dump_json(), updated_criteria.model_dump_json(), project.project_id),
-            )
-            db.conn.commit()
-            st.success("Protocol saved to SQLite.")
-            st.rerun()
+    if submitted:
+        if not title.strip():
+            st.error("Project title is required.")
+        else:
+            pico = PICO(population=pop, intervention=inter, comparison=comp, outcome=outc, start_year=int(sy), end_year=int(ey))
+            criteria = Criteria(inclusion=_parse_rules(inc_txt, "include"), exclusion=_parse_rules(exc_txt, "exclude"))
+            if is_new:
+                active, pv = create_project_with_protocol(db, title=title, research_question=rq, pico=pico, criteria=criteria, amendment_note=note)
+                st.success(f"Created project '{active.title}' with Protocol v{pv.version_number}.")
+            else:
+                active, pv = update_project_protocol(db, active.project_id, research_question=rq, pico=pico, criteria=criteria, amendment_note=note)  # type: ignore[union-attr]
+                st.success(f"Saved immutable Protocol v{pv.version_number}.")
 
-    return project
+    if active is not None:
+        versions = db.list_protocol_versions(active.project_id)
+        if versions:
+            with st.expander("Immutable Protocol Version History"):
+                st.dataframe(
+                    [
+                        {
+                            "version": v.version_number,
+                            "created_at": v.created_at,
+                            "note": v.amendment_note,
+                            "research_question": v.research_question,
+                        }
+                        for v in versions
+                    ],
+                    use_container_width=True,
+                )
+    return active
 
 
 def _render_tab_search(db: Database, project: Project) -> None:
-    st.subheader("2. Search Strings, Automated APIs & File Import")
+    st.header("2. Search, Import & Deduplication")
     settings = get_settings()
     active_map = settings.active_api_connectors()
 
-    st.markdown("#### Connector Status")
-    status_cols = st.columns(len(active_map))
-    for col, (name, is_on) in zip(status_cols, active_map.items()):
-        badge = "ON" if is_on else "LOCKED (File Import ON)"
-        col.metric(name.upper(), badge)
+    st.subheader("Query Construction & Validation")
+    include_cv = st.checkbox("Explicitly include controlled vocabulary ([Mesh] / Emtree /exp)", value=False)
+    for src in SourceDB:
+        tr = build_query_translation(project.pico, src, include_controlled_vocab=include_cv)
+        with st.expander(f"{src.value.upper()} — API {'ON' if active_map.get(src.value) else 'OFF (use file import)'}"):
+            st.code(tr.translated_query or "(empty query)", language="text")
+            if not tr.is_valid:
+                st.error("; ".join(tr.errors))
+            for w in tr.warnings:
+                st.warning(w)
 
-    st.markdown("#### Generated Boolean Queries (Always ON for all 5 databases)")
-    queries = build_all_queries(project.pico)
-    for src, q_str in queries.items():
-        with st.expander(f"{src.value.upper()} Query", expanded=(src in (SourceDB.PUBMED, SourceDB.OPENALEX))):
-            st.code(q_str or "(Add PICO terms in Tab 1 to generate query)", language="text")
-
-    st.divider()
-    col_api, col_file = st.columns(2)
-
-    with col_api:
-        st.markdown("#### Automated Fetch (Default-ON Free APIs)")
-        max_records = st.number_input("Max Records per API Run", min_value=5, max_value=5000, value=25, step=5)
-        if st.button("Fetch from PubMed", disabled=not active_map["pubmed"], use_container_width=True):
+    st.subheader("Execute API Search")
+    col1, col2, col3 = st.columns([2, 1, 1])
+    src_choice = col1.selectbox("Database", [s.value for s in SourceDB], key="fetch_src")
+    max_rec = col2.number_input("Max records", min_value=1, max_value=1000, value=25, key="fetch_max")
+    if col3.button("Run Search", key="btn_run_search"):
+        src = SourceDB(src_choice)
+        tr = build_query_translation(project.pico, src, include_controlled_vocab=include_cv)
+        if not tr.is_valid:
+            st.error(f"Fix query syntax errors first: {'; '.join(tr.errors)}")
+        else:
             try:
-                with PubMedClient(settings=settings) as pm:
-                    run, recs = pm.fetch_and_store(
-                        db, project.project_id, queries[SourceDB.PUBMED], max_records=int(max_records)
+                with st.spinner(f"Fetching from {src.value}..."):
+                    if src == SourceDB.PUBMED:
+                        with PubMedClient(settings=settings) as pm:
+                            run, recs = pm.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    elif src == SourceDB.OPENALEX:
+                        with OpenAlexClient(settings=settings) as oa:
+                            run, recs = oa.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    elif src == SourceDB.SCOPUS:
+                        with ScopusConnector(settings=settings) as conn:
+                            run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    elif src == SourceDB.WOS:
+                        with WoSConnector(settings=settings) as conn:
+                            run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    else:
+                        with EmbaseConnector(settings=settings) as conn:
+                            run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                if run.status.value == "complete" and not run.is_partial:
+                    st.success(f"COMPLETE: retrieved {len(recs)} / {run.raw_hit_count} records.")
+                else:
+                    st.warning(
+                        f"Status={run.status.value.upper()} (is_partial={run.is_partial}): "
+                        f"retrieved {run.retrieved_count} / {run.raw_hit_count}. "
+                        f"{run.error_details or ''}"
                     )
-                st.success(f"PubMed: fetched {len(recs)} records (total hits: {run.raw_hit_count}).")
+            except ConnectorDisabledError as exc:
+                st.error(str(exc))
             except Exception as exc:
-                st.error(f"PubMed fetch failed: {exc}")
+                st.error(f"Search failed: {exc}")
 
-        if st.button("Fetch from OpenAlex", disabled=not active_map["openalex"], use_container_width=True):
-            try:
-                with OpenAlexClient(settings=settings) as oa:
-                    run, recs = oa.fetch_and_store(
-                        db, project.project_id, queries[SourceDB.OPENALEX], max_records=int(max_records)
-                    )
-                    if oa.last_warning:
-                        st.warning(oa.last_warning)
-                st.success(f"OpenAlex: fetched {len(recs)} records (total hits: {run.raw_hit_count}).")
-            except Exception as exc:
-                st.error(f"OpenAlex fetch failed: {exc}")
+    st.subheader("Import Bibliographic File (.ris / .nbib / .csv / .xlsx)")
+    imp_src = st.selectbox("Source Database", [s.value for s in SourceDB], key="imp_src")
+    uploaded = st.file_uploader("Upload export file", type=["ris", "nbib", "csv", "xlsx"])
+    if uploaded is not None and st.button("Import File"):
+        suffix = Path(uploaded.name).suffix
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            tmp.write(uploaded.getvalue())
+            tmp_path = Path(tmp.name)
+        try:
+            run, recs = import_records_from_path(db, project.project_id, tmp_path, imp_src)
+            st.success(f"Imported {len(recs)} records from {uploaded.name} (run {run.run_id[:8]}).")
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
-    with col_file:
-        st.markdown("#### File Import (`.ris`, `.nbib`, `.csv`, `.xlsx`)")
-        import_db = st.selectbox("Source Database", options=[db_e.value for db_e in SourceDB], index=2)
-        uploaded = st.file_uploader("Upload Export File", type=["ris", "nbib", "csv", "xlsx"])
-        if uploaded is not None and st.button("Import File", use_container_width=True):
-            suffix = Path(uploaded.name).suffix
-            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-                tmp.write(uploaded.getvalue())
-                tmp_path = Path(tmp.name)
-            try:
-                run, recs = import_records_from_path(db, project.project_id, tmp_path, import_db)
-                st.success(f"Imported {len(recs)} records from `{uploaded.name}` into {import_db.upper()}.")
-            except Exception as exc:
-                st.error(f"Import failed: {exc}")
-            finally:
-                tmp_path.unlink(missing_ok=True)
-
-    st.divider()
-    raw_count = len(db.list_raw_records(project.project_id))
-    canon_count = len(db.list_canonical_studies(project.project_id))
-    st.markdown(f"**Records in SQLite:** {raw_count} raw | {canon_count} canonical studies")
-    if st.button("Run Multi-Pass Deduplication", type="primary"):
-        summary = deduplicate_project(db, project.project_id)
-        st.success(
-            f"Processed {summary.raw_processed} new raw records -> "
-            f"{summary.canonical_count} canonical studies ({summary.duplicates_removed} duplicates removed). "
-            f"Breakdown: {summary.by_method}"
+    st.subheader("Search History & Completeness")
+    runs = get_search_history(db, project.project_id)
+    if runs:
+        st.dataframe(
+            [
+                {
+                    "run_id": r.run_id[:8],
+                    "db": r.source_db.value,
+                    "method": r.method.value,
+                    "status": r.status.value,
+                    "is_partial": r.is_partial,
+                    "total_reported": r.raw_hit_count,
+                    "retrieved": r.retrieved_count,
+                    "imported": r.imported_count,
+                    "error": r.error_details or "",
+                }
+                for r in runs
+            ],
+            use_container_width=True,
         )
+    else:
+        st.info("No search runs recorded yet.")
+
+    st.subheader("Deduplication & Candidate Review")
+    auto_fuzzy = st.checkbox("Auto-merge high-confidence fuzzy matches (>= 92%)", value=False)
+    if st.button("Run Deterministic Deduplication"):
+        summary = deduplicate_project(db, project.project_id, auto_merge_fuzzy=auto_fuzzy)
+        st.success(
+            f"Processed {summary.raw_processed} records → {summary.canonical_count} canonical studies "
+            f"({summary.duplicates_removed} merged, {summary.ambiguous_candidates} left for human review)."
+        )
+
+    cands = find_duplicate_candidates(db, project.project_id)
+    if cands:
+        st.write(f"Candidate duplicate pairs: **{len(cands)}**")
+        if len(cands) > 25:
+            st.info(f"Showing first 25 of {len(cands)} candidate pairs.")
+        for c in cands[:25]:
+            with st.expander(f"[{c.status.upper()}] {c.match_method} ({c.similarity_score:.1f}%) — {c.evidence.get('title_a', '')[:60]}"):
+                st.json(c.evidence)
+                b1, b2, b3 = st.columns(3)
+                if b1.button("Confirm Merge", key=f"cnf_{c.pair_key}"):
+                    confirm_duplicate_pair(db, project.project_id, c.record_a_id, c.record_b_id, reason="GUI confirmed")
+                    st.rerun()
+                if b2.button("Reject Pair", key=f"rej_{c.pair_key}"):
+                    reject_duplicate_pair(db, project.project_id, c.record_a_id, c.record_b_id, reason="GUI rejected")
+                    st.rerun()
+                if b3.button("Split Record B", key=f"spl_{c.pair_key}"):
+                    split_record_from_report(db, project.project_id, c.record_b_id, reason="GUI split")
+                    st.rerun()
 
 
 def _render_tab_screen(db: Database, project: Project) -> None:
-    st.subheader("3. Abstract Screening Queue (3-State High-Recall + Human Override)")
+    st.header("3. Dual-Reviewer Screening & Adjudication")
     settings = get_settings()
+    is_local = settings.llm_provider == "ollama"
+    provider_label = f"LOCAL ({settings.llm_provider})" if is_local else f"CLOUD ({settings.llm_provider})"
+    st.info(f"Configured LLM provider: **{provider_label}**. AI outputs are *proposals only* and never count as completed human screening.")
 
-    c1, c2, c3 = st.columns([1, 1, 1])
-    with c1:
-        st.caption(f"Provider: `{settings.llm_provider}`")
-    with c2:
-        batch_size = st.slider("Batch size (abstracts/call)", min_value=5, max_value=15, value=12)
-    with c3:
-        if st.button("Run Batched AI Screening", type="primary", use_container_width=True):
-            prog = st.progress(0.0, text="Starting checkpointed screening...")
-            try:
-                def _cb(done: int, total: int, screened: int) -> None:
-                    prog.progress(done / max(total, 1), text=f"Batch {done}/{total} ({screened} screened)")
-
-                summary = screen_abstracts(
-                    db,
-                    project.project_id,
-                    settings=settings,
-                    batch_size=batch_size,
-                    progress_callback=_cb,
-                )
-                st.success(
-                    f"Screened {summary.newly_screened} new studies "
-                    f"(skipped {summary.skipped_already_screened} already checkpointed). "
-                    f"Verdicts: {summary.verdicts}"
-                )
-            except Exception as exc:
-                st.error(f"Screening paused/failed (completed batches are checkpointed): {exc}")
-
-    st.divider()
-    verdict_filter = st.radio(
-        "Filter Queue",
-        options=["all", "uncertain", "include", "exclude", "unscreened"],
-        horizontal=True,
+    consent = True if is_local else st.checkbox(
+        "I explicitly authorize sending study abstracts to the configured external cloud LLM.",
+        value=False,
+        key="screen_cloud_consent",
     )
+    if st.button("Run AI Screening Batch (Proposals Only)"):
+        try:
+            summary = screen_abstracts(db, project.project_id, settings=settings, cloud_consent_granted=consent)
+            st.success(f"Screened {summary.studies_screened} studies ({summary.batches_completed} batches). Unresolved: {len(summary.unresolved_study_ids)}.")
+        except CloudLLMConsentError as exc:
+            st.error(str(exc))
+        except Exception as exc:
+            st.error(f"Screening failed: {exc}")
+
+    # Reviewer management
+    reviewers = db.list_reviewers(project.project_id)
+    with st.expander("Manage Reviewers"):
+        with st.form("add_reviewer"):
+            rname = st.text_input("Reviewer Name")
+            rrole = st.selectbox("Role", [r.value for r in ReviewerRole if r != ReviewerRole.AI_ASSISTANT])
+            if st.form_submit_button("Add Reviewer") and rname.strip():
+                db.create_reviewer(Reviewer(project_id=project.project_id, display_name=rname.strip(), role=ReviewerRole(rrole)))
+                st.rerun()
 
     studies = db.list_canonical_studies(project.project_id)
-    decisions = {
-        d.study_id: d for d in db.list_screening_decisions(project.project_id, stage=ScreeningStage.ABSTRACT)
-    }
+    if not studies:
+        st.info("No canonical studies yet. Run search/import and deduplication first.")
+        return
 
-    shown = 0
-    for study in studies:
-        dec = decisions.get(study.study_id)
-        effective = dec.effective_decision.value if (dec and dec.effective_decision) else "unscreened"
-        if verdict_filter != "all" and effective != verdict_filter:
-            continue
-        shown += 1
-        title_label = f"[{effective.upper()}] {study.title or '(Untitled)'} ({study.year or 'n.d.'})"
-        with st.expander(title_label, expanded=(effective == "uncertain")):
-            st.caption(f"Sources: {', '.join(study.sources)} | DOI: {study.doi or '—'} | PMID: {study.pmid or '—'}")
-            st.write(study.abstract or "*No abstract available.*")
+    rows = []
+    for s in studies:
+        state = derive_screening_state(
+            get_screening_history(db, project.project_id, study_id=s.study_id, stage=ScreeningStage.ABSTRACT)
+        ).state
+        rows.append({"study_id": s.study_id[:8], "title": s.title[:80], "screening_state": state.value, "status": s.status.value})
+    st.dataframe(rows, use_container_width=True)
 
-            if dec:
-                st.info(
-                    f"**AI Proposal:** `{dec.ai_decision.value if dec.ai_decision else 'none'}` "
-                    f"| **Rule:** `{dec.ai_rule_code or '—'}`  \n"
-                    f"**Verbatim Quote:** {dec.ai_evidence_quote or '—'}  \n"
-                    f"**Rationale:** {dec.ai_rationale or '—'}"
+    human_reviewers = [r for r in reviewers if not r.is_ai]
+    if human_reviewers:
+        st.subheader("Record Human Decision / Adjudication")
+        sel_study = st.selectbox("Study", studies, format_func=lambda s: f"{s.title[:70]} ({s.study_id[:8]})", key="scr_study")
+        sel_rev = st.selectbox("Reviewer", human_reviewers, format_func=lambda r: f"{r.display_name} ({r.role.value})", key="scr_rev")
+        verdict = st.selectbox("Decision", [v.value for v in ScreeningVerdict], key="scr_verdict")
+        rule_code = st.text_input("Rule Code (required for exclusions)", key="scr_rule")
+        rationale = st.text_input("Rationale", key="scr_rat")
+        c1, c2 = st.columns(2)
+        if c1.button("Submit Reviewer Decision"):
+            try:
+                submit_human_screening_decision(
+                    db,
+                    project.project_id,
+                    sel_rev.reviewer_id,
+                    ScreeningStage.ABSTRACT,
+                    ScreeningVerdict(verdict),
+                    study_id=sel_study.study_id,
+                    rule_code=rule_code or None,
+                    rationale=rationale,
                 )
-                if dec.human_decision:
-                    st.success(
-                        f"**Human Override Active:** `{dec.human_decision.value}` "
-                        f"(Rule: `{dec.human_rule_code or '—'}`) — {dec.human_notes or ''}"
-                    )
-
-            note_key = f"note_{study.study_id}"
-            code_key = f"code_{study.study_id}"
-            nc, cc = st.columns([2, 1])
-            notes = nc.text_input("Human notes", key=note_key, placeholder="Optional rationale")
-            rule_code = cc.text_input("Rule code", key=code_key, placeholder="e.g., E1 / I1")
-
-            b1, b2, b3 = st.columns(3)
-            if b1.button("Include", key=f"inc_{study.study_id}", use_container_width=True):
-                apply_human_override(
-                    db, study.study_id, project.project_id, ScreeningStage.ABSTRACT,
-                    ScreeningVerdict.INCLUDE, human_rule_code=rule_code or None, human_notes=notes or None,
-                )
+                st.success("Human decision recorded.")
                 st.rerun()
-            if b2.button("Uncertain", key=f"unc_{study.study_id}", use_container_width=True):
-                apply_human_override(
-                    db, study.study_id, project.project_id, ScreeningStage.ABSTRACT,
-                    ScreeningVerdict.UNCERTAIN, human_rule_code=rule_code or None, human_notes=notes or None,
+            except ValueError as exc:
+                st.error(str(exc))
+        if c2.button("Submit Final Adjudication"):
+            try:
+                submit_adjudication(
+                    db,
+                    project.project_id,
+                    sel_rev.reviewer_id,
+                    ScreeningStage.ABSTRACT,
+                    ScreeningVerdict(verdict),
+                    study_id=sel_study.study_id,
+                    rule_code=rule_code or None,
+                    rationale=rationale,
                 )
+                st.success("Adjudication recorded.")
                 st.rerun()
-            if b3.button("Exclude", key=f"exc_{study.study_id}", use_container_width=True):
-                apply_human_override(
-                    db, study.study_id, project.project_id, ScreeningStage.ABSTRACT,
-                    ScreeningVerdict.EXCLUDE, human_rule_code=rule_code or None, human_notes=notes or None,
-                )
-                st.rerun()
-
-    if shown == 0:
-        st.caption("No studies match the selected filter.")
+            except ValueError as exc:
+                st.error(str(exc))
 
 
 def _render_tab_extraction(db: Database, project: Project) -> None:
-    st.subheader("4. Full-Text PDF Parsing & Quote-Grounded Extraction")
+    st.header("4. Full-Text PDF Inspection & Structured Extraction")
     settings = get_settings()
+    is_local = settings.llm_provider == "ollama"
+    provider_label = f"LOCAL ({settings.llm_provider})" if is_local else f"CLOUD ({settings.llm_provider})"
+    st.info(f"Configured LLM provider: **{provider_label}**. AI extractions are *proposals only* and never overwrite human-verified values.")
 
-    with st.expander("Manage Extraction Schema Fields", expanded=False):
-        with st.form("add_field_form"):
-            fc1, fc2, fc3 = st.columns([2, 1, 1])
-            fname = fc1.text_input("Field Name", placeholder="e.g., hazard_ratio")
-            ftype = fc2.selectbox("Data Type", options=[dt.value for dt in FieldDataType])
-            funit = fc3.text_input("Unit (optional)", placeholder="e.g., mg/dL, HR")
-            fdesc = st.text_input("Description", placeholder="What to extract from the PDF")
-            fallowed = st.text_input("Allowed Values (comma-separated, optional)")
-            if st.form_submit_button("Add Extraction Field") and fname.strip():
-                allowed_list = [v.strip() for v in fallowed.split(",") if v.strip()] or None
+    fields = db.list_extraction_fields(project.project_id)
+    with st.expander("Define Extraction Schema Field"):
+        with st.form("add_field"):
+            fname = st.text_input("Field Name")
+            ftype = st.selectbox("Type", [t.value for t in FieldDataType])
+            funit = st.text_input("Unit (optional, e.g. mmHg or iso_date)")
+            fallowed = st.text_input("Allowed values (comma-separated, optional)")
+            if st.form_submit_button("Add Field") and fname.strip():
                 db.create_extraction_field(
                     ExtractionField(
                         project_id=project.project_id,
                         name=fname.strip(),
                         data_type=FieldDataType(ftype),
-                        description=fdesc.strip(),
                         unit=funit.strip() or None,
-                        allowed_values=allowed_list,
+                        allowed_values=[v.strip() for v in fallowed.split(",") if v.strip()],
                     )
                 )
-                st.success(f"Added extraction field `{fname.strip()}`.")
                 st.rerun()
 
-        fields = db.list_extraction_fields(project.project_id)
-        if fields:
-            st.table(
-                [
-                    {"Name": f.name, "Type": f.data_type.value, "Unit": f.unit or "—", "Description": f.description}
-                    for f in fields
-                ]
-            )
-        else:
-            st.caption("No extraction fields defined yet.")
+    if fields:
+        st.write("Schema fields:", ", ".join(f"`{f.name}` ({f.data_type.value})" for f in fields))
 
-    st.divider()
-    eligible_statuses = {StudyStatus.NEEDS_FULLTEXT, StudyStatus.UNCERTAIN, StudyStatus.INCLUDED, StudyStatus.EXCLUDED_FULLTEXT}
-    candidates = [s for s in db.list_canonical_studies(project.project_id) if s.status in eligible_statuses]
-    if not candidates:
-        st.info("No studies are ready for full-text review yet. Include or mark studies Uncertain in Tab 3.")
-        return
+    reports = db.list_reports(project.project_id)
+    rep_options = ["+ Create New Report from Uploaded PDF"] + [f"{r.title} ({r.report_id[:8]})" for r in reports]
+    rep_choice = st.selectbox("Target Report", rep_options, key="ext_report_sel")
+    selected_report = None if rep_choice == "+ Create New Report from Uploaded PDF" else reports[rep_options.index(rep_choice) - 1]
 
-    study_map = {s.study_id: s for s in candidates}
-    selected_id = st.selectbox(
-        "Select Study for Full-Text Review",
-        options=list(study_map.keys()),
-        format_func=lambda sid: f"[{study_map[sid].status.value.upper()}] {study_map[sid].title}",
+    ext_consent = True if is_local else st.checkbox(
+        "I explicitly authorize sending full-text PDF text to the configured external cloud LLM.",
+        value=False,
+        key="extract_cloud_consent",
     )
-    study = study_map[selected_id]
 
-    col_pdf, col_ft = st.columns([2, 1])
-    with col_pdf:
-        pdf_file = st.file_uploader("Upload Full-Text PDF", type=["pdf"], key=f"pdf_{study.study_id}")
-        if pdf_file is not None and st.button("Save PDF & Run Extraction", type="primary"):
-            pdf_dir = Path("data/pdfs") / project.project_id
-            pdf_dir.mkdir(parents=True, exist_ok=True)
-            pdf_path = pdf_dir / f"{study.study_id}.pdf"
-            pdf_path.write_bytes(pdf_file.getvalue())
-            db.update_study_pdf_path(study.study_id, str(pdf_path))
-            try:
-                parsed = parse_pdf(pdf_path)
-                extracted = extract_study_data(db, project.project_id, study.study_id, parsed, settings=settings)
-                st.success(f"Extracted {len(extracted)} quote-grounded fields from `{pdf_file.name}`.")
-            except Exception as exc:
-                st.error(f"PDF parsing / extraction failed: {exc}")
-
-    with col_ft:
-        st.markdown("#### Full-Text Screening Verdict")
-        ft_rule = st.text_input("Rule Code (mandatory for Exclude)", key=f"ft_rule_{study.study_id}")
-        ft_notes = st.text_input("Notes", key=f"ft_notes_{study.study_id}")
-        fb1, fb2, fb3 = st.columns(3)
-        if fb1.button("Include", key=f"ft_inc_{study.study_id}", use_container_width=True):
-            record_fulltext_decision(db, study.study_id, project.project_id, ScreeningVerdict.INCLUDE, rule_code=ft_rule or None, notes=ft_notes or None)
-            st.rerun()
-        if fb2.button("Hold", key=f"ft_unc_{study.study_id}", use_container_width=True):
-            record_fulltext_decision(db, study.study_id, project.project_id, ScreeningVerdict.UNCERTAIN, rule_code=ft_rule or None, notes=ft_notes or None)
-            st.rerun()
-        if fb3.button("Exclude", key=f"ft_exc_{study.study_id}", use_container_width=True):
-            try:
-                record_fulltext_decision(db, study.study_id, project.project_id, ScreeningVerdict.EXCLUDE, rule_code=ft_rule or None, notes=ft_notes or None)
-                st.rerun()
-            except ValueError as exc:
-                st.error(str(exc))
-
-    st.markdown("#### Extracted Values vs. Verbatim PDF Quotes")
-    fields = db.list_extraction_fields(project.project_id)
-    values_by_field = {v.field_id: v for v in db.list_extracted_values(study.study_id)}
-    for f in fields:
-        val = values_by_field.get(f.field_id)
-        vc1, vc2, vc3 = st.columns([2, 3, 1])
-        with vc1:
-            edited = st.text_input(
-                f"{f.name} ({f.data_type.value}{', ' + f.unit if f.unit else ''})",
-                value=(val.raw_value if (val and val.raw_value is not None) else ""),
-                key=f"val_{study.study_id}_{f.field_id}",
-            )
-        with vc2:
-            if val:
-                conf = f"{val.confidence:.2f}" if val.confidence is not None else "—"
-                st.caption(f"Page {val.page_number or '—'} | Confidence: {conf}")
-                st.write(val.source_quote or "*No quote recorded*")
+    parsed_doc = None
+    pdf_file = st.file_uploader("Upload Full-Text PDF", type=["pdf"], key="pdf_upload")
+    if pdf_file is not None:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+            tmp.write(pdf_file.getvalue())
+            tmp_path = Path(tmp.name)
+        try:
+            info = inspect_pdf(tmp_path)
+            st.json(info)
+            if info["kind"] in ("text_based", "mixed"):
+                parsed_doc = parse_pdf(tmp_path)
+                full_md = parsed_doc.full_markdown()
+                if len(full_md) > 4000:
+                    st.info(f"Preview truncated to first 4,000 of {len(full_md)} characters.")
+                st.text_area("Parsed Preview (with [[PAGE N]] anchors)", full_md[:4000], height=200)
+                if fields and st.button("Extract Report Data (AI Proposal)"):
+                    target_rep = selected_report or db.create_report(Report(project_id=project.project_id, title=pdf_file.name))
+                    res = extract_report_data(
+                        db,
+                        project.project_id,
+                        target_rep.report_id,
+                        parsed_doc,
+                        settings=settings,
+                        cloud_consent_granted=ext_consent,
+                    )
+                    selected_report = target_rep
+                    st.success(
+                        f"Extraction run {res.extraction_run.extraction_run_id[:8]} completed "
+                        f"({len(res.preserved_verified_fields)} verified preserved, {len(res.conflicting_fields)} conflicts)."
+                    )
+            elif info["kind"] == "scanned":
+                st.warning("Scanned PDF detected — OCR is needed but NOT run automatically.")
             else:
-                st.caption("Not extracted yet.")
-        with vc3:
-            is_verified = val.verified_by_human if val else False
-            if st.button("Verified ✓" if is_verified else "Verify", key=f"ver_{study.study_id}_{f.field_id}", use_container_width=True):
-                verify_extracted_value(db, study.study_id, f.field_id, raw_value=edited or None, verified_by_human=True)
-                st.rerun()
+                st.error(f"PDF classified as '{info['kind']}': {'; '.join(info.get('errors', []))}")
+        except (CloudLLMConsentError, PDFProcessingError, ValueError) as exc:
+            st.error(str(exc))
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    if selected_report is not None and fields:
+        st.subheader("Extracted Values & Human Verification")
+        eff_rows = []
+        for f in fields:
+            eff = db.get_effective_extraction_value(project.project_id, f.field_id, report_id=selected_report.report_id)
+            hist = db.list_extraction_value_history(project.project_id, f.field_id, report_id=selected_report.report_id)
+            eff_rows.append(
+                {
+                    "field": f.name,
+                    "raw_value": eff.raw_value if eff else None,
+                    "normalized": eff.normalized_value if eff else None,
+                    "verified": eff.is_human_verified if eff else False,
+                    "page": eff.page_number if eff else None,
+                    "quote": eff.source_quote if eff else None,
+                    "versions": len(hist),
+                }
+            )
+        st.dataframe(eff_rows, use_container_width=True)
+
+        human_reviewers = [r for r in db.list_reviewers(project.project_id) if not r.is_ai]
+        if human_reviewers:
+            with st.form("verify_ext_form"):
+                sel_f = st.selectbox("Field to Verify", fields, format_func=lambda f: f.name)
+                sel_rev = st.selectbox("Verifier", human_reviewers, format_func=lambda r: r.display_name)
+                v_raw = st.text_input("Verified Value")
+                v_quote = st.text_area("Supporting Source Quote")
+                v_page = st.number_input("Page Number", min_value=1, value=1)
+                if st.form_submit_button("Verify Value"):
+                    try:
+                        ver, val = record_human_verification(
+                            db,
+                            project.project_id,
+                            sel_f.field_id,
+                            sel_rev.reviewer_id,
+                            report_id=selected_report.report_id,
+                            raw_value=v_raw,
+                            source_quote=v_quote or None,
+                            page_number=int(v_page),
+                            parsed_doc=parsed_doc,
+                        )
+                        st.success(f"Verified '{sel_f.name}' as v{ver.version_number} ({val.validation_status.value}).")
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
 
 
 def _render_tab_export(db: Database, project: Project) -> None:
-    st.subheader("5. PRISMA 2020 Flow Diagram & Analysis-Ready Export")
+    st.header("5. PRISMA 2020 & Exports")
     counts = compute_prisma_counts(db, project.project_id)
-
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Identified", counts.identified_total)
-    m2.metric("Duplicates", counts.duplicates_removed)
-    m3.metric("Screened", counts.screened)
-    m4.metric("Full-Text Assessed", counts.fulltext_assessed)
-    m5.metric("Included", counts.included_final)
-
-    if counts.reconciles:
-        st.success("PRISMA 2020 mathematical reconciliation PASSED.")
-    else:
-        st.error(f"Reconciliation errors: {counts.reconciliation_errors}")
-
+    st.write(f"**Flow Status:** `{counts.flow_status}` | **Reconciles:** `{counts.reconciles}` | **Complete:** `{counts.is_complete}`")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Records Identified", counts.identified_total)
+    c2.metric("Duplicates Removed", counts.duplicates_removed)
+    c3.metric("Reports Assessed (FT)", counts.reports_assessed)
+    c4.metric("Studies Included", counts.studies_included)
+    for w in counts.warnings:
+        st.warning(w)
     svg = render_prisma_svg(counts, title=f"PRISMA 2020 — {project.title}")
-    components.html(svg, height=640, scrolling=True)
+    components.html(svg, height=620, scrolling=True)
 
-    st.divider()
-    st.markdown("#### Download Deliverables")
-    c1, c2, c3, c4, c5 = st.columns(5)
+    if st.button("Generate Export Bundle"):
+        out_dir = Path("data/exports") / project.project_id[:8]
+        out_dir.mkdir(parents=True, exist_ok=True)
+        export_prisma_json(counts, out_dir / "prisma_counts.json")
+        export_prisma_svg(counts, out_dir / "prisma_flow.svg", title=f"PRISMA 2020 — {project.title}")
+        export_analysis_csv(db, project.project_id, out_dir / "analysis_dataset.csv")
+        export_analysis_excel(db, project.project_id, out_dir / "analysis_dataset.xlsx")
+        export_provenance_workbook(db, project.project_id, out_dir / "provenance_audit_workbook.xlsx")
+        st.success(f"Exported all files atomically to `{out_dir}`.")
 
-    with c1:
-        st.download_button(
-            "PRISMA JSON",
-            data=counts.model_dump_json(indent=2),
-            file_name="prisma_counts.json",
-            mime="application/json",
-            use_container_width=True,
-        )
-    with c2:
-        st.download_button(
-            "PRISMA SVG",
-            data=svg,
-            file_name="prisma_flow.svg",
-            mime="image/svg+xml",
-            use_container_width=True,
-        )
 
-    df = build_analysis_dataframe(db, project.project_id, include_only_included=True)
-    with c3:
-        st.download_button(
-            "Analysis CSV",
-            data=df.to_csv(index=False).encode("utf-8"),
-            file_name="analysis_dataset.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
+def _render_tab_db(db: Database) -> None:
+    st.header("6. Database Backup, Restore & Integrity")
+    db_path = db.db_path
+    if st.button("Run Integrity Check"):
+        res = verify_db_integrity(db_path)
+        if res["ok"]:
+            st.success(f"Database OK (user_version={res['user_version']}, sha256={res['sha256'][:12]}...)")
+        else:
+            st.error(f"Integrity issues found: {res}")
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        analysis_xlsx = export_analysis_excel(
-            db, project.project_id, Path(tmp_dir) / "analysis_dataset.xlsx", include_only_included=True
-        )
-        provenance_xlsx = export_provenance_workbook(
-            db, project.project_id, Path(tmp_dir) / "provenance_audit_workbook.xlsx"
-        )
-        with c4:
-            st.download_button(
-                "Analysis Excel",
-                data=analysis_xlsx.read_bytes(),
-                file_name="analysis_dataset.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
+    backup_out = st.text_input("Backup output path", value=str(db_path.parent / "backups" / "manual_backup.db"))
+    if st.button("Create Verified Backup"):
+        info = backup_project_db(db_path, backup_out)
+        st.success(f"Backup created & verified: {info}")
+
+    restore_src = st.text_input("Restore from backup path", value="")
+    confirm_ow = st.checkbox("Confirm overwriting existing database (creates safety pre-restore backup)", value=False)
+    if st.button("Restore Backup"):
+        if not restore_src.strip():
+            st.error("Enter a valid backup file path before restoring.")
+        else:
+            try:
+                db.close()
+                res = restore_project_db(restore_src, db_path, confirm_overwrite=confirm_ow)
+                st.success(f"Restored successfully: {res}")
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+
+
+def _render_tab_meta_analysis(db: Database, project: Project) -> None:
+    st.header("7. Statistical Meta-Analysis")
+    st.info(
+        "Upload a JSON array of validated study-level inputs (`StudyInput`). "
+        "By default, only human-verified studies enter the primary analysis and no continuity correction is invented."
+    )
+    col1, col2, col3, col4 = st.columns(4)
+    outcome_name = col1.text_input("Outcome Name", value="Primary Outcome")
+    outcome_type = col2.selectbox("Outcome Type", [o.value for o in OutcomeType])
+    valid_measures = {
+        "binary": ["OR", "RR", "RD"],
+        "continuous": ["MD", "SMD", "HEDGES_G"],
+        "time_to_event": ["HR"],
+    }[outcome_type]
+    measure = col3.selectbox("Effect Measure", valid_measures)
+    estimator = col4.selectbox("Estimator", [e.value for e in Estimator], index=2)
+    zero_ev = st.selectbox("Zero-Event Method", [z.value for z in ZeroEventMethod])
+    req_verified = st.checkbox("Require human-verified data only (recommended)", value=True)
+    uploaded = st.file_uploader("Upload StudyInput JSON", type=["json"], key="ma_json_upload")
+
+    state_key = f"last_ma_result_{project.project_id}"
+    if uploaded is not None and st.button("Run Meta-Analysis"):
+        try:
+            raw_rows = json.loads(uploaded.getvalue().decode("utf-8"))
+            studies = [StudyInput.model_validate(r) for r in raw_rows]
+            cfg = MetaAnalysisConfig(
+                outcome_name=outcome_name,
+                outcome_type=OutcomeType(outcome_type),
+                effect_measure=EffectMeasure(measure),
+                estimator=Estimator(estimator),
+                zero_event_method=ZeroEventMethod(zero_ev),
+                require_human_verified=req_verified,
             )
-        with c5:
-            st.download_button(
-                "Provenance Workbook",
-                data=provenance_xlsx.read_bytes(),
-                file_name="provenance_audit_workbook.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            result = run_meta_analysis(studies, cfg, project_id=project.project_id)
+            save_analysis_result(db, project.project_id, result)
+            st.session_state[state_key] = result
+            st.success(f"Analysis {result.analysis_id[:8]} completed (k={result.k_included}/{result.k_eligible}).")
+        except Exception as exc:
+            st.error(str(exc))
+
+    result = st.session_state.get(state_key)
+    if result is not None:
+        pr = result.pooled_random
+        pf = result.pooled_fixed
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric(f"Random ({pr.estimator.value})", f"{pr.display_estimate:.3f}")
+        m2.metric("95% CI", f"[{pr.display_ci_lower:.3f}, {pr.display_ci_upper:.3f}]")
+        m3.metric("I² / tau²", f"{pr.heterogeneity.i2:.1f}% / {pr.heterogeneity.tau2:.4f}")
+        m4.metric("Fixed (FE)", f"{pf.display_estimate:.3f}")
+
+        for w in result.warnings:
+            st.warning(w)
+        st.subheader("Forest Plot")
+        components.html(render_forest_plot_svg(result), height=420, scrolling=True)
+        st.subheader("Funnel Plot")
+        components.html(render_funnel_plot_svg(result), height=520, scrolling=True)
+        st.caption(result.publication_bias.note)
+        if st.button("Export Analysis Bundle"):
+            out_dir = Path("data/exports") / project.project_id[:8] / f"analysis_{result.analysis_id[:8]}"
+            files = export_analysis_bundle(result, out_dir)
+            st.success(f"Exported: {files}")
+
+    hist = list_analysis_history(db, project.project_id)
+    if hist:
+        with st.expander("Saved Immutable Analysis History"):
+            st.dataframe(
+                [
+                    {
+                        "analysis_id": h.analysis_id[:8],
+                        "created_at": h.created_at,
+                        "outcome": h.config.outcome_name,
+                        "measure": h.config.effect_measure.value,
+                        "estimator": h.config.estimator.value,
+                        "k_included": h.k_included,
+                        "pooled_random": round(h.pooled_random.display_estimate, 4),
+                        "i2": round(h.pooled_random.heterogeneity.i2, 1),
+                    }
+                    for h in hist
+                ],
                 use_container_width=True,
             )
 
 
 def main() -> None:
-    st.set_page_config(page_title="meta_engine — PRISMA 2020 Meta-Analysis", layout="wide")
-    st.title("meta_engine — Local-First PRISMA 2020 Meta-Analysis")
-
+    st.set_page_config(page_title="META — Systematic Review Engine", layout="wide")
+    st.title("META — Local-First Systematic Review & Meta-Analysis")
     settings = get_settings()
     with Database(settings.db_path) as db:
         tabs = st.tabs([
-            "1. Protocol Setup",
-            "2. Search & Import",
-            "3. Abstract Screening",
-            "4. Full-Text & Extraction",
+            "1. Protocol",
+            "2. Search & Dedup",
+            "3. Screen & Adjudicate",
+            "4. PDF & Extract",
             "5. PRISMA & Export",
+            "6. DB & Backup",
+            "7. Meta-Analysis",
         ])
-
         with tabs[0]:
-            active_project = _render_tab_protocol(db)
-
-        if active_project is None:
-            for t in tabs[1:]:
+            active = _render_tab_protocol(db)
+        if active is None:
+            for t in [tabs[1], tabs[2], tabs[3], tabs[4], tabs[6]]:
                 with t:
                     st.info("Select or create a project in Tab 1 first.")
-            return
-
-        with tabs[1]:
-            _render_tab_search(db, active_project)
-        with tabs[2]:
-            _render_tab_screen(db, active_project)
-        with tabs[3]:
-            _render_tab_extraction(db, active_project)
-        with tabs[4]:
-            _render_tab_export(db, active_project)
+        else:
+            with tabs[1]:
+                _render_tab_search(db, active)
+            with tabs[2]:
+                _render_tab_screen(db, active)
+            with tabs[3]:
+                _render_tab_extraction(db, active)
+            with tabs[4]:
+                _render_tab_export(db, active)
+            with tabs[6]:
+                _render_tab_meta_analysis(db, active)
+        with tabs[5]:
+            _render_tab_db(db)
 
 
 if __name__ == "__main__":

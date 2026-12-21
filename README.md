@@ -1,88 +1,118 @@
-# `meta_engine`
+# META (`meta_engine`) — Local-First Systematic Review & Meta-Analysis Platform
 
-A 100% free, local-first, **PRISMA 2020-compliant** meta-analysis and systematic review engine written in Python.
+A free, local-first, PRISMA 2020-compliant systematic review and meta-analysis application built in Python with SQLite provenance, dual-reviewer screening, quote-grounded PDF extraction, deterministic/reversible deduplication, statistical meta-analysis, and thin shared Streamlit GUI + CLI interfaces.
 
-## Features
+---
 
-1. **Protocol Setup (PICO + Rules):** Structured `PICO` definitions and coded inclusion/exclusion criteria (`I1`, `E1`, etc.) stored in local SQLite (WAL mode, foreign keys enabled).
-2. **Multi-Database Query Generation (Always ON):** Generates syntax-valid Boolean search strings for **PubMed** (`[tiab]`/`[Mesh]`/`[dp]`), **OpenAlex**, **Scopus** (`TITLE-ABS-KEY`), **Web of Science** (`TS=`), and **Embase** (`:ti,ab,kw`/`/exp`).
-3. **Default-ON Free APIs + Universal File Importer:**
-   - **PubMed (NCBI E-utilities):** Rate-paced (3 req/s keyless; 10 req/s with free NCBI key), automatic recursive `[dp]` date-range splitting above the 9,999 `ESearch` cap.
-   - **OpenAlex:** `abstract_inverted_index` reconstruction, cursor pagination, keyless preview mode warning, and `Retry-After` HTTP 429 handling.
-   - **Scopus / WoS / Embase API Connectors:** OFF by default and strictly locked at runtime unless *both* `*_ENABLED=true` and a non-empty `*_API_KEY` are configured.
-   - **File Importer (Always ON):** `.ris`, `.nbib`, `.csv`, and `.xlsx` exports normalized into `raw_records` with full `search_runs` provenance.
-4. **Multi-Pass Deduplication:** Normalized DOI → normalized PMID → fuzzy title (`rapidfuzz.fuzz.ratio >= 92%`) + year ±1 + first author surname. Merges `sources`, backfills richer abstracts/IDs, and logs every record in `dedup_log`.
-5. **High-Recall 3-State Title/Abstract Screening:**
-   - Default free LLM backend: **Gemini API Free Tier** (`google-genai`; default `gemini-3.5-flash-lite` for screening, `gemini-4-hydrogen` for extraction).
-   - Offline switch: local **Ollama** (`LLM_PROVIDER=ollama`).
-   - Batches 10–15 abstracts per API call with strict Pydantic JSON validation and immediate SQLite checkpointing for clean resume after interruption.
-   - Human-in-the-loop: AI decisions are proposals; human overrides always take precedence (`effective_decision = human_decision or ai_decision`) and survive AI re-runs.
-6. **Full-Text PDF Parsing & Quote-Grounded Extraction:**
-   - Pluggable adapter interface (`DoclingPDFParser` default via optional `[pdf]` extra; `GROBIDPDFParser` stub).
-   - Dynamic runtime Pydantic models compiled from user-defined `ExtractionField` rows, storing `raw_value`, `source_quote`, `page_number`, `confidence`, and `verified_by_human`.
-   - Full-text screening enforces mandatory exclusion reason (`rule_code`) per PRISMA 2020.
-7. **PRISMA 2020 Reporting & Exports:**
-   - Mathematically reconciled PRISMA 2020 flow counts (`JSON` + self-contained `SVG` diagram).
-   - Tidy `.csv`/`.xlsx` dataset ready for R (`meta`/`metafor`) or Python.
-   - 6-sheet **Provenance & Audit Workbook** (`PRISMA_Summary`, `Search_Log`, `Dedup_Log`, `Screening_Audit`, `Extraction_Audit`, `Analysis_Dataset`).
+## 1. Installation & Environment Setup
 
-## Directory Structure
-
-```text
-meta_engine/
-├── core/          # config.py, models.py, db.py (8 provenance tables in SQLite)
-├── connectors/    # query_builder.py, pubmed.py, openalex.py, file_importer.py, gated/
-├── pipeline/      # deduplicator.py, screener.py, pdf_parser.py, extractor.py
-├── export/        # prisma.py, tabular.py
-└── ui/            # app.py (5-tab Streamlit UI, decoupled from core logic)
-tests/             # test_stage0.py .. test_stage5.py
-data/              # Local SQLite DB, uploaded PDFs, exports (gitignored)
-```
-
-## Quick Start
+Requires **Python 3.11+**.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+# Create virtual environment and install locked dependencies
+uv venv .venv
+uv pip install --python .venv/bin/python -r requirements.lock.txt
+uv pip install --python .venv/bin/python --no-deps -e .
 
-# Optional local table-aware PDF parsing:
-pip install -e ".[pdf]"
+# Optional heavy PDF table-aware parser (Docling)
+# uv pip install --python .venv/bin/python 'meta-engine[pdf]'
 
-# Configure environment (optional free GEMINI_API_KEY / OPENALEX_API_KEY / NCBI key)
-cp .env.example .env
-
-# Run Streamlit UI (5 tabs)
-streamlit run meta_engine/ui/app.py
-
-# Or use the headless CLI
-meta-engine status
-meta-engine project create --title "SGLT2i Review" --p "heart failure" --i "SGLT2i"
-meta-engine queries --project-id <id>
-meta-engine dedup --project-id <id>
-meta-engine export --project-id <id> --out-dir data/exports
+# Verify CLI & run test suite
+.venv/bin/meta-engine status
+.venv/bin/pytest -v
 ```
 
-## Running Tests
+Copy `.env.example` to `.env` if customizing defaults. Do **not** commit `.env` or API keys.
+
+### Optional External Dependencies
+- **Ollama** (local offline LLM screening/extraction): set `LLM_PROVIDER=ollama` in `.env` (default loopback endpoint requires no cloud consent).
+- **Gemini API Free Tier**: requires `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, and explicit per-run user consent (`--allow-cloud` on CLI or checkbox in GUI).
+- **Docling** (`pip install 'meta-engine[pdf]'`): optional table-aware PDF parser. Built-in `pypdf` parser works out of the box.
+- **OCR engine**: pluggable `OCRAdapter` interface; scanned pages are explicitly flagged `OCRStatus.NEEDED_NOT_RUN` when no adapter is installed (META never pretends OCR ran).
+- **GROBID**: reserved adapter interface (`GROBIDPDFParser`), not required for core workflows.
+- **Institutional APIs** (Scopus, Web of Science, Embase): **OFF by default**; unlocked only when both `*_ENABLED=true` and `*_API_KEY` are configured. Query generation and `.ris`/`.nbib`/`.csv`/`.xlsx` file imports are always ON for all 5 databases.
+- **R / `metafor`**: optional external reference software; **not installed** in the verification VM (see Section 8).
+
+---
+
+## 2. Launching GUI & CLI
+
+Both interfaces share the exact same underlying engines and `meta_engine/core/services.py` layer (zero direct SQL writes in UI code).
 
 ```bash
-pytest -v
+# Launch Streamlit GUI (7 tabs)
+.venv/bin/streamlit run meta_engine/ui/app.py
+
+# Headless CLI examples
+.venv/bin/meta-engine project create --title "My Review" --rq "Does X reduce Y?" --p "adults" --i "drug X"
+.venv/bin/meta-engine project inspect --project-id <id>
+.venv/bin/meta-engine protocol versions --project-id <id>
+.venv/bin/meta-engine queries --project-id <id> --detailed
+.venv/bin/meta-engine import --project-id <id> --source scopus --file export.ris
+.venv/bin/meta-engine dedup run --project-id <id> --review-only
+.venv/bin/meta-engine dedup candidates --project-id <id>
+.venv/bin/meta-engine reviewer add --project-id <id> --name "Dr. A" --role reviewer_a
+.venv/bin/meta-engine screen status --project-id <id>
+.venv/bin/meta-engine screen decide --project-id <id> --study-id <sid> --reviewer-id <rid> --decision include
+.venv/bin/meta-engine pdf inspect --file paper.pdf
+.venv/bin/meta-engine extract verify --project-id <id> --report-id <rid> --field-id <fid> --reviewer-id <rev> --value 120 --quote "n=120" --page 2
+.venv/bin/meta-engine prisma --project-id <id> --json prisma.json --svg prisma.svg
+.venv/bin/meta-engine analyze run --project-id <id> --input studies.json --outcome-type binary --measure OR --estimator REML --out-dir out/
+.venv/bin/meta-engine analyze history --project-id <id>
+.venv/bin/meta-engine analyze reproduce --project-id <id> --analysis-id <aid>
+.venv/bin/meta-engine export --project-id <id> --out-dir data/exports
+.venv/bin/meta-engine db integrity
+.venv/bin/meta-engine db backup --out data/backups/manual.db
+.venv/bin/meta-engine db restore --from data/backups/manual.db --to data/meta_engine.db --yes
 ```
 
-All 45 unit and end-to-end tests across Stages 0–5 pass with mocked HTTP/LLM fixtures (no API keys required to run the test suite).
+---
 
-## Configuration & Connector Gating
+## 3. Core Workflow Summary
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `LLM_PROVIDER` | `gemini` | `gemini` (Free Tier) or `ollama` (offline) |
-| `GEMINI_API_KEY` | empty | Google AI Studio Free Tier key |
-| `GEMINI_SCREENING_MODEL` | `gemini-3.5-flash-lite` | Batched abstract screening model |
-| `GEMINI_EXTRACTION_MODEL` | `gemini-4-hydrogen` | Full-text extraction model |
-| `PUBMED_ENABLED` | `true` | NCBI E-utilities API (ON by default) |
-| `PUBMED_API_KEY` | empty | Optional free NCBI key (3 → 10 req/s) |
-| `OPENALEX_ENABLED` | `true` | OpenAlex API (ON by default) |
-| `OPENALEX_API_KEY` | empty | Optional free key for full cursor pagination |
-| `SCOPUS_ENABLED` / `SCOPUS_API_KEY` | `false` / empty | Locked unless both are set |
-| `WOS_ENABLED` / `WOS_API_KEY` | `false` / empty | Locked unless both are set |
-| `EMBASE_ENABLED` / `EMBASE_API_KEY` | `false` / empty | Locked unless both are set |
+1. **Project & Protocol Versioning:** Immutable `protocol_versions` preserve PICO, inclusion/exclusion rules, and amendment notes. Changes always create a new version.
+2. **Search & File Import:** PubMed (recursive `[dp]` splitting above 9,999 hits), OpenAlex (cursor pagination + inverted-index reconstruction), gated Scopus/WoS/Embase (multi-page pagination, bounded retries, loop guards), and `.ris`/`.nbib`/`.csv`/`.xlsx` imports. Partial/capped runs are explicitly labeled `partial` (`is_partial=True`), never `complete`.
+3. **Deduplication:** Deterministic ordering; exact passes (`doi` → `pmid` → `scopus_eid` → `wos_ut`) run before fuzzy matching (`fuzzy_title_year_author`, `0–100` RapidFuzz scale). Fuzzy auto-merge is blocked on conflicting DOIs/PMIDs and respects rejected pairs. Merges are reviewable and reversible via `record_report_links` (`is_active=0`) and append-only `audit_events`.
+4. **Dual Screening & Adjudication:** AI proposals are kept strictly separate from human decisions and never count as completed human screening. Independent Reviewer A/B decisions detect disagreements and route to formal adjudication.
+5. **PDF Parsing, OCR & Extraction Verification:** Built-in `pypdf` classifies `text_based`, `scanned`, `mixed`, `corrupt`, `encrypted`, and partial page failures. Extraction validates types, finite bounds, enums, strict `YYYY-MM-DD` dates, semicolon-preferred lists, page numbers, and verbatim quotes (`>= 3` alnum chars). Human-verified values are never overwritten or downgraded by AI reruns.
+6. **PRISMA 2020 Reporting:** Event-based accounting strictly separates **Records**, **Reports**, and **Studies**. Pending/AI-only records never count as screened; unretrieved reports never count as assessed. Exports dynamic non-truncating SVG and JSON atomically.
+7. **Statistical Meta-Analysis:** Supports binary (`OR`, `RR`, `RD`), continuous (`MD`, `SMD`, Hedges' `g`), and time-to-event (`HR`) outcomes; inverse-variance Fixed-Effect (`FE`), DerSimonian–Laird (`DL`), and exact `REML` random-effects models; Cochran's `Q`, `τ²`, `I²`, `H²`; subgroup interaction (`Q_between`); leave-one-out, estimator, and risk-of-bias sensitivity analyses; safeguarded Egger's regression & two-sided iterative Duval–Tweedie `L0` trim-and-fill (`k >= 10` minimum); deterministic SVG forest/funnel plots; atomic JSON/CSV/XLSX/SVG exports; and immutable reproducibility snapshots.
+
+---
+
+## 4. Database Backup, Restore & Recovery
+
+- SQLite database runs in WAL mode with `PRAGMA foreign_keys = ON`, `busy_timeout`, and versioned migrations via `PRAGMA user_version`.
+- Always create a verified backup before upgrades or manual restores (`meta-engine db backup --out ...`).
+- `restore` verifies the backup's `PRAGMA integrity_check` and `foreign_key_check`, refuses to overwrite an existing database without `--yes`, creates a timestamped pre-restore safety backup, restores into a temporary file, verifies it, and atomically replaces the target file.
+
+---
+
+## 5. Privacy, Security & Cloud Consent
+
+- Local-first by default: no study abstracts, PDFs, or clinical text leave the machine unless the user explicitly configures a cloud provider **and** grants explicit consent (`--allow-cloud` or GUI checkbox).
+- Non-loopback Ollama URLs are treated as external providers and also require explicit consent.
+- Structured JSON logging (`meta_engine/core/logging_utils.py`) recursively redacts API keys, bearer tokens, passwords, and auth headers **before** truncating messages.
+- Note: Passing passwords via CLI arguments (e.g., `pdf inspect --password`) may be visible in local process listings; avoid doing so on shared hosts.
+
+---
+
+## 6. Statistical Validation Statement
+
+Analytical and textbook closed-form validation was executed in `tests/test_phase7_meta_analysis.py` covering `OR`, `RR`, `RD`, `MD`, `SMD`, Hedges' `g` (exact Gamma `J(df)`), `HR`, fixed-effect, `DL`, `REML` (exact score equation residual `<= 1e-4`), `Q`/`τ²`/`I²`/`H²`, subgroup `Q_between`, distribution functions, Egger regression, and mirror-symmetric two-sided trim-and-fill.
+
+**Honest external validation statement:** Live cross-validation against **R / `metafor`** was **not completed** because `Rscript` is not installed in the implementation environment.
+
+---
+
+## 7. Known Limitations Register
+
+- **External Env:** Live institutional API calls (Scopus, WoS, Embase) are tested with `httpx.MockTransport` (no live credentials available).
+- **External Env:** Live R / `metafor` cross-validation was not executed (`Rscript` unavailable).
+- **External Env:** `docling` is optional and not installed in the base environment; built-in `pypdf` is the active parser.
+- **Phase 7 LOW #1:** Unassigned subgroup studies (`subgroup=None`/blank) are omitted from `Q_between` without an explicit warning when `>= 2` named subgroups exist.
+- **Phase 7 LOW #2:** `HR` point estimate is not checked against `[ci_lower_hr, ci_upper_hr]` bounds during `StudyInput` validation.
+- **Phase 7 LOW #3:** Double-all `RR` studies receive a generic non-positive variance exclusion message rather than an RR-specific label.
+- **Phase 7 LOW #4:** Reproduced analyses via `reproduce_analysis()` do not record a `reproduced_from_analysis_id` link.
+- **Phase 5 LOW:** `confirm_duplicate_pair` / `split_record_from_report` mutate `reports`/`record_report_links` rather than legacy `canonical_studies`/`dedup_log`; `reverse_dedup_merge()` leaves candidate status `"confirmed"` until explicitly rejected.
+- **Phase 4 LOW:** `classify_value_state` intercepts `"unknown"` / `"N/A"` before checking `allowed_values`.

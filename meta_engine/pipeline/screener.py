@@ -1,35 +1,63 @@
-"""High-recall, batched Title & Abstract screening engine with SQLite checkpointing.
+"""Phase 2 Screening Engine: state machine, dual-reviewer workflow, adjudication,
+complete batch validation, bounded retries, resource cleanup, and cloud-LLM consent.
 
-Supports:
-- Gemini API Free Tier (`google-genai` SDK; default model `gemini-3.5-flash-lite`)
-- Offline local Ollama (`LLM_PROVIDER=ollama`)
-- Injectable LLM backend protocol for deterministic testing
+Reuses Phase 1 append-only `screening_events`, `reviewers`, `protocol_versions`,
+and `audit_events` tables while keeping legacy `screening_decisions` synchronized.
 """
 
 from __future__ import annotations
 
 import json
-import re
+import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from enum import Enum
+from typing import Any, Callable, Protocol
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from meta_engine.core.config import Settings, get_settings
+from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
     CanonicalStudy,
     Project,
+    Reviewer,
+    ReviewerRole,
     ScreeningDecision,
+    ScreeningEvent,
+    ScreeningEventSource,
     ScreeningStage,
     ScreeningVerdict,
     StudyStatus,
     new_id,
     utc_now_iso,
 )
+from meta_engine.core.normalize import strip_code_fences
 
 DEFAULT_BATCH_SIZE = 12
+
+
+class ScreeningState(str, Enum):
+    """Explicit derived screening lifecycle states."""
+
+    PENDING = "pending"
+    AI_PROPOSED_INCLUDE = "ai_proposed_include"
+    AI_PROPOSED_EXCLUDE = "ai_proposed_exclude"
+    UNCERTAIN = "uncertain"
+    HUMAN_INCLUDE = "human_include"
+    HUMAN_EXCLUDE = "human_exclude"
+    DISAGREEMENT = "disagreement"
+    ADJUDICATION_PENDING = "adjudication_pending"
+    ADJUDICATED_INCLUDE = "adjudicated_include"
+    ADJUDICATED_EXCLUDE = "adjudicated_exclude"
+
+
+class TransientLLMError(RuntimeError):
+    """Retryable LLM provider or transport failure (timeout, 429, 5xx)."""
+
+
+class PermanentLLMError(RuntimeError):
+    """Non-retryable LLM error (auth, missing key, consent denied, invalid model)."""
 
 
 class ScreeningResultItem(BaseModel):
@@ -59,12 +87,21 @@ class ScreeningBackend(Protocol):
 
 
 class GeminiBackend:
-    """Google AI Studio Free Tier backend using the `google-genai` SDK."""
+    """Google AI Studio Free Tier backend (CLOUD provider — requires explicit consent)."""
 
-    def __init__(self, settings: Settings | None = None, *, model: str | None = None) -> None:
+    is_cloud = True
+
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        *,
+        model: str | None = None,
+        cloud_consent_granted: bool = False,
+    ) -> None:
         self.settings = settings or get_settings()
+        self.settings.require_cloud_llm_consent("gemini", consent_granted=cloud_consent_granted)
         if not (self.settings.gemini_api_key and self.settings.gemini_api_key.strip()):
-            raise ValueError(
+            raise PermanentLLMError(
                 "GEMINI_API_KEY is missing. Add a free Google AI Studio key to .env "
                 "or switch LLM_PROVIDER=ollama for offline screening."
             )
@@ -87,9 +124,22 @@ class GeminiBackend:
         )
         return response.text or ""
 
+    def close(self) -> None:
+        close_fn = getattr(self.client, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+    def __enter__(self) -> GeminiBackend:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
 
 class OllamaBackend:
     """Local offline Ollama backend using the `/api/chat` JSON endpoint."""
+
+    is_cloud = False
 
     def __init__(
         self,
@@ -102,7 +152,7 @@ class OllamaBackend:
         self.model = model or self.settings.ollama_screening_model
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self._owns_client = http_client is None
-        self.client = http_client or httpx.Client(timeout=120.0)
+        self.client = http_client or httpx.Client(timeout=self.settings.llm_timeout_seconds)
 
     def generate_json(self, prompt: str, schema: type[BaseModel]) -> str:
         schema_json = json.dumps(schema.model_json_schema())
@@ -127,39 +177,731 @@ class OllamaBackend:
         data = resp.json()
         return str((data.get("message") or {}).get("content") or "")
 
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
 
-def build_screening_backend(settings: Settings | None = None) -> ScreeningBackend:
-    """Instantiate the configured LLM backend (gemini or ollama)."""
+    def __enter__(self) -> OllamaBackend:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+
+def build_screening_backend(
+    settings: Settings | None = None,
+    *,
+    cloud_consent_granted: bool = False,
+) -> ScreeningBackend:
+    """Instantiate the configured LLM backend, enforcing explicit consent for external hosts."""
     cfg = settings or get_settings()
+    cfg.require_cloud_llm_consent(cfg.llm_provider, consent_granted=cloud_consent_granted)
     if cfg.llm_provider == "ollama":
         return OllamaBackend(cfg)
-    return GeminiBackend(cfg)
+    return GeminiBackend(cfg, cloud_consent_granted=cloud_consent_granted)
 
 
-def _strip_code_fences(raw_text: str) -> str:
-    text = raw_text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
+def _is_transient_error(exc: Exception) -> bool:
+    """Classify provider/transport exceptions into transient (retryable) vs permanent."""
+    if isinstance(exc, (CloudLLMConsentError, PermanentLLMError, ValueError, TypeError)):
+        return False
+    if isinstance(exc, TransientLLMError):
+        return True
+    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError, TimeoutError, ConnectionError)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return code in (429, 500, 502, 503, 504)
+    msg = str(exc).lower()
+    if any(tok in msg for tok in ("401", "403", "unauthorized", "invalid api key", "not found", "404")):
+        return False
+    return any(tok in msg for tok in ("429", "rate limit", "timeout", "timed out", "temporarily unavailable", "503", "502", "504", "500"))
+
+
+def _call_with_retries(
+    backend: ScreeningBackend,
+    prompt: str,
+    schema: type[BaseModel],
+    *,
+    max_retries: int,
+    backoff_seconds: float,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> str:
+    attempt = 0
+    while True:
+        try:
+            return backend.generate_json(prompt, schema)
+        except Exception as exc:
+            if not _is_transient_error(exc) or attempt >= max_retries:
+                raise
+            delay = backoff_seconds * (2**attempt)
+            if delay > 0:
+                sleep_fn(delay)
+            attempt += 1
+
+
+# ------------------------------------------------------------------------------
+# Complete LLM Batch-Response Validation
+# ------------------------------------------------------------------------------
+
+
+@dataclass
+class BatchValidationResult:
+    """Exhaustive validation outcome for a single LLM screening batch."""
+
+    valid_items: dict[str, ScreeningResultItem] = field(default_factory=dict)
+    missing_ids: list[str] = field(default_factory=list)
+    unexpected_ids: list[str] = field(default_factory=list)
+    duplicate_ids: list[str] = field(default_factory=list)
+    invalid_items: list[dict[str, Any]] = field(default_factory=list)
+    parse_error: str | None = None
+
+    @property
+    def is_complete(self) -> bool:
+        return (
+            self.parse_error is None
+            and not self.missing_ids
+            and not self.duplicate_ids
+            and not self.invalid_items
+        )
+
+    @property
+    def unresolved_ids(self) -> list[str]:
+        invalid_ids = [
+            str(entry["study_id"])
+            for entry in self.invalid_items
+            if entry.get("study_id")
+        ]
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for sid in self.missing_ids + self.duplicate_ids + invalid_ids:
+            if sid not in seen:
+                seen.add(sid)
+                ordered.append(sid)
+        return ordered
+
+
+def _active_rule_codes(project: Project) -> tuple[set[str], set[str]]:
+    inc = {c.code.strip() for c in project.criteria.inclusion if c.code.strip()}
+    exc = {c.code.strip() for c in project.criteria.exclusion if c.code.strip()}
+    return inc, exc
+
+
+def validate_batch_response(
+    raw_json: str,
+    expected_study_ids: set[str],
+    *,
+    valid_inclusion_codes: set[str] | None = None,
+    valid_exclusion_codes: set[str] | None = None,
+) -> BatchValidationResult:
+    """Strictly validate an LLM screening batch response without discarding defects.
+
+    Detects: empty/malformed/truncated JSON, missing IDs, unexpected IDs,
+    duplicate IDs, invalid decision values, unknown rule codes, and missing
+    required rule_code/evidence_quote on exclusions.
+    """
+    result = BatchValidationResult()
+    if not raw_json or not raw_json.strip():
+        result.parse_error = "Empty LLM response"
+        result.missing_ids = sorted(expected_study_ids)
+        return result
+
+    cleaned = strip_code_fences(raw_json)
+    try:
+        parsed: Any = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        result.parse_error = f"Malformed or truncated JSON: {exc}"
+        result.missing_ids = sorted(expected_study_ids)
+        return result
+
+    raw_list: Any
+    if isinstance(parsed, list):
+        raw_list = parsed
+    elif isinstance(parsed, dict) and isinstance(parsed.get("decisions"), list):
+        raw_list = parsed["decisions"]
+    else:
+        result.parse_error = "Response must be a JSON object with a 'decisions' array or a bare JSON array."
+        result.missing_ids = sorted(expected_study_ids)
+        return result
+
+    all_valid_codes: set[str] | None = None
+    if valid_inclusion_codes is not None or valid_exclusion_codes is not None:
+        all_valid_codes = (valid_inclusion_codes or set()) | (valid_exclusion_codes or set())
+
+    counts: dict[str, int] = {}
+    candidate_items: list[dict[str, Any]] = []
+    for entry in raw_list:
+        if not isinstance(entry, dict):
+            result.invalid_items.append({"study_id": None, "error": "Decision entry is not a JSON object"})
+            continue
+        sid = entry.get("study_id")
+        if isinstance(sid, str) and sid.strip():
+            sid = sid.strip()
+            counts[sid] = counts.get(sid, 0) + 1
+            if sid not in expected_study_ids:
+                if sid not in result.unexpected_ids:
+                    result.unexpected_ids.append(sid)
+                continue
+        candidate_items.append(entry)
+
+    # Duplicate IDs are ambiguous and MUST be retried instead of silently picking one
+    for sid, cnt in sorted(counts.items()):
+        if sid in expected_study_ids and cnt > 1:
+            result.duplicate_ids.append(sid)
+
+    dup_set = set(result.duplicate_ids)
+    for entry in candidate_items:
+        raw_sid = entry.get("study_id")
+        sid = raw_sid.strip() if isinstance(raw_sid, str) else None
+        if sid in dup_set:
+            continue
+        try:
+            item = ScreeningResultItem.model_validate(entry)
+        except ValidationError as exc:
+            result.invalid_items.append({"study_id": sid, "error": str(exc.errors()[0]["msg"])})
+            continue
+
+        if item.study_id not in expected_study_ids:
+            continue
+
+        # Validate rule codes & kind when active protocol defines them
+        stripped_code = item.rule_code.strip() if item.rule_code and item.rule_code.strip() else None
+        if stripped_code is not None:
+            if item.decision == ScreeningVerdict.EXCLUDE and valid_exclusion_codes and stripped_code not in valid_exclusion_codes:
+                result.invalid_items.append(
+                    {
+                        "study_id": item.study_id,
+                        "error": f"Invalid exclusion rule_code '{stripped_code}'; expected one of {sorted(valid_exclusion_codes)}",
+                    }
+                )
+                continue
+            if item.decision == ScreeningVerdict.INCLUDE and valid_inclusion_codes and stripped_code not in valid_inclusion_codes:
+                result.invalid_items.append(
+                    {
+                        "study_id": item.study_id,
+                        "error": f"Invalid inclusion rule_code '{stripped_code}'; expected one of {sorted(valid_inclusion_codes)}",
+                    }
+                )
+                continue
+            if all_valid_codes and stripped_code not in all_valid_codes:
+                result.invalid_items.append(
+                    {
+                        "study_id": item.study_id,
+                        "error": f"Unknown rule_code '{stripped_code}'; expected one of {sorted(all_valid_codes)}",
+                    }
+                )
+                continue
+
+        # Exclusions require rule_code (when exclusion codes exist) and non-empty rationale or quote
+        if item.decision == ScreeningVerdict.EXCLUDE:
+            if valid_exclusion_codes and stripped_code is None:
+                result.invalid_items.append(
+                    {"study_id": item.study_id, "error": "Exclusion decision missing required rule_code"}
+                )
+                continue
+            if not (item.evidence_quote and item.evidence_quote.strip()) and not (item.rationale and item.rationale.strip()):
+                result.invalid_items.append(
+                    {"study_id": item.study_id, "error": "Exclusion decision missing evidence_quote/rationale"}
+                )
+                continue
+
+        result.valid_items[item.study_id] = item.model_copy(update={"rule_code": stripped_code})
+
+    accounted = set(result.valid_items.keys()) | dup_set | {
+        str(e["study_id"]) for e in result.invalid_items if e.get("study_id")
+    }
+    result.missing_ids = sorted(expected_study_ids - accounted)
+    return result
 
 
 def parse_batch_response(raw_json: str, expected_study_ids: set[str]) -> list[ScreeningResultItem]:
-    """Validate LLM output against ScreeningBatchPayload (or bare JSON array)."""
-    cleaned = _strip_code_fences(raw_json)
-    parsed: Any = json.loads(cleaned)
-    if isinstance(parsed, list):
-        payload = ScreeningBatchPayload(decisions=[ScreeningResultItem.model_validate(item) for item in parsed])
-    else:
-        payload = ScreeningBatchPayload.model_validate(parsed)
+    """Backwards-compatible wrapper returning valid items from validate_batch_response."""
+    validation = validate_batch_response(raw_json, expected_study_ids)
+    if validation.parse_error:
+        raise ValueError(validation.parse_error)
+    return [validation.valid_items[sid] for sid in validation.valid_items]
 
-    results: list[ScreeningResultItem] = []
-    seen: set[str] = set()
-    for item in payload.decisions:
-        if item.study_id in expected_study_ids and item.study_id not in seen:
-            results.append(item)
-            seen.add(item.study_id)
-    return results
+
+# ------------------------------------------------------------------------------
+# Screening State Machine (derived strictly from append-only screening_events)
+# ------------------------------------------------------------------------------
+
+
+@dataclass
+class DerivedScreeningState:
+    """Current screening status derived deterministically from event history."""
+
+    state: ScreeningState
+    effective_decision: ScreeningVerdict | None
+    effective_rule_code: str | None
+    ai_event: ScreeningEvent | None = None
+    human_events_by_reviewer: dict[str, ScreeningEvent] = field(default_factory=dict)
+    adjudication_event: ScreeningEvent | None = None
+    has_disagreement: bool = False
+
+
+@dataclass
+class DisagreementRecord:
+    """Item whose independent human reviewers disagree and requires adjudication."""
+
+    project_id: str
+    stage: ScreeningStage
+    study_id: str | None
+    report_id: str | None
+    reviewer_decisions: dict[str, ScreeningEvent]
+    derived_state: DerivedScreeningState
+
+
+def derive_screening_state(events: list[ScreeningEvent]) -> DerivedScreeningState:
+    """Derive current screening state from ordered append-only ScreeningEvent history."""
+    if not events:
+        return DerivedScreeningState(
+            state=ScreeningState.PENDING,
+            effective_decision=None,
+            effective_rule_code=None,
+        )
+
+    latest_ai: ScreeningEvent | None = None
+    human_by_reviewer: dict[str, ScreeningEvent] = {}
+    latest_adj: ScreeningEvent | None = None
+
+    for ev in events:
+        if ev.source_type == ScreeningEventSource.AI_PROPOSAL:
+            latest_ai = ev
+        elif ev.source_type == ScreeningEventSource.HUMAN_DECISION:
+            key = ev.reviewer_id if ev.reviewer_id is not None else "anon:legacy"
+            human_by_reviewer[key] = ev
+        elif ev.source_type == ScreeningEventSource.ADJUDICATION:
+            latest_adj = ev
+
+    # 1. Adjudication takes final precedence while preserving all original events.
+    if latest_adj is not None:
+        if latest_adj.decision == ScreeningVerdict.INCLUDE:
+            st = ScreeningState.ADJUDICATED_INCLUDE
+            needs_adj = False
+        elif latest_adj.decision == ScreeningVerdict.EXCLUDE:
+            st = ScreeningState.ADJUDICATED_EXCLUDE
+            needs_adj = False
+        else:
+            st = ScreeningState.ADJUDICATION_PENDING
+            needs_adj = True
+        return DerivedScreeningState(
+            state=st,
+            effective_decision=latest_adj.decision,
+            effective_rule_code=latest_adj.rule_code,
+            ai_event=latest_ai,
+            human_events_by_reviewer=human_by_reviewer,
+            adjudication_event=latest_adj,
+            has_disagreement=needs_adj,
+        )
+
+    # 2. Human decisions always supersede AI proposals.
+    if human_by_reviewer:
+        verdicts = {ev.decision for ev in human_by_reviewer.values()}
+        if len(verdicts) > 1:
+            return DerivedScreeningState(
+                state=ScreeningState.DISAGREEMENT,
+                effective_decision=None,  # Must be adjudicated — never coerce disagreement
+                effective_rule_code=None,
+                ai_event=latest_ai,
+                human_events_by_reviewer=human_by_reviewer,
+                has_disagreement=True,
+            )
+        agreed_verdict = next(iter(verdicts))
+        latest_human = list(human_by_reviewer.values())[-1]
+        if agreed_verdict == ScreeningVerdict.INCLUDE:
+            st = ScreeningState.HUMAN_INCLUDE
+        elif agreed_verdict == ScreeningVerdict.EXCLUDE:
+            st = ScreeningState.HUMAN_EXCLUDE
+        else:
+            st = ScreeningState.UNCERTAIN
+        return DerivedScreeningState(
+            state=st,
+            effective_decision=agreed_verdict,
+            effective_rule_code=latest_human.rule_code,
+            ai_event=latest_ai,
+            human_events_by_reviewer=human_by_reviewer,
+            has_disagreement=False,
+        )
+
+    # 3. AI proposal only when no human decision exists.
+    if latest_ai is not None:
+        if latest_ai.decision == ScreeningVerdict.INCLUDE:
+            st = ScreeningState.AI_PROPOSED_INCLUDE
+        elif latest_ai.decision == ScreeningVerdict.EXCLUDE:
+            st = ScreeningState.AI_PROPOSED_EXCLUDE
+        else:
+            st = ScreeningState.UNCERTAIN
+        return DerivedScreeningState(
+            state=st,
+            effective_decision=latest_ai.decision,
+            effective_rule_code=latest_ai.rule_code,
+            ai_event=latest_ai,
+        )
+
+    return DerivedScreeningState(
+        state=ScreeningState.PENDING,
+        effective_decision=None,
+        effective_rule_code=None,
+    )
+
+
+def _status_for_verdict(verdict: ScreeningVerdict | None, stage: ScreeningStage) -> StudyStatus:
+    if verdict is None:
+        return StudyStatus.PENDING_SCREEN
+    if stage == ScreeningStage.ABSTRACT:
+        if verdict == ScreeningVerdict.INCLUDE:
+            return StudyStatus.NEEDS_FULLTEXT
+        if verdict == ScreeningVerdict.UNCERTAIN:
+            return StudyStatus.UNCERTAIN
+        return StudyStatus.EXCLUDED_ABSTRACT
+    if verdict == ScreeningVerdict.INCLUDE:
+        return StudyStatus.INCLUDED
+    if verdict == ScreeningVerdict.UNCERTAIN:
+        return StudyStatus.NEEDS_FULLTEXT
+    return StudyStatus.EXCLUDED_FULLTEXT
+
+
+def _require_reviewer(
+    db: Database,
+    project_id: str,
+    reviewer_id: str,
+    *,
+    disallow_ai: bool = True,
+) -> Reviewer:
+    reviewer = db.get_reviewer(reviewer_id)
+    if reviewer is None:
+        raise ValueError(f"Reviewer '{reviewer_id}' not found.")
+    if reviewer.project_id != project_id:
+        raise ValueError(f"Cross-project violation: reviewer '{reviewer_id}' does not belong to project '{project_id}'.")
+    if disallow_ai and reviewer.is_ai:
+        raise ValueError(f"Reviewer '{reviewer_id}' is an AI assistant and cannot submit human decisions.")
+    return reviewer
+
+
+def _get_or_create_ai_reviewer(db: Database, project_id: str, display_name: str = "AI Screener") -> Reviewer:
+    for rev in db.list_reviewers(project_id):
+        if rev.is_ai:
+            return rev
+    return db.create_reviewer(
+        Reviewer(
+            project_id=project_id,
+            display_name=display_name,
+            role=ReviewerRole.AI_ASSISTANT,
+            is_ai=True,
+        )
+    )
+
+
+# ------------------------------------------------------------------------------
+# Human Dual-Reviewer Workflow & Adjudication Service API
+# ------------------------------------------------------------------------------
+
+
+def assign_reviewer(
+    db: Database,
+    project_id: str,
+    display_name: str,
+    role: ReviewerRole,
+    *,
+    email: str | None = None,
+    is_ai: bool = False,
+) -> Reviewer:
+    """Create and assign a reviewer identity to a project."""
+    if db.get_project(project_id) is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    return db.create_reviewer(
+        Reviewer(
+            project_id=project_id,
+            display_name=display_name,
+            role=role,
+            email=email,
+            is_ai=is_ai,
+        )
+    )
+
+
+def _validate_item_ownership(
+    db: Database,
+    project_id: str,
+    *,
+    study_id: str | None = None,
+    report_id: str | None = None,
+    research_study_id: str | None = None,
+    protocol_version_id: str | None = None,
+) -> None:
+    if study_id is not None:
+        cs = db.get_canonical_study(study_id)
+        if cs is None or cs.project_id != project_id:
+            raise ValueError(f"Cross-project violation: canonical study '{study_id}' does not belong to project '{project_id}'.")
+    if report_id is not None:
+        rep = db.get_report(report_id)
+        if rep is None or rep.project_id != project_id:
+            raise ValueError(f"Cross-project violation: report '{report_id}' does not belong to project '{project_id}'.")
+    if research_study_id is not None:
+        st = db.get_study(research_study_id)
+        if st is None or st.project_id != project_id:
+            raise ValueError(f"Cross-project violation: study '{research_study_id}' does not belong to project '{project_id}'.")
+    if protocol_version_id is not None:
+        pvs = {pv.protocol_version_id for pv in db.list_protocol_versions(project_id)}
+        if protocol_version_id not in pvs:
+            raise ValueError(
+                f"Cross-project violation: protocol_version '{protocol_version_id}' does not belong to project '{project_id}'."
+            )
+
+
+def _validate_rule_code_for_decision(
+    project: Project,
+    stage: ScreeningStage,
+    decision: ScreeningVerdict,
+    rule_code: str | None,
+) -> str | None:
+    stripped = rule_code.strip() if rule_code and rule_code.strip() else None
+    inc_codes, exc_codes = _active_rule_codes(project)
+    all_codes = inc_codes | exc_codes
+    if stage == ScreeningStage.FULLTEXT and decision == ScreeningVerdict.EXCLUDE and stripped is None:
+        raise ValueError("PRISMA 2020 requires a rule_code for full-text exclusions.")
+    if stripped is not None:
+        if decision == ScreeningVerdict.EXCLUDE and exc_codes and stripped not in exc_codes:
+            raise ValueError(f"Invalid exclusion rule_code '{stripped}'. Expected one of {sorted(exc_codes)}.")
+        if decision == ScreeningVerdict.INCLUDE and inc_codes and stripped not in inc_codes:
+            raise ValueError(f"Invalid inclusion rule_code '{stripped}'. Expected one of {sorted(inc_codes)}.")
+        if all_codes and stripped not in all_codes:
+            raise ValueError(f"Invalid rule_code '{stripped}'. Expected one of {sorted(all_codes)}.")
+    return stripped
+
+
+def submit_human_screening_decision(
+    db: Database,
+    project_id: str,
+    reviewer_id: str,
+    stage: ScreeningStage,
+    decision: ScreeningVerdict,
+    *,
+    study_id: str | None = None,
+    report_id: str | None = None,
+    research_study_id: str | None = None,
+    rule_code: str | None = None,
+    evidence_quote: str | None = None,
+    rationale: str | None = None,
+    supersedes_event_id: str | None = None,
+    protocol_version_id: str | None = None,
+) -> tuple[ScreeningEvent, DerivedScreeningState]:
+    """Record an independent human screening decision without overwriting other reviewers."""
+    if study_id is None and report_id is None and research_study_id is None:
+        raise ValueError("One of study_id, report_id, or research_study_id must be provided.")
+    _require_reviewer(db, project_id, reviewer_id, disallow_ai=True)
+
+    project = db.get_project(project_id)
+    if project is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    _validate_item_ownership(
+        db, project_id,
+        study_id=study_id, report_id=report_id,
+        research_study_id=research_study_id, protocol_version_id=protocol_version_id,
+    )
+    normalized_code = _validate_rule_code_for_decision(project, stage, decision, rule_code)
+
+    existing = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id)
+    prior_by_me = [
+        ev for ev in existing
+        if ev.source_type == ScreeningEventSource.HUMAN_DECISION and ev.reviewer_id == reviewer_id
+    ]
+    if prior_by_me and supersedes_event_id is None:
+        raise ValueError(
+            f"Reviewer '{reviewer_id}' has already submitted a decision for this item at stage '{stage.value}'. "
+            "Pass supersedes_event_id to record an explicit correction while preserving history."
+        )
+    if supersedes_event_id is not None:
+        valid_prev = {ev.event_id for ev in prior_by_me}
+        if supersedes_event_id not in valid_prev:
+            raise ValueError(
+                f"supersedes_event_id '{supersedes_event_id}' does not match a prior event by reviewer '{reviewer_id}'."
+            )
+
+    pv = db.get_latest_protocol_version(project_id)
+    active_pv_id = protocol_version_id or (pv.protocol_version_id if pv else None)
+
+    event = db.append_screening_event(
+        ScreeningEvent(
+            project_id=project_id,
+            report_id=report_id,
+            study_id=study_id,
+            research_study_id=research_study_id,
+            stage=stage,
+            source_type=ScreeningEventSource.HUMAN_DECISION,
+            reviewer_id=reviewer_id,
+            protocol_version_id=active_pv_id,
+            decision=decision,
+            rule_code=normalized_code,
+            evidence_quote=evidence_quote,
+            rationale=rationale,
+            supersedes_event_id=supersedes_event_id,
+        )
+    )
+    updated_events = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id)
+    derived = derive_screening_state(updated_events)
+
+    # Sync legacy screening_decisions / status when operating on canonical_studies
+    if study_id is not None:
+        if derived.has_disagreement:
+            db.update_study_status(study_id, StudyStatus.UNCERTAIN)
+        elif derived.effective_decision is not None and derived.adjudication_event is None:
+            db.set_human_decision(
+                study_id=study_id,
+                project_id=project_id,
+                stage=stage,
+                human_decision=derived.effective_decision,
+                human_rule_code=derived.effective_rule_code,
+                human_notes=rationale,
+            )
+            db.update_study_status(study_id, _status_for_verdict(derived.effective_decision, stage))
+
+    return event, derived
+
+
+def submit_adjudication(
+    db: Database,
+    project_id: str,
+    adjudicator_reviewer_id: str,
+    stage: ScreeningStage,
+    decision: ScreeningVerdict,
+    *,
+    study_id: str | None = None,
+    report_id: str | None = None,
+    research_study_id: str | None = None,
+    rule_code: str | None = None,
+    rationale: str | None = None,
+    protocol_version_id: str | None = None,
+) -> tuple[ScreeningEvent, DerivedScreeningState]:
+    """Record an adjudication decision while preserving both original reviewer events."""
+    if study_id is None and report_id is None and research_study_id is None:
+        raise ValueError("One of study_id, report_id, or research_study_id must be provided.")
+    reviewer = _require_reviewer(db, project_id, adjudicator_reviewer_id, disallow_ai=True)
+    if reviewer.role not in (ReviewerRole.ADJUDICATOR, ReviewerRole.ADMIN):
+        raise ValueError(
+            f"Reviewer '{reviewer.display_name}' (role={reviewer.role.value}) is not authorized to adjudicate. "
+            "Assign role 'adjudicator' or 'admin'."
+        )
+    project = db.get_project(project_id)
+    if project is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    _validate_item_ownership(
+        db, project_id,
+        study_id=study_id, report_id=report_id,
+        research_study_id=research_study_id, protocol_version_id=protocol_version_id,
+    )
+    normalized_code = _validate_rule_code_for_decision(project, stage, decision, rule_code)
+
+    pv = db.get_latest_protocol_version(project_id)
+    active_pv_id = protocol_version_id or (pv.protocol_version_id if pv else None)
+
+    event = db.append_screening_event(
+        ScreeningEvent(
+            project_id=project_id,
+            report_id=report_id,
+            study_id=study_id,
+            research_study_id=research_study_id,
+            stage=stage,
+            source_type=ScreeningEventSource.ADJUDICATION,
+            reviewer_id=adjudicator_reviewer_id,
+            protocol_version_id=active_pv_id,
+            decision=decision,
+            rule_code=normalized_code,
+            rationale=rationale,
+        )
+    )
+    updated_events = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id)
+    derived = derive_screening_state(updated_events)
+
+    if study_id is not None:
+        db.set_human_decision(
+            study_id=study_id,
+            project_id=project_id,
+            stage=stage,
+            human_decision=decision,
+            human_rule_code=normalized_code,
+            human_notes=rationale,
+        )
+        db.update_study_status(study_id, _status_for_verdict(decision, stage))
+
+    return event, derived
+
+
+def get_reviewer_queue(
+    db: Database,
+    project_id: str,
+    reviewer_id: str,
+    *,
+    stage: ScreeningStage = ScreeningStage.ABSTRACT,
+) -> list[CanonicalStudy]:
+    """Return canonical studies awaiting a decision from the specified reviewer."""
+    _require_reviewer(db, project_id, reviewer_id, disallow_ai=True)
+    studies = db.list_canonical_studies(project_id)
+    events = db.list_screening_events(project_id, stage=stage)
+    by_study: dict[str, list[ScreeningEvent]] = {}
+    for ev in events:
+        if ev.study_id:
+            by_study.setdefault(ev.study_id, []).append(ev)
+
+    queue: list[CanonicalStudy] = []
+    for study in studies:
+        ev_list = by_study.get(study.study_id, [])
+        derived = derive_screening_state(ev_list)
+        if derived.adjudication_event is not None:
+            continue
+        if reviewer_id in derived.human_events_by_reviewer:
+            continue
+        queue.append(study)
+    return queue
+
+
+def get_disagreements(
+    db: Database,
+    project_id: str,
+    *,
+    stage: ScreeningStage = ScreeningStage.ABSTRACT,
+) -> list[DisagreementRecord]:
+    """Return all items currently in disagreement or awaiting adjudication."""
+    if db.get_project(project_id) is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    events = db.list_screening_events(project_id, stage=stage)
+    grouped: dict[tuple[str | None, str | None], list[ScreeningEvent]] = {}
+    for ev in events:
+        grouped.setdefault((ev.study_id, ev.report_id), []).append(ev)
+
+    disagreements: list[DisagreementRecord] = []
+    for (study_id, report_id), ev_list in grouped.items():
+        derived = derive_screening_state(ev_list)
+        if derived.has_disagreement:
+            disagreements.append(
+                DisagreementRecord(
+                    project_id=project_id,
+                    stage=stage,
+                    study_id=study_id,
+                    report_id=report_id,
+                    reviewer_decisions=derived.human_events_by_reviewer,
+                    derived_state=derived,
+                )
+            )
+    return disagreements
+
+
+def get_screening_history(
+    db: Database,
+    project_id: str,
+    *,
+    stage: ScreeningStage | None = None,
+    study_id: str | None = None,
+    report_id: str | None = None,
+) -> list[ScreeningEvent]:
+    """Return ordered immutable screening history for a project or specific item."""
+    return db.list_screening_events(project_id, stage=stage, study_id=study_id, report_id=report_id)
+
+
+# ------------------------------------------------------------------------------
+# Prompt Builder & Legacy Human Override Wrapper
+# ------------------------------------------------------------------------------
 
 
 def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str:
@@ -200,23 +942,6 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
     )
 
 
-def _status_for_verdict(verdict: ScreeningVerdict | None, stage: ScreeningStage) -> StudyStatus:
-    if verdict is None:
-        return StudyStatus.PENDING_SCREEN
-    if stage == ScreeningStage.ABSTRACT:
-        if verdict == ScreeningVerdict.INCLUDE:
-            return StudyStatus.NEEDS_FULLTEXT
-        if verdict == ScreeningVerdict.UNCERTAIN:
-            return StudyStatus.UNCERTAIN
-        return StudyStatus.EXCLUDED_ABSTRACT
-    # Full-text stage
-    if verdict == ScreeningVerdict.INCLUDE:
-        return StudyStatus.INCLUDED
-    if verdict == ScreeningVerdict.UNCERTAIN:
-        return StudyStatus.NEEDS_FULLTEXT
-    return StudyStatus.EXCLUDED_FULLTEXT
-
-
 def apply_human_override(
     db: Database,
     study_id: str,
@@ -226,30 +951,115 @@ def apply_human_override(
     *,
     human_rule_code: str | None = None,
     human_notes: str | None = None,
+    reviewer_id: str | None = None,
 ) -> ScreeningDecision:
-    """Persist a human screening override and sync canonical study status."""
-    decision = db.set_human_decision(
-        study_id=study_id,
-        project_id=project_id,
-        stage=stage,
-        human_decision=human_decision,
-        human_rule_code=human_rule_code,
-        human_notes=human_notes,
-    )
-    db.update_study_status(study_id, _status_for_verdict(decision.effective_decision, stage))
+    """Persist a human screening override (legacy table + append-only screening_events)."""
+    project = db.get_project(project_id)
+    if project is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    _validate_item_ownership(db, project_id, study_id=study_id)
+    if reviewer_id is not None:
+        _require_reviewer(db, project_id, reviewer_id, disallow_ai=True)
+    normalized_code = _validate_rule_code_for_decision(project, stage, human_decision, human_rule_code)
+
+    pv = db.get_latest_protocol_version(project_id)
+    with db.transaction():
+        db.append_screening_event(
+            ScreeningEvent(
+                project_id=project_id,
+                study_id=study_id,
+                stage=stage,
+                source_type=ScreeningEventSource.HUMAN_DECISION,
+                reviewer_id=reviewer_id,
+                protocol_version_id=pv.protocol_version_id if pv else None,
+                decision=human_decision,
+                rule_code=normalized_code,
+                rationale=human_notes,
+            )
+        )
+        decision = db.set_human_decision(
+            study_id=study_id,
+            project_id=project_id,
+            stage=stage,
+            human_decision=human_decision,
+            human_rule_code=normalized_code,
+            human_notes=human_notes,
+        )
+        db.update_study_status(study_id, _status_for_verdict(decision.effective_decision, stage))
     return decision
+
+
+# ------------------------------------------------------------------------------
+# Batched Checkpointed AI Screening with Per-ID Retry
+# ------------------------------------------------------------------------------
 
 
 @dataclass
 class ScreeningSummary:
-    """Summary of a batched screening run (supports checkpointed resumes)."""
+    """Summary of a batched screening run (supports checkpointed resumes & partial tracking)."""
 
     project_id: str
     total_candidates: int = 0
     skipped_already_screened: int = 0
+    skipped_human_decided: int = 0
     newly_screened: int = 0
     batches_completed: int = 0
     verdicts: dict[str, int] = field(default_factory=dict)
+    unresolved_ids: list[str] = field(default_factory=list)
+    unexpected_ids: list[str] = field(default_factory=list)
+    duplicate_ids: list[str] = field(default_factory=list)
+    failures: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def is_complete(self) -> bool:
+        return not self.unresolved_ids and not self.failures
+
+
+def _checkpoint_ai_item(
+    db: Database,
+    project_id: str,
+    item: ScreeningResultItem,
+    *,
+    ai_reviewer_id: str,
+    protocol_version_id: str | None,
+) -> ScreeningVerdict | None:
+    """Atomically append AI proposal event and sync legacy table WITHOUT overwriting human decisions."""
+    with db.transaction():
+        db.append_screening_event(
+            ScreeningEvent(
+                project_id=project_id,
+                study_id=item.study_id,
+                stage=ScreeningStage.ABSTRACT,
+                source_type=ScreeningEventSource.AI_PROPOSAL,
+                reviewer_id=ai_reviewer_id,
+                protocol_version_id=protocol_version_id,
+                decision=item.decision,
+                rule_code=item.rule_code,
+                evidence_quote=item.evidence_quote,
+                rationale=item.rationale,
+            )
+        )
+        db.upsert_screening_decision(
+            ScreeningDecision(
+                decision_id=new_id(),
+                study_id=item.study_id,
+                project_id=project_id,
+                stage=ScreeningStage.ABSTRACT,
+                ai_decision=item.decision,
+                ai_rule_code=item.rule_code,
+                ai_evidence_quote=item.evidence_quote,
+                ai_rationale=item.rationale,
+                decided_at=utc_now_iso(),
+            )
+        )
+        events = db.list_screening_events(project_id, stage=ScreeningStage.ABSTRACT, study_id=item.study_id)
+        derived = derive_screening_state(events)
+        # Never overwrite status if a human decision arrived during the in-flight LLM call
+        if derived.has_disagreement:
+            db.update_study_status(item.study_id, StudyStatus.UNCERTAIN)
+        elif not derived.human_events_by_reviewer and derived.adjudication_event is None:
+            db.update_study_status(item.study_id, _status_for_verdict(derived.effective_decision, ScreeningStage.ABSTRACT))
+        return derived.effective_decision
 
 
 def screen_abstracts(
@@ -260,31 +1070,58 @@ def screen_abstracts(
     settings: Settings | None = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
     rescreen: bool = False,
+    cloud_consent_granted: bool = False,
+    max_retries: int | None = None,
+    backoff_seconds: float | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
     progress_callback: Any = None,
 ) -> ScreeningSummary:
-    """Run batched, checkpointed Title & Abstract screening for a project.
+    """Run batched, checkpointed Title & Abstract screening with full validation & retry.
 
-    Each batch is committed to SQLite immediately after parsing so an interrupted
-    run can resume without re-spending tokens on already-screened papers.
+    - Enforces explicit cloud-LLM consent before invoking cloud providers.
+    - Never overwrites human decisions or adjudications.
+    - Retries transient failures and ONLY unresolved IDs on partial batches.
+    - Leaves unresolved items pending (never converts missing items to exclude).
     """
     if not (1 <= batch_size <= 25):
         raise ValueError(f"batch_size must be between 1 and 25 (recommended 10-15); got {batch_size}.")
+
+    cfg = settings or get_settings()
+    retries = cfg.llm_max_retries if max_retries is None else max_retries
+    backoff = cfg.llm_retry_backoff_seconds if backoff_seconds is None else backoff_seconds
 
     project = db.get_project(project_id)
     if project is None:
         raise ValueError(f"Project '{project_id}' not found.")
 
     studies = db.list_canonical_studies(project_id)
+    study_by_id = {s.study_id: s for s in studies}
     existing_decisions = {
         d.study_id: d
         for d in db.list_screening_decisions(project_id, stage=ScreeningStage.ABSTRACT)
     }
+    existing_events = db.list_screening_events(project_id, stage=ScreeningStage.ABSTRACT)
+    events_by_study: dict[str, list[ScreeningEvent]] = {}
+    for ev in existing_events:
+        if ev.study_id:
+            events_by_study.setdefault(ev.study_id, []).append(ev)
 
     pending: list[CanonicalStudy] = []
     skipped = 0
+    skipped_human = 0
     for study in studies:
-        existing = existing_decisions.get(study.study_id)
-        if not rescreen and existing is not None and existing.ai_decision is not None:
+        legacy = existing_decisions.get(study.study_id)
+        derived = derive_screening_state(events_by_study.get(study.study_id, []))
+        has_human = (
+            bool(derived.human_events_by_reviewer)
+            or derived.adjudication_event is not None
+            or (legacy is not None and legacy.human_decision is not None)
+        )
+        if has_human:
+            skipped_human += 1
+            continue
+        has_ai = derived.ai_event is not None or (legacy is not None and legacy.ai_decision is not None)
+        if not rescreen and has_ai:
             skipped += 1
             continue
         pending.append(study)
@@ -293,43 +1130,109 @@ def screen_abstracts(
         project_id=project_id,
         total_candidates=len(studies),
         skipped_already_screened=skipped,
+        skipped_human_decided=skipped_human,
     )
     if not pending:
         return summary
 
-    llm = backend or build_screening_backend(settings)
-    total_batches = (len(pending) + batch_size - 1) // batch_size
+    # Consent check before instantiating/calling any cloud provider
+    owns_backend = backend is None
+    if backend is not None and getattr(backend, "is_cloud", False):
+        cfg.require_cloud_llm_consent("cloud", consent_granted=cloud_consent_granted)
 
-    for batch_idx in range(total_batches):
-        batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
-        expected_ids = {s.study_id for s in batch}
-        prompt = build_screening_prompt(project, batch)
-        raw_json = llm.generate_json(prompt, ScreeningBatchPayload)
-        parsed_items = parse_batch_response(raw_json, expected_ids)
+    llm: ScreeningBackend | None = backend
+    try:
+        ai_reviewer = _get_or_create_ai_reviewer(db, project_id)
+        pv = db.get_latest_protocol_version(project_id)
+        pv_id = pv.protocol_version_id if pv else None
+        inc_codes, exc_codes = _active_rule_codes(project)
 
-        # Checkpoint every item in this batch immediately to SQLite
-        for item in parsed_items:
-            saved = db.upsert_screening_decision(
-                ScreeningDecision(
-                    decision_id=new_id(),
-                    study_id=item.study_id,
-                    project_id=project_id,
-                    stage=ScreeningStage.ABSTRACT,
-                    ai_decision=item.decision,
-                    ai_rule_code=item.rule_code,
-                    ai_evidence_quote=item.evidence_quote,
-                    ai_rationale=item.rationale,
-                    decided_at=utc_now_iso(),
+        if llm is None:
+            llm = build_screening_backend(cfg, cloud_consent_granted=cloud_consent_granted)
+
+        total_batches = (len(pending) + batch_size - 1) // batch_size
+        for batch_idx in range(total_batches):
+            batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
+            remaining_ids = [s.study_id for s in batch]
+            attempt = 0
+            batch_ok = False
+
+            while remaining_ids:
+                sub_batch = [study_by_id[sid] for sid in remaining_ids]
+                expected_ids = set(remaining_ids)
+                prompt = build_screening_prompt(project, sub_batch)
+                raw_json = _call_with_retries(
+                    llm,
+                    prompt,
+                    ScreeningBatchPayload,
+                    max_retries=retries,
+                    backoff_seconds=backoff,
+                    sleep_fn=sleep_fn,
                 )
-            )
-            effective = saved.effective_decision
-            db.update_study_status(item.study_id, _status_for_verdict(effective, ScreeningStage.ABSTRACT))
-            summary.newly_screened += 1
-            if effective is not None:
-                summary.verdicts[effective.value] = summary.verdicts.get(effective.value, 0) + 1
+                val = validate_batch_response(
+                    raw_json,
+                    expected_ids,
+                    valid_inclusion_codes=inc_codes or None,
+                    valid_exclusion_codes=exc_codes or None,
+                )
 
-        summary.batches_completed += 1
-        if progress_callback is not None:
-            progress_callback(batch_idx + 1, total_batches, summary.newly_screened)
+                # Checkpoint all valid items atomically
+                for sid, item in val.valid_items.items():
+                    effective = _checkpoint_ai_item(
+                        db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
+                    )
+                    summary.newly_screened += 1
+                    if effective is not None:
+                        summary.verdicts[effective.value] = summary.verdicts.get(effective.value, 0) + 1
+
+                for uid in val.unexpected_ids:
+                    if uid not in summary.unexpected_ids:
+                        summary.unexpected_ids.append(uid)
+                for did in val.duplicate_ids:
+                    if did not in summary.duplicate_ids:
+                        summary.duplicate_ids.append(did)
+
+                if val.is_complete:
+                    remaining_ids = []
+                    batch_ok = True
+                    break
+
+                unresolved = val.unresolved_ids
+                if not unresolved or attempt >= retries:
+                    for sid in unresolved:
+                        if sid not in summary.unresolved_ids:
+                            summary.unresolved_ids.append(sid)
+                    failure_record = {
+                        "batch_index": batch_idx,
+                        "unresolved_ids": unresolved,
+                        "parse_error": val.parse_error,
+                        "invalid_items": val.invalid_items,
+                        "duplicate_ids": val.duplicate_ids,
+                    }
+                    summary.failures.append(failure_record)
+                    db.append_audit_event(
+                        project_id=project_id,
+                        actor_reviewer_id=ai_reviewer.reviewer_id,
+                        entity_type="screening_batch",
+                        entity_id=f"batch_{batch_idx}",
+                        action="incomplete",
+                        payload=failure_record,
+                    )
+                    remaining_ids = []
+                    break
+
+                # Retry ONLY the unresolved IDs
+                remaining_ids = unresolved
+                attempt += 1
+
+            if batch_ok:
+                summary.batches_completed += 1
+            if progress_callback is not None:
+                progress_callback(batch_idx + 1, total_batches, summary.newly_screened)
+    finally:
+        if owns_backend and llm is not None:
+            close_fn = getattr(llm, "close", None)
+            if callable(close_fn):
+                close_fn()
 
     return summary

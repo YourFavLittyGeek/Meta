@@ -1,9 +1,16 @@
-"""Schema-driven, quote-grounded full-text data extraction & full-text screening."""
+"""Schema-driven, quote-grounded, deterministically validated full-text extraction.
+
+Uses Phase 1's versioned `extraction_runs` and append-only `extraction_value_versions`
+infrastructure so AI reruns never overwrite, delete, or downgrade human-verified values.
+"""
 
 from __future__ import annotations
 
 import json
+import math
 import re
+from datetime import date
+from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -13,14 +20,17 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import (
     ExtractedValue,
     ExtractionField,
+    ExtractionRun,
+    ExtractionValueVersion,
+    FieldDataType,
     Project,
     ScreeningDecision,
     ScreeningStage,
     ScreeningVerdict,
-    StudyStatus,
     new_id,
     utc_now_iso,
 )
+from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
 from meta_engine.pipeline.screener import (
     GeminiBackend,
@@ -28,6 +38,28 @@ from meta_engine.pipeline.screener import (
     ScreeningBackend,
     apply_human_override,
 )
+
+_NOT_REPORTED_TOKENS = {"nr", "n.r.", "not reported", "not stated", "unreported", "unknown"}
+_NOT_APPLICABLE_TOKENS = {"na", "n/a", "n.a.", "not applicable"}
+_TRUE_TOKENS = {"true", "yes", "1", "y"}
+_FALSE_TOKENS = {"false", "no", "0", "n"}
+
+
+class ValueState(str, Enum):
+    """Explicit semantic state distinguishing missing data from negative values."""
+
+    PRESENT = "present"
+    MISSING = "missing"
+    NOT_REPORTED = "not_reported"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class ValidationStatus(str, Enum):
+    """Deterministic validation status for an extracted cell."""
+
+    VALID = "valid"
+    FLAGGED = "flagged"
+    INVALID = "invalid"
 
 
 class GroundedFieldValue(BaseModel):
@@ -41,19 +73,251 @@ class GroundedFieldValue(BaseModel):
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
+class CellValidationResult(BaseModel):
+    """Deterministic validation report for a single extracted cell."""
+
+    field_id: str
+    field_name: str
+    value_state: ValueState
+    validation_status: ValidationStatus
+    raw_value: str | None = None
+    normalized_value: str | None = None
+    quote_verified: bool = False
+    page_verified: bool = False
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    conflict_with_verified: bool = False
+
+
+class ExtractionReportResult(BaseModel):
+    """Outcome of a versioned `extract_report_data` execution."""
+
+    extraction_run: ExtractionRun
+    versions_created: list[ExtractionValueVersion] = Field(default_factory=list)
+    effective_values: dict[str, ExtractionValueVersion] = Field(default_factory=dict)
+    validations: dict[str, CellValidationResult] = Field(default_factory=dict)
+    preserved_verified_fields: list[str] = Field(default_factory=list)
+    conflicting_fields: list[str] = Field(default_factory=list)
+    omitted_fields: list[str] = Field(default_factory=list)
+
+
+def _normalize_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
 def _safe_field_key(name: str) -> str:
-    """Normalize a user field name into a valid Python/JSON identifier."""
     cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", name.strip()).strip("_").lower()
     if not cleaned or cleaned[0].isdigit():
         cleaned = f"field_{cleaned}"
     return cleaned
 
 
-def compile_extraction_model(fields: list[ExtractionField]) -> tuple[type[BaseModel], dict[str, ExtractionField]]:
-    """Dynamically compile user-defined ExtractionField rows into a runtime Pydantic model.
+def classify_value_state(raw_value: str | None) -> ValueState:
+    """Distinguish missing / not-reported / not-applicable from real (including negative/zero/false) values."""
+    if raw_value is None:
+        return ValueState.MISSING
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return ValueState.MISSING
+    low = cleaned.lower()
+    if low in _NOT_REPORTED_TOKENS:
+        return ValueState.NOT_REPORTED
+    if low in _NOT_APPLICABLE_TOKENS:
+        return ValueState.NOT_APPLICABLE
+    return ValueState.PRESENT
 
-    Returns (dynamic_model_class, mapping_from_model_key_to_ExtractionField).
+
+def validate_extracted_cell(
+    field_def: ExtractionField,
+    *,
+    raw_value: str | None,
+    source_quote: str | None,
+    page_number: int | None,
+    parsed_doc: ParsedDocument | None = None,
+    required: bool = False,
+    min_value: float | None = None,
+    max_value: float | None = None,
+) -> CellValidationResult:
+    """Deterministically validate value type, range, enum, quote grounding, and page number.
+
+    Never invents or silently corrects invalid values.
     """
+    state = classify_value_state(raw_value)
+    errors: list[str] = []
+    warnings: list[str] = []
+    normalized: str | None = None
+    quote_verified = False
+    page_verified = False
+
+    if state != ValueState.PRESENT:
+        if state == ValueState.MISSING and required:
+            errors.append(f"Required field '{field_def.name}' is missing.")
+        status = ValidationStatus.INVALID if errors else ValidationStatus.VALID
+        return CellValidationResult(
+            field_id=field_def.field_id,
+            field_name=field_def.name,
+            value_state=state,
+            validation_status=status,
+            raw_value=raw_value,
+            normalized_value=None,
+            quote_verified=False,
+            page_verified=False,
+            errors=errors,
+            warnings=warnings,
+        )
+
+    assert raw_value is not None
+    cleaned = raw_value.strip()
+
+    # --- Type & range validation ---
+    _INT_RE = re.compile(r"^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)$")
+    _FLOAT_RE = re.compile(r"^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$")
+    _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+    dtype = field_def.data_type
+    if dtype == FieldDataType.INTEGER:
+        try:
+            if not _INT_RE.fullmatch(cleaned):
+                raise ValueError("not a valid integer")
+            int_val = int(cleaned.replace(",", ""))
+            if min_value is not None and int_val < min_value:
+                errors.append(f"Field '{field_def.name}' value {int_val} is below minimum {min_value}.")
+            if max_value is not None and int_val > max_value:
+                errors.append(f"Field '{field_def.name}' value {int_val} exceeds maximum {max_value}.")
+            normalized = str(int_val)
+        except ValueError:
+            errors.append(f"Field '{field_def.name}' expects integer, got '{cleaned}'.")
+    elif dtype == FieldDataType.FLOAT:
+        try:
+            if not _FLOAT_RE.fullmatch(cleaned):
+                raise ValueError("not a valid finite float")
+            float_val = float(cleaned.replace(",", ""))
+            if not math.isfinite(float_val):
+                raise ValueError("non-finite float")
+            if min_value is not None and float_val < min_value:
+                errors.append(f"Field '{field_def.name}' value {float_val} is below minimum {min_value}.")
+            if max_value is not None and float_val > max_value:
+                errors.append(f"Field '{field_def.name}' value {float_val} exceeds maximum {max_value}.")
+            normalized = str(float_val)
+        except ValueError:
+            errors.append(f"Field '{field_def.name}' expects finite float, got '{cleaned}'.")
+    elif dtype == FieldDataType.BOOLEAN:
+        low = cleaned.lower()
+        if low in _TRUE_TOKENS:
+            normalized = "true"
+        elif low in _FALSE_TOKENS:
+            normalized = "false"
+        else:
+            errors.append(f"Field '{field_def.name}' expects boolean, got '{cleaned}'.")
+    elif dtype == FieldDataType.CATEGORICAL:
+        if field_def.allowed_values:
+            allowed_map = {v.strip().lower(): v.strip() for v in field_def.allowed_values}
+            if cleaned.lower() not in allowed_map:
+                errors.append(
+                    f"Field '{field_def.name}' value '{cleaned}' is not in allowed_values {field_def.allowed_values}."
+                )
+            else:
+                normalized = allowed_map[cleaned.lower()]
+        else:
+            normalized = cleaned
+    elif dtype == FieldDataType.LIST:
+        sep = ";" if ";" in cleaned else ","
+        parts = [p.strip() for p in cleaned.split(sep) if p.strip()]
+        if not parts:
+            errors.append(f"Field '{field_def.name}' expects non-empty list, got '{cleaned}'.")
+        else:
+            normalized = json.dumps(parts, ensure_ascii=False)
+    else:
+        # STRING (also accept strict ISO date check if unit == 'iso_date')
+        if field_def.unit and field_def.unit.lower() == "iso_date":
+            try:
+                if not _ISO_DATE_RE.fullmatch(cleaned):
+                    raise ValueError("not YYYY-MM-DD")
+                date.fromisoformat(cleaned)
+                normalized = cleaned
+            except ValueError:
+                errors.append(f"Field '{field_def.name}' expects ISO date (YYYY-MM-DD), got '{cleaned}'.")
+        else:
+            normalized = cleaned
+
+    # --- Source quote & page number validation against actual ParsedDocument ---
+    if parsed_doc is not None:
+        valid_pages = {p.page_number for p in parsed_doc.pages}
+        if page_number is not None:
+            if page_number in valid_pages:
+                page_verified = True
+            else:
+                errors.append(
+                    f"Field '{field_def.name}' references page_number={page_number}, "
+                    f"which is not in document pages {sorted(valid_pages)}."
+                )
+        else:
+            warnings.append(f"Field '{field_def.name}' is missing page_number.")
+
+        if source_quote and source_quote.strip():
+            needle = _normalize_ws(source_quote)
+            alnum_count = sum(1 for ch in needle if ch.isalnum())
+            if alnum_count < 3:
+                errors.append(
+                    f"Field '{field_def.name}' source_quote is too short to be verifiable evidence."
+                )
+            elif page_verified and page_number is not None:
+                page_body = _normalize_ws(parsed_doc.page_text(page_number) or "")
+                if needle in page_body:
+                    quote_verified = True
+                else:
+                    found_pages = [
+                        p.page_number
+                        for p in parsed_doc.pages
+                        if needle in _normalize_ws(parsed_doc.page_text(p.page_number) or "")
+                    ]
+                    if found_pages:
+                        errors.append(
+                            f"Field '{field_def.name}' quote not found on page {page_number}; found on page(s) {found_pages}."
+                        )
+                    else:
+                        errors.append(
+                            f"Field '{field_def.name}' source_quote not found anywhere in parsed document."
+                        )
+            else:
+                found_pages = [
+                    p.page_number
+                    for p in parsed_doc.pages
+                    if needle in _normalize_ws(parsed_doc.page_text(p.page_number) or "")
+                ]
+                if not found_pages:
+                    errors.append(
+                        f"Field '{field_def.name}' source_quote not found anywhere in parsed document."
+                    )
+        else:
+            warnings.append(f"Field '{field_def.name}' is missing supporting source_quote.")
+    else:
+        if not (source_quote and source_quote.strip()):
+            warnings.append(f"Field '{field_def.name}' is missing supporting source_quote.")
+
+    if errors:
+        status = ValidationStatus.INVALID
+    elif warnings:
+        status = ValidationStatus.FLAGGED
+    else:
+        status = ValidationStatus.VALID
+
+    return CellValidationResult(
+        field_id=field_def.field_id,
+        field_name=field_def.name,
+        value_state=state,
+        validation_status=status,
+        raw_value=raw_value,
+        normalized_value=normalized if not errors else None,
+        quote_verified=quote_verified,
+        page_verified=page_verified,
+        errors=errors,
+        warnings=warnings,
+    )
+
+
+def compile_extraction_model(fields: list[ExtractionField]) -> tuple[type[BaseModel], dict[str, ExtractionField]]:
+    """Dynamically compile user-defined ExtractionField rows into a runtime Pydantic model."""
     if not fields:
         raise ValueError("Cannot compile extraction model without at least one ExtractionField.")
 
@@ -86,12 +350,17 @@ def compile_extraction_model(fields: list[ExtractionField]) -> tuple[type[BaseMo
     return model_cls, key_map
 
 
-def build_extraction_backend(settings: Settings | None = None) -> ScreeningBackend:
-    """Instantiate the extraction LLM backend (defaults to `gemini-4-hydrogen`)."""
+def build_extraction_backend(
+    settings: Settings | None = None,
+    *,
+    cloud_consent_granted: bool = False,
+) -> ScreeningBackend:
+    """Instantiate the extraction LLM backend, enforcing explicit cloud-LLM consent."""
     cfg = settings or get_settings()
+    cfg.require_cloud_llm_consent(cfg.llm_provider, consent_granted=cloud_consent_granted)
     if cfg.llm_provider == "ollama":
         return OllamaBackend(cfg, model=cfg.ollama_extraction_model)
-    return GeminiBackend(cfg, model=cfg.gemini_extraction_model)
+    return GeminiBackend(cfg, model=cfg.gemini_extraction_model, cloud_consent_granted=cloud_consent_granted)
 
 
 def build_extraction_prompt(
@@ -117,9 +386,9 @@ def build_extraction_prompt(
         "RULES:\n"
         "1. Every extracted cell MUST include `raw_value`, a verbatim `source_quote`, "
         "exact `page_number` matching the `[[PAGE N]]` marker, and `confidence` (0.0 to 1.0).\n"
-        "2. Do NOT fabricate values. If a field is not reported in the document, set `raw_value` to null "
-        "and explain briefly in `source_quote` or leave null.\n"
-        "3. Return ONLY valid JSON matching the requested schema.\n\n"
+        "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
+        "3. Preserve negative numbers, zeros, and false booleans verbatim.\n"
+        "4. Return ONLY valid JSON matching the requested schema.\n\n"
         "EXTRACTION SCHEMA:\n"
         + "\n".join(schema_lines)
         + "\n\nFULL-TEXT DOCUMENT:\n"
@@ -127,12 +396,246 @@ def build_extraction_prompt(
     )
 
 
-def _strip_fences(raw_text: str) -> str:
-    text = raw_text.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
+def extract_report_data(
+    db: Database,
+    project_id: str,
+    report_id: str,
+    parsed_doc: ParsedDocument,
+    *,
+    research_study_id: str | None = None,
+    backend: ScreeningBackend | None = None,
+    settings: Settings | None = None,
+    cloud_consent_granted: bool = False,
+) -> ExtractionReportResult:
+    """Run non-destructive, versioned, deterministically validated extraction on a Report.
+
+    - Records full run provenance in `extraction_runs`.
+    - Appends new AI proposals to `extraction_value_versions` (never overwrites/deletes history).
+    - Preserves any existing human-verified value as the effective value and flags conflicts.
+    - Never erases existing values when an AI output omits a field.
+    """
+    cfg = settings or get_settings()
+    project = db.get_project(project_id)
+    if project is None:
+        raise ValueError(f"Project '{project_id}' not found.")
+    report = db.get_report(report_id)
+    if report is None or report.project_id != project_id:
+        raise ValueError(f"Cross-project violation: report '{report_id}' does not belong to project '{project_id}'.")
+    if research_study_id is not None:
+        st = db.get_study(research_study_id)
+        if st is None or st.project_id != project_id:
+            raise ValueError(f"Cross-project violation: study '{research_study_id}' does not belong to project '{project_id}'.")
+
+    fields = db.list_extraction_fields(project_id)
+    model_cls, key_map = compile_extraction_model(fields)
+    pv = db.get_latest_protocol_version(project_id)
+
+    owns_backend = backend is None
+    if backend is not None and getattr(backend, "is_cloud", False):
+        cfg.require_cloud_llm_consent("cloud", consent_granted=cloud_consent_granted)
+
+    llm: ScreeningBackend | None = backend
+    try:
+        if llm is None:
+            llm = build_extraction_backend(cfg, cloud_consent_granted=cloud_consent_granted)
+
+        provider = "ollama" if isinstance(llm, OllamaBackend) else ("gemini" if isinstance(llm, GeminiBackend) else "custom")
+        model_name = getattr(llm, "model", None) or (
+            cfg.ollama_extraction_model if provider == "ollama" else (cfg.gemini_extraction_model if provider == "gemini" else "unknown")
+        )
+
+        run = db.create_extraction_run(
+            ExtractionRun(
+                project_id=project_id,
+                report_id=report_id,
+                research_study_id=research_study_id,
+                provider=provider,
+                model_name=str(model_name),
+                parser_name=parsed_doc.parser_name,
+                parser_version=parsed_doc.parser_version,
+                protocol_version_id=pv.protocol_version_id if pv else None,
+                status="running",
+            )
+        )
+
+        try:
+            prompt = build_extraction_prompt(project, parsed_doc, fields, key_map)
+            raw_json = llm.generate_json(prompt, model_cls)
+            parsed_payload = json.loads(strip_code_fences(raw_json))
+            if not isinstance(parsed_payload, dict):
+                raise ValueError("Extraction response must be a JSON object.")
+
+            versions_created: list[ExtractionValueVersion] = []
+            effective_values: dict[str, ExtractionValueVersion] = {}
+            validations: dict[str, CellValidationResult] = {}
+            preserved_verified: list[str] = []
+            conflicting: list[str] = []
+            omitted: list[str] = []
+
+            for key, field_def in key_map.items():
+                existing_eff = db.get_effective_extraction_value(
+                    project_id, field_def.field_id, report_id=report_id, research_study_id=research_study_id
+                )
+                if key not in parsed_payload or parsed_payload[key] is None:
+                    # Missing AI output MUST NOT erase any existing value
+                    omitted.append(field_def.name)
+                    if existing_eff is not None:
+                        effective_values[field_def.name] = existing_eff
+                        if existing_eff.is_human_verified:
+                            preserved_verified.append(field_def.name)
+                    continue
+
+                cell = GroundedFieldValue.model_validate(parsed_payload[key])
+                val_res = validate_extracted_cell(
+                    field_def,
+                    raw_value=cell.raw_value,
+                    source_quote=cell.source_quote,
+                    page_number=cell.page_number,
+                    parsed_doc=parsed_doc,
+                )
+
+                # Skip creating a blank version when AI returned empty/missing and an existing value exists
+                if val_res.value_state == ValueState.MISSING and existing_eff is not None:
+                    omitted.append(field_def.name)
+                    effective_values[field_def.name] = existing_eff
+                    if existing_eff.is_human_verified:
+                        preserved_verified.append(field_def.name)
+                    validations[field_def.name] = val_res
+                    continue
+
+                new_ver = db.append_extraction_value_version(
+                    project_id=project_id,
+                    field_id=field_def.field_id,
+                    report_id=report_id,
+                    research_study_id=research_study_id,
+                    extraction_run_id=run.extraction_run_id,
+                    raw_value=cell.raw_value,
+                    normalized_value=val_res.normalized_value,
+                    source_quote=cell.source_quote,
+                    page_number=cell.page_number,
+                    confidence=cell.confidence,
+                    is_human_verified=False,
+                )
+                versions_created.append(new_ver)
+
+                if existing_eff is not None and existing_eff.is_human_verified:
+                    preserved_verified.append(field_def.name)
+                    new_cmp = (val_res.normalized_value if val_res.normalized_value is not None else (cell.raw_value or "")).strip()
+                    old_cmp = (existing_eff.normalized_value if existing_eff.normalized_value is not None else (existing_eff.raw_value or "")).strip()
+                    if new_cmp != old_cmp:
+                        val_res.conflict_with_verified = True
+                        conflicting.append(field_def.name)
+                        db.append_audit_event(
+                            project_id=project_id,
+                            entity_type="extraction_conflict",
+                            entity_id=new_ver.version_id,
+                            action="ai_conflicts_with_human_verified",
+                            payload={
+                                "field_name": field_def.name,
+                                "verified_version_id": existing_eff.version_id,
+                                "verified_value": existing_eff.raw_value,
+                                "ai_value": cell.raw_value,
+                                "validation_status": val_res.validation_status.value,
+                            },
+                        )
+                    effective_values[field_def.name] = existing_eff
+                else:
+                    effective_values[field_def.name] = new_ver
+
+                validations[field_def.name] = val_res
+
+            completed_at = utc_now_iso()
+            db.conn.execute(
+                "UPDATE extraction_runs SET status = ?, completed_at = ? WHERE extraction_run_id = ?",
+                ("completed", completed_at, run.extraction_run_id),
+            )
+            db._maybe_commit()
+            run = run.model_copy(update={"status": "completed", "completed_at": completed_at})
+        except Exception:
+            failed_at = utc_now_iso()
+            db.conn.execute(
+                "UPDATE extraction_runs SET status = ?, completed_at = ? WHERE extraction_run_id = ?",
+                ("failed", failed_at, run.extraction_run_id),
+            )
+            db._maybe_commit()
+            raise
+
+        return ExtractionReportResult(
+            extraction_run=run,
+            versions_created=versions_created,
+            effective_values=effective_values,
+            validations=validations,
+            preserved_verified_fields=preserved_verified,
+            conflicting_fields=conflicting,
+            omitted_fields=omitted,
+        )
+    finally:
+        if owns_backend and llm is not None:
+            close_fn = getattr(llm, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+
+def record_human_verification(
+    db: Database,
+    project_id: str,
+    field_id: str,
+    reviewer_id: str,
+    *,
+    report_id: str | None = None,
+    research_study_id: str | None = None,
+    raw_value: str | None = None,
+    source_quote: str | None = None,
+    page_number: int | None = None,
+    parsed_doc: ParsedDocument | None = None,
+) -> tuple[ExtractionValueVersion, CellValidationResult]:
+    """Append a human-verified extraction version after deterministic validation.
+
+    Rejects invalid values or missing/non-matching quotes/pages when `parsed_doc` is supplied.
+    """
+    reviewer = db.get_reviewer(reviewer_id)
+    if reviewer is None or reviewer.project_id != project_id:
+        raise ValueError(f"Cross-project violation: reviewer '{reviewer_id}' does not belong to project '{project_id}'.")
+    if reviewer.is_ai:
+        raise ValueError("AI reviewers cannot verify extracted values.")
+
+    fields = {f.field_id: f for f in db.list_extraction_fields(project_id)}
+    field_def = fields.get(field_id)
+    if field_def is None:
+        raise ValueError(f"ExtractionField '{field_id}' not found in project '{project_id}'.")
+
+    val_res = validate_extracted_cell(
+        field_def,
+        raw_value=raw_value,
+        source_quote=source_quote,
+        page_number=page_number,
+        parsed_doc=parsed_doc,
+    )
+    if val_res.validation_status == ValidationStatus.INVALID:
+        raise ValueError(
+            f"Cannot verify invalid value for '{field_def.name}': {'; '.join(val_res.errors)}"
+        )
+    if parsed_doc is not None and val_res.value_state == ValueState.PRESENT:
+        if not val_res.quote_verified or not val_res.page_verified:
+            raise ValueError(
+                f"Cannot verify ungrounded value for '{field_def.name}': "
+                "both a verified source_quote and a valid page_number are required."
+            )
+
+    ver = db.append_extraction_value_version(
+        project_id=project_id,
+        field_id=field_id,
+        report_id=report_id,
+        research_study_id=research_study_id,
+        raw_value=raw_value,
+        normalized_value=val_res.normalized_value,
+        source_quote=source_quote,
+        page_number=page_number,
+        confidence=1.0,
+        is_human_verified=True,
+        verified_by_reviewer_id=reviewer_id,
+    )
+    return ver, val_res
 
 
 def extract_study_data(
@@ -143,37 +646,60 @@ def extract_study_data(
     *,
     backend: ScreeningBackend | None = None,
     settings: Settings | None = None,
+    cloud_consent_granted: bool = False,
 ) -> list[ExtractedValue]:
-    """Run schema-driven quote-grounded extraction on a parsed PDF and persist to SQLite."""
+    """Legacy-compatible extraction over `canonical_studies` protecting human-verified rows."""
+    cfg = settings or get_settings()
     project = db.get_project(project_id)
     if project is None:
         raise ValueError(f"Project '{project_id}' not found.")
+    canonical_study = db.get_canonical_study(study_id)
+    if canonical_study is None or canonical_study.project_id != project_id:
+        raise ValueError(f"Cross-project violation: study '{study_id}' does not belong to project '{project_id}'.")
 
     fields = db.list_extraction_fields(project_id)
     model_cls, key_map = compile_extraction_model(fields)
-    llm = backend or build_extraction_backend(settings)
 
-    prompt = build_extraction_prompt(project, parsed_doc, fields, key_map)
-    raw_json = llm.generate_json(prompt, model_cls)
-    parsed = model_cls.model_validate(json.loads(_strip_fences(raw_json)))
+    owns_backend = backend is None
+    if backend is not None and getattr(backend, "is_cloud", False):
+        cfg.require_cloud_llm_consent("cloud", consent_granted=cloud_consent_granted)
 
-    saved_values: list[ExtractedValue] = []
-    for key, field_def in key_map.items():
-        cell: GroundedFieldValue = getattr(parsed, key)
-        val = ExtractedValue(
-            value_id=new_id(),
-            study_id=study_id,
-            field_id=field_def.field_id,
-            raw_value=cell.raw_value,
-            source_quote=cell.source_quote,
-            page_number=cell.page_number,
-            confidence=cell.confidence,
-            verified_by_human=False,
-        )
-        db.upsert_extracted_value(val)
-        saved_values.append(val)
+    llm: ScreeningBackend | None = backend
+    try:
+        if llm is None:
+            llm = build_extraction_backend(cfg, cloud_consent_granted=cloud_consent_granted)
 
-    return saved_values
+        prompt = build_extraction_prompt(project, parsed_doc, fields, key_map)
+        raw_json = llm.generate_json(prompt, model_cls)
+        parsed = model_cls.model_validate(json.loads(strip_code_fences(raw_json)))
+
+        existing_map = {v.field_id: v for v in db.list_extracted_values(study_id)}
+        saved_values: list[ExtractedValue] = []
+        for key, field_def in key_map.items():
+            cell: GroundedFieldValue = getattr(parsed, key)
+            if (cell.raw_value is None or not cell.raw_value.strip()) and field_def.field_id in existing_map:
+                saved_values.append(existing_map[field_def.field_id])
+                continue
+            # Legacy upsert_extracted_value protects verified_by_human=1 rows & returns actual stored row
+            stored = db.upsert_extracted_value(
+                ExtractedValue(
+                    value_id=new_id(),
+                    study_id=study_id,
+                    field_id=field_def.field_id,
+                    raw_value=cell.raw_value,
+                    source_quote=cell.source_quote,
+                    page_number=cell.page_number,
+                    confidence=cell.confidence,
+                    verified_by_human=False,
+                )
+            )
+            saved_values.append(stored)
+        return saved_values
+    finally:
+        if owns_backend and llm is not None:
+            close_fn = getattr(llm, "close", None)
+            if callable(close_fn):
+                close_fn()
 
 
 def verify_extracted_value(
@@ -187,7 +713,7 @@ def verify_extracted_value(
     confidence: float | None = None,
     verified_by_human: bool = True,
 ) -> ExtractedValue:
-    """Update and mark an extracted cell as verified by a human reviewer."""
+    """Update and mark a legacy extracted cell as verified by a human reviewer."""
     existing = {v.field_id: v for v in db.list_extracted_values(study_id)}.get(field_id)
     updated = ExtractedValue(
         value_id=existing.value_id if existing else new_id(),
@@ -211,11 +737,7 @@ def record_fulltext_decision(
     rule_code: str | None = None,
     notes: str | None = None,
 ) -> ScreeningDecision:
-    """Record a full-text screening decision (stage='fulltext').
-
-    PRISMA 2020 requires an explicit exclusion reason (`rule_code`) for every
-    study excluded at full-text review.
-    """
+    """Record a full-text screening decision (stage='fulltext')."""
     if decision == ScreeningVerdict.EXCLUDE and not (rule_code and rule_code.strip()):
         raise ValueError(
             "PRISMA 2020 requires a mandatory exclusion reason (`rule_code`) "
