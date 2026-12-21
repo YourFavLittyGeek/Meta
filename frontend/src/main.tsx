@@ -5,6 +5,9 @@ import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import './style.css'
 import { Home } from './Home'
+import { Plugins } from './Plugins'
+import { Settings } from './Settings'
+import { Sidebar } from './Sidebar'
 import { Workspace } from './Workspace'
 
 function App() {
@@ -15,7 +18,15 @@ function App() {
     return () => removeEventListener('hashchange', update)
   }, [])
   const [, area, pid, view, item] = hash.split('/')
-  return area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} /> : <Home />
+  // Choosing New while already on the start page clears what is there
+  const [fresh, setFresh] = useState(0)
+  return (
+    <div className="shell">
+      <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p'} onNew={() => setFresh((n) => n + 1)} />
+      {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : <Home key={fresh} />}
+    </div>
+  )
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

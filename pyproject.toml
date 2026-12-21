@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "meta-engine"
-version = "0.1.0"
+dynamic = ["version"]
 description = "100% free, local-first, PRISMA 2020-compliant meta-analysis software"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,12 +29,20 @@ dev = [
     "pytest>=8.0",
     "pillow>=10.0",
 ]
+desktop = [
+    "pywebview>=6.2",
+    "pyinstaller>=6.22",
+    "pillow>=10.0",
+]
 pdf = [
     "docling",
 ]
 
 [project.scripts]
 meta-engine = "meta_engine.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "meta_engine.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["meta_engine*"]

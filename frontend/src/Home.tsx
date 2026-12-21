@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, message, type Framework, type Kind, type ProjectSummary, type Setup } from './api'
+import { api, message, type Framework, type Kind, type Setup } from './api'
 import { SetupForm } from './SetupForm'
-import { ThemeButton } from './ThemeButton'
 
 const START: Record<Kind, { name: string; info: string; view: string }> = {
   review: { name: 'Full review', info: 'Search, screen, extract and analyse', view: 'search' },
@@ -31,13 +30,11 @@ const blank = (kind: Kind, framework: Framework = 'cocopop', title = '', element
 })
 
 export function Home() {
-  const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
   useEffect(() => {
     document.title = 'META'
-    api.projects().then(setProjects, (e) => setError(message(e)))
   }, [])
   const start = async () => {
     if (!text.trim()) return
@@ -50,14 +47,7 @@ export function Home() {
     }
   }
   return (
-    <div className="home">
-      <nav aria-label="Projects">
-        <h2>Projects</h2>
-        {projects?.length === 0 && <p className="muted">Your projects will be listed here.</p>}
-        <ul>{projects?.map((p) => <li key={p.id}><a href={`#/p/${p.id}`}>{p.title}</a></li>)}</ul>
-        <ThemeButton />
-      </nav>
-      <main>
+      <main className="home">
         {draft ? (
           <Confirm draft={draft} onChange={setDraft} onCancel={() => setDraft(null)} />
         ) : (
@@ -86,7 +76,6 @@ export function Home() {
           </div>
         )}
       </main>
-    </div>
   )
 }
 

@@ -216,11 +216,15 @@ def explain(exc: Exception) -> str:
     text = redact_secrets(str(exc))
     low = text.lower()
     if isinstance(exc, httpx.ConnectError):
-        return "Ollama is not running, or its address in the .env file is wrong. Start it and try again." if get_settings().llm_provider == "ollama" else "The AI service could not be reached. Check your internet connection."
+        return "The local AI is not running. Open Settings to start it." if get_settings().llm_provider == "ollama" else "The AI service could not be reached. Check your internet connection."
     if "429" in low or "resource_exhausted" in low:
         return f"The limit of your {provider_name()} plan is reached. Wait a minute and try again. If it stays, the daily limit is used up."
     if "api key not valid" in low or "api_key_invalid" in low or "401" in low or "403" in low:
-        return f"{provider_name()} refused the key. Check GEMINI_API_KEY in the .env file, then restart the app."
+        return f"{provider_name()} refused the key. Check the key in Settings."
+    if isinstance(exc, httpx.TimeoutException):
+        return "The AI took too long to answer. Try again, or choose a smaller model in Settings."
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404:
+        return "The AI model is not on this computer. Download it in Settings."
     if isinstance(exc, (json.JSONDecodeError, KeyError)):
         return "The AI gave an answer that could not be read. Ask again."
     return text[:400]

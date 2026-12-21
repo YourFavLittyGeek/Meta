@@ -201,7 +201,8 @@ class TestScreener:
     def test_ollama_backend_contract(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             body = json.loads(request.content.decode("utf-8"))
-            assert body["format"] == "json"
+            assert body["format"]["type"] == "object"  # the answer must follow the schema
+            assert body["options"]["num_ctx"] >= 8192  # otherwise long papers are cut off without a warning
             assert request.url.path == "/api/chat"
             return httpx.Response(
                 200,

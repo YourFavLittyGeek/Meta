@@ -9,7 +9,6 @@ import { ProtocolView } from './Protocol'
 import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
-import { ThemeButton } from './ThemeButton'
 
 export interface ViewProps {
   project: Project
@@ -78,7 +77,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     [pid, known],
   )
 
-  if (error && !project) return <main className="page"><a href="#/">All projects</a><p className="error" role="alert">{error}</p></main>
+  if (error && !project) return <main className="page"><p className="error" role="alert">{error}</p></main>
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
@@ -87,10 +86,8 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   return (
     <div className="workspace">
       <header>
-        <a href="#/">All projects</a>
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you ask the AI.'}</span>
-        <ThemeButton />
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Current

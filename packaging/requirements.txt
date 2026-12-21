@@ -1,0 +1,17 @@
+# What the desktop app needs. Versions come from requirements.lock.txt, except the ones pinned here.
+google-genai
+httpx
+numpy
+openpyxl
+pandas
+pillow
+pydantic
+pydantic-settings
+pypdf
+rapidfuzz
+rispy
+starlette
+tzdata
+uvicorn
+pyinstaller==6.22.3
+pywebview==6.2.1

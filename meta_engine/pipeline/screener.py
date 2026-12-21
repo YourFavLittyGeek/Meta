@@ -60,6 +60,10 @@ class PermanentLLMError(RuntimeError):
     """Non-retryable LLM error (auth, missing key, consent denied, invalid model)."""
 
 
+OLLAMA_ANSWER_TOKENS = 4096
+OLLAMA_MAX_CONTEXT = 65_536
+
+
 class ScreeningResultItem(BaseModel):
     """Structured per-paper screening proposal returned by the LLM."""
 
@@ -152,10 +156,19 @@ class OllamaBackend:
         self.model = model or self.settings.ollama_screening_model
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self._owns_client = http_client is None
-        self.client = http_client or httpx.Client(timeout=self.settings.llm_timeout_seconds)
+        # A model on this computer can need minutes for a long paper, and loads from disk first
+        self.client = http_client or httpx.Client(timeout=max(self.settings.llm_timeout_seconds, 900.0))
 
     def generate_json(self, prompt: str, schema: type[BaseModel]) -> str:
-        schema_json = json.dumps(schema.model_json_schema())
+        json_schema = schema.model_json_schema()
+        schema_json = json.dumps(json_schema)
+        # Ollama silently cuts off text beyond its context, which would hide part of a paper. Counts high on purpose.
+        needed = (len(prompt) + len(schema_json)) // 3 + OLLAMA_ANSWER_TOKENS
+        if needed > OLLAMA_MAX_CONTEXT:
+            raise PermanentLLMError("This text is too long for the AI model on this computer.")
+        context = 8192
+        while context < needed:
+            context *= 2
         payload = {
             "model": self.model,
             "messages": [
@@ -168,9 +181,10 @@ class OllamaBackend:
                 },
                 {"role": "user", "content": prompt},
             ],
-            "format": "json",
+            "format": json_schema,
             "stream": False,
-            "options": {"temperature": 0.0},
+            "think": False,
+            "options": {"temperature": 0.0, "num_ctx": context, "num_predict": OLLAMA_ANSWER_TOKENS},
         }
         resp = self.client.post(f"{self.base_url}/api/chat", json=payload)
         resp.raise_for_status()

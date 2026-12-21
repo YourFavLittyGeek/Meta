@@ -55,7 +55,7 @@ from meta_engine.pipeline.fulltext import (
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
-from meta_engine.web import analysis, appraisal, assistant, setup
+from meta_engine.web import analysis, appraisal, assistant, local_ai, preferences, setup
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -413,6 +413,10 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/projects", get_projects),
             route("/api/projects", setup.create_project, "POST"),
             route("/api/suggest", setup.suggest, "POST"),
+            route("/api/settings", preferences.get_preferences),
+            route("/api/settings", preferences.save_preferences, "POST"),
+            route("/api/local-ai", local_ai.get_status),
+            route("/api/local-ai", local_ai.change, "POST"),
             route(p, get_project),
             route(p + "/assistant", assistant.ask, "POST"),
             route(p + "/assistant/apply", assistant.apply, "POST"),
@@ -460,6 +464,7 @@ def serve(db_path: str | Path, port: int = 8600, *, open_browser: bool = True) -
     import uvicorn
 
     url = f"http://127.0.0.1:{port}"
+    local_ai.start_if_chosen()
     print(f"META is running at {url}. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()

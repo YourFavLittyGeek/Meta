@@ -201,6 +201,27 @@ export interface ProjectSummary {
   question: string
 }
 
+export interface Preferences {
+  version: string
+  folder: string
+  ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string }
+  plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; has_key: boolean }[]
+}
+
+export interface LocalAi {
+  running: boolean
+  program: boolean
+  program_bytes: number | null
+  can_install: boolean
+  installed: string[]
+  in_use: string | null
+  models: { id: string; name: string; bytes: number; memory: number }[]
+  recommended: string
+  memory_gb: number | null
+  free_bytes: number
+  job: { running: boolean; step: string; done: number; total: number; error: string }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -226,6 +247,10 @@ export const api = {
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
+  preferences: () => request<Preferences>('/api/settings'),
+  savePreferences: (body: object) => post<Preferences>('/api/settings', body),
+  localAi: () => request<LocalAi>('/api/local-ai'),
+  changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),

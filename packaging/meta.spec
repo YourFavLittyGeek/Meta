@@ -1,0 +1,22 @@
+# PyInstaller: META with Python and every library inside, so nothing else has to be installed.
+import sys
+from importlib.metadata import version
+
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
+
+a = Analysis(
+    ["launch.py"],
+    pathex=[".."],
+    datas=[("../meta_engine/web/static", "meta_engine/web/static"), *copy_metadata("meta-engine")],
+    hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), "google.genai"],
+    excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
+)
+exe = EXE(
+    PYZ(a.pure), a.scripts, exclude_binaries=True, name="META", console=False, icon="../build/icon.png",
+)
+files = COLLECT(exe, a.binaries, a.datas, name="META")
+if sys.platform == "darwin":
+    app = BUNDLE(
+        files, name="META.app", icon="../build/icon.png", bundle_identifier="io.github.yourfavlittygeek.meta", version=version("meta-engine"),
+        info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": "12.0", "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}},
+    )

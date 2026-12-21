@@ -101,7 +101,8 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
     return (
       <section className="assistant" aria-label="Assistant">
         <h2>Assistant</h2>
-        <p className="muted">It needs an AI model. Get a free Gemini key at aistudio.google.com, add it to the .env file as GEMINI_API_KEY, and restart the app. To keep everything on this computer, install Ollama and set LLM_PROVIDER=ollama instead.</p>
+        <p className="muted">It needs an AI model: one that runs on this computer, or Google Gemini with a free key.</p>
+        <a className="button" href="#/settings">Set up the AI</a>
       </section>
     )
   }

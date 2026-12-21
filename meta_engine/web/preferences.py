@@ -1,0 +1,82 @@
+"""Settings page: the AI, database keys and where data is kept. Saved in the .env file that the rest of META reads."""
+
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from starlette.requests import Request
+
+from meta_engine import __version__
+from meta_engine.core.config import get_settings
+from meta_engine.core.db import Database
+
+ENV_FILE = Path(".env")  # the same file as in Settings.model_config
+_PLUGINS = ("pubmed", "openalex", "scopus", "wos", "embase")
+_KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS)}
+_SWITCHES = {f"{p}_enabled" for p in _PLUGINS}
+_NEEDS_KEY = {"scopus", "wos", "embase"}
+
+
+def write_env(changes: dict[str, str]) -> None:
+    """Change some lines of the .env file and keep the rest, comments included."""
+    for name in changes:
+        if name.upper() in os.environ or name in os.environ:
+            raise ValueError(f"{name.upper()} is set outside META, on this computer. Change it there.")
+    lines = ENV_FILE.read_text("utf-8").splitlines() if ENV_FILE.is_file() else []
+    left = {name.upper(): value for name, value in changes.items()}
+    kept = []
+    for line in lines:
+        name = line.split("=", 1)[0].strip().upper()
+        if "=" in line and name in {n.upper() for n in changes}:
+            if name in left:
+                kept.append(f"{name}={left.pop(name)}")
+        else:
+            kept.append(line)
+    kept += [f"{name}={value}" for name, value in left.items()]
+    # Written beside the old file and swapped in, so a crash cannot leave half a file. mkstemp makes it readable only by this user.
+    handle, temporary = tempfile.mkstemp(dir=ENV_FILE.absolute().parent, prefix=".env-")
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        file.write("\n".join(kept) + "\n")
+    os.replace(temporary, ENV_FILE)
+    get_settings.cache_clear()
+
+
+def get_preferences(db: Database, request: Request, body: Any) -> Any:
+    s = get_settings()
+    active = s.active_api_connectors()
+    return {
+        "version": __version__,
+        "folder": str(db.db_path.resolve().parent),
+        # Keys never go back to the page, only whether there is one
+        "ai": {"provider": s.llm_provider, "gemini_key": bool((s.gemini_api_key or "").strip()), "model": s.ollama_screening_model},
+        "plugins": [
+            {
+                "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY,
+                "has_key": bool((getattr(s, f"{p}_api_key") or "").strip()),
+            }
+            for p in _PLUGINS
+        ],
+    }
+
+
+def save_preferences(db: Database, request: Request, body: Any) -> Any:
+    changes: dict[str, str] = {}
+    for name, value in body.items():
+        if name in _KEYS and isinstance(value, str):
+            value = value.strip()
+            if not re.fullmatch(r"[\w.:/+=@~-]{0,500}", value, re.ASCII):
+                raise ValueError("This does not look like a key. Copy it again, without spaces.")
+            changes[name] = value
+        elif name in _SWITCHES and isinstance(value, bool):
+            changes[name] = str(value).lower()
+        elif name == "llm_provider" and value in ("gemini", "ollama"):
+            changes[name] = value
+        else:
+            raise ValueError("This setting cannot be changed here.")
+    if changes:
+        write_env(changes)
+    return get_preferences(db, request, None)
