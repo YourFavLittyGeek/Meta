@@ -43,6 +43,13 @@ class Estimator(str, Enum):
     GLMM = "GLMM"  # binomial-normal random-intercept logistic model (PLOGIT only)
 
 
+class CIMethod(str, Enum):
+    """How the random-effects confidence interval and test are calculated."""
+
+    NORMAL = "normal"  # Wald: treats the between-study variance as if it were known
+    HKSJ = "hksj"  # Hartung-Knapp-Sidik-Jonkman: t distribution with k-1 df and a rescaled SE
+
+
 class ZeroEventMethod(str, Enum):
     EXCLUDE = "exclude"
     CONTINUITY_0_5 = "continuity_0.5"
@@ -169,7 +176,8 @@ class PooledEstimate(BaseModel):
     ci_upper: float
     display_ci_lower: float
     display_ci_upper: float
-    # None for single-arm measures, where "effect = 0" is not a meaningful hypothesis
+    ci_method: CIMethod = CIMethod.NORMAL
+    # The t statistic (k-1 df) with HKSJ. None for single-arm measures, where "effect = 0" is not a meaningful hypothesis
     z_value: float | None = None
     p_value: float | None = None
     # 95% range for the true value in a new setting (random-effects, k >= 3)
@@ -219,6 +227,10 @@ class PublicationBiasResult(BaseModel):
     egger_p: float | None = None
     trim_and_fill_k0: int | None = None
     trim_and_fill_adjusted_display: float | None = None
+    # Side where studies seem to be missing. None on results saved before trim-and-fill was corrected
+    trim_and_fill_side: str | None = None
+    trim_and_fill_display_ci_lower: float | None = None
+    trim_and_fill_display_ci_upper: float | None = None
     note: str = ""
 
 
@@ -235,6 +247,7 @@ class MetaAnalysisConfig(BaseModel):
     outcome_type: OutcomeType
     effect_measure: EffectMeasure
     estimator: Estimator = Estimator.REML
+    ci_method: CIMethod = CIMethod.NORMAL  # stays the default so that saved analyses reproduce exactly
     zero_event_method: ZeroEventMethod = ZeroEventMethod.EXCLUDE
     require_human_verified: bool = True
     alpha: float = Field(default=0.05, gt=0.0, lt=0.5)
@@ -248,6 +261,8 @@ class MetaAnalysisConfig(BaseModel):
             self.estimator = Estimator.GLMM
         if self.estimator == Estimator.GLMM and self.effect_measure != EffectMeasure.PLOGIT:
             raise ValueError("The GLMM estimator is only available for proportions on the logit scale (PLOGIT).")
+        if self.ci_method == CIMethod.HKSJ and self.estimator in (Estimator.GLMM, Estimator.FE):
+            raise ValueError("The Hartung-Knapp interval needs a random-effects model fitted with REML or DL.")
         return self
 
 

@@ -813,6 +813,7 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
         studies = _render_dataset_builder(db, project, outcome_name, OutcomeType(outcome_type))
     estimators = ["GLMM", "REML", "DL", "FE"] if measure == "PLOGIT" else ["REML", "DL", "FE"]
     estimator = col4.selectbox("Estimator", estimators)
+    hksj = estimator in ("REML", "DL") and st.checkbox("Hartung-Knapp confidence interval (recommended for random effects)", value=True)
     zero_ev = st.selectbox("Zero-Event Method", [z.value for z in ZeroEventMethod])
     req_verified = st.checkbox("Require human-verified data only (recommended)", value=True)
     uploaded = None
@@ -830,6 +831,7 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
                 outcome_type=OutcomeType(outcome_type),
                 effect_measure=EffectMeasure(measure),
                 estimator=Estimator(estimator),
+                ci_method="hksj" if hksj else "normal",
                 zero_event_method=ZeroEventMethod(zero_ev),
                 require_human_verified=req_verified,
             )

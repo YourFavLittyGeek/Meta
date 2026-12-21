@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
+import { Grade, Summary } from './Grade'
 import type { ViewProps } from './Workspace'
 
-const MEASURES: Record<string, string> = {
+export const MEASURES: Record<string, string> = {
   PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
   MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio',
 }
 const TYPED = 'typed'
 const EMPTY = 4
 
-export function Analysis({ project, itemKey, reload, open, panel, revision }: ViewProps) {
+export function Analysis({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
   const [data, setData] = useState<AnalysisData | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => api.analysis(project.id).then(setData, (e) => setError(message(e))), [project.id])
@@ -18,8 +19,8 @@ export function Analysis({ project, itemKey, reload, open, panel, revision }: Vi
     <div className="columns">
       <main>
         {error && <p className="error" role="alert">{error}</p>}
-        {itemKey && itemKey !== 'new' ? (
-          <ResultView key={itemKey} pid={project.id} id={itemKey} />
+        {itemKey === 'summary' ? <Summary pid={project.id} /> : itemKey && itemKey !== 'new' ? (
+          <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
         ) : (
           data && <NewAnalysis pid={project.id} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
         )}
@@ -34,6 +35,7 @@ export function Analysis({ project, itemKey, reload, open, panel, revision }: Vi
               ))}
             </ul>
             {itemKey && itemKey !== 'new' && <a className="button" href={`#/p/${project.id}/analysis/new`}>New analysis</a>}
+            {itemKey !== 'summary' && <a href={`#/p/${project.id}/analysis/summary`}>Summary of findings</a>}
           </section>
         )}
         {panel}
@@ -53,6 +55,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   const type = data.types.find((t) => t.id === outcome.type)!
   const [measure, setMeasure] = useState('')
   const [model, setModel] = useState('random')
+  const [interval, setInterval] = useState('hksj')
   const [zero, setZero] = useState('exclude')
   const [standalone, setStandalone] = useState(false)
   const [dataset, setDataset] = useState<Dataset | null>(null)
@@ -79,7 +82,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
       const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
       const { id } = await api.analyse(pid, {
-        outcome: outcome.name, type: outcome.type, measure: chosen, model, zero_events: zero, standalone, checked, rows: typed ? clean : null,
+        outcome: outcome.name, type: outcome.type, measure: chosen, model, ci_method: interval, zero_events: zero, standalone, checked, rows: typed ? clean : null,
       })
       onDone(id)
     } catch (e) {
@@ -103,6 +106,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
         {typed && <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>}
         <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
         <label>Model<select value={model} onChange={(e) => setModel(e.target.value)}><option value="random">Random effects</option><option value="fixed">Fixed effect</option></select></label>
+        {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
         {outcome.type === 'binary' && <label>Studies with no events in a group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="exclude">Leave out</option><option value="continuity_0.5">Add 0.5 to each count</option></select></label>}
       </div>
 
@@ -196,7 +200,7 @@ function Grid({ columns, rows, onChange }: { columns: { id: string; label: strin
 
 const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
 
-function ResultView({ pid, id }: { pid: string; id: string }) {
+function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewerId: string }) {
   const [r, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -209,7 +213,7 @@ function ResultView({ pid, id }: { pid: string; id: string }) {
     <article className="result">
       <div>
         <h2>{r.outcome}</h2>
-        <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}</p>
+        <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
       </div>
       <p className="headline">{r.main}</p>
       <dl>
@@ -217,10 +221,13 @@ function ResultView({ pid, id }: { pid: string; id: string }) {
         <div><dt>Differences between studies</dt><dd>I² {r.i2.toFixed(0)}%{r.tau2 !== null && `, τ² ${r.tau2.toFixed(3)}`}, {pText(r.q_p)} (Q test)</dd></div>
         {r.p !== null && <div><dt>Test of no effect</dt><dd>{pText(r.p)}</dd></div>}
         {r.fixed && <div><dt>Fixed effect, for comparison</dt><dd>{r.fixed}</dd></div>}
-        <div><dt>Small-study effects</dt><dd>{r.egger_p !== null ? `${pText(r.egger_p)} (Egger's test)` : `Not tested. It needs at least ${r.min_bias_studies} studies.`}</dd></div>
+        {r.without_high_risk.map((s) => <div key={s.estimate}><dt>Without high-risk studies</dt><dd>{s.estimate}, {s.studies} studies</dd></div>)}
+        <div><dt>Small-study effects</dt><dd>{r.egger_p !== null ? `${pText(r.egger_p)} (Egger's test)` : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
+        {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
       </dl>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
       <div className="figure"><img src={file('forest.svg')} alt={`Forest plot. Pooled result: ${r.main}`} /></div>
+      <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
       {r.subgroups.length > 0 && (
         <section>
           <h3>Subgroups</h3>

@@ -54,7 +54,8 @@ from meta_engine.pipeline.fulltext import (
 )
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
-from meta_engine.web import analysis, assistant, setup
+from meta_engine.analysis.appraisal import list_risk_of_bias
+from meta_engine.web import analysis, appraisal, assistant, setup
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -116,6 +117,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
     analyses = len(list_analysis_history(db, project_id))
+    judged = appraisal.count_judged(papers, list_risk_of_bias(db, project_id))
     done = sum(1 for p in papers if n_fields and p["verified"] == n_fields)
     return [
         {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved"},
@@ -123,6 +125,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
         {"name": "Screening", "info": f"{counts.screened} of {counts.records_remaining_for_screening} records" if counts.records_remaining_for_screening else "Not started"},
         {"name": "Full text", "info": f"{counts.fulltext_assessed + counts.reports_not_retrieved} of {counts.reports_sought} papers" if counts.reports_sought else "Not started"},
         {"name": "Extraction", "info": f"{done} of {len(papers)} papers" if papers else "Not started"},
+        {"name": "Risk of bias", "info": f"{judged} of {len(papers)} papers" if papers else "Not started"},
         {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started"},
         {"name": "PRISMA", "info": "Diagram" if runs else "Needs a search"},
     ]
@@ -422,6 +425,13 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/analysis", analysis.get_analysis),
             route(p + "/analysis", analysis.run_analysis, "POST"),
             route(p + "/dataset", analysis.get_dataset),
+            route(p + "/risk-of-bias", appraisal.get_rob),
+            route(p + "/risk-of-bias", appraisal.save_rob, "POST"),
+            route(p + "/risk-of-bias/suggest", appraisal.suggest_rob, "POST"),
+            route(p + "/risk-of-bias/{tool}.svg", appraisal.get_rob_figure),
+            route(p + "/summary", appraisal.get_summary),
+            route(p + "/summary.xlsx", appraisal.get_summary_file),
+            route(p + "/analysis/{aid}/grade", appraisal.rate, "POST"),
             route(p + "/analysis/{aid}", analysis.get_result),
             route(p + "/analysis/{aid}/{name}", analysis.get_result_file),
             route(p + "/prisma.svg", analysis.get_prisma),

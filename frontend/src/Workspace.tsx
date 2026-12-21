@@ -6,6 +6,7 @@ import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
+import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
 import { ThemeButton } from './ThemeButton'
@@ -23,7 +24,7 @@ export interface ViewProps {
 }
 
 const VIEWS = {
-  Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', Analysis: 'analysis', PRISMA: 'prisma',
+  Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
 } as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
@@ -37,7 +38,7 @@ function startView(project: Project): View {
     if (project.papers.length || project.field_count) return 'extract'
     return project.stages.some((s) => s.name === 'Analysis' && s.info !== 'Not started') ? 'analysis' : 'search'
   }
-  return left('Screening') ? 'screen' : left('Full text') ? 'fulltext' : left('Extraction') || !project.papers.length ? 'extract' : 'analysis'
+  return left('Screening') ? 'screen' : left('Full text') ? 'fulltext' : left('Extraction') || !project.papers.length ? 'extract' : left('Risk of bias') ? 'rob' : 'analysis'
 }
 
 export function Workspace({ pid, view, itemKey }: { pid: string; view: string | null; itemKey: string | null }) {
@@ -81,7 +82,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
-    protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, analysis: Analysis, prisma: Prisma,
+    protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
   }[known]
   return (
     <div className="workspace">

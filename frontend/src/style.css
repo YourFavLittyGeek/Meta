@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
-  --ink: #e4ebe8; --soft: #a2b2ac; --line: #2b3834; --edge: #4d5f58; --ground: #0f1513; --panel: #17201d; --tint: #233029;
-  --accent: #62c7b3; --on-accent: #06201b; --alert: #f2a582;
+  --ink: #ededed; --soft: #a3a3a3; --line: #262626; --edge: #4a4a4a; --ground: #000; --panel: #000; --tint: #1c1c1c;
+  --accent: #fff; --on-accent: #000; --alert: #ff9d7a;
   font: 15px/1.45 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); background: var(--ground);
 }
 [data-theme='light'] {
@@ -197,6 +197,14 @@ kbd { font: inherit; font-size: 13px; font-weight: 400; min-width: 20px; padding
 .retrieve form { width: 100%; }
 a.button { text-decoration: none; }
 
+.questions { padding-left: 22px; display: grid; gap: 14px; }
+.choices { display: grid; gap: 6px; }
+.choices button { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.setup form { display: grid; }
+.grade { display: grid; gap: 16px; max-width: 640px; }
+.grade label { display: grid; gap: 4px; }
+.part { display: grid; gap: 6px; }
+
 /* The assistant stays at the bottom of the panel, like a chat, while the rest scrolls */
 .assistant { order: 9; margin: auto -20px -20px; padding: 14px 20px 20px; background: var(--panel); border-top: 1px solid var(--line); display: grid; gap: 10px; }
 .talk { list-style: none; display: grid; gap: 12px; font-size: 14px; overflow-wrap: anywhere; }
@@ -208,6 +216,7 @@ a.button { text-decoration: none; }
 .card button, .prompts button { min-height: 34px; padding: 0 12px; }
 .prompts { display: flex; flex-wrap: wrap; gap: 6px; }
 .prompts button { font-size: 14px; }
+aside .assistant h2 { font-size: 15px; }
 .assistant textarea { resize: none; }
 .assistant-head { display: flex; justify-content: space-between; align-items: center; }
 .assistant-head .link { min-height: 0; font-size: 14px; padding: 0; }

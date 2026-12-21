@@ -138,11 +138,49 @@ export interface Result {
   tau2: number | null
   q_p: number
   egger_p: number | null
+  hartung_knapp: boolean
+  bias_valid: boolean
+  trimmed: { added: number; side: string; estimate: string } | null
+  without_high_risk: { studies: number; estimate: string }[]
+  grade: GradeData
   min_bias_studies: number
   subgroups: { name: string; studies: number; estimate: string }[]
   subgroup_p: number | null
   excluded: { label: string; reason: string }[]
   warnings: string[]
+}
+
+export interface GradeData {
+  saved: { start: string; certainty: string; ratings: Record<string, { levels: number; reason: string }> } | null
+  comparative: boolean
+  down: { id: string; name: string; hint: string }[]
+  up: { id: string; name: string; most: number }[]
+}
+
+export interface SummaryRow {
+  id: string
+  outcome: string
+  studies: number
+  people: number | null
+  measure: string
+  result: string
+  certainty: string
+  reasons: string[]
+}
+
+export interface RobPaper {
+  id: string
+  title: string
+  year: number | null
+  report: string | null
+  judgement: { tool: string; answers: string[]; overall: string; note: string } | null
+}
+
+export interface RobData {
+  tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  default_tool: string
+  figures: string[]
+  papers: RobPaper[]
 }
 
 export interface AssistantAction {
@@ -205,6 +243,13 @@ export const api = {
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
+  grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
+  summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
+  summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
+  rob: (pid: string) => request<RobData>(`${project(pid)}/risk-of-bias`),
+  saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
+  suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
+  robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),

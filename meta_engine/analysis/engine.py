@@ -25,6 +25,7 @@ from meta_engine.analysis.single_arm import (
     harmonic_mean,
 )
 from meta_engine.analysis.models import (
+    CIMethod,
     EffectMeasure,
     Estimator,
     ExcludedStudy,
@@ -446,36 +447,49 @@ def _compute_heterogeneity(yi: np.ndarray, vi: np.ndarray, tau2: float) -> Heter
     return HeterogeneityStats(q=q, q_df=df, q_pvalue=q_p, tau2=max(0.0, tau2), i2=i2, h2=h2)
 
 
-def _estimate_tau2_dl(yi: np.ndarray, vi: np.ndarray) -> float:
+def _wls(yi: np.ndarray, w: np.ndarray, x: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """Weighted least squares: coefficients, X'WX and the weighted residual sum of squares."""
+    xtwx = x.T @ (w[:, None] * x)
+    beta = np.linalg.solve(xtwx, x.T @ (w * yi))
+    return beta, xtwx, float(np.sum(w * (yi - x @ beta) ** 2))
+
+
+def _estimate_tau2_dl(yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = None) -> float:
     k = len(yi)
-    if k <= 1:
-        return 0.0
     w = 1.0 / vi
-    sw = float(np.sum(w))
-    mu = float(np.sum(w * yi) / sw)
-    q = float(np.sum(w * (yi - mu) ** 2))
-    c = sw - float(np.sum(w * w)) / sw
+    if x is None:
+        sw = float(np.sum(w))
+        c = sw - float(np.sum(w * w)) / sw
+        q = float(np.sum(w * (yi - float(np.sum(w * yi)) / sw) ** 2))
+        return max(0.0, (q - (k - 1.0)) / c) if k > 1 and c > 0.0 else 0.0
+    if k <= x.shape[1]:
+        return 0.0
+    _, xtwx, q = _wls(yi, w, x)
+    c = float(np.sum(w)) - float(np.trace(np.linalg.solve(xtwx, x.T @ ((w * w)[:, None] * x))))
     if c <= 0.0:
         return 0.0
-    return max(0.0, (q - (k - 1.0)) / c)
+    return max(0.0, (q - (k - x.shape[1])) / c)
 
 
-def _reml_loglik(tau2: float, yi: np.ndarray, vi: np.ndarray) -> float:
+def _reml_loglik(tau2: float, yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = None) -> float:
     w = 1.0 / (vi + tau2)
-    sw = float(np.sum(w))
-    mu = float(np.sum(w * yi) / sw)
-    return -0.5 * (float(np.sum(np.log(vi + tau2))) + math.log(sw) + float(np.sum(w * (yi - mu) ** 2)))
+    if x is None:  # the usual case, and called thousands of times
+        sw = float(np.sum(w))
+        mu = float(np.sum(w * yi)) / sw
+        return -0.5 * (float(np.sum(np.log(vi + tau2))) + math.log(sw) + float(np.sum(w * (yi - mu) ** 2)))
+    _, xtwx, rss = _wls(yi, w, x)
+    return -0.5 * (float(np.sum(np.log(vi + tau2))) + float(np.linalg.slogdet(xtwx)[1]) + rss)
 
 
-def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray) -> float:
+def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = None) -> float:
     """Maximize the exact REML log-likelihood over tau² >= 0 via grid bracket + golden-section search."""
-    if len(yi) <= 1:
+    if len(yi) <= (1 if x is None else x.shape[1]):
         return 0.0
-    dl = _estimate_tau2_dl(yi, vi)
+    dl = _estimate_tau2_dl(yi, vi, x)
     upper = max(1.0, dl * 10.0, float(np.var(yi, ddof=1)) * 10.0)
     # Dense scan including 0.0 to locate global maximum bracket
     grid = np.concatenate(([0.0], np.geomspace(1e-8, upper, 400)))
-    vals = np.array([_reml_loglik(float(t), yi, vi) for t in grid])
+    vals = np.array([_reml_loglik(float(t), yi, vi, x) for t in grid])
     best_idx = int(np.argmax(vals))
     if best_idx == 0:
         lo, hi = 0.0, float(grid[1])
@@ -487,8 +501,8 @@ def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray) -> float:
     phi = (math.sqrt(5.0) - 1.0) / 2.0
     c = hi - phi * (hi - lo)
     d = lo + phi * (hi - lo)
-    fc = _reml_loglik(c, yi, vi)
-    fd = _reml_loglik(d, yi, vi)
+    fc = _reml_loglik(c, yi, vi, x)
+    fd = _reml_loglik(d, yi, vi, x)
     for _ in range(120):
         if hi - lo < 1e-12:
             break
@@ -496,15 +510,15 @@ def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray) -> float:
             lo = c
             c, fc = d, fd
             d = lo + phi * (hi - lo)
-            fd = _reml_loglik(d, yi, vi)
+            fd = _reml_loglik(d, yi, vi, x)
         else:
             hi = d
             d, fd = c, fc
             c = hi - phi * (hi - lo)
-            fc = _reml_loglik(c, yi, vi)
+            fc = _reml_loglik(c, yi, vi, x)
     opt = 0.5 * (lo + hi)
     # Boundary check at tau² = 0
-    if _reml_loglik(0.0, yi, vi) >= _reml_loglik(opt, yi, vi):
+    if _reml_loglik(0.0, yi, vi, x) >= _reml_loglik(opt, yi, vi, x):
         return 0.0
     return opt
 
@@ -515,6 +529,7 @@ def _pool_effects(
     model: ModelType,
     estimator: Estimator,
     alpha: float,
+    ci_method: CIMethod = CIMethod.NORMAL,
 ) -> tuple[PooledEstimate, list[float]]:
     yi = np.array([e.estimate for e in effects], dtype=float)
     vi = np.array([e.variance for e in effects], dtype=float)
@@ -550,13 +565,19 @@ def _pool_effects(
     se = math.sqrt(1.0 / sw)
     if glmm is not None:
         mu, se = glmm[0], glmm[1]
-    ci_l = mu - z_crit * se
-    ci_u = mu + z_crit * se
+    k = len(effects)
+    # One study has no spread to estimate, so it keeps the normal interval
+    hksj = ci_method == CIMethod.HKSJ and glmm is None and eff_model == ModelType.RANDOM and k >= 2
+    if hksj:
+        se *= math.sqrt(float(np.sum(w * (yi - mu) ** 2)) / (k - 1))
+    crit = t_crit(alpha, k - 1) if hksj else z_crit
+    ci_l = mu - crit * se
+    ci_u = mu + crit * se
     z_val: float | None = None
     p_val: float | None = None
     if measure not in SINGLE_ARM_MEASURES:
         z_val = mu / se if se > 0.0 else 0.0
-        p_val = norm_sf_two_sided(z_val)
+        p_val = t_sf_two_sided(z_val, k - 1) if hksj else norm_sf_two_sided(z_val)
 
     on_log = effects[0].on_log_scale
     n_harm = harmonic_mean([e.raw_inputs["total"] for e in effects]) if measure == EffectMeasure.PFT else None
@@ -585,6 +606,7 @@ def _pool_effects(
         display_ci_upper=disp(ci_u),
         display_pi_lower=pi_l,
         display_pi_upper=pi_u,
+        ci_method=CIMethod.HKSJ if hksj else CIMethod.NORMAL,
         z_value=z_val,
         p_value=p_val,
         k_studies=len(effects),
@@ -608,6 +630,7 @@ def _run_subgroup_analysis(
     *,
     estimator: Estimator,
     alpha: float,
+    ci_method: CIMethod = CIMethod.NORMAL,
 ) -> SubgroupAnalysisResult | None:
     grouped: dict[str, list[StudyEffect]] = {}
     for e in effects:
@@ -618,18 +641,20 @@ def _run_subgroup_analysis(
         return None
 
     sub_results: list[SubgroupResult] = []
+    wald_se: list[float] = []
     for name in sorted(grouped.keys()):
         g_eff = grouped[name]
         if estimator == Estimator.GLMM and _glmm_undefined(g_eff):
             raise ValueError(f"Subgroup '{name}' has only 0% or only 100% studies, so its logit cannot be estimated. Turn subgroups off or combine it.")
         fe_estimator = Estimator.GLMM if estimator == Estimator.GLMM else Estimator.FE
         pf, _ = _pool_effects(g_eff, model=ModelType.FIXED, estimator=fe_estimator, alpha=alpha)
-        pr, _ = _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha)
+        pr, _ = _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha, ci_method=ci_method)
+        wald_se.append(pr.se if pr.ci_method == CIMethod.NORMAL else _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha)[0].se)
         sub_results.append(SubgroupResult(subgroup_name=name, k_studies=len(g_eff), pooled_fixed=pf, pooled_random=pr))
 
     # Between-subgroup interaction test (Q_between on subgroup random-effects estimates)
     mus = np.array([sr.pooled_random.estimate for sr in sub_results], dtype=float)
-    ws = np.array([1.0 / (sr.pooled_random.se ** 2) for sr in sub_results], dtype=float)
+    ws = np.array([1.0 / se**2 for se in wald_se], dtype=float)  # chi-square needs the unscaled standard errors
     mu_all = float(np.sum(ws * mus) / np.sum(ws))
     q_between = float(np.sum(ws * (mus - mu_all) ** 2))
     df_between = len(sub_results) - 1
@@ -646,20 +671,48 @@ def _run_subgroup_analysis(
     )
 
 
-def _average_ranks(values: np.ndarray) -> np.ndarray:
-    """Assign 1-based average ranks to handle ties deterministically."""
-    order = np.argsort(values)
-    ranks = np.empty(len(values), dtype=float)
-    i = 0
-    while i < len(values):
-        j = i
-        while j + 1 < len(values) and values[order[j + 1]] == values[order[i]]:
-            j += 1
-        avg_rank = 0.5 * (i + j) + 1.0
-        for idx in range(i, j + 1):
-            ranks[order[idx]] = avg_rank
-        i = j + 1
-    return ranks
+def _trim_and_fill(
+    effects: list[StudyEffect], *, estimator: Estimator, alpha: float, ci_method: CIMethod
+) -> tuple[int, str, PooledEstimate]:
+    """Duval-Tweedie trim-and-fill with the L0 estimator, following the steps of metafor's trimfill().
+
+    Returns the number of studies filled in, the side they seem to be missing from, and the pooled result with them.
+    """
+    yi = np.array([e.estimate for e in effects], dtype=float)
+    vi = np.array([e.variance for e in effects], dtype=float)
+    k = len(effects)
+    tau2_of = _estimate_tau2_dl if estimator == Estimator.DL else _estimate_tau2_reml
+
+    # Small studies lean one way: the missing ones are on the other side
+    x = np.column_stack([np.ones(k), np.sqrt(vi)])
+    slope = float(_wls(yi, 1.0 / (vi + tau2_of(yi, vi, x)), x)[0][1])
+    side = "right" if slope < 0 else "left"
+    flip = -1.0 if side == "right" else 1.0
+
+    order = np.argsort(flip * yi, kind="stable")
+    y, v = flip * yi[order], vi[order]
+    k0, center = 0, 0.0
+    for _ in range(100):
+        kept_y, kept_v = y[: k - k0], v[: k - k0]
+        w = 1.0 / (kept_v + tau2_of(kept_y, kept_v))
+        center = float(np.sum(w * kept_y) / np.sum(w))
+        diff = y - center
+        ranks = np.empty(k)
+        ranks[np.argsort(np.abs(diff), kind="stable")] = np.arange(1, k + 1)
+        s_r = float(np.sum(ranks[diff > 0]))
+        found = min(k - 1, max(0, round((4.0 * s_r - k * (k + 1.0)) / (2.0 * k - 1.0))))
+        if found == k0:
+            break
+        k0 = found
+    else:
+        raise ValueError("Trim-and-fill did not settle on a number of missing studies.")
+
+    filled = list(effects)
+    for n in range(k - k0, k):
+        source = effects[int(order[n])]
+        filled.append(source.model_copy(update={"study_id": f"filled_{source.study_id}", "estimate": flip * (2.0 * center - float(y[n]))}))
+    pooled, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=estimator, alpha=alpha, ci_method=ci_method)
+    return k0, side, pooled
 
 
 def _run_publication_bias(
@@ -711,40 +764,12 @@ def _run_publication_bias(
     t_b0 = b0 / se_b0 if se_b0 > 0.0 else 0.0
     p_b0 = t_sf_two_sided(t_b0, df)
 
-    # Exploratory two-sided Duval–Tweedie L0 trim-and-fill (handles both right and left asymmetry)
-    yi = np.array([e.estimate for e in effects], dtype=float)
-    center = pooled_random.estimate
-    diff = yi - center
-    ranks = _average_ranks(np.abs(diff))
-    t_pos = float(np.sum(ranks[diff >= 0]))
-    t_neg = float(np.sum(ranks[diff < 0]))
-    l0_pos = max(0, int(round((4.0 * t_pos - k * (k + 1.0)) / (2.0 * k - 1.0))))
-    l0_neg = max(0, int(round((4.0 * t_neg - k * (k + 1.0)) / (2.0 * k - 1.0))))
-    if l0_pos >= l0_neg:
-        side = "right"
-        l0 = min(l0_pos, k - 1)
-    else:
-        side = "left"
-        l0 = min(l0_neg, k - 1)
-
-    adj_disp = pooled_random.display_estimate
-    if l0 > 0:
-        # Iterative refinement of center while imputing the l0 most extreme studies on the heavier side
-        cur_center = center
-        for _ in range(50):
-            cur_diff = yi - cur_center
-            idx_ext = np.argsort(cur_diff)[-l0:] if side == "right" else np.argsort(cur_diff)[:l0]
-            aug_effects = list(effects)
-            for idx in idx_ext:
-                src = effects[int(idx)]
-                mirrored = 2.0 * cur_center - src.estimate
-                aug_effects.append(src.model_copy(update={"study_id": f"imputed_{src.study_id}", "estimate": mirrored}))
-            adj_pool, _ = _pool_effects(aug_effects, model=ModelType.RANDOM, estimator=pooled_random.estimator, alpha=alpha)
-            if abs(adj_pool.estimate - cur_center) < 1e-8:
-                adj_disp = adj_pool.display_estimate
-                break
-            cur_center = adj_pool.estimate
-            adj_disp = adj_pool.display_estimate
+    k0 = side = adjusted = None
+    problem = ""
+    try:
+        k0, side, adjusted = _trim_and_fill(effects, estimator=pooled_random.estimator, alpha=alpha, ci_method=pooled_random.ci_method)
+    except ValueError as exc:
+        problem = f" {exc}"
 
     return PublicationBiasResult(
         performed=True,
@@ -753,11 +778,14 @@ def _run_publication_bias(
         egger_se=se_b0,
         egger_t=t_b0,
         egger_p=p_b0,
-        trim_and_fill_k0=l0,
-        trim_and_fill_adjusted_display=adj_disp,
+        trim_and_fill_k0=k0,
+        trim_and_fill_side=side,
+        trim_and_fill_adjusted_display=adjusted.display_estimate if adjusted else None,
+        trim_and_fill_display_ci_lower=adjusted.display_ci_lower if adjusted else None,
+        trim_and_fill_display_ci_upper=adjusted.display_ci_upper if adjusted else None,
         note=(
             "Egger's test and Duval–Tweedie trim-and-fill are EXPLORATORY small-study effect diagnostics, "
-            "NOT definitive proof of publication bias (heterogeneity or chance can also induce asymmetry)."
+            "NOT definitive proof of publication bias (heterogeneity or chance can also induce asymmetry)." + problem
         ),
     )
 
@@ -765,6 +793,11 @@ def _run_publication_bias(
 # ---------------------------------------------------------------------------
 # Main Entrypoint + Reproducibility Persistence
 # ---------------------------------------------------------------------------
+
+
+def is_high_risk(judgement: str | None) -> bool:
+    """High in RoB 2 and most checklists; serious or critical in ROBINS-I."""
+    return (judgement or "").strip().lower() in ("high", "serious", "critical")
 
 
 def run_meta_analysis(
@@ -818,14 +851,21 @@ def run_meta_analysis(
     fe_estimator = Estimator.GLMM if is_glmm else Estimator.FE
     pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)
     re_estimator = Estimator.REML if config.estimator == Estimator.FE else config.estimator
-    pooled_random, w_random = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
+    pooled_random, w_random = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
 
     included = [
         e.model_copy(update={"weight_fixed": wf, "weight_random": wr})
         for e, wf, wr in zip(included, w_fixed, w_random)
     ]
 
-    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, alpha=config.alpha) if config.subgroup_analysis else None
+    if pooled_random.ci_method == CIMethod.HKSJ:
+        wald, _ = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
+        if pooled_random.ci_upper - pooled_random.ci_lower < wald.ci_upper - wald.ci_lower:
+            warnings.append("The Hartung-Knapp interval is narrower than the standard one here, which happens when the studies agree closely. Report the standard interval too.")
+        if len(included) == 2:
+            warnings.append("With two studies the Hartung-Knapp interval is often too wide to be useful.")
+
+    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method) if config.subgroup_analysis else None
 
     leave_one_out: list[SensitivityEntry] = []
     if len(included) >= 3:
@@ -834,7 +874,7 @@ def run_meta_analysis(
             if is_glmm and _glmm_undefined(subset):
                 warnings.append(f"Leave-one-out without {omitted.label} could not be computed (all remaining studies are 0% or all 100%).")
                 continue
-            pr, _ = _pool_effects(subset, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
+            pr, _ = _pool_effects(subset, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
             leave_one_out.append(
                 SensitivityEntry(
                     label=f"Omitting {omitted.label}",
@@ -853,7 +893,7 @@ def run_meta_analysis(
     if is_glmm:
         choices.append((Estimator.GLMM, ModelType.RANDOM))
     for est_choice, mod in choices:
-        pr, _ = _pool_effects(included, model=mod, estimator=est_choice, alpha=config.alpha)
+        pr, _ = _pool_effects(included, model=mod, estimator=est_choice, alpha=config.alpha, ci_method=config.ci_method)
         sens_est.append(
             SensitivityEntry(
                 label=f"Estimator: {est_choice.value}",
@@ -868,10 +908,10 @@ def run_meta_analysis(
         )
 
     sens_rob: list[SensitivityEntry] = []
-    if config.exclude_high_rob_sensitivity and any((e.risk_of_bias or "").lower() == "high" for e in included):
-        non_high = [e for e in included if (e.risk_of_bias or "").lower() != "high"]
+    if config.exclude_high_rob_sensitivity and any(is_high_risk(e.risk_of_bias) for e in included):
+        non_high = [e for e in included if not is_high_risk(e.risk_of_bias)]
         if non_high and not (is_glmm and _glmm_undefined(non_high)):
-            pr, _ = _pool_effects(non_high, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
+            pr, _ = _pool_effects(non_high, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
             sens_rob.append(
                 SensitivityEntry(
                     label="Excluding high risk-of-bias studies",

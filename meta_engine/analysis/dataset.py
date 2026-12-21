@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from meta_engine.analysis.models import OutcomeType, StudyInput
 from meta_engine.core.db import Database
+from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Report, StudyStatus
 from meta_engine.core.normalize import extract_first_author_surname
 
@@ -121,6 +122,7 @@ def build_study_inputs(
         raise ValueError(f"Choose an extraction field for: {', '.join(missing_roles)}.")
 
     reports = db.map_study_reports(project_id)
+    judged = list_risk_of_bias(db, project_id)
     sources: list[tuple[str, CanonicalStudy | Report, Report | None]] = [
         (s.study_id, s, reports.get(s.study_id)) for s in db.list_canonical_studies(project_id, StudyStatus.INCLUDED)
     ]
@@ -158,6 +160,8 @@ def build_study_inputs(
                 values[role] = number
             except ValueError:
                 problems.append(f"{role_label} is '{value.raw_value}', which is not a {'whole ' if dtype == _INT else ''}number")
+        if study_id in judged:  # the full assessment counts over a word typed during extraction
+            values["risk_of_bias"] = judged[study_id].overall
         if absent:
             build.issues.append(f"{label}: no value for {', '.join(absent)}.")
         if unverified:

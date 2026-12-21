@@ -164,7 +164,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             ) : nextPaper ? (
               <button className="next" onClick={() => leave(nextPaper)}>Next: open {project.papers.find((p) => p.key === nextPaper)?.title}</button>
             ) : (
-              <a className="button next" href={`#/p/${pid}/analysis`}>Next: run the analysis</a>
+              <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
             )}
             {next && <Propose project={project} paperKey={key} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
           </section>

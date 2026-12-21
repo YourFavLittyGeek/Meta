@@ -20,6 +20,7 @@ from meta_engine.analysis.dataset import (
 from meta_engine.analysis.engine import list_analysis_history, run_meta_analysis, save_analysis_result
 from meta_engine.analysis.export import export_meta_excel
 from meta_engine.analysis.models import (
+    CIMethod,
     EffectMeasure,
     Estimator,
     MetaAnalysisConfig,
@@ -29,6 +30,7 @@ from meta_engine.analysis.models import (
     ZeroEventMethod,
 )
 from meta_engine.analysis.plots import format_effect, render_forest_plot_svg, render_funnel_plot_svg
+from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.web.common import NotFound, require_project
@@ -131,7 +133,10 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
     settings: dict[str, Any] = {}
     if body.get("model") == "fixed":
         settings["estimator"] = Estimator.FE
+    elif body.get("measure") != "PLOGIT":  # proportions use the GLMM, which has no Hartung-Knapp form
+        settings["ci_method"] = CIMethod(body.get("ci_method") or "hksj")
     config = MetaAnalysisConfig(
+        direction_description="",  # which direction is better depends on the outcome, and nobody was asked
         outcome_name=outcome, outcome_type=kind, effect_measure=EffectMeasure(body.get("measure")),
         zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
     )
@@ -154,12 +159,20 @@ def _interval(result: MetaAnalysisResult, which: str) -> str:
 
 
 def get_result(db: Database, request: Request, body: Any) -> Any:
+    from meta_engine.web.appraisal import grade_view  # that module uses this one
+
     result = _find(db, request)
     measure, pooled = result.config.effect_measure, result.pooled_random
     fixed = result.config.estimator == Estimator.FE
     spread = pooled.heterogeneity
     bias = result.publication_bias
-    prediction = None
+    prediction = trimmed = None
+    if bias.trim_and_fill_side and bias.trim_and_fill_adjusted_display is not None:  # not on results from before it was corrected
+        low, high = bias.trim_and_fill_display_ci_lower, bias.trim_and_fill_display_ci_upper
+        trimmed = {
+            "added": bias.trim_and_fill_k0, "side": bias.trim_and_fill_side,
+            "estimate": f"{format_effect(measure, bias.trim_and_fill_adjusted_display)} (95% CI {format_effect(measure, low)} to {format_effect(measure, high)})",
+        }
     if not fixed and pooled.display_pi_lower is not None and pooled.display_pi_upper is not None:
         prediction = f"{format_effect(measure, pooled.display_pi_lower)} to {format_effect(measure, pooled.display_pi_upper)}"
     return {
@@ -168,6 +181,13 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         "studies": result.k_included, "main": _interval(result, "random"), "fixed": None if fixed else _interval(result, "fixed"),
         "p": pooled.p_value if not fixed else result.pooled_fixed.p_value,
         "prediction": prediction, "i2": spread.i2, "tau2": None if fixed else spread.tau2, "q_p": spread.q_pvalue,
+        "hartung_knapp": not fixed and pooled.ci_method == CIMethod.HKSJ, "trimmed": trimmed,
+        "bias_valid": measure not in SINGLE_ARM_MEASURES,
+        "without_high_risk": [
+            {"studies": s.k_studies, "estimate": f"{format_effect(measure, s.display_estimate)} (95% CI {format_effect(measure, s.display_ci_lower)} to {format_effect(measure, s.display_ci_upper)})"}
+            for s in result.sensitivity_rob
+        ] if not fixed else [],
+        "grade": grade_view(db, request.path_params["pid"], result),
         "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
         "subgroups": [
             {"name": g.subgroup_name, "studies": g.k_studies, "estimate": _pooled_text(measure, g.pooled_fixed if fixed else g.pooled_random)}

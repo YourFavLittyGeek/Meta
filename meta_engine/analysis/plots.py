@@ -110,10 +110,10 @@ def render_forest_plot_svg(
         return plot_x + (val - x_min) / (x_max - x_min) * plot_w
 
     plot_title = title or f"Forest Plot — {result.config.outcome_name} ({measure_label(measure)})"
-    model_lbl = f"{pooled.model.value.title()}-effect ({pooled.estimator.value})"
+    model_lbl = f"{pooled.model.value.title()}-effect ({pooled.estimator.value}{', Hartung-Knapp' if pooled.ci_method.value == 'hksj' else ''})"
     axis_lbl = f"{measure.value} (log scale)" if on_log else measure_label(measure)
     subtitle = f"{model_lbl} | k = {pooled.k_studies}"
-    if has_null:
+    if has_null and result.config.direction_description:
         subtitle += f" | {_trunc_ellipsis(result.config.direction_description, 95)}"
 
     parts: list[str] = [
@@ -204,7 +204,7 @@ def render_forest_plot_svg(
         f"tau² = {het.tau2:.4f} | I² = {het.i2:.1f}% | H² = {het.h2:.2f}"
     )
     if pooled.z_value is not None and pooled.p_value is not None:
-        het_line += f" | Test for overall effect: z = {pooled.z_value:.2f}, p = {pooled.p_value:.4g}"
+        het_line += f" | Test for overall effect: {'t' if pooled.ci_method.value == 'hksj' else 'z'} = {pooled.z_value:.2f}, p = {pooled.p_value:.4g}"
     parts.append(f'<text x="20" y="{height - 16}" font-size="10.5" fill="#374151">{_esc(het_line)}</text>')
     parts.append("</svg>")
     return "\n".join(parts)
