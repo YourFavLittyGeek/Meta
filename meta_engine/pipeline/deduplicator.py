@@ -189,14 +189,127 @@ class DedupSummary:
 def _load_pair_decisions(db: Database, project_id: str) -> dict[str, str]:
     """Derive latest human confirmation/rejection per pair_key from append-only audit_events."""
     decisions: dict[str, str] = {}
+    pair_records: dict[str, set[str]] = {}
     for ev in db.list_audit_events(project_id):
         if ev.entity_type == "dedup_candidate":
             pair_key = ev.entity_id
             if ev.action == "confirmed":
                 decisions[pair_key] = "confirmed"
+                pair_records[pair_key] = {ev.payload.get("record_a_id"), ev.payload.get("record_b_id")}
             elif ev.action == "rejected":
                 decisions[pair_key] = "rejected"
+        elif ev.entity_type == "dedup_split":
+            # Splitting a record out withdraws every earlier confirmation that involved it
+            for pair_key, raw_ids in pair_records.items():
+                if ev.entity_id in raw_ids and decisions[pair_key] == "confirmed":
+                    decisions[pair_key] = "rejected"
     return decisions
+
+
+# When two screened studies turn out to be duplicates, keep the furthest-advancing decision
+# (high recall): an exclusion must never silently override an inclusion.
+_MERGE_PRIORITY = {
+    StudyStatus.INCLUDED: 5,
+    StudyStatus.NEEDS_FULLTEXT: 4,
+    StudyStatus.UNCERTAIN: 3,
+    StudyStatus.EXCLUDED_FULLTEXT: 2,
+    StudyStatus.EXCLUDED_ABSTRACT: 1,
+}
+
+
+def _canonical_id_for_record(db: Database, project_id: str, raw_id: str) -> str | None:
+    for entry in db.list_dedup_log(project_id):
+        if entry.raw_id == raw_id:
+            return entry.canonical_study_id
+    return None
+
+
+def _assign_record(db: Database, project_id: str, raw_id: str, study_id: str, match_method: str) -> None:
+    db.conn.execute(
+        "UPDATE dedup_log SET canonical_study_id = ?, match_method = ? WHERE project_id = ? AND raw_id = ?",
+        (study_id, match_method, project_id, raw_id),
+    )
+
+
+def _merge_canonical_studies(
+    db: Database, project_id: str, raw_id_a: str, raw_id_b: str, *, reviewer_id: str | None = None
+) -> None:
+    """Merge the screened studies behind two records. No-op before dedup or if already merged."""
+    study_ids = [_canonical_id_for_record(db, project_id, r) for r in (raw_id_a, raw_id_b)]
+    if None in study_ids or study_ids[0] == study_ids[1]:
+        return
+    first, second = (db.get_canonical_study(sid) for sid in study_ids)  # type: ignore[arg-type]
+    assert first is not None and second is not None
+    keep, drop = first, second
+    if _MERGE_PRIORITY.get(second.status, 0) > _MERGE_PRIORITY.get(first.status, 0):
+        keep, drop = second, first
+
+    moved = [e.raw_id for e in db.list_dedup_log(project_id) if e.canonical_study_id == drop.study_id]
+    records = {r.raw_id: r for r in db.list_raw_records(project_id)}
+    merged = keep
+    for raw_id in moved:
+        merged = _merge_into_canonical(merged, records[raw_id])
+        _assign_record(db, project_id, raw_id, keep.study_id, "human_confirmed_merge")
+    db.upsert_canonical_study(merged)
+    db.update_study_status(drop.study_id, StudyStatus.MERGED_DUPLICATE)
+    db.append_audit_event(
+        project_id=project_id,
+        entity_type="canonical_merge",
+        entity_id=drop.study_id,
+        action="merged",
+        actor_reviewer_id=reviewer_id,
+        payload={
+            "kept_study_id": keep.study_id,
+            "kept_status": keep.status.value,
+            "merged_status": drop.status.value,
+            "moved_raw_ids": moved,
+        },
+        _commit=False,
+    )
+
+
+def _split_canonical_study(db: Database, project_id: str, rec: RawRecord) -> None:
+    """Give a merged record its own screened study again, restoring its earlier decision if it had one."""
+    current_id = _canonical_id_for_record(db, project_id, rec.raw_id)
+    if current_id is None:
+        return
+    remaining = [
+        e for e in db.list_dedup_log(project_id)
+        if e.canonical_study_id == current_id and e.raw_id != rec.raw_id
+    ]
+    if not remaining:
+        return
+
+    restored: CanonicalStudy | None = None
+    for ev in reversed(db.list_audit_events(project_id)):
+        if ev.entity_type == "canonical_merge" and rec.raw_id in ev.payload.get("moved_raw_ids", []):
+            study = db.get_canonical_study(ev.entity_id)
+            if study is not None and study.status == StudyStatus.MERGED_DUPLICATE:
+                restored = study.model_copy(update={"status": StudyStatus(ev.payload["merged_status"])})
+                break
+    if restored is None:
+        restored = _canonical_from_record(project_id, rec)
+    db.upsert_canonical_study(restored)
+    _assign_record(db, project_id, rec.raw_id, restored.study_id, "primary")
+    # Each study needs exactly one primary record for the PRISMA duplicate count to reconcile
+    if all(e.match_method != "primary" for e in remaining):
+        _assign_record(db, project_id, remaining[0].raw_id, current_id, "primary")
+
+
+def _canonical_from_record(project_id: str, rec: RawRecord) -> CanonicalStudy:
+    return CanonicalStudy(
+        project_id=project_id,
+        doi=normalize_doi(rec.doi),
+        pmid=normalize_pmid(rec.pmid),
+        openalex_id=_extract_openalex_id(rec),
+        title=rec.title,
+        abstract=rec.abstract,
+        authors=list(rec.authors),
+        year=rec.year,
+        journal=rec.journal,
+        sources=[rec.source_db.value],
+        status=StudyStatus.PENDING_SCREEN,
+    )
 
 
 def _validate_reviewer(db: Database, project_id: str, reviewer_id: str | None) -> None:
@@ -385,6 +498,8 @@ def confirm_duplicate_pair(
             INSERT INTO record_report_links (
                 link_id, project_id, raw_id, report_id, match_method, similarity_score, is_active, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(raw_id, report_id) DO UPDATE SET
+                is_active = 1, match_method = excluded.match_method
             """,
             (
                 __import__("meta_engine.core.models", fromlist=["new_id"]).new_id(),
@@ -396,6 +511,7 @@ def confirm_duplicate_pair(
                 1,
             ),
         )
+        _merge_canonical_studies(db, project_id, primary.raw_id, secondary.raw_id, reviewer_id=reviewer_id)
         db.append_audit_event(
             project_id=project_id,
             entity_type="dedup_candidate",
@@ -527,6 +643,7 @@ def split_record_from_report(
                 1,
             ),
         )
+        _split_canonical_study(db, project_id, rec)
         db.append_audit_event(
             project_id=project_id,
             entity_type="dedup_split",
@@ -709,19 +826,7 @@ def deduplicate_project(
             canonical_raw_ids.setdefault(matched_study_id, set()).add(rec.raw_id)
             summary.duplicates_removed += 1
         else:
-            canonical = CanonicalStudy(
-                project_id=project_id,
-                doi=norm_d,
-                pmid=norm_p,
-                openalex_id=_extract_openalex_id(rec),
-                title=rec.title,
-                abstract=rec.abstract,
-                authors=list(rec.authors),
-                year=rec.year,
-                journal=rec.journal,
-                sources=[rec.source_db.value],
-                status=StudyStatus.PENDING_SCREEN,
-            )
+            canonical = _canonical_from_record(project_id, rec)
             db.upsert_canonical_study(canonical)
             _index_study(canonical)
             if norm_eid:
@@ -744,5 +849,11 @@ def deduplicate_project(
         summary.raw_processed += 1
         summary.by_method[match_method] = summary.by_method.get(match_method, 0) + 1
 
-    summary.canonical_count = len(by_id)
+    # Apply human confirmations made before dedup ran, or before confirmations reached screening
+    for pair_key, decision in pair_decisions.items():
+        if decision == "confirmed":
+            with db.transaction():
+                _merge_canonical_studies(db, project_id, *pair_key.split("::"))
+
+    summary.canonical_count = len(db.list_canonical_studies(project_id))
     return summary

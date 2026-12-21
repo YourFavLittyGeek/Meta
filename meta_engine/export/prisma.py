@@ -571,11 +571,13 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
 def compute_prisma_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
     """Compute exact PRISMA 2020 flow counts directly from SQLite.
 
-    Uses separated `reports`/`studies` event-based accounting whenever reports
-    exist for the project; otherwise runs strict legacy `canonical_studies` mode.
+    `canonical_studies` is what reviewers screen, so it is the counting unit whenever
+    it exists. Projects tracked only through `reports`/`studies` use separated accounting.
     """
     if db.get_project(project_id) is None:
         raise ValueError(f"Project '{project_id}' not found.")
+    if db.list_canonical_studies(project_id):
+        return _compute_legacy_canonical_counts(db, project_id)
     has_reports = db.conn.execute(
         "SELECT 1 FROM reports WHERE project_id = ? LIMIT 1", (project_id,)
     ).fetchone()

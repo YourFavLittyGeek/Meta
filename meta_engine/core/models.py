@@ -49,6 +49,7 @@ class StudyStatus(str, Enum):
     EXCLUDED_FULLTEXT = "excluded_fulltext"
     INCLUDED = "included"
     UNCERTAIN = "uncertain"
+    MERGED_DUPLICATE = "merged_duplicate"  # kept for reversal; hidden from normal listings
 
 
 class ScreeningStage(str, Enum):

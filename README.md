@@ -114,5 +114,5 @@ Analytical and textbook closed-form validation was executed in `tests/test_phase
 - **Phase 7 LOW #2:** `HR` point estimate is not checked against `[ci_lower_hr, ci_upper_hr]` bounds during `StudyInput` validation.
 - **Phase 7 LOW #3:** Double-all `RR` studies receive a generic non-positive variance exclusion message rather than an RR-specific label.
 - **Phase 7 LOW #4:** Reproduced analyses via `reproduce_analysis()` do not record a `reproduced_from_analysis_id` link.
-- **Phase 5 LOW:** `confirm_duplicate_pair` / `split_record_from_report` mutate `reports`/`record_report_links` rather than legacy `canonical_studies`/`dedup_log`; `reverse_dedup_merge()` leaves candidate status `"confirmed"` until explicitly rejected.
+- **PRISMA retrieval:** when PRISMA counts screened (`canonical_studies`) items, every study selected for full text is reported as retrieved, because retrieval is not yet recorded in the GUI or CLI.
 - **Phase 4 LOW:** `classify_value_state` intercepts `"unknown"` / `"N/A"` before checking `allowed_values`.

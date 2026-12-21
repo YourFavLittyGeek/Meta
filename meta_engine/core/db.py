@@ -1266,10 +1266,11 @@ class Database:
     def list_canonical_studies(
         self, project_id: str, status: StudyStatus | None = None
     ) -> list[CanonicalStudy]:
+        """List studies, hiding ones merged away as duplicates unless that status is requested."""
         if status is None:
             rows = self.conn.execute(
-                "SELECT * FROM canonical_studies WHERE project_id = ? ORDER BY study_id ASC",
-                (project_id,),
+                "SELECT * FROM canonical_studies WHERE project_id = ? AND status != ? ORDER BY study_id ASC",
+                (project_id, StudyStatus.MERGED_DUPLICATE.value),
             ).fetchall()
         else:
             rows = self.conn.execute(

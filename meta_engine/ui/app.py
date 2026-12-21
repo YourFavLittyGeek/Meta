@@ -527,8 +527,8 @@ def _render_tab_export(db: Database, project: Project) -> None:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Records Identified", counts.identified_total)
     c2.metric("Duplicates Removed", counts.duplicates_removed)
-    c3.metric("Reports Assessed (FT)", counts.reports_assessed)
-    c4.metric("Studies Included", counts.studies_included)
+    c3.metric("Reports Assessed (FT)", counts.fulltext_assessed)
+    c4.metric("Studies Included", counts.included_final)
     for w in counts.warnings:
         st.warning(w)
     svg = render_prisma_svg(counts, title=f"PRISMA 2020 — {project.title}")
