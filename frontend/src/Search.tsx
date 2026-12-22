@@ -13,6 +13,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
     setData(d)
     void reload()
   }
+  const screened = !!project.stages.find((s) => s.name === 'Screening')?.done
   return (
     <div className="columns">
       <main>
@@ -48,9 +49,9 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
       <aside aria-label="Project status">
         {data && data.records > 0 && (
           <section aria-live="polite">
-            <h2>{data.studies.toLocaleString()} studies to screen</h2>
+            <h2>{data.studies.toLocaleString()} {screened ? 'studies, all screened' : 'studies to screen'}</h2>
             <p className="muted">{data.records.toLocaleString()} records found, duplicates removed: {(data.records - data.studies).toLocaleString()}.</p>
-            <a className="button next" href={`#/p/${project.id}/screen`}>Next: screen the abstracts</a>
+            <a className="button next" href={`#/p/${project.id}/${screened ? 'fulltext' : 'screen'}`}>{screened ? 'Next: read the full texts' : 'Next: screen the abstracts'}</a>
           </section>
         )}
         {panel}

@@ -2,14 +2,14 @@
   color-scheme: dark;
   --ink: #ededed; --soft: #a3a3a3; --line: #1c1c1c; --edge: #262626; --ground: #000; --panel: #000; --tint: #1a1a1a;
   --button: #161616; --hover: #242424; --field: #0c0c0c; --accent: #fff; --alert: #ff9d7a; --amber: #f0a52a; --on-amber: #16100a; --amber-tint: #2b1f0a; --amber-ink: #f5c778;
-  --yes: #173d27; --yes-ink: #a9e2bd; --yes-tint: #0c1b12; --maybe: #473a12; --maybe-ink: #efd88a; --maybe-tint: #1b170a; --no: #4d1d1d; --no-ink: #f3b5b0; --no-tint: #1e0e0e;
+  --yes: #173d27; --yes-ink: #a9e2bd; --yes-tint: #0c1b12; --maybe: #473a12; --maybe-ink: #efd88a; --maybe-tint: #1b170a; --no: #4d1d1d; --no-ink: #f3b5b0; --no-tint: #1e0e0e; --told: #7db4ff;
   font: 15px/1.45 'IBM Plex Sans', system-ui, sans-serif; color: var(--ink); background: var(--ground);
 }
 [data-theme='light'] {
   color-scheme: light;
   --ink: #0f1a33; --soft: #505c75; --line: #e3e8f1; --edge: #d3dae7; --ground: #f6f8fc; --panel: #fff; --tint: #e7ecf6;
   --button: #e9eef7; --hover: #dbe3f1; --field: #fff; --accent: #001c50; --alert: #9a3412; --amber: #f0a52a; --on-amber: #16100a; --amber-tint: #fdeed2; --amber-ink: #6b4300;
-  --yes: #bfe3cb; --yes-ink: #11512b; --yes-tint: #eaf6ee; --maybe: #f3e2a6; --maybe-ink: #5a4500; --maybe-tint: #fbf5e0; --no: #f2c6c2; --no-ink: #7a1f1a; --no-tint: #fcefee;
+  --yes: #bfe3cb; --yes-ink: #11512b; --yes-tint: #eaf6ee; --maybe: #f3e2a6; --maybe-ink: #5a4500; --maybe-tint: #fbf5e0; --no: #f2c6c2; --no-ink: #7a1f1a; --no-tint: #fcefee; --told: #1d4ed8;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -377,15 +377,19 @@ aside .composer.slim textarea { font-size: 15px; }
 button[data-verdict][aria-pressed='true'], button[data-verdict][aria-pressed='true']:hover:not(:disabled), [data-theme='light'] .verdicts button[aria-pressed='true'] { background: var(--is); color: var(--is-ink); }
 .mini { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--is-ink); margin-right: 7px; }
 mark { background: none; color: inherit; border-radius: 4px; padding: 1px 3px; }
-mark[data-side='include'] { background: color-mix(in srgb, var(--yes) 65%, transparent); color: var(--yes-ink); }
-mark[data-side='exclude'] { background: color-mix(in srgb, var(--no) 75%, transparent); color: var(--no-ink); }
-.why { background: var(--is-tint, var(--field)); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; font-size: 15px; overflow-wrap: anywhere; }
+mark[data-side] { padding: 0; border-radius: 0; text-decoration: underline 1px; text-underline-offset: 4px; }
+mark[data-side='include'] { color: var(--yes-ink); text-decoration-color: color-mix(in srgb, var(--yes-ink) 45%, transparent); }
+mark[data-side='exclude'] { color: var(--no-ink); text-decoration-color: color-mix(in srgb, var(--no-ink) 55%, transparent); }
+.why { background: var(--panel); border: 1px solid color-mix(in srgb, var(--soft) 45%, transparent); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; font-size: 15px; overflow-wrap: anywhere; }
 .why b { font-weight: 600; color: var(--is-ink); }
+.why[data-verdict='include'] b { color: var(--told); }
+.why blockquote mark[data-side] { color: inherit; }
 .why blockquote { margin: 0; padding: 0; background: none; color: var(--soft); font-size: 14px; }
 .why blockquote::before { content: '“'; }
 .why blockquote::after { content: '”'; }
 .found { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
-.found mark { display: inline-block; margin: 0 6px 4px 0; padding: 1px 6px; }
+.found mark[data-side] { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 6px; background: var(--button); color: var(--ink); text-decoration: none; }
+.found mark[data-side='exclude'] { color: var(--no-ink); }
 
 /* The panel on the right */
 .tabs { order: -1; position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -18px; padding: 10px 18px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
