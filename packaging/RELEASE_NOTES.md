@@ -13,6 +13,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Clearer screening.** Green, yellow and red show what you chose. Words that speak for or against a paper are coloured, and the reason stands below each abstract. Finished steps get a green check.
 - **Zotero, EndNote and Mendeley.** Export the final studies as RIS, BibTeX, EndNote XML or CSV, and import a library in the same formats.
 - **Calmer buttons and a new side panel.**
+- **Waiting is more fun.** While the AI thinks, DALIL shows film and series lines and how long it has taken.
 - The comparison (such as placebo) is no longer part of the search, because abstracts often leave it out and good papers were lost. Projects you already have get this in their suggested search too.
 
 **Let the AI do it:** type your question and what to collect from each paper, all in one box. The AI plans, searches, screens and collects the values, and DALIL gets the free PDFs. Add the PDFs that are not free yourself. You check and confirm each step.

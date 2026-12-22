@@ -357,9 +357,13 @@ aside .composer.slim textarea { font-size: 15px; }
 .starters button { min-height: 36px; border-radius: 18px; font-size: 14px; color: var(--soft); }
 .starters button:hover { color: var(--ink); }
 .ask-box .talk { font-size: 16px; }
-.thinking { color: var(--soft); animation: breathe 1.6s ease-in-out infinite alternate; }
-@keyframes breathe { from { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .thinking { animation: none; } }
+.thinking { display: grid; gap: 2px; }
+.thinking .line { animation: arrive .4s ease-out, breathe 1.6s .4s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .55; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .thinking .line { animation: none; } }
+.ai .thinking .muted { font-size: 14px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Decisions: black until chosen, then a quiet green, yellow or red */
 .verdicts { display: flex; flex-wrap: wrap; gap: 6px; }

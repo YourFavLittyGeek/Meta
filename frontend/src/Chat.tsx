@@ -4,6 +4,7 @@ import { Composer } from './Composer'
 import { framework } from './frameworks'
 import { Icon } from './Logo'
 import { PlanCard } from './Plan'
+import { Thinking } from './Thinking'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
 const OPEN = /^(any|all|at any|everyone|everywhere|anywhere)\b/i
@@ -175,7 +176,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             {!closed && !working && ai.ready && <div className="starters left">{['Suggest more search words', 'Only the last 10 years', `Why ${framework(chat.plan.framework).name}?`].map((s) => <button key={s} disabled={busy || locked} onClick={() => void send({ text: s })}>{s}</button>)}</div>}
           </div></div>
         )}
-        {working && <div className="ai"><Icon /><p className="thinking" role="status">{chat.messages.length > 1 && !chat.plan ? 'Writing the plan' : 'Thinking'}{ai.local ? '. On this computer it can take a minute.' : '…'}</p></div>}
+        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} local={ai.local} /></div>}
         {chat.stuck && (
           <div className="ai"><Icon /><div>
             <p className={chat.error ? 'error' : ''} role={chat.error ? 'alert' : undefined}>{chat.error || 'DALIL was closed before the answer came.'}</p>

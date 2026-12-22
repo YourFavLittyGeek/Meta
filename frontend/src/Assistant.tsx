@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Project } from './api'
 import { Composer } from './Composer'
+import { Thinking } from './Thinking'
 
 export interface Turn {
   role: 'user' | 'assistant' | 'event'
@@ -138,7 +139,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
               ))}
             </li>
           ))}
-          {busy && <li className="muted">Thinking…</li>}
+          {busy && <li><Thinking local={ai.local} /></li>}
         </ul>
       )}
       {waiting ? (
