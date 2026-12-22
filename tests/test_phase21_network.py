@@ -103,7 +103,7 @@ def test_errors_name_the_place_and_the_reason() -> None:
     assert text.startswith("This computer does not trust the certificate shown for site.test")
     assert "site.test was not found" in network.explain(_wrapped(socket.gaierror(8, "nodename")))
     assert "did not answer in time" in network.explain(httpx.ConnectTimeout("x", request=httpx.Request("GET", "https://site.test")))
-    assert "probably blocked" in network.explain(_wrapped(ConnectionResetError(54, "reset")))
+    assert "probably blocks it" in network.explain(_wrapped(ConnectionResetError(54, "reset")))
     assert "sign-in" in network.explain(_wrapped(OSError("407 Proxy Authentication Required"), httpx.ProxyError))
     assert "registry.ollama.ai is blocked" not in local_ai._pull_problem("pull model manifest: file does not exist")
     assert "does not trust the certificate shown for registry.ollama.ai" in local_ai._pull_problem("Get https://registry.ollama.ai: tls: failed to verify certificate: x509: unknown authority")

@@ -191,7 +191,7 @@ def explain(exc: BaseException, host: str = "") -> str:
         host = getattr(exc, "request", None).url.host or host  # type: ignore[union-attr]
     except (RuntimeError, AttributeError):
         pass
-    host = host or "The service"
+    host = host or "the service"
     causes = _causes(exc)
     text = " ".join(str(c) for c in causes).lower()
     if isinstance(exc, httpx.HTTPStatusError):
@@ -211,7 +211,7 @@ def explain(exc: BaseException, host: str = "") -> str:
         return f"{host} was not found. You are offline, or this network blocks the name."
     if isinstance(exc, httpx.TimeoutException) or "timed out" in text or "timeout" in text:
         return f"{host} did not answer in time. The network may be blocking it."
-    return f"The network closed the connection to {host}. It is probably blocked."
+    return f"There was no connection to {host}. Check your internet connection. If other websites open, this network probably blocks it."
 
 
 def _try(url: str) -> str:
