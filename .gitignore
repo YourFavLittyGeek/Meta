@@ -32,3 +32,4 @@ htmlcov/
 .DS_Store
 .vscode/
 .idea/
+frontend/public/licences-web.txt

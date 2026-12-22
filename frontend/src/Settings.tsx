@@ -37,6 +37,10 @@ export function Settings() {
             <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while DALIL is closed.</p>
             <code>{data.folder}</code>
           </section>
+          <section>
+            <h2>Open-source licences</h2>
+            <p className="muted">DALIL is built with free, open-source tools. <a href="/licences.txt" target="_blank" rel="noreferrer">Read their licences</a>.</p>
+          </section>
           <p className="muted">DALIL {data.version}</p>
         </>
       )}

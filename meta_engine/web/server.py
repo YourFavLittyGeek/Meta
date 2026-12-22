@@ -62,7 +62,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, keywords, known, local_ai, planner, practice, preferences, setup, today,
+    analysis, appraisal, assistant, autopilot, citations, dropbox, keywords, known, licences, local_ai, planner, practice, preferences, setup, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -582,6 +582,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/papers/{rid}/results/find", find_paper_results, "POST"),
             route(p + "/papers/{rid}/verify", verify, "POST"),
             route(p + "/papers/{rid}/propose", propose, "POST"),
+            Route("/licences.txt", lambda _: Response(licences.full_text(), media_type="text/plain; charset=utf-8")),
             Mount("/", _Static(directory=STATIC, html=True, check_dir=False)),
         ],
         # Stops other websites from reaching this server through a domain name they control

@@ -296,3 +296,9 @@ def test_a_busy_site_is_tried_again(monkeypatch) -> None:
 
     found = list(OpenAccessClient(httpx.Client(transport=httpx.MockTransport(answer))).pdfs("10.1/a", None))
     assert found == [b"%PDF-1.4 text"] and len(asked) == 2
+
+
+def test_the_licences_of_the_parts_are_there(tmp_path: Path) -> None:
+    text = TestClient(create_app(tmp_path / "t.db"), base_url="http://127.0.0.1:8600").get("/licences.txt").text
+    for part in ("react 19", "pdfjs-dist", "ibm-plex-sans", "pydantic", "pypdf", "Python Software Foundation", "Permission is hereby granted", "SIL OPEN FONT LICENSE"):
+        assert part.lower() in text.lower(), part

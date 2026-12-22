@@ -12,6 +12,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **The plan fits the question:** PICO, PICOT, PICOS, PECO, CoCoPop, PIRD, PFO, PICo, SPIDER or PCC. Switch between them at any time.
 - **Clearer screening.** DALIL checks each abstract against every part of your question and the study design, and says what it found for each one: met, not met or unclear. A quote counts only if it really is in the abstract. Words for and against a paper are coloured, and a thin green, yellow or red outline shows what you chose.
 - **Zotero, EndNote and Mendeley.** Export the final studies as RIS, BibTeX, EndNote XML or CSV, and import a library in the same formats.
+- **Open-source licences.** Settings lists the free tools DALIL is built with.
 - **Calmer buttons and a new side panel.**
 - **Waiting is more fun.** While DALIL thinks, it shows film and series lines and how long it has taken.
 - The comparison (such as placebo) is no longer part of the search, because abstracts often leave it out and good papers were lost. Projects you already have get this in their suggested search too.
