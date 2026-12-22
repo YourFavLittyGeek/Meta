@@ -298,7 +298,7 @@ def find_paper_results(db: Database, request: Request, body: Any) -> Any:
     for g in answer.groups[:12]:
         name = " ".join(g.name.split())[:120]
         quote = find_exact_quote(doc.page_text(g.page_number) or "", g.source_quote) if len(g.source_quote.strip()) > 8 else None
-        if name and name.lower() not in taken and quote:
+        if name and name.lower() not in taken and quote and re.search(r"\d", quote):  # a result has a number
             taken.add(name.lower())
             found.append({"name": name, "separate": g.different_people, "quote": quote, "page": g.page_number})
     return {"groups": found}

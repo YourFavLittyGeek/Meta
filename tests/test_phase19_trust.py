@@ -185,6 +185,7 @@ def test_only_groups_with_a_real_quote_are_offered(auto, monkeypatch) -> None:
     groups = [
         {"name": "Adults", "different_people": True, "source_quote": QUOTE, "page_number": 2},
         {"name": "Invented", "different_people": True, "source_quote": "Hypertension was present in 90 women.", "page_number": 2},
+        {"name": "No number", "different_people": True, "source_quote": "Hypertension was present", "page_number": 2},
     ]
     monkeypatch.setattr(FakeAi, "generate_json", lambda self, prompt, schema: json.dumps({"groups": groups}))
     url = f"{base}/papers/{key}/results/find"
