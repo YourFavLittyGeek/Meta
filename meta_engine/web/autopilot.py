@@ -208,7 +208,7 @@ def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | No
     try:
         screen_abstracts(
             db, pid, backend=backend, settings=settings, only=only, cloud_consent_granted=consent,
-            batch_size=4 if settings.llm_stays_local else 12, max_retries=4, backoff_seconds=6.0,
+            max_retries=4, backoff_seconds=6.0,
             sleep_fn=job.wait, progress_callback=lambda _b, _t, done: job.show("Reading the abstracts", done, left),
         )
     finally:

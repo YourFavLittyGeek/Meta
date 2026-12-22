@@ -412,3 +412,21 @@ class TestPhase2VerifierHardening:
             assert summary.batches_completed == 0
             assert len(summary.unresolved_ids) == 2
 
+
+
+def test_an_exclusion_without_a_listed_reason_goes_to_the_reviewer(tmp_path: Path) -> None:
+    from meta_engine.pipeline.screener import ScreeningResultItem
+
+    assert {"checks", "rule_code", "evidence_quote", "rationale"} <= set(ScreeningResultItem.model_json_schema()["required"])
+    with Database(tmp_path / "rule.db") as db:
+        p, _ = _seed(db, 1)
+
+        def answer(code):
+            return lambda sids: json.dumps({"decisions": [{"study_id": sids[0], "decision": "exclude", "rule_code": code, "rationale": "A cohort."}]})
+
+        backend = _ScriptedBackend([answer(None), answer("E77")])
+        done = screen_abstracts(db, p.project_id, backend=backend, max_retries=4, backoff_seconds=0.0)
+        assert done.is_complete and done.verdicts == {"uncertain": 1} and len(backend.calls) == 2
+        event = db.list_screening_events(p.project_id)[-1]
+        assert event.rule_code is None and event.rationale.startswith("DALIL would exclude it") and event.rationale.endswith("A cohort.")
+        assert validate_batch_response(answer("[E1]")(["s"]), {"s"}, valid_exclusion_codes={"E1"}).valid_items["s"].rule_code == "E1"

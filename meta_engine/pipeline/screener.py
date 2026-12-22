@@ -37,6 +37,7 @@ from meta_engine.core.models import (
 from meta_engine.core.normalize import strip_code_fences
 
 DEFAULT_BATCH_SIZE = 12
+LOCAL_BATCH_SIZE = 4  # the reasons of more papers do not fit in one answer
 
 
 class ScreeningState(str, Enum):
@@ -78,7 +79,7 @@ class ScreeningCheck(BaseModel):
 
 def _checks_required(schema: dict[str, Any]) -> None:
     # Models skip what is optional. An answer without them is still accepted.
-    schema["required"] = [*schema.get("required", []), "checks", "evidence_quote", "rationale"]
+    schema["required"] = [*schema.get("required", []), "checks", "rule_code", "evidence_quote", "rationale"]
 
 
 class ScreeningResultItem(BaseModel):
@@ -288,6 +289,7 @@ class BatchValidationResult:
     unexpected_ids: list[str] = field(default_factory=list)
     duplicate_ids: list[str] = field(default_factory=list)
     invalid_items: list[dict[str, Any]] = field(default_factory=list)
+    without_rule: dict[str, ScreeningResultItem] = field(default_factory=dict)  # invalid only because of the rule_code
     parse_error: str | None = None
 
     @property
@@ -399,7 +401,8 @@ def validate_batch_response(
             continue
 
         # Validate rule codes & kind when active protocol defines them
-        stripped_code = item.rule_code.strip() if item.rule_code and item.rule_code.strip() else None
+        stripped_code = item.rule_code.strip(" []") or None if item.rule_code else None  # the prompt shows them as [E1]
+        result.without_rule[item.study_id] = item
         if stripped_code is not None:
             if item.decision == ScreeningVerdict.EXCLUDE and valid_exclusion_codes and stripped_code not in valid_exclusion_codes:
                 result.invalid_items.append(
@@ -425,6 +428,9 @@ def validate_batch_response(
                     }
                 )
                 continue
+
+        if not (item.decision == ScreeningVerdict.EXCLUDE and valid_exclusion_codes and stripped_code is None):
+            del result.without_rule[item.study_id]
 
         # Exclusions require rule_code (when exclusion codes exist) and non-empty rationale or quote
         if item.decision == ScreeningVerdict.EXCLUDE:
@@ -1039,12 +1045,18 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy) -> ScreeningResultItem:
-    """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part."""
+def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False) -> ScreeningResultItem:
+    """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part.
+
+    `unlisted`: its rule_code is missing or is not in the protocol, even after a retry.
+    """
     quote = item.evidence_quote.strip() if item.evidence_quote else ""
     if quote and _plain(quote) not in _plain(f"{study.title} {study.abstract or ''}"):
         quote = ""  # not in the paper, so it is no evidence
     decision, why = item.decision, item.rationale.strip()
+    if unlisted and decision == ScreeningVerdict.EXCLUDE:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"DALIL would exclude it, but could not link it to one of your reasons to exclude, so please look at this one yourself. {why}".strip()
     against = [c.part.strip() for c in item.checks if c.met == "no"]
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
@@ -1052,7 +1064,7 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy) -> Screeni
     lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}" for c in item.checks if c.finding.strip()]
     return item.model_copy(update={
         "decision": decision, "evidence_quote": quote or None, "rationale": "\n".join([*lines, " ".join(why.split())]).strip(),
-        "rule_code": item.rule_code if decision == item.decision else None,
+        "rule_code": item.rule_code if decision == item.decision and not unlisted else None,
     })
 
 
@@ -1215,17 +1227,20 @@ def screen_abstracts(
         if llm is None:
             llm = build_screening_backend(cfg, cloud_consent_granted=cloud_consent_granted)
 
+        if isinstance(llm, OllamaBackend):
+            batch_size = min(batch_size, LOCAL_BATCH_SIZE)
         total_batches = (len(pending) + batch_size - 1) // batch_size
         for batch_idx in range(total_batches):
             batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
             remaining_ids = [s.study_id for s in batch]
             attempt = 0
             batch_ok = False
+            wrong = ""
 
             while remaining_ids:
                 sub_batch = [study_by_id[sid] for sid in remaining_ids]
                 expected_ids = set(remaining_ids)
-                prompt = build_screening_prompt(project, sub_batch)
+                prompt = build_screening_prompt(project, sub_batch) + wrong
                 raw_json = _call_with_retries(
                     llm,
                     prompt,
@@ -1241,9 +1256,13 @@ def screen_abstracts(
                     valid_exclusion_codes=exc_codes or None,
                 )
 
+                # After one more try, a judgement without a listed reason goes to the reviewer and is not lost
+                rescued = val.without_rule if attempt >= min(1, retries) else {}
+                val.invalid_items = [e for e in val.invalid_items if e.get("study_id") not in rescued]
+
                 # Checkpoint all valid items atomically
-                for sid, item in val.valid_items.items():
-                    item = settle_proposal(item, study_by_id[sid])
+                for sid, item in (val.valid_items | rescued).items():
+                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued)
                     effective = _checkpoint_ai_item(
                         db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
                     )
@@ -1289,6 +1308,8 @@ def screen_abstracts(
 
                 # Retry ONLY the unresolved IDs
                 remaining_ids = unresolved
+                errors = sorted({str(e["error"]) for e in val.invalid_items})
+                wrong = "\nYour last answer was not accepted: " + "; ".join(errors) + "\n" if errors else ""
                 attempt += 1
 
             if batch_ok:
