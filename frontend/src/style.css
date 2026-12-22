@@ -317,3 +317,6 @@ aside .assistant h2 { font-size: 15px; }
 .plain { padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
 td .confirm { color: var(--ink); margin-top: 6px; }
 .setup .describe { display: flex; }
+.field-head > .grow { flex: 1 1 45%; min-width: 0; overflow-wrap: anywhere; }
+.field-head > .value { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow-wrap: anywhere; text-align: right; }
+.field-head > .status { flex: none; }
