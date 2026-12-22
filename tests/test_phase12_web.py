@@ -205,3 +205,18 @@ def test_screening_and_fulltext_decisions(tmp_path: Path) -> None:
     assert next(r for r in client.get(f"{base}/fulltext").json() if r["id"] == b)["retrieval_reason"] == "No access"
     assert stage("Full text") == "2 of 2 papers"
     db.close()
+
+
+def test_the_very_first_requests_can_come_together(tmp_path) -> None:
+    """The home page asks for several things at once, also when the database is only just being made."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from starlette.testclient import TestClient
+
+    from meta_engine.web.server import create_app
+
+    for n in range(15):
+        app = create_app(tmp_path / f"{n}.db")
+        with ThreadPoolExecutor(8) as pool:
+            codes = list(pool.map(lambda _: TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False).get("/api/projects").status_code, range(8)))
+        assert codes == [200] * 8

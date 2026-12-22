@@ -64,13 +64,19 @@ def _fit(screens) -> tuple[int, int]:
     return max(420, min(1360, int(screens[0].width) - 40)), max(560, min(880, int(screens[0].height) - 110))
 
 
-def _watch(app, seen: threading.Event):
-    """For the build check: notices when the page's own code runs, since that is what asks for the projects."""
+def _watch(app, seen: threading.Event, broken: threading.Event):
+    """For the build check: notices when the page's own code runs, since that is what asks for the projects, and any error."""
 
     async def watched(scope, receive, send):
         if scope["type"] == "http" and scope["path"] == "/api/projects":
             seen.set()
-        await app(scope, receive, send)
+
+        async def answer(event):
+            if event["type"] == "http.response.start" and event["status"] >= 500:
+                broken.set()
+            await send(event)
+
+        await app(scope, receive, answer)
 
     return watched
 
@@ -99,11 +105,11 @@ def main() -> int:
     from meta_engine.web import local_ai
     from meta_engine.web.server import create_app
 
-    seen = threading.Event()
+    seen, broken = threading.Event(), threading.Event()
     app = create_app(folder / "meta_engine.db")
     sock = _socket()
     url = f"http://127.0.0.1:{sock.getsockname()[1]}"
-    server = uvicorn.Server(uvicorn.Config(_watch(app, seen) if check else app, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(_watch(app, seen, broken) if check else app, log_level="warning"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     network.prepare()
@@ -130,6 +136,9 @@ def main() -> int:
         local_ai.stop_program()
     if check and not seen.is_set():
         print("The window opened, but the page did not start.")
+        return 1
+    if broken.is_set():
+        print("The window opened, but a request failed.")
         return 1
     return 0
 

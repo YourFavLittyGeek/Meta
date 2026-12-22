@@ -500,6 +500,8 @@ class _Static(StaticFiles):
 
 def create_app(db_path: str | Path) -> Starlette:
     path = str(db_path)
+    # Made ready here, because the page sends several requests at once and they would lock each other out of a new file
+    Database(path).close()
     p = "/api/projects/{pid}"
 
     def route(url: str, handler: Any, method: str = "GET", content_type: str = "application/json") -> Route:
