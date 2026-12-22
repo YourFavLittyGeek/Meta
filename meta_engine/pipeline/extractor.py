@@ -75,9 +75,10 @@ class GroundedFieldValue(BaseModel):
 
     model_config = ConfigDict(extra="ignore", json_schema_extra=_all_required)
 
-    raw_value: str | None = None
+    # In this order, because the AI writes them one after the other: first it finds the evidence, then it takes the number from it
     source_quote: str | None = None
     page_number: int | None = Field(default=None, ge=1)
+    raw_value: str | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
@@ -458,8 +459,8 @@ def build_extraction_prompt(
         f"{parsed_doc.full_markdown()}\n\n"
         "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"
         "RULES:\n"
-        "1. Every extracted cell MUST include `raw_value`, a verbatim `source_quote`, "
-        "exact `page_number` matching the `[[PAGE N]]` marker, and `confidence` (0.0 to 1.0).\n"
+        "1. For every field, first find the passage or table row that answers it and copy it to `source_quote`, with the "
+        "`page_number` of its `[[PAGE N]]` marker. Then take only the requested value from that quote as `raw_value`, and give `confidence` (0.0 to 1.0).\n"
         "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
         "3. `source_quote` is ONE unbroken passage of the document. Never join separate sentences or add '...'. For a number in a table it is the whole row, copied exactly.\n"
         f"4. {scope}"
