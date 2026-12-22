@@ -309,6 +309,10 @@ class Database:
         ).fetchone()
         return self._row_to_project(row) if row else None
 
+    def rename_project(self, project_id: str, title: str) -> None:
+        self.conn.execute("UPDATE projects SET title = ? WHERE project_id = ?", (title, project_id))
+        self._maybe_commit()
+
     def list_projects(self) -> list[Project]:
         rows = self.conn.execute(
             "SELECT * FROM projects ORDER BY created_at DESC"

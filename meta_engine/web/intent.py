@@ -7,6 +7,7 @@ confirms or edits every field before a project is created.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 _LEAD_IN = re.compile(
     r"^\s*(?:(?:please|hi|hello)[\s,]+)*"
@@ -75,3 +76,86 @@ def suggest_setup(text: str) -> dict[str, object]:
         topic = ""  # "make a forest plot" describes the work, not the project
     title = topic[:1].upper() + topic[1:]
     return {"kind": kind, "framework": "cocopop" if single else "pico", "title": title[:200], "elements": elements}
+
+
+_NUMBER = r"(?:\d+|one|two|three|four|six|twelve)"
+_TIME = re.compile(rf"\b(?:within|after|at|over|for)\s+(?!(?:the\s+)?(?:last|past))({_NUMBER}[\s-](?:day|week|month|year)s?)\b(?!\s+(?:old|of age|and older|or older))", re.I)
+_DESIGN = re.compile(r"\b(?:(?:only\s+)?(randomi[sz]ed(?:\s+(?:controlled|clinical))?\s+(?:trials?|studies)|rcts?|cohort studies|case-control studies|observational studies|cross-sectional studies))\b", re.I)
+_TYPES = (
+    ("pcc", r"\bscoping\b|\bwhat is known about\b"),
+    ("pird", r"\bsensitivity\b|\bspecificity\b|\b(?:diagnostic|test) accuracy\b|\bhow accurate\b|\baccuracy of\b"),
+    ("pico_qual", r"\bexperiences?\b|\bperceptions?\b|\battitudes?\b|\bviews of\b|\bbarriers\b|\bqualitative\b|\blived\b"),
+)
+_LATER = (
+    ("pfo", r"\bpredict\w*\b|\bprognos\w+\b"),
+    ("peco", r"\brisk factors?\b|\bassociat\w+\b|\bexpos\w+\b|\blinked (?:to|with)\b|\bcauses?\b|\brisk of\b"),
+    ("cocopop", r"\b(?:sero)?prevalence\b|\bincidence\b|\bproportion of\b|\bburden of\b|\bfrequency of\b|\brates? of\b|\bhow (?:common|many|frequent|often)\b"),
+)
+_COMPARES = re.compile(r"\beffects?\b|\befficacy\b|\beffective\w*\b|\bversus\b|\bvs\b|\bcompared? (?:with|to)\b|\btreat(?:s|ing|ment)?\b|\b(?:does|do|can|will)\b.*\b(?:help|improve|reduce|increase|prevent|work|lower|affect)", re.I)
+_OPEN = re.compile(r"^(?:any\b|all\b|at any\b|every(?:one|where)\b|anywhere\b|worldwide\b|not sure\b|no limit\b|(?:it )?doesn.?t matter\b|does not matter\b|don.?t know\b)", re.I)
+
+
+def find_framework(text: str, guess: str) -> str:
+    """The type of question from plain rules, because small models get it wrong and everything hangs on it.
+
+    `guess` is the AI's choice, used where the words do not settle it.
+    """
+    for name, pattern in _TYPES:
+        if re.search(pattern, text, re.I):
+            return name
+    compares = bool(_COMPARES.search(text))
+    if compares:  # "effect of smoking on cancer" is an exposure, which only the topic can tell
+        return "peco" if guess == "peco" else "pico"
+    return next((name for name, pattern in _LATER if re.search(pattern, text, re.I)), guess)
+
+
+def find_time(text: str) -> str:
+    return m[1].lower() if (m := _TIME.search(text)) else ""
+
+
+def find_design(text: str) -> str:
+    if not (m := _DESIGN.search(text)):
+        return ""
+    return "randomised controlled trials" if re.match(r"randomi|rct", m[1], re.I) else m[1].lower()
+
+
+def find_years(text: str) -> tuple[int | None, int | None]:
+    """Publication years: "the last 10 years", "since 2015", "2010 to 2020", "before 2000". The last mention counts."""
+    this, found = date.today().year, (None, None)
+    year = r"((?:19|20)\d\d)"
+    pattern = rf"\b(?:last|past) (\d+|five|ten|twenty) years\b|\b(?:from |between )?{year}\s*(?:to|-|–|and|until)\s*{year}\b|\b(since|from|after|before|until|up to)\s+{year}\b"
+    for m in re.finditer(pattern, text, re.I):
+        if m[1]:
+            found = (this - int({"five": 5, "ten": 10, "twenty": 20}.get(m[1].lower(), m[1])), None)
+        elif m[2]:
+            found = (min(int(m[2]), int(m[3])), max(int(m[2]), int(m[3])))
+        else:
+            word, y = m[4].lower(), int(m[5])
+            found = {"since": (y, None), "from": (y, None), "after": (y + 1, None), "before": (None, y - 1)}.get(word, (None, y))
+    return found if (found[0] or 1800) >= 1800 else (None, None)
+
+
+def find_wanted(text: str) -> list[str]:
+    """What to collect, from "I need age, BMI and dose from each paper"."""
+    m = re.search(r"\b(?:need|collect|extract|want|get|record)\s+(?:the\s+)?([^.?!\n]+?)(?:\s+(?:from|of|in) (?:each|every|the|all|these|my)\b[^.?!\n]*)?(?:[.?!\n]|$)", text, re.I)
+    if not m or re.match(r"(?:to|a|an|you)\b", m[1], re.I):
+        return []
+    return [p for p in (_clean(p) for p in re.split(r",|;|\s+and\s+", m[1])) if p and len(p.split()) <= 6][:60]
+
+
+def is_open(answer: str) -> bool:
+    """An answer that sets no limit."""
+    return bool(_OPEN.match(answer.strip()))
+
+
+def plain_terms(text: str) -> list[str]:
+    return [t for t in (_clean(p) for p in re.split(r",|;|\s+or\s+", text)) if t]
+
+
+def quick_name(text: str) -> str:
+    """A name until the AI finds a better one."""
+    topic = str(suggest_setup(text[:2000].split("\n")[0])["title"]) or _clean(text.split("\n")[0])
+    topic = re.split(r"[.?!;]\s|[.?!;]$", topic)[0].strip() or "New project"
+    if len(topic) > 60:
+        topic = topic[:60].rsplit(" ", 1)[0]
+    return topic[:1].upper() + topic[1:]

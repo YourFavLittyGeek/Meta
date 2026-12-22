@@ -82,6 +82,8 @@ def parse_openalex_work(
     source_obj = primary_loc.get("source") or {}
     journal = (source_obj.get("display_name") or "").strip() or None
 
+    biblio = work.get("biblio") or {}
+
     return RawRecord(
         run_id=run_id,
         project_id=project_id,
@@ -94,7 +96,10 @@ def parse_openalex_work(
         authors=authors,
         year=year,
         journal=journal,
-        raw_payload={"id": work.get("id"), "doi": doi, "source": "openalex"},
+        raw_payload={
+            "id": work.get("id"), "doi": doi, "source": "openalex", "volume": biblio.get("volume"), "issue": biblio.get("issue"),
+            "start_page": biblio.get("first_page"), "end_page": biblio.get("last_page"),
+        },
     )
 
 

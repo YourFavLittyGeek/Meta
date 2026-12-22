@@ -33,6 +33,9 @@ export function Sidebar({ area, inProject, onNew }: { area: string; inProject: b
   useEffect(() => {
     api.projects().then(setProjects, () => {}) // the page itself reports when DALIL is not running
     setOver(false)
+    const again = () => void api.projects().then(setProjects, () => {})
+    addEventListener('projects-changed', again)
+    return () => removeEventListener('projects-changed', again)
   }, [area])
   useEffect(() => {
     if (!over) return

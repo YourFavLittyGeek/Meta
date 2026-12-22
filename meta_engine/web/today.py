@@ -9,7 +9,7 @@ from starlette.requests import Request
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import autopilot
+from meta_engine.web import autopilot, planner
 from meta_engine.web.common import require_project
 
 
@@ -97,13 +97,15 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
     if job["running"]:
         items = []  # what is left changes until the AI is done
     else:
-        items = [(job["error"], f"auto/{state['step']}", True)] if job["error"] else []
+        items = [(job["error"], "chat" if job["kind"] == "chat" else f"auto/{state['step']}", True)] if job["error"] else []
         if state["duplicates"]:
             items.append((f"Check {_n(state['duplicates'], 'pair')} that may be the same study", "search", False))
         rows = _screening(state, auto) + _papers(state, auto, extra)
         analyses = list_analysis_history(db, pid)
         searched = bool(state["records"] or db.list_search_runs(pid))
-        if not searched and not extra and not analyses:
+        if planner.is_draft(db, pid):
+            rows = [("Finish the plan", "chat")]
+        elif not searched and not extra and not analyses:
             rows = [("Check the search and start it" if auto else "Start with a search or your PDFs", "auto/search" if auto else "search")]
         elif not state["records"] and not extra and not analyses:
             rows = [("The search found nothing. Change it", "auto/search" if auto else "search")]

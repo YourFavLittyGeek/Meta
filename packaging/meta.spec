@@ -7,7 +7,7 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 a = Analysis(
     ["launch.py"],
     pathex=[".."],
-    datas=[("../meta_engine/web/static", "meta_engine/web/static"), *copy_metadata("meta-engine")],
+    datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), *copy_metadata("meta-engine")],
     hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), "google.genai"],
     excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
 )

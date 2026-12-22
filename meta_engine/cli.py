@@ -18,7 +18,9 @@ from meta_engine.connectors.query_builder import build_query_translation
 from meta_engine.core.config import CloudLLMConsentError, ConnectorDisabledError, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.logging_utils import redact_secrets
+from meta_engine.core.frameworks import FRAMEWORKS
 from meta_engine.core.models import (
+    DATABASES,
     Criteria,
     PICO,
     Project,
@@ -130,7 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--i", default="", help="Intervention terms.")
     p_create.add_argument("--c", default="", help="Comparison terms.")
     p_create.add_argument("--o", default="", help="Outcome terms.")
-    p_create.add_argument("--framework", choices=["pico", "cocopop"], default="pico", help="cocopop: prevalence questions.")
+    p_create.add_argument("--framework", choices=list(FRAMEWORKS), default="pico", help="cocopop: prevalence questions.")
     p_create.add_argument("--condition", default="", help="Condition (cocopop).")
     p_create.add_argument("--context", default="", help="Context, e.g. country or setting (cocopop).")
     p_create.add_argument("--start-year", type=int, default=None)
@@ -163,7 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     # fetch
     p_fetch = sub.add_parser("fetch", help="Fetch records from configured API connectors.")
     p_fetch.add_argument("--project-id", required=True)
-    p_fetch.add_argument("--source", choices=[s.value for s in SourceDB], required=True)
+    p_fetch.add_argument("--source", choices=[s.value for s in DATABASES], required=True)
     p_fetch.add_argument("--query", default=None, help="Override generated Boolean query.")
     p_fetch.add_argument("--max-records", type=int, default=25)
 
@@ -459,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
                         db_name,
                         include_controlled_vocab=args.include_controlled_vocab,
                     ).model_dump()
-                    for db_name in SourceDB
+                    for db_name in DATABASES
                 }
                 _print_json(out_detailed)
             else:
@@ -469,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
                         db_name,
                         include_controlled_vocab=args.include_controlled_vocab,
                     ).translated_query
-                    for db_name in SourceDB
+                    for db_name in DATABASES
                 }
                 _print_json(out_plain)
             return 0

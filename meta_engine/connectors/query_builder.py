@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from pydantic import BaseModel, Field
 
-from meta_engine.core.models import PICO, SourceDB
+from meta_engine.core.frameworks import FRAMEWORKS
+from meta_engine.core.models import DATABASES, PICO, SourceDB
 
 _BOOLEAN_OPS = {"AND", "OR", "NOT"}
 
@@ -235,16 +236,10 @@ def validate_query_syntax(query: str) -> QueryValidationResult:
 def _pico_groups(pico: PICO) -> list[list[str]]:
     """Collect non-empty concept groups from the question.
 
-    Prevalence searches use condition and population only: context (place, setting) is
-    often missing from abstracts, so requiring it would lose eligible studies.
+    Only the parts that abstracts reliably name are searched. The place, the comparison
+    and the time are often missing there, so requiring them would lose eligible studies.
     """
-    raw_fields = [pico.condition, pico.population, pico.study_design] if pico.framework == "cocopop" else [
-        pico.population,
-        pico.intervention,
-        pico.comparison,
-        pico.outcome,
-        pico.study_design,
-    ]
+    raw_fields = [getattr(pico, name) for name in FRAMEWORKS[pico.framework]["searched"]]
     groups: list[list[str]] = []
     for field in raw_fields:
         terms = _split_terms(field)
@@ -254,7 +249,7 @@ def _pico_groups(pico: PICO) -> list[list[str]]:
 
 
 def _pico_summary(pico: PICO) -> str:
-    if pico.framework == "cocopop":
+    if pico.framework != "pico":
         return " | ".join(f"{name}={value}" for name, value in pico.elements() if value.strip())
     parts = [
         f"P={pico.population}" if pico.population.strip() else "",
@@ -460,4 +455,4 @@ def translate_raw_query(query: str, source_db: SourceDB | str) -> QueryTranslati
 
 def build_all_queries(pico: PICO, *, include_controlled_vocab: bool = True) -> dict[SourceDB, str]:
     """Generate Boolean queries for all 5 supported databases."""
-    return {db: build_query(pico, db, include_controlled_vocab=include_controlled_vocab) for db in SourceDB}
+    return {db: build_query(pico, db, include_controlled_vocab=include_controlled_vocab) for db in DATABASES}

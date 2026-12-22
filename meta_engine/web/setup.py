@@ -19,8 +19,9 @@ from meta_engine.connectors.query_builder import build_query_translation, transl
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.core.frameworks import FIELDS, FRAMEWORKS, fields_of
 from meta_engine.core.logging_utils import redact_secrets
-from meta_engine.core.models import PICO, Criteria, Criterion, Project, RawRecord, SearchMethod, SourceDB
+from meta_engine.core.models import DATABASES, PICO, Criteria, Criterion, Project, RawRecord, SearchMethod, SourceDB
 from meta_engine.core.services import create_project_with_protocol, update_project_protocol
 from meta_engine.pipeline.deduplicator import (
     confirm_duplicate_pair,
@@ -59,10 +60,10 @@ def _year(value: Any, name: str) -> int | None:
 
 def _question(body: Any, base: PICO) -> PICO:
     framework = body.get("framework")
-    if framework not in ("pico", "cocopop"):
+    if framework not in FRAMEWORKS:
         raise ValueError("Choose the type of question.")
     given = body.get("elements") or {}
-    names = ("condition", "context", "population") if framework == "cocopop" else ("population", "intervention", "comparison", "outcome")
+    names = fields_of(framework)
     start, end = _year(body.get("start_year"), "The first year"), _year(body.get("end_year"), "The last year")
     if start and end and start > end:
         raise ValueError("The first year is after the last year.")
@@ -109,7 +110,7 @@ def get_protocol(db: Database, request: Request, body: Any) -> Any:
     return {
         "question": project.research_question,
         "framework": pico.framework,
-        "elements": {n: getattr(pico, n) for n in ("condition", "context", "population", "intervention", "comparison", "outcome")},
+        "elements": {n: getattr(pico, n) for n in FIELDS},
         "start_year": pico.start_year,
         "end_year": pico.end_year,
         "inclusion": [{"code": c.code, "text": c.description} for c in project.criteria.inclusion],
@@ -149,7 +150,7 @@ def _pending_pairs(db: Database, project: Project) -> dict[str, Any]:
 
 def _in_place(pico: PICO, source: SourceDB, query: str) -> str | None:
     """The search limited to papers naming the place. It finds fewer papers, so it is offered as a choice."""
-    places = [p.replace('"', "").strip() for p in pico.context.split(",") if p.strip()] if pico.framework == "cocopop" else []
+    places = [p.replace('"', "").strip() for p in pico.context.split(",") if p.strip()] if "context" in fields_of(pico.framework) else []
     if not places or not query or source not in (SourceDB.PUBMED, SourceDB.OPENALEX):
         return None
     # Authors' addresses often name the country when the abstract does not
@@ -167,7 +168,7 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
     if len(records) > len(db.list_dedup_log(project.project_id)):
         deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
     return {
-        "place": project.pico.context if project.pico.framework == "cocopop" else "",
+        "place": project.pico.context if "context" in fields_of(project.pico.framework) else "",
         "sources": [
             {
                 "id": s.value,
@@ -177,7 +178,7 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
                 "in_place": _in_place(project.pico, s, build_query_translation(project.pico, s, include_controlled_vocab=False).translated_query),
                 "last_query": next((r.query_string for r in reversed(runs) if r.source_db == s and r.method == SearchMethod.API), None),
             }
-            for s in SourceDB
+            for s in DATABASES
         ],
         "runs": [
             {
@@ -223,8 +224,8 @@ def import_file(db: Database, request: Request, body: bytes) -> Any:
     project = require_project(db, request.path_params["pid"])
     name = Path(request.query_params.get("name", "").replace("\\", "/")).name
     source = SourceDB(request.query_params.get("source"))
-    if Path(name).suffix.lower() not in (".ris", ".nbib", ".csv", ".xlsx"):
-        raise ValueError("Choose a .ris, .nbib, .csv or .xlsx file.")
+    if Path(name).suffix.lower() not in (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw", ".csv", ".xlsx"):
+        raise ValueError("Choose a RIS, BibTeX, EndNote, NBIB, CSV or Excel file.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / name
         path.write_bytes(body)

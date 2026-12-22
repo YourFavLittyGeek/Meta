@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Project } from './api'
+import { Composer } from './Composer'
 
 export interface Turn {
   role: 'user' | 'assistant' | 'event'
@@ -29,12 +30,13 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const list = useRef<HTMLUListElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
-    const box = list.current
-    const last = box?.lastElementChild as HTMLElement | null
-    if (!box || !last) return
+    const talk = list.current
+    const last = talk?.lastElementChild as HTMLElement | null
+    if (!talk || !last) return
     // A new answer is read from its first line; anything else shows the end
-    box.scrollTop = turns.at(-1)?.role === 'assistant' && !busy ? last.offsetTop - box.offsetTop : box.scrollHeight
+    talk.scrollTop = turns.at(-1)?.role === 'assistant' && !busy ? last.offsetTop - talk.offsetTop : talk.scrollHeight
   }, [turns.length, busy])
 
   const send = async (question: string, consent: boolean) => {
@@ -111,7 +113,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
   return (
     <section className="assistant" aria-label="Assistant">
       <div className="assistant-head">
-        <h2>Assistant</h2>
+        <h2 className="grow">Ask about this project</h2>
         {turns.length > 0 && !busy && <button className="link" onClick={() => { setTurns([]); setError('') }}>Clear</button>}
       </div>
       {turns.length > 0 && (
@@ -149,20 +151,8 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
         </div>
       ) : (
         <>
-          {!turns.length && <div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div>}
-          <form onSubmit={(e) => { e.preventDefault(); start(text) }}>
-            <textarea
-              rows={2} aria-label="Ask the assistant" placeholder="Ask about this project" value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  start(text)
-                }
-              }}
-            />
-            <button disabled={busy || !text.trim()}>Ask</button>
-          </form>
+          {!turns.length && <><p className="muted">It knows your question, rules, searches and papers. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
+          <Composer box={box} text={text} onText={setText} onSend={() => start(text)} disabled={busy} label="Ask the assistant" placeholder="Ask about this project" />
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}

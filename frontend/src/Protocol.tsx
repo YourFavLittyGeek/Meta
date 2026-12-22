@@ -29,7 +29,7 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
           <form className="setup" onSubmit={(e) => { e.preventDefault(); api.saveProtocol(project.id, { ...draft, note }).then((p) => { show(p); void reload() }, (x) => setError(message(x))) }}>
             <h2>Protocol</h2>
             <label>Research question<textarea rows={2} value={draft.question} onChange={(e) => setDraft({ ...draft, question: e.target.value })} /></label>
-            <SetupForm value={draft} full onChange={(next) => setDraft({ ...draft, ...next })} />
+            <SetupForm value={draft} onChange={(next) => setDraft({ ...draft, ...next })} />
             {changed && (
               <div className="ask">
                 {project.has_records && <p>Your searches and screening decisions stay as they are. If this change affects them, run the search again and recheck the records.</p>}

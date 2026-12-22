@@ -21,6 +21,7 @@ from meta_engine.connectors.query_builder import build_query_translation, transl
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.core.frameworks import fields_of
 from meta_engine.core.logging_utils import redact_secrets
 from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
@@ -86,7 +87,7 @@ Actions, with the fields each one needs:
 
 
 def _elements(project: Project) -> tuple[str, ...]:
-    return ("condition", "population", "context") if project.pico.framework == "cocopop" else ("population", "intervention", "comparison", "outcome")
+    return fields_of(project.pico.framework)
 
 
 def _facts(db: Database, request: Request, project: Project, info: dict[str, Any], body: Any) -> str:

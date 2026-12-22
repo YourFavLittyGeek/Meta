@@ -81,10 +81,15 @@ export interface Project {
   id: string
   title: string
   criteria: { inclusion: Criterion[]; exclusion: Criterion[] }
-  elements: { name: string; value: string }[]
+  framework: string
+  elements: { name: string; letter: string; value: string }[]
+  keywords: Keywords
   has_records: boolean
   automatic: boolean
-  stages: { name: string; info: string }[]
+  /** The plan is still being talked about */
+  draft: boolean
+  planned: boolean
+  stages: { name: string; info: string; done: boolean }[]
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
@@ -92,11 +97,48 @@ export interface Project {
   ai: { name: string; local: boolean; ready: boolean }
 }
 
-export type Kind = 'review' | 'extraction' | 'analysis'
-export type Framework = 'pico' | 'cocopop'
+export interface Keywords {
+  include: string[]
+  exclude: string[]
+}
+
+export interface Plan {
+  goal: 'review' | 'extraction' | 'analysis'
+  framework: string
+  elements: Record<string, string>
+  said: Record<string, { text: string; terms: string }>
+  start_year: number | null
+  end_year: number | null
+  inclusion: { text: string }[]
+  exclusion: { text: string }[]
+  outcomes: { name: string; type: string }[]
+  variables: AutoVariable[]
+}
+
+export interface SentencePart {
+  text: string
+  field?: string
+  letter?: string
+  missing?: string
+}
+
+export interface ChatState {
+  title: string
+  draft: boolean
+  messages: { role: 'user' | 'assistant'; text: string; changes?: string[] }[]
+  questions: { about: string; ask: string; options: string[] }[]
+  plan: Plan | null
+  sentence: SentencePart[]
+  framework: string | null
+  parts: Record<string, string> | null
+  working: boolean
+  /** The last message has no answer and nothing is working on it */
+  stuck: boolean
+  error: string
+}
 
 export interface Setup {
-  framework: Framework
+  framework: string
   question: string
   elements: Record<string, string>
   start_year: string | number | null
@@ -275,13 +317,6 @@ export interface AutoVariable {
   options: string
 }
 
-export interface AutoPlan {
-  title: string
-  setup: Setup
-  outcomes: { name: string; type: string }[]
-  variables: AutoVariable[]
-}
-
 export interface AutoPaper {
   id: string
   key: string | null
@@ -349,16 +384,17 @@ const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 const shown = (result: string | null) => (result ? `?result=${result}` : '')
 
 export const api = {
-  suggest: (text: string) =>
-    post<{ kind: Kind; framework: Framework; title: string; elements: Record<string, string> }>('/api/suggest', { text }),
-  create: (body: object) => post<{ id: string }>('/api/projects', body),
+  startChat: (text: string, consent: boolean) => post<{ id: string }>('/api/chats', { text, consent }),
+  chat: (pid: string) => request<ChatState>(`${project(pid)}/chat`),
+  sendChat: (pid: string, body: object) => post<ChatState>(`${project(pid)}/chat`, body),
+  confirmChat: (pid: string, plan: Plan, name: string) => post<{ view: string }>(`${project(pid)}/chat/confirm`, { plan, name }),
+  changeKeyword: (pid: string, side: keyof Keywords, word: string, on: boolean) => post<Keywords>(`${project(pid)}/keywords`, { side, word, on }),
+  citations: (pid: string) => request<Record<'final' | 'screened' | 'all', number>>(`${project(pid)}/citations`),
+  citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
-  understand: (text: string, consent: boolean) =>
-    post<{ reply?: string; start?: { kind: Kind; framework: Framework; title: string; elements: Record<string, string> }; plan?: AutoPlan }>('/api/auto/understand', { text, consent }),
   checkConnection: () => post<Connection>('/api/connection', {}),
-  autoCreate: (body: object) => post<{ id: string }>('/api/auto/projects', body),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
   autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
@@ -434,7 +470,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',

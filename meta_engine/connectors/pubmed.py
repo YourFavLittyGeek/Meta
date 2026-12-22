@@ -128,7 +128,11 @@ def parse_efetch_xml(
                 authors=authors,
                 year=year,
                 journal=journal,
-                raw_payload={"pmid": pmid, "doi": doi, "source": "pubmed_efetch"},
+                raw_payload={
+                    "pmid": pmid, "doi": doi, "source": "pubmed_efetch",
+                    "volume": _inner_text(article.find(".//JournalIssue/Volume")), "issue": _inner_text(article.find(".//JournalIssue/Issue")),
+                    "pages": _inner_text(article.find(".//Pagination/MedlinePgn")),
+                },
             )
         )
 

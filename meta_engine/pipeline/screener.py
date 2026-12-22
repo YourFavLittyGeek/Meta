@@ -941,7 +941,7 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         "You are performing PRISMA 2020 Title & Abstract screening for a systematic review.\n\n"
         f"Review Title: {project.title}\n"
         f"Research Question: {project.research_question}\n\n"
-        f"{'PICO' if pico.framework == 'pico' else 'Prevalence (CoCoPop)'} Protocol:\n"
+        f"{pico.framework_name} Protocol:\n"
         + "".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements())
         + "\n"
         f"Inclusion Criteria:\n{inc_rules}\n\n"

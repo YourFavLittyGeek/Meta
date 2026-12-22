@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Criterion, StudyRecord, Verdict } from './api'
+import { Verdicts } from './Evidence'
 
 const DECISION = { include: 'Included', exclude: 'Excluded', uncertain: 'Unsure', conflict: 'Disagreement' }
 
@@ -50,7 +51,7 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
           <li key={r.id}>
             <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
               <span className="record-title">{r.title || 'Untitled'}</span>
-              <span className="muted">{[r.year, status(r)].filter(Boolean).join(' · ')}</span>
+              <span className="muted">{r.decision && <i className="mini" data-verdict={r.decision} />}{[r.year, status(r)].filter(Boolean).join(' · ')}</span>
             </button>
           </li>
         ))}
@@ -70,28 +71,6 @@ export function Citation({ record: r }: { record: StudyRecord }) {
         {r.pmid && <a href={`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(r.pmid)}/`} target="_blank" rel="noreferrer">Open in PubMed</a>}
       </p>
     </div>
-  )
-}
-
-/** AI suggestions stay hidden until asked for, so that they don't steer the first judgement. */
-export function Suggestion({ record: r }: { record: StudyRecord }) {
-  if (!r.ai) return null
-  return (
-    <details key={r.id}>
-      <summary>Show the AI suggestion</summary>
-      <p>{{ include: 'Include', exclude: 'Exclude', uncertain: 'Unsure' }[r.ai.decision]}{r.ai.reason && ` (${r.ai.reason})`}{r.ai.why && `. ${r.ai.why}`}</p>
-      {r.ai.quote && <blockquote>{r.ai.quote}</blockquote>}
-    </details>
-  )
-}
-
-export function Criteria({ title, items }: { title: string; items: Criterion[] }) {
-  if (!items.length) return null
-  return (
-    <section>
-      <h2>{title}</h2>
-      <ul className="criteria">{items.map((c) => <li key={c.code}><b>{c.code}</b> {c.text}</li>)}</ul>
-    </section>
   )
 }
 
@@ -144,16 +123,14 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
       {record.decision === 'conflict' && <p className="warn">Reviewers disagree on this record. Settle it in the original app.</p>}
       {record.final && record.decision !== 'conflict' && <p className="muted">A final decision was recorded in the original app, so a new one here won't change the result.</p>}
       <div className="row">
-        <button className="choice" disabled={!!blocked} aria-pressed={pressed('include')} onClick={() => void decide('include')}>Include <kbd>I</kbd></button>
-        <button className="choice" disabled={!!blocked} aria-pressed={pressed('uncertain')} onClick={() => void decide('uncertain')}>Unsure <kbd>U</kbd></button>
-        {!needReason && <button className="choice" disabled={!!blocked} aria-pressed={pressed('exclude')} onClick={() => void decide('exclude')}>Exclude <kbd>E</kbd></button>}
+        <Verdicts keys label="Decision" value={record.decision} disabled={!!blocked} only={needReason ? ['include', 'uncertain'] : undefined} onChoose={(v) => void decide(v)} />
         {onBack && <button className="link" onClick={onBack}>Back to the last one <kbd>B</kbd></button>}
       </div>
       {exclusion.length > 0 && (
         <div className="reasons">
           <span className="muted">Exclude because:</span>
           {exclusion.map((c, i) => (
-            <button key={c.code} disabled={!!blocked} aria-pressed={pressed('exclude', c.code)} onClick={() => void decide('exclude', c.code)}>
+            <button key={c.code} data-verdict="exclude" disabled={!!blocked} aria-pressed={pressed('exclude', c.code)} onClick={() => void decide('exclude', c.code)}>
               {i < 9 && <kbd>{i + 1}</kbd>}<span>{c.text}</span>
             </button>
           ))}

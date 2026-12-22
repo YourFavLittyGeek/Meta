@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
-import { Citation, Criteria, Decide, decisionText, nextOpen, RecordList, Suggestion } from './Records'
+import { Marked, Why } from './Evidence'
+import { Citation, Decide, decisionText, nextOpen, RecordList } from './Records'
+import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
+const BLIND = 'screen-blind'
 const todo = (r: StudyRecord) => r.decision === null
 
 export function Screen({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
   const [records, setRecords] = useState<StudyRecord[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
+  const [blind, setBlind] = useState(recall(BLIND) === '1')
+  const words = project.keywords
   const timer = useRef(0)
 
   useEffect(() => {
@@ -34,10 +39,11 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
         {records && !total && <div className="blank"><h2>Nothing to screen yet</h2><p>Records appear here once you have searched.</p><a className="button primary" href={`#/p/${project.id}/search`}>Search</a></div>}
         {record && (
           <article className="abstract" key={record.id}>
-            <h2>{record.title || 'Untitled'}</h2>
+            <h2><Marked text={record.title || 'Untitled'} words={words} /></h2>
             <Citation record={record} />
-            {record.abstract ? record.abstract.split(/\n+/).map((p, i) => <p key={i}>{p}</p>) : <p className="warn">This record has no abstract. If the title isn't enough to exclude it, include it and decide from the full text.</p>}
-            <Suggestion record={record} />
+            {record.abstract ? record.abstract.split(/\n+/).map((p, i) => <p key={i}><Marked text={p} words={words} /></p>) : <p className="warn">This record has no abstract. If the title isn't enough to exclude it, include it and decide from the full text.</p>}
+            <Why record={record} rules={project.criteria.exclusion} words={words} ai={!blind || record.decision !== null} />
+            {record.ai && record.decision === null && <label className="confirm muted"><input type="checkbox" checked={blind} onChange={(e) => { setBlind(e.target.checked); remember(BLIND, e.target.checked ? '1' : '') }} />Hide what the AI says until I have decided</label>}
             <Decide
               record={record}
               exclusion={project.criteria.exclusion}
@@ -71,7 +77,6 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
             {done === total && <a className="button next" href={`#/p/${project.id}/fulltext`}>Next: review full texts</a>}
           </section>
         )}
-        <Criteria title="Include if" items={project.criteria.inclusion} />
         {panel}
       </aside>
     </div>

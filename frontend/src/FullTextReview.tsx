@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api, message, type FullText } from './api'
-import { Citation, Criteria, Decide, decisionText, nextOpen, RecordList } from './Records'
+import { Why } from './Evidence'
+import { Citation, Decide, decisionText, nextOpen, RecordList } from './Records'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -50,6 +51,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
               <h2>{record.title || 'Untitled'}</h2>
               <Citation record={record} />
             </div>
+            {record.decision && <Why record={record} rules={project.criteria.exclusion} words={project.keywords} ai />}
             {record.retrieval === 'retrieved' ? (
               <Decide
                 record={record}
@@ -90,7 +92,6 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
           </section>
         )}
         {records?.some((r) => todo(r) && !r.has_pdf) && <a className="button next" href={`#/p/${project.id}/pdfs`}>Add many PDFs at once</a>}
-        <Criteria title="Include if" items={project.criteria.inclusion} />
         {panel}
       </aside>
     </div>

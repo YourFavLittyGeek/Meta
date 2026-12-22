@@ -23,7 +23,7 @@ function App() {
   const [fresh, setFresh] = useState(0)
   return (
     <div className="shell">
-      <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p'} onNew={() => setFresh((n) => n + 1)} />
+      <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p' && !!view && view !== 'chat'} onNew={() => setFresh((n) => n + 1)} />
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
         : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : <Home key={fresh} />}
     </div>

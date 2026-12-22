@@ -7,7 +7,9 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from meta_engine.core.frameworks import FRAMEWORKS
 
 
 def utc_now_iso() -> str:
@@ -28,6 +30,11 @@ class SourceDB(str, Enum):
     SCOPUS = "scopus"
     WOS = "wos"
     EMBASE = "embase"
+    LIBRARY = "library"  # a Zotero, EndNote or Mendeley library, which mixes databases
+
+
+# The ones that can be searched
+DATABASES = tuple(s for s in SourceDB if s != SourceDB.LIBRARY)
 
 
 class SearchMethod(str, Enum):
@@ -38,6 +45,8 @@ class SearchMethod(str, Enum):
     NBIB = "nbib"
     CSV = "csv"
     XLSX = "xlsx"
+    BIB = "bib"
+    ENDNOTE = "endnote"
 
 
 class StudyStatus(str, Enum):
@@ -128,31 +137,42 @@ class ReportStudyRelationship(str, Enum):
 
 
 class PICO(BaseModel):
-    """Structured review question: PICO, or CoCoPop (condition, context, population) for prevalence."""
+    """Structured review question in one of the frameworks of `frameworks.py`, such as PICO, PICOT or CoCoPop."""
 
     model_config = ConfigDict(extra="ignore")
 
-    framework: Literal["pico", "cocopop"] = "pico"
+    framework: str = "pico"
     condition: str = ""
     context: str = ""
     population: str = ""
     intervention: str = ""
     comparison: str = ""
     outcome: str = ""
+    time: str = ""
     study_design: str = ""
+    research_type: str = ""
     start_year: int | None = None
     end_year: int | None = None
 
+    @field_validator("framework")
+    @classmethod
+    def _known_framework(cls, value: str) -> str:
+        if value not in FRAMEWORKS:
+            raise ValueError(f"Unknown framework: {value}")
+        return value
+
+    @property
+    def framework_name(self) -> str:
+        return str(FRAMEWORKS[self.framework]["name"])
+
+    @property
+    def one_group(self) -> bool:
+        """The question is about one group, not a comparison."""
+        return bool(FRAMEWORKS[self.framework]["single"])
+
     def elements(self) -> list[tuple[str, str]]:
         """Labelled question elements for the chosen framework, in reading order."""
-        if self.framework == "cocopop":
-            return [("Condition", self.condition), ("Context", self.context), ("Population", self.population)]
-        return [
-            ("Population", self.population),
-            ("Intervention", self.intervention),
-            ("Comparison", self.comparison),
-            ("Outcome", self.outcome),
-        ]
+        return [(e["label"], getattr(self, e["field"])) for e in FRAMEWORKS[self.framework]["elements"]]
 
 
 class Criterion(BaseModel):

@@ -19,13 +19,13 @@ from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import RawRecord, SearchRun
 from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.web import autopilot
+from meta_engine.web import autopilot, planner
 from meta_engine.web.server import create_app
 from tests.test_phase11_fulltext_dataset import _pdf
 
 QUOTE = "Hypertension was present in 12 of 100 adults."
 PLAN = {
-    "title": "Hypertension in Egypt", "condition": ["hypertension", "high blood pressure"], "population": [], "context": ["Egypt"],
+    "condition": ["hypertension", "high blood pressure"], "population": [], "context": ["Egypt"],
     "rest": {
     "include_if": ["Reports a prevalence"], "exclude_if": ["Review"],
     "outcomes": [{"asked": ["number with hypertension"], "name": "hypertension", "type": "proportion"}],
@@ -35,6 +35,10 @@ PLAN = {
     ],
     },
 }
+TALK = {
+    "has_topic": True, "already_has": "nothing", "already_has_words": "", "name": "Hypertension in Egypt", "kind": "how common", "who": "", "what": "",
+    "compared_with": "", "result": "htn", "place": "Egypt", "wanted": ["country"], "questions": [], "reply": "You want to know how common it is.",
+}
 
 
 class FakeAi:
@@ -42,16 +46,20 @@ class FakeAi:
     model = "fake"
     prompts: list[str] = []
     fail: list[Exception] = []
-    understood: dict = {}
+    talk: dict = TALK
+    plan: dict = PLAN
+    change: dict = {}
 
     def generate_json(self, prompt, schema) -> str:
         self.prompts.append(prompt)
         if self.fail:
             raise self.fail.pop(0)
-        if schema is autopilot._Understood:
-            return json.dumps(self.understood)
-        if schema is autopilot.OneGroupPlan:
-            return json.dumps(PLAN)
+        if schema is planner._Talk:
+            return json.dumps(self.talk)
+        if schema is planner._Change:
+            return json.dumps(self.change)
+        if schema.__name__ == "PlanAnswer":
+            return json.dumps({k: v for k, v in self.plan.items() if k in schema.model_fields})
         ids = re.findall(r"STUDY_ID: (\S+)\nTitle: (.*)", prompt)
         if ids:
             return json.dumps({"decisions": [
@@ -113,50 +121,28 @@ def _done(client, base):
     raise AssertionError("still running")
 
 
+def _chat(client, base):
+    for _ in range(400):
+        chat = client.get(f"{base}/chat").json()
+        if not chat["working"]:
+            return chat
+        time.sleep(0.02)
+    raise AssertionError("still working")
+
+
 def _project(client) -> str:
-    plan = client.post("/api/auto/plan", json={"text": "Prevalence of htn", "variables": "country", "consent": True}).json()
-    made = client.post("/api/auto/projects", json={"title": plan["title"], **plan["setup"], "outcomes": plan["outcomes"], "variables": plan["variables"]})
+    made = client.post("/api/chats", json={"text": "Prevalence of htn in Egypt. I need country", "consent": True})
     assert made.status_code == 200, made.text
-    return f"/api/projects/{made.json()['id']}"
+    base = f"/api/projects/{made.json()['id']}"
+    assert _chat(client, base)["questions"]
+    client.post(f"{base}/chat", json={"skip": True, "consent": True})
+    assert _chat(client, base)["plan"]
+    done = client.post(f"{base}/chat/confirm", json={"name": "R"})
+    assert done.json() == {"view": "auto"}, done.text
+    return base
 
 
 SEARCH = {"what": "search", "consent": True, "searches": [{"source": "pubmed", "query": "hypertension", "limit": 50}]}
-
-
-def test_plan_keeps_everything_asked_for_and_saves_nothing(auto) -> None:
-    client, ai, _ = auto
-    ask = {"text": "Prevalence of hypertension in Egypt", "variables": "number with hypertension, Country\n- mean age (years, all adults); design"}
-    refused = client.post("/api/auto/plan", json=ask)
-    assert refused.status_code == 400 and ai.prompts == []  # not without consent
-    plan = client.post("/api/auto/plan", json={**ask, "consent": True}).json()
-    assert plan["setup"]["elements"]["condition"] == "hypertension, high blood pressure"
-    assert plan["setup"]["framework"] == "cocopop"
-    assert plan["outcomes"] == [{"name": "Hypertension", "type": "proportion"}]
-    # The AI forgot the age, so it is added as it was typed
-    assert [v["name"] for v in plan["variables"]] == ["Country", "Design", "mean age (years, all adults)"]
-    assert client.get("/api/projects").json() == []
-
-
-def test_one_box_for_question_and_variables(auto) -> None:
-    client, ai = auto[0], next(v for v in auto if isinstance(v, FakeAi)) if isinstance(auto, tuple) else auto
-    text = "Prevalence of hypertension in Egypt. I need country, design and the mean age"
-    ai.understood = {"has_topic": True, "already_has": "papers", "already_has_words": "I have the papers", "question": "Prevalence of hypertension in Egypt", "wanted": ["country", "design", "mean age", "smoking status"], "reply": ""}
-    assert client.post("/api/auto/understand", json={"text": text}).status_code == 400  # nothing is sent before the person agrees
-    names = [v["name"].lower() for v in client.post("/api/auto/understand", json={"text": text, "consent": True}).json()["plan"]["variables"]]
-    assert {"country", "design", "mean age"} <= set(names) and "smoking status" not in names
-
-    ai.understood = {"has_topic": False, "already_has": "nothing", "already_has_words": "", "question": "", "wanted": [], "reply": "Which condition?"}
-    assert client.post("/api/auto/understand", json={"text": "hello", "consent": True}).json() == {"reply": "Which condition?"}
-    ai.understood = {"has_topic": True, "already_has": "papers", "already_has_words": "I have 12 papers", "question": "stroke", "wanted": [], "reply": ""}
-    assert client.post("/api/auto/understand", json={"text": "I have 12 papers on stroke", "consent": True}).json()["start"]["kind"] == "extraction"
-    assert client.get("/api/projects").json() in ([], {"projects": []})
-
-
-def test_a_bad_plan_saves_nothing(auto) -> None:
-    client, *_ = auto
-    body = {"title": "T", "framework": "cocopop", "elements": {}, "outcomes": [{"name": "x", "type": "proportion"}], "variables": [{"name": "D", "type": "choice", "options": "one"}]}
-    assert "two choices" in client.post("/api/auto/projects", json=body).json()["error"]
-    assert client.get("/api/projects").json() == []
 
 
 def test_the_whole_way(auto) -> None:

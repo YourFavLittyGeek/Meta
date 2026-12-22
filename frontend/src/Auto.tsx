@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, type AutoTable, type SearchData, type StudyRecord, type Verdict } from './api'
+import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, type AutoTable, type SearchData, type Project, type StudyRecord, type Verdict } from './api'
+import { Marked, Verdicts, Why } from './Evidence'
+import { ExportCitations } from './Export'
 import { checkKey, KnownPapers, type Checked } from './Known'
+import { Check } from './Panel'
 import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
 import { Upload } from './Upload'
@@ -75,12 +78,16 @@ export function Auto(props: ViewProps) {
         <div className="setup wide">
           <nav aria-label="Automatic steps">
             <ol className="steps">
-              {STEPS.map(([id, name], i) => (
-                <li key={id}>
-                  {i <= reached || (id === 'papers' && state?.papers.length) || (id === 'table' && state?.papers.some((p) => p.decision === 'include'))
-                    ? <a href={`#/p/${pid}/auto/${id}`} aria-current={shown === id ? 'step' : undefined}>{i + 1}. {name}</a> : <span>{i + 1}. {name}</span>}
-                </li>
-              ))}
+              {STEPS.map(([id, name], i) => {
+                const done = i < reached
+                const inside = <><span className="dot">{done ? <Check /> : i + 1}</span>{name}</>
+                return (
+                  <li key={id} data-done={done || undefined}>
+                    {i <= reached || (id === 'papers' && state?.papers.length) || (id === 'table' && state?.papers.some((p) => p.decision === 'include'))
+                      ? <a href={`#/p/${pid}/auto/${id}`} aria-current={shown === id ? 'step' : undefined}>{inside}</a> : <span>{inside}</span>}
+                  </li>
+                )
+              })}
             </ol>
           </nav>
           {!project.ai.ready && <p className="warn">Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p>}
@@ -198,7 +205,7 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
         return (
           <section key={id}>
             <h3>{name} ({rows.length})</h3>
-            <ul className="options">{rows.map((r) => <Row key={r.id} record={r} rules={project.criteria.exclusion} choice={choice(r)} onChoose={(v) => setChanges({ ...changes, [r.id]: v })} />)}</ul>
+            <ul className="options">{rows.map((r) => <Row key={r.id} record={r} project={project} choice={choice(r)} onChoose={(v) => setChanges({ ...changes, [r.id]: v })} />)}</ul>
           </section>
         )
       })}
@@ -214,21 +221,17 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
   )
 }
 
-function Row({ record: r, rules, choice, onChoose }: { record: StudyRecord; rules: { code: string; text: string }[]; choice: Verdict | undefined; onChoose: (v: Verdict) => void }) {
-  const rule = r.ai?.decision === 'exclude' && rules.find((c) => c.code === r.ai?.reason)?.text
+function Row({ record: r, project, choice, onChoose }: { record: StudyRecord; project: Project; choice: Verdict | undefined; onChoose: (v: Verdict) => void }) {
+  const words = project.keywords
   return (
     <li>
       <div>
-        <strong>{r.title || 'Untitled'}</strong>
+        <strong><Marked text={r.title || 'Untitled'} words={words} /></strong>
         <p className="muted">{[r.authors[0], r.journal, r.year].filter(Boolean).join(', ')}</p>
-        {(rule || r.ai?.why) && <p className="reason">{[rule, r.ai?.why].filter(Boolean).join('. ')}</p>}
-        {r.abstract ? <details><summary>Abstract</summary><p>{r.abstract}</p></details> : <p className="muted">No abstract</p>}
+        {r.abstract ? <details><summary>Abstract</summary><p><Marked text={r.abstract} words={words} /></p></details> : <p className="muted">No abstract</p>}
       </div>
-      <div className="row" role="group" aria-label={`Decision for ${r.title}`}>
-        {(['include', 'uncertain', 'exclude'] as const).map((v) => (
-          <button key={v} aria-pressed={choice === v} onClick={() => onChoose(v)}>{{ include: 'Include', uncertain: 'Unsure', exclude: 'Exclude' }[v]}</button>
-        ))}
-      </div>
+      <Why record={r} rules={project.criteria.exclusion} words={words} ai choice={choice} />
+      <Verdicts label={`Decision for ${r.title}`} value={choice} onChoose={onChoose} />
     </li>
   )
 }
@@ -405,6 +408,7 @@ function TableStep({ project, state }: StepProps) {
         </tbody>
       </table></div>
       <div className="row"><a className="button" href={api.autoTableFile(project.id)} download>Download for Excel (CSV)</a><a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a><a className="button" href={`#/p/${project.id}/analysis`}>Go to the analysis</a></div>
+      <section><h3>Send the studies to Zotero or EndNote</h3><ExportCitations pid={project.id} revision={state} /></section>
     </>
   )
 }

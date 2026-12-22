@@ -26,7 +26,9 @@ from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation
 from meta_engine.core.config import CloudLLMConsentError, ConnectorDisabledError, get_settings
 from meta_engine.core.db import Database
+from meta_engine.core.frameworks import FRAMEWORKS
 from meta_engine.core.models import (
+    DATABASES,
     Criteria,
     Criterion,
     ExtractionField,
@@ -152,9 +154,9 @@ def _render_tab_protocol(db: Database) -> Project | None:
     current = PICO() if active is None else active.pico
     framework = st.radio(
         "Question type",
-        ["pico", "cocopop"],
-        index=["pico", "cocopop"].index(current.framework),
-        format_func=lambda v: {"pico": "Compares groups (PICO)", "cocopop": "Prevalence or single group (condition, context, population)"}[v],
+        list(FRAMEWORKS),
+        index=list(FRAMEWORKS).index(current.framework),
+        format_func=lambda v: f"{FRAMEWORKS[v]['name']}: {FRAMEWORKS[v]['about']}",
         key=f"framework_{active.project_id if active else 'new'}",
     )
     with st.form("protocol_form"):
@@ -163,20 +165,12 @@ def _render_tab_protocol(db: Database) -> Project | None:
         col1, col2 = st.columns(2)
         elements: dict[str, str] = {}
         with col1:
-            if framework == "cocopop":
-                elements["condition"] = st.text_input("Condition", value=current.condition)
-                elements["context"] = st.text_input(
-                    "Context (country, setting)", value=current.context,
-                    help="Used for screening only. It is left out of the search because abstracts often omit it.",
+            for e in FRAMEWORKS[framework]["elements"]:
+                elements[e["field"]] = st.text_input(
+                    f"{e['label']} ({e['letter']})", value=getattr(current, e["field"]),
+                    help=None if e["field"] in FRAMEWORKS[framework]["searched"] else "Used for screening only. It is left out of the search because abstracts often omit it.",
                 )
-                elements["population"] = st.text_input("Population", value=current.population)
-            else:
-                elements["population"] = st.text_input("Population (P)", value=current.population)
-                elements["intervention"] = st.text_input("Intervention (I)", value=current.intervention)
-                elements["comparison"] = st.text_input("Comparison (C)", value=current.comparison)
         with col2:
-            if framework == "pico":
-                elements["outcome"] = st.text_input("Outcome (O)", value=current.outcome)
             sy = st.number_input("Start Year", min_value=1900, max_value=2100, value=2015 if is_new else (active.pico.start_year or 2015))  # type: ignore[union-attr]
             ey = st.number_input("End Year", min_value=1900, max_value=2100, value=2026 if is_new else (active.pico.end_year or 2026))  # type: ignore[union-attr]
         inc_txt = st.text_area(
@@ -229,7 +223,7 @@ def _render_tab_search(db: Database, project: Project) -> None:
 
     st.subheader("Query Construction & Validation")
     include_cv = st.checkbox("Explicitly include controlled vocabulary ([Mesh] / Emtree /exp)", value=False)
-    for src in SourceDB:
+    for src in DATABASES:
         tr = build_query_translation(project.pico, src, include_controlled_vocab=include_cv)
         with st.expander(f"{src.value.upper()} — API {'ON' if active_map.get(src.value) else 'OFF (use file import)'}"):
             st.code(tr.translated_query or "(empty query)", language="text")
@@ -240,7 +234,7 @@ def _render_tab_search(db: Database, project: Project) -> None:
 
     st.subheader("Execute API Search")
     col1, col2, col3 = st.columns([2, 1, 1])
-    src_choice = col1.selectbox("Database", [s.value for s in SourceDB], key="fetch_src")
+    src_choice = col1.selectbox("Database", [s.value for s in DATABASES], key="fetch_src")
     max_rec = col2.number_input("Max records", min_value=1, max_value=1000, value=25, key="fetch_max")
     if col3.button("Run Search", key="btn_run_search"):
         src = SourceDB(src_choice)
@@ -786,7 +780,7 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
     outcome_name = col1.text_input("Outcome Name", value=known[0] if known else "Primary Outcome")
     types = [o.value for o in OutcomeType]
     outcome_type = col2.selectbox(
-        "Outcome Type", types, index=types.index("proportion") if project.pico.framework == "cocopop" else 0, key="ma_type"
+        "Outcome Type", types, index=types.index("proportion") if project.pico.one_group else 0, key="ma_type"
     )
     valid_measures = {
         "binary": ["OR", "RR", "RD"],

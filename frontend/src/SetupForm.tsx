@@ -1,46 +1,27 @@
 import type { Setup } from './api'
+import { framework, FRAMEWORKS } from './frameworks'
 
-export const ELEMENTS = {
-  cocopop: [['condition', 'Condition'], ['population', 'Population'], ['context', 'Context (country or setting)']],
-  pico: [['population', 'Population'], ['intervention', 'Intervention'], ['comparison', 'Comparison'], ['outcome', 'Outcome']],
-} as const
-
-interface Props {
-  value: Setup
-  onChange: (value: Setup) => void
-  full: boolean
-  automatic?: boolean
-}
-
-/** The question and rules, used both to start a project and to amend its protocol. */
-export function SetupForm({ value, onChange, full, automatic }: Props) {
+/** The question and the rules of a protocol. */
+export function SetupForm({ value, onChange }: { value: Setup; onChange: (value: Setup) => void }) {
   const set = (change: Partial<Setup>) => onChange({ ...value, ...change })
+  const about = framework(value.framework)
+  const unsearched = about.elements.filter((e) => !about.searched.includes(e.field)).map((e) => e.label)
   return (
     <>
-      <fieldset>
-        <legend>Type of question</legend>
-        <label className="confirm"><input type="radio" checked={value.framework === 'cocopop'} onChange={() => set({ framework: 'cocopop' })} />How common something is, or a result in one group</label>
-        <label className="confirm"><input type="radio" checked={value.framework === 'pico'} onChange={() => set({ framework: 'pico' })} />Comparing two groups or treatments</label>
-      </fieldset>
+      <label>Type of question<select value={value.framework} onChange={(e) => set({ framework: e.target.value })}>{FRAMEWORKS.map((f) => <option key={f.id} value={f.id}>{f.name}: {f.about}</option>)}</select></label>
       <div className="pair">
-        {ELEMENTS[value.framework].map(([key, label]) => (
-          <label key={key}>{label}<input value={value.elements[key] ?? ''} onChange={(e) => set({ elements: { ...value.elements, [key]: e.target.value } })} /></label>
-        ))}
+        {about.elements.map((e) => <label key={e.field}>{e.label}<input value={value.elements[e.field] ?? ''} onChange={(x) => set({ elements: { ...value.elements, [e.field]: x.target.value } })} /></label>)}
       </div>
-      {full && (
-        <>
-          <p className="muted">
-            Separate synonyms with commas, for example: hypertension, high blood pressure. The search finds papers with any of them.
-            {value.framework === 'cocopop' && (automatic ? ' In the next step you choose whether papers must name the context.' : " Context isn't searched, because abstracts often leave it out.")}
-          </p>
-          <div className="pair">
-            <label>Published from<input inputMode="numeric" placeholder="Any year" value={value.start_year ?? ''} onChange={(e) => set({ start_year: e.target.value })} /></label>
-            <label>Published to<input inputMode="numeric" placeholder="Any year" value={value.end_year ?? ''} onChange={(e) => set({ end_year: e.target.value })} /></label>
-          </div>
-          <Rules title="Include if" rows={value.inclusion} onChange={(inclusion) => set({ inclusion })} />
-          <Rules title="Exclude if" rows={value.exclusion} onChange={(exclusion) => set({ exclusion })} />
-        </>
-      )}
+      <p className="muted">
+        Separate synonyms with commas, for example: hypertension, high blood pressure. The search finds papers with any of them.
+        {unsearched.length > 0 && ` Not used in the search, because abstracts often leave it out: ${unsearched.join(', ')}.`}
+      </p>
+      <div className="pair">
+        <label>Published from<input inputMode="numeric" placeholder="Any year" value={value.start_year ?? ''} onChange={(e) => set({ start_year: e.target.value })} /></label>
+        <label>Published to<input inputMode="numeric" placeholder="Any year" value={value.end_year ?? ''} onChange={(e) => set({ end_year: e.target.value })} /></label>
+      </div>
+      <Rules title="Include if" rows={value.inclusion} onChange={(inclusion) => set({ inclusion })} />
+      <Rules title="Exclude if" rows={value.exclusion} onChange={(exclusion) => set({ exclusion })} />
     </>
   )
 }

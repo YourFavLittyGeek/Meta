@@ -27,6 +27,7 @@ from meta_engine.analysis.models import OutcomeType
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.core.frameworks import FRAMEWORKS
 from meta_engine.core.models import (
     CanonicalStudy,
     ExtractionField,
@@ -60,7 +61,9 @@ from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, 
 from meta_engine.pipeline.results import Result, add_result, get_result, list_results, remove_result
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
-from meta_engine.web import analysis, appraisal, assistant, autopilot, dropbox, known, local_ai, practice, preferences, setup, today
+from meta_engine.web import (
+    analysis, appraisal, assistant, autopilot, citations, dropbox, keywords, known, local_ai, planner, practice, preferences, setup, today,
+)
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -117,27 +120,31 @@ def _report_pdf(db: Database, project_id: str, report_id: str) -> Path:
     return path
 
 
-def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_fields: int) -> list[dict[str, str]]:
+def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_fields: int) -> list[dict[str, Any]]:
     counts = compute_prisma_counts(db, project_id)
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
     analyses = len(list_analysis_history(db, project_id))
     judged = appraisal.count_judged(papers, list_risk_of_bias(db, project_id))
     done = sum(1 for p in papers if n_fields and p["verified"] == n_fields)
+
+    def row(name: str, count: int, total: int, what: str) -> dict[str, Any]:
+        return {"name": name, "info": f"{count} of {total} {what}" if total else "Not started", "done": 0 < total <= count}
+
     return [
-        {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved"},
-        {"name": "Search", "info": f"{counts.identified_total} records" if runs else "Not started"},
-        {"name": "Screening", "info": f"{counts.screened} of {counts.records_remaining_for_screening} records" if counts.records_remaining_for_screening else "Not started"},
-        {"name": "Full text", "info": f"{counts.fulltext_assessed + counts.reports_not_retrieved} of {counts.reports_sought} papers" if counts.reports_sought else "Not started"},
-        {"name": "Extraction", "info": f"{done} of {len(papers)} papers" if papers else "Not started"},
-        {"name": "Risk of bias", "info": f"{judged} of {len(papers)} papers" if papers else "Not started"},
-        {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started"},
-        {"name": "PRISMA", "info": "Diagram" if runs else "Needs a search"},
+        {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved", "done": bool(protocol) and not planner.is_draft(db, project_id)},
+        {"name": "Search", "info": f"{counts.identified_total} records" if runs else "Not started", "done": counts.identified_total > 0},
+        row("Screening", counts.screened, counts.records_remaining_for_screening, "records"),
+        row("Full text", counts.fulltext_assessed + counts.reports_not_retrieved, counts.reports_sought, "papers"),
+        row("Extraction", done, len(papers), "papers"),
+        row("Risk of bias", judged, len(papers), "papers"),
+        {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started", "done": analyses > 0},
+        {"name": "PRISMA", "info": "Diagram" if runs else "Needs a search", "done": False},
     ]
 
 
 def get_projects(db: Database, request: Request, body: Any) -> Any:
-    return [{"id": p.project_id, "title": p.title, "question": p.research_question} for p in db.list_projects()]
+    return [{"id": p.project_id, "title": p.title, "question": p.research_question} for p in db.list_projects() if not planner.is_removed(db, p.project_id)]
 
 
 def get_project(db: Database, request: Request, body: Any) -> Any:
@@ -156,14 +163,17 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
     return {
         "id": pid,
         "title": project.title,
+        "draft": planner.is_draft(db, pid),
+        "planned": bool(db.list_audit_events(pid, entity_type=planner.LOG)),
         "automatic": autopilot.is_automatic(db, pid),
         "has_records": bool(db.list_search_runs(pid)),
-        "framework": project.pico.framework,
+        "framework": project.pico.framework_name,
+        "keywords": keywords.get(db, project),
         "criteria": {
             "inclusion": [{"code": c.code, "text": c.description} for c in project.criteria.inclusion],
             "exclusion": [{"code": c.code, "text": c.description} for c in project.criteria.exclusion],
         },
-        "elements": [{"name": n, "value": v} for n, v in project.pico.elements()],
+        "elements": [{"name": e["label"], "letter": e["letter"], "value": getattr(project.pico, e["field"])} for e in FRAMEWORKS[project.pico.framework]["elements"]],
         "stages": _stages(db, pid, papers, len(fields)),
         "papers": papers,
         "field_count": len(fields),
@@ -517,10 +527,14 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/connection", local_ai.check_connection, "POST"),
-            route("/api/auto/understand", autopilot.understand, "POST"),
-            route("/api/auto/plan", autopilot.plan, "POST"),
-            route("/api/auto/projects", autopilot.create, "POST"),
+            route("/api/chats", planner.start, "POST"),
             route(p, get_project),
+            route(p + "/chat", planner.get),
+            route(p + "/chat", planner.send, "POST"),
+            route(p + "/chat/confirm", planner.confirm, "POST"),
+            route(p + "/keywords", keywords.change, "POST"),
+            route(p + "/citations", citations.get_counts),
+            route(p + "/citations/{format}", citations.get_file),
             route(p + "/auto", autopilot.get_state),
             route(p + "/auto/run", autopilot.run, "POST"),
             route(p + "/auto/stop", autopilot.stop, "POST"),

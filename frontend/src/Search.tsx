@@ -107,23 +107,24 @@ function Source({ pid, source, onDone }: { pid: string; source: SearchData['sour
 }
 
 function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
-  const [source, setSource] = useState(data.sources.find((s) => !s.online)?.id ?? 'pubmed')
+  const [source, setSource] = useState(data.sources.find((s) => !s.online)?.id ?? 'library')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const query = data.sources.find((s) => s.id === source)?.query
   return (
     <section>
-      <h3>Import from another database</h3>
-      <p className="muted">Search on the database's own site, export the results as RIS, NBIB, CSV or Excel, then import the file.</p>
+      <h3>Import a file</h3>
+      <p className="muted">From another database: search on its own site and export the results. From Zotero, EndNote or Mendeley: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work.</p>
       <div className="row">
-        <select className="auto" aria-label="Database the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
+        <select className="auto" aria-label="Where the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
           {data.sources.map((s) => <option key={s.id} value={s.id}>{SOURCES[s.id]}</option>)}
+          <option value="library">Zotero, EndNote or Mendeley library</option>
         </select>
         <div className="upload">
           <label className="button">{busy ? 'Importing…' : 'Import a file'}
             <input
-              type="file" accept=".ris,.nbib,.csv,.xlsx" disabled={busy}
+              type="file" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" disabled={busy}
               onChange={async (e) => {
                 const file = e.target.files?.[0]
                 e.target.value = ''

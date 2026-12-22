@@ -662,7 +662,7 @@ def render_prisma_svg(
 
     # Dynamic wrapped text lines — ZERO truncation limits!
     db_lines = _wrap_lines(
-        [f"{k}: n = {v}" for k, v in counts.identified_per_db.items()] or ["No records yet"],
+        [f"{'reference library' if k == 'library' else k}: n = {v}" for k, v in counts.identified_per_db.items()] or ["No records yet"],
         width=46,
     )
     if counts.incomplete_search_runs > 0:

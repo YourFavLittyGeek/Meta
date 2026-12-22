@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import { api, type AutoState, type StudyRecord, type Verdict } from './api'
 import type { StepProps } from './Auto'
-
-const WORDS: Record<Verdict, string> = { include: 'Include', uncertain: 'Unsure', exclude: 'Exclude' }
-const VERDICTS = ['include', 'uncertain', 'exclude'] as const
+import { Marked, VERDICT as WORDS, Verdicts } from './Evidence'
 
 /** About 20 abstracts that the reviewer and the AI judge separately. */
 export function AbstractPractice({ project, state, act, busy, agreed, consent, reviewerId }: StepProps) {
@@ -35,8 +33,8 @@ export function AbstractPractice({ project, state, act, busy, agreed, consent, r
         <h2>Practice round: {practice.items.length - open.length + 1} of {practice.items.length}</h2>
         <progress value={practice.items.length - open.length} max={practice.items.length} aria-label="Abstracts decided" />
         <p className="muted">Decide as your rules say. The AI's answers stay hidden until you are done.</p>
-        {current && <article className="practice"><h3>{current.title}</h3><p className="muted">{[current.authors[0], current.journal, current.year].filter(Boolean).join(', ')}</p><p>{current.abstract}</p></article>}
-        <div className="row" role="group" aria-label="Your decision">{VERDICTS.map((v) => <button key={v} onClick={() => void act(() => api.practice(pid, { action: 'answer', id: open[0].id, decision: v }))}>{WORDS[v]}</button>)}</div>
+        {current && <article className="practice"><h3><Marked text={current.title} words={project.keywords} /></h3><p className="muted">{[current.authors[0], current.journal, current.year].filter(Boolean).join(', ')}</p><p><Marked text={current.abstract ?? 'No abstract'} words={project.keywords} /></p></article>}
+        <Verdicts label="Your decision" value={null} onChoose={(v) => void act(() => api.practice(pid, { action: 'answer', id: open[0].id, decision: v }))} />
         <Rules project={project} />
       </>
     )
@@ -67,7 +65,7 @@ export function AbstractPractice({ project, state, act, busy, agreed, consent, r
             return (
               <li key={i.id}>
                 <div><strong>{r?.title}</strong><p>You: {WORDS[i.mine!]}. AI: {WORDS[i.ai!]}</p><p className="reason muted">{[i.ai === 'exclude' && rule, r?.ai?.why].filter(Boolean).join('. ')}</p><details><summary>Abstract</summary><p>{r?.abstract}</p></details></div>
-                <div className="row" role="group" aria-label={`Final decision for ${r?.title}`}><span className="muted">Final decision</span>{VERDICTS.map((v) => <button key={v} aria-pressed={choice(i) === v} onClick={() => setFinal({ ...final, [i.id]: v })}>{WORDS[v]}</button>)}</div>
+                <div className="row"><span className="muted">Final decision</span><Verdicts label={`Final decision for ${r?.title}`} value={choice(i)} onChoose={(v) => setFinal({ ...final, [i.id]: v })} /></div>
               </li>
             )
           })}

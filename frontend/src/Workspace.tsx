@@ -3,9 +3,11 @@ import { api, message, type Project } from './api'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
 import { Auto } from './Auto'
+import { Chat } from './Chat'
 import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
+import { Overview } from './Panel'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
 import { RiskOfBias } from './RiskOfBias'
@@ -25,7 +27,7 @@ export interface ViewProps {
 }
 
 const VIEWS = {
-  Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
+  Plan: 'chat', Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
 } as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
@@ -35,6 +37,7 @@ function startView(project: Project): View {
     const match = project.stages.find((s) => s.name === name)?.info.match(/^(\d+) of (\d+)/)
     return !!match && Number(match[1]) < Number(match[2])
   }
+  if (project.draft) return 'chat'
   if (project.automatic) return 'auto'
   if (!project.has_records) {
     if (project.papers.length || project.field_count) return 'extract'
@@ -50,6 +53,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [turns, setTurns] = useState<Turn[]>([])
   const [revision, setRevision] = useState(0)
   const [unsaved, setUnsaved] = useState(false)
+  const [tab, setTab] = useState<'overview' | 'ask'>('overview')
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const call = ++latest.current
@@ -82,6 +86,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
 
   if (error && !project) return <main className="page"><p className="error" role="alert">{error}</p></main>
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
+  if (known === 'chat') return <Chat project={project} reload={reload} />
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
     auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
@@ -103,52 +108,18 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         onUnsaved={setUnsaved}
         panel={
           <>
+            <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
+              <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
+              <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask the AI</button>
+            </div>
             <Assistant
               project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
               onChanged={() => { setRevision((r) => r + 1); void reload() }}
             />
-            <Reviewer project={project} id={reviewerId} onPick={setReviewer} reload={reload} />
-            {known !== 'auto' && (project.automatic || project.ai.ready) && <a className="button next" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let the AI do the steps'}</a>}
-            <nav aria-label="Stages">
-              <h2>Stages</h2>
-              <ol className="stages">
-                {project.stages.map((s) => {
-                  const target = VIEWS[s.name as keyof typeof VIEWS]
-                  const row = <><span>{s.name}</span><span>{s.info}</span></>
-                  return (
-                    <li key={s.name}>
-                      {target ? <a href={`#/p/${pid}/${target}`} aria-current={target === known ? 'page' : undefined}>{row}</a> : <div>{row}</div>}
-                    </li>
-                  )
-                })}
-              </ol>
-            </nav>
-            <section>
-              <h2>Question</h2>
-              <dl>{project.elements.map((e) => <div key={e.name}><dt>{e.name}</dt><dd>{e.value || 'Not set'}</dd></div>)}</dl>
-            </section>
+            <Overview project={project} view={known} views={VIEWS} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />
           </>
         }
       />
     </div>
-  )
-}
-
-function Reviewer({ project, id, onPick, reload }: { project: Project; id: string; onPick: (id: string) => void; reload: () => Promise<unknown> }) {
-  const [name, setName] = useState('')
-  const [error, setError] = useState('')
-  if (project.reviewers.length > 1) {
-    return <section><label>Checked by<select value={id} onChange={(e) => onPick(e.target.value)}>{project.reviewers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label></section>
-  }
-  if (project.reviewers.length === 1) return null
-  return (
-    <section>
-      <form onSubmit={(e) => { e.preventDefault(); api.addReviewer(project.id, name).then(reload, (x) => setError(message(x))) }}>
-        <label htmlFor="reviewer">Your name</label>
-        <div className="row"><input id="reviewer" className="grow" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary">Save</button></div>
-        <p className="muted">Recorded with every decision you make.</p>
-        {error && <p className="error" role="alert">{error}</p>}
-      </form>
-    </section>
   )
 }
