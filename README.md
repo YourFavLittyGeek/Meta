@@ -38,7 +38,8 @@ Copy `.env.example` to `.env` if customizing defaults. Do **not** commit `.env` 
 - **Ollama** (local offline LLM screening/extraction): set `LLM_PROVIDER=ollama` in `.env` (default loopback endpoint requires no cloud consent).
 - **Gemini API Free Tier**: requires `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, and explicit per-run user consent (`--allow-cloud` on CLI or checkbox in GUI).
 - **Docling** (`pip install 'meta-engine[pdf]'`): optional table-aware PDF parser. Built-in `pypdf` parser works out of the box.
-- **OCR engine**: pluggable `OCRAdapter` interface; scanned pages are explicitly flagged `OCRStatus.NEEDED_NOT_RUN` when no adapter is installed (DALIL never pretends OCR ran).
+- **OCR**: scanned pages are read on this computer with RapidOCR in background jobs, saved beside the PDF, and stay flagged, so that each value from them asks for a look at the picture. Without RapidOCR they stay `OCRStatus.NEEDED_NOT_RUN` (DALIL never pretends OCR ran). Tables are read with `pdfplumber`.
+- **Exports**: `extracted.xlsx` (clean data, evidence for each value, variables) and `extracted.csv` (confirmed values only, `NA` for missing). **Star map**: citations from OpenAlex, which gets only DOIs and PubMed numbers; drawn with `force-graph`.
 - **GROBID**: reserved adapter interface (`GROBIDPDFParser`), not required for core workflows.
 - **Institutional APIs** (Scopus, Web of Science, Embase): **OFF by default**; unlocked only when both `*_ENABLED=true` and `*_API_KEY` are configured. Query generation and `.ris`/`.nbib`/`.csv`/`.xlsx` file imports are always ON for all 5 databases.
 - **R / `metafor`**: optional external reference software; needed only to regenerate `tests/reference/` (see Section 6).

@@ -7,6 +7,7 @@ Future server adapter interface: GROBIDPDFParser.
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
@@ -18,6 +19,8 @@ from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 
 PDF_SIGNATURE = b"%PDF-"
 MIN_TEXT_CHARS_FOR_TEXT_PAGE = 20
+FEW_TEXT_CHARS = 400  # a page with an image and no more than this can be a scan with a line of real text
+_TABLE = re.compile(r"\btable\s*(\d|[ivx]+\b)", re.IGNORECASE)
 
 
 class PDFDocumentKind(str, Enum):
@@ -209,7 +212,9 @@ class PyPDFParser(PDFParser):
         ocr_adapter: OCRAdapter | None = None,
         cloud_ocr_consent_granted: bool = False,
         settings: Settings | None = None,
+        tables: bool = False,
     ) -> None:
+        self.tables = tables
         self.password = password
         self.min_text_chars = min_text_chars
         self.ocr_adapter = ocr_adapter or UnavailableOCRAdapter()
@@ -221,6 +226,7 @@ class PyPDFParser(PDFParser):
         _validate_pdf_file(path)
 
         import pypdf
+        from meta_engine.pipeline.ocr import is_picture
         from pypdf.errors import FileNotDecryptedError, PdfReadError
 
         try:
@@ -278,7 +284,7 @@ class PyPDFParser(PDFParser):
                 raw_text = (page.extract_text() or "").strip()
                 has_images = _page_has_images(page)
                 char_count = len(raw_text)
-                ocr_needed = char_count < self.min_text_chars
+                ocr_needed = char_count < self.min_text_chars or (has_images and char_count < FEW_TEXT_CHARS and is_picture(path, page_no))
                 ocr_status = OCRStatus.NOT_NEEDED
 
                 if ocr_needed:
@@ -293,7 +299,7 @@ class PyPDFParser(PDFParser):
                         try:
                             ocr_text = (self.ocr_adapter.ocr_page(path, page_no) or "").strip()
                             if ocr_text:
-                                raw_text = ocr_text
+                                raw_text = f"{raw_text}\n{ocr_text}".strip()
                                 char_count = len(raw_text)
                                 ocr_status = OCRStatus.COMPLETED
                                 any_ocr_completed = True
@@ -335,6 +341,13 @@ class PyPDFParser(PDFParser):
                         error=str(exc),
                     )
                 )
+
+        with_tables = [p.page_number for p in parsed_pages if not p.ocr_needed and _TABLE.search(p.markdown)]
+        if with_tables and self.tables:
+            from meta_engine.pipeline.tables import tables_by_page
+
+            for number, tables in tables_by_page(path, with_tables).items():
+                parsed_pages[number - 1].tables = tables
 
         doc_kind = _classify_document_kind(parsed_pages)
         if not ocr_needed_pages:
@@ -470,6 +483,9 @@ class GROBIDPDFParser(PDFParser):
 
 
 def parse_pdf(pdf_path: str | Path, parser: PDFParser | None = None) -> ParsedDocument:
-    """Parse a PDF using the provided adapter (defaults to built-in PyPDFParser)."""
-    active_parser: PDFParser = parser if parser is not None else PyPDFParser()
-    return active_parser.parse(pdf_path)
+    """Parse a PDF using the provided adapter. The default also gives tables, and scanned pages that were read before."""
+    if parser is None:
+        from meta_engine.pipeline.ocr import SavedOCR
+
+        parser = PyPDFParser(ocr_adapter=SavedOCR(pdf_path), tables=True)
+    return parser.parse(pdf_path)

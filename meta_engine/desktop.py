@@ -87,6 +87,22 @@ def _check(window, seen: threading.Event) -> None:
     window.destroy()
 
 
+def _reads_scans(folder: Path) -> bool:
+    """For the build check: the packed app can read a picture, and the table reader is there too."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from meta_engine.pipeline.ocr import read_scans, saved_pages
+    from meta_engine.pipeline.tables import tables_by_page
+
+    page = Image.new("RGB", (1240, 1754), "white")
+    ImageDraw.Draw(page).text((120, 200), "Live birth 27 of 128 women", fill="black", font=ImageFont.load_default(48))
+    scan = folder / "check.pdf"
+    page.save(scan, resolution=150)
+    read_scans(scan, [1])
+    tables_by_page(scan, [1])
+    return "27 of 128" in saved_pages(scan).get(1, "")
+
+
 def main() -> int:
     check = "--check" in sys.argv
     folder = data_folder()
@@ -139,6 +155,9 @@ def main() -> int:
         return 1
     if broken.is_set():
         print("The window opened, but a request failed.")
+        return 1
+    if check and not _reads_scans(folder):
+        print("The window opened, but a scanned page could not be read.")
         return 1
     return 0
 

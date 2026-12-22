@@ -33,6 +33,7 @@ export function Overview({ project, view, views, reviewerId, onReviewer, reload 
           ))}
         </ol>
         {view !== 'auto' && (project.automatic || project.ai.ready) && <a className="next-link" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let DALIL do the steps'}</a>}
+        {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${pid}/map`}>Star map of the papers</a>}
       </nav>
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>

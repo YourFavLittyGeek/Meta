@@ -12,7 +12,7 @@ interface Box {
   height: number
 }
 
-const compact = (text: string) => text.normalize('NFKC').replace(/[\s\u00ad\u200b]/g, '')
+const compact = (text: string) => text.normalize('NFKC').replace(/[\s\u00ad\u200b|]/g, '')
 
 /** Rectangles covering `quote` in the text layer. Spacing is ignored, as in the server's quote check. */
 function findQuote(layer: HTMLElement, quote: string): Box[] {

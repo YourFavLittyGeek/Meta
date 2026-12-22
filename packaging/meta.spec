@@ -3,7 +3,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 from meta_engine.web.licences import python_text
 
@@ -13,8 +13,8 @@ licences.write_text(python_text(), "utf-8")
 a = Analysis(
     ["launch.py"],
     pathex=[".."],
-    datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), (str(licences), "meta_engine/web"), *copy_metadata("meta-engine")],
-    hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), "google.genai"],
+    datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), (str(licences), "meta_engine/web"), *copy_metadata("meta-engine"), *collect_data_files("rapidocr")],
+    hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), *collect_submodules("rapidocr"), "google.genai"],
     excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
 )
 exe = EXE(

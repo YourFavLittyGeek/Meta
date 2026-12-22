@@ -441,7 +441,8 @@ def _clean(plan: Any) -> dict[str, Any]:
         "inclusion": [{"text": t} for r in rows("inclusion") if (t := text(r.get("text")))], "exclusion": [{"text": t} for r in rows("exclusion") if (t := text(r.get("text")))],
         "outcomes": [{"name": t, "type": r["type"]} for r in rows("outcomes") if (t := text(r.get("name"), 200)) and r.get("type") in RESULTS],
         "variables": [
-            {"name": t, "type": r["type"], "description": text(r.get("description"), 500), "unit": text(r.get("unit"), 40), "options": text(r.get("options"), 1000)}
+            {"name": t, "type": r["type"], "description": text(r.get("description"), 500), "unit": text(r.get("unit"), 40), "options": text(r.get("options"), 1000),
+             "when": text(r.get("when"), 100), "who": text(r.get("who"), 100)}
             for r in rows("variables") if (t := text(r.get("name"), 200)) and r.get("type") in autopilot.TYPES
         ],
     }

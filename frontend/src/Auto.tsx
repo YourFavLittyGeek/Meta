@@ -103,6 +103,7 @@ export function Auto(props: ViewProps) {
           {!state && !error && <p className="muted">Loading…</p>}
           {state && !running && state.duplicates > 0 && shown !== 'search' && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
           {state && !running && state.known_missing.length > 0 && <p className="warn">{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p>}
+          {state && !running && ['papers', 'values', 'table'].includes(shown ?? '') && <NewVariables {...props} state={state} act={act} busy={busy} agreed={project.ai.local || agreed} consent={consent} />}
           {state && Body && !(running && shown === 'search') && (
             <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
           )}
@@ -236,6 +237,20 @@ function Row({ record: r, project, choice, onChoose }: { record: StudyRecord; pr
   )
 }
 
+/** Variables added after papers were read would otherwise stay empty in them. */
+function NewVariables({ project, state, act, busy, agreed, consent }: Omit<StepProps, 'refresh'>) {
+  const waiting = state.papers.filter((p) => p.new_fields && p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
+  if (!waiting.length || ['fill', 'ready', 'compare'].includes(state.paper_practice.status)) return null
+  const most = Math.max(...waiting.map((p) => p.new_fields))
+  return (
+    <section className="ask">
+      <p>{most} {most === 1 ? 'variable has' : 'variables have'} not been looked for in {waiting.length} {waiting.length === 1 ? 'paper that was' : 'papers that were'} already read. Values you confirmed stay as they are.</p>
+      {consent}
+      <div><button disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read_new', { consent: agreed }))}>Collect {most === 1 ? 'it' : 'them'} from these papers</button></div>
+    </section>
+  )
+}
+
 function PapersStep(props: StepProps) {
   const { project, state, act, refresh, reload, busy, agreed, consent } = props
   const [twice, setTwice] = useState(true)
@@ -286,7 +301,7 @@ function PapersStep(props: StepProps) {
               <li key={p.id}>
                 <Name paper={p} />
                 {p.failed && !p.read && <p className="warn">{p.failed}</p>}
-                <p className="row"><a href={`/api/projects/${project.id}/papers/${p.key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a>{p.failed && !p.read && <a href={`#/p/${project.id}/extract/${p.key}`}>Fill in by hand</a>}<span className="muted">{p.read ? 'Read by the AI' : 'Not read yet'}</span></p>
+                <p className="row"><a href={`/api/projects/${project.id}/papers/${p.key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a>{p.failed && !p.read && <a href={`#/p/${project.id}/extract/${p.key}`}>Fill in by hand</a>}<span className="muted">{p.read ? 'Read by DALIL' : 'Not read yet'}</span></p>
               </li>
             ))}
           </ul>
@@ -298,6 +313,7 @@ function PapersStep(props: StepProps) {
           {!busy && consent}
           {!busy && <label className="confirm"><input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} /><span>Read every number twice<span className="muted"> · Safer, but takes longer</span></span></label>}
           <button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>
+          {unread.length > 1 && <button disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice, one: true }))}>Try one paper first</button>}
           {missing.length > 0 && <span className="muted">You can add the missing PDFs later.</span>}
         </div>
       )}
@@ -355,7 +371,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
                 <td>{f.name}</td>
                 <td><strong>{f.ready === 'absent' ? 'Not found' : (f.value ?? '')}</strong>{f.value && f.ready !== 'absent' && f.unit ? ` ${f.unit}` : ''}</td>
                 <td>{f.quote && f.ready !== 'absent' && <>“{f.quote}” <span className="muted">page {f.page}</span></>}</td>
-                <td className={f.status === 'problem' || f.checks.length ? 'warn' : 'muted'}>{f.checks.length > 0 ? <>{f.checks.join(' ')}{f.ready && <label className="confirm"><input type="checkbox" checked={looked.includes(f.id)} onChange={(e) => setLooked(e.target.checked ? [...looked, f.id] : looked.filter((x) => x !== f.id))} />I checked it in the paper</label>}</> : f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? (f.read_twice ? 'Quote is on the page. Read twice, same answer' : f.read_once ? 'Quote is on the page. The second reading did not find it' : 'Quote is on the page') : f.note || 'The AI gave no answer'}</td>
+                <td className={f.status === 'problem' || f.checks.length ? 'warn' : 'muted'}>{f.checks.length > 0 ? <>{f.checks.join(' ')}{f.ready && <label className="confirm"><input type="checkbox" checked={looked.includes(f.id)} onChange={(e) => setLooked(e.target.checked ? [...looked, f.id] : looked.filter((x) => x !== f.id))} />I checked it in the paper</label>}</> : f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? (f.read_twice ? 'Quote is on the page. Read twice, same answer' : f.read_once ? 'Quote is on the page. The second reading did not find it' : 'Quote is on the page') : f.note || 'DALIL gave no answer'}</td>
               </tr>
             ))}
           </tbody>
@@ -396,7 +412,7 @@ function TableStep({ project, state }: StepProps) {
   return (
     <>
       <h2>Your confirmed values</h2>
-      <p className="muted">{data.rows.filter((r) => !r.result).length} {data.rows.filter((r) => !r.result).length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The file also has the quote and page of each one.</p>
+      <p className="muted">{data.rows.filter((r) => !r.result).length} {data.rows.filter((r) => !r.result).length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The Excel file also has the quote, page and status of every value, and what each variable means.</p>
       <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
         <thead><tr><th>Paper</th>{data.fields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
         <tbody>
@@ -408,7 +424,7 @@ function TableStep({ project, state }: StepProps) {
           ))}
         </tbody>
       </table></div>
-      <div className="row"><a className="button" href={api.autoTableFile(project.id)} download>Download for Excel (CSV)</a><a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a><a className="button" href={`#/p/${project.id}/analysis`}>Go to the analysis</a></div>
+      <div className="row"><a className="button" href={api.extractedFile(project.id, 'xlsx')} download>Download for Excel</a><a className="button" href={api.extractedFile(project.id, 'csv')} download>CSV for R, SPSS or Stata</a><a className="button" href={api.autoTableFile(project.id)} download>CSV with quotes</a><a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a><a className="button" href={`#/p/${project.id}/analysis`}>Go to the analysis</a></div>
       <section><h3>Send the studies to Zotero or EndNote</h3><ExportCitations pid={project.id} revision={state} /></section>
     </>
   )

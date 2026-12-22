@@ -4,6 +4,11 @@ httpx
 numpy
 openpyxl
 pandas
+pdfplumber
+pypdfium2
+rapidocr
+onnxruntime
+opencv-python-headless
 pillow
 pydantic
 pydantic-settings

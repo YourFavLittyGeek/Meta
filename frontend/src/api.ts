@@ -309,12 +309,20 @@ export interface LocalAi {
   job: { running: boolean; step: string; done: number; total: number; error: string }
 }
 
+export interface StarMap {
+  papers: { id: string; title: string; author: string; short: string; year: number | null; verdict: 'include' | 'screened' | 'open' | 'exclude' }[]
+  hubs: { kind: 'author' | 'word' | 'journal' | 'outcome'; name: string; papers: string[] }[]
+  citations: { date: string; links: [string, string][]; missed: { title: string; year: number | null; doi: string | null; review: boolean; count: number }[]; unknown: number; new: number } | null
+}
+
 export interface AutoVariable {
   name: string
   type: string
   description: string
   unit: string
   options: string
+  when?: string
+  who?: string
 }
 
 export interface AutoPaper {
@@ -327,6 +335,7 @@ export interface AutoPaper {
   has_pdf: boolean
   retrieval: FullText['retrieval']
   read: boolean
+  new_fields: number
   failed: string | null
   verified: number
   decision: Verdict | null
@@ -396,7 +405,7 @@ export const api = {
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
-  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
   autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>
     post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions }),
@@ -408,6 +417,9 @@ export const api = {
   checkSearch: (pid: string, papers: string, searches: { source: string; query: string }[]) =>
     post<{ papers: KnownPaper[] }>(`${project(pid)}/known-papers`, { papers, searches }),
   autoTable: (pid: string) => request<AutoTable>(`${project(pid)}/auto/table`),
+  map: (pid: string) => request<StarMap>(`${project(pid)}/map`),
+  findCitations: (pid: string) => post<StarMap>(`${project(pid)}/map/citations`, {}),
+  extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
   addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
   preferences: () => request<Preferences>('/api/settings'),

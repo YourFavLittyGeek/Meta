@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
 import re
 import tempfile
 import threading
@@ -40,6 +41,7 @@ from meta_engine.core.models import (
     SourceDB,
 )
 from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline import ocr
 from meta_engine.pipeline.checks import read_again
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import (
@@ -116,12 +118,18 @@ def add_variables(db: Database, project_id: str, rows: Any) -> int:
         options = [o.strip() for o in str(row.get("options") or "").split(",") if o.strip()]
         if kind == FieldDataType.CATEGORICAL and len(options) < 2:
             raise ValueError(f"Give {name} at least two choices, with commas between them.")
-        taken.add(name.lower())
-        db.create_extraction_field(ExtractionField(
-            project_id=project_id, name=name, data_type=kind, description=str(row.get("description") or "").strip()[:500],
-            unit=str(row.get("unit") or "").strip()[:40] or None, allowed_values=options if kind == FieldDataType.CATEGORICAL else None,
-        ))
-        created += 1
+        when, who = (" ".join(str(row.get(k) or "").split())[:100] for k in ("when", "who"))
+        for group in ("treatment group", "control group") if who == "each group" else (who,):
+            full = f"{name}, {group.split()[0]}" if who == "each group" else name
+            if full.lower() in taken:
+                continue
+            taken.add(full.lower())
+            meaning = [str(row.get("description") or "").strip().rstrip(".")[:500], f"Time point: {when}" if when else "", f"Only in this group: {group}" if group else ""]
+            db.create_extraction_field(ExtractionField(
+                project_id=project_id, name=full, data_type=kind, description=". ".join(m for m in meaning if m),
+                unit=str(row.get("unit") or "").strip()[:40] or None, allowed_values=options if kind == FieldDataType.CATEGORICAL else None,
+            ))
+            created += 1
     return created
 
 
@@ -263,31 +271,38 @@ def _get_pdfs(db: Database, job: Job, pid: str) -> None:
         client.close()
 
 
-def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None) -> None:
+def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None) -> None:
+    """`only`: these papers. `new`: papers that were read before, for the variables that got no answer then."""
     from meta_engine.web.server import _parse
 
     settings = _require_ai(consent)
     read = _read(db, pid)
     todo = [
         i for i in _chosen(db, pid)
-        if _has_pdf(db, i) and (i.report.report_id in only if only is not None else i.report.report_id not in read)  # type: ignore[union-attr]
+        if _has_pdf(db, i) and (i.report.report_id in only if only is not None else (i.report.report_id in read) == new)  # type: ignore[union-attr]
     ]
+    open_fields = _unanswered(db, pid)
+    if new:
+        todo = [i for i in todo if open_fields(i.report.report_id)]  # type: ignore[union-attr]
+    todo = todo[:first]
     for n, item in enumerate(todo):
         job.show("Reading the papers", n, len(todo))
         report = item.report
         assert report is not None
+        wanted = open_fields(report.report_id) if new else None
         done = False
         for attempt in range(4):
             try:
-                doc = _parse(str(resolve_pdf_path(db, report)))
-                if len(doc.ocr_needed_pages) >= doc.total_pages:
-                    raise ValueError("This PDF is a scan without text, so DALIL cannot read it. Fill in its values by hand.")
+                doc = read_with_scans(str(resolve_pdf_path(db, report)), job)
+                if not any(p.markdown.strip() for p in doc.pages):
+                    raise ValueError("This PDF is a scan and no text could be read from it. Fill in its values by hand.")
+                job.show("Reading the papers", n, len(todo))
                 if not done:
-                    extract_report_data(db, pid, report.report_id, doc, settings=settings, cloud_consent_granted=consent)
+                    extract_report_data(db, pid, report.report_id, doc, only=wanted, settings=settings, cloud_consent_granted=consent)
                     done = True
                 if twice:
                     job.show("Checking the numbers a second time", n, len(todo))
-                    second_reading(db, pid, report.report_id, doc, settings, consent)
+                    second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted)
                 break
             except Exception as exc:  # provider libraries raise many unrelated types
                 if _is_transient_error(exc) and attempt < 3 and not isinstance(exc, httpx.ConnectError):
@@ -302,10 +317,24 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
         job.show("Reading the papers", n + 1, len(todo))
 
 
-def second_reading(db: Database, pid: str, rid: str, doc: ParsedDocument, settings: Any, consent: bool, result: Result | None = None) -> None:
+def read_with_scans(path: str, job: Job | None = None) -> ParsedDocument:
+    """The text of a PDF, after its scanned pages have been read on this computer."""
+    from meta_engine.web.server import _parse
+
+    doc = _parse(path)
+    if doc.ocr_needed_pages and ocr.installed():
+        try:
+            ocr.read_scans(path, doc.ocr_needed_pages, (lambda n, total: job.show("Reading scanned pages", n, total)) if job else lambda n, total: None)
+        except Exception as exc:  # old computers and damaged pages raise many unrelated types; the other pages still count
+            logging.getLogger(__name__).warning("Scanned pages could not be read: %s", exc)
+        doc = _parse(path)
+    return doc
+
+
+def second_reading(db: Database, pid: str, rid: str, doc: ParsedDocument, settings: Any, consent: bool, result: Result | None = None, only: set[str] | None = None) -> None:
     backend = build_extraction_backend(settings, cloud_consent_granted=consent)
     try:
-        read_again(db, pid, rid, doc, backend, result)
+        read_again(db, pid, rid, doc, backend, result, only)
     finally:
         backend.close()  # type: ignore[attr-defined]
 
@@ -329,6 +358,12 @@ def _read(db: Database, pid: str) -> set[str]:
     return {r.report_id for r in db.list_extraction_runs(pid) if r.status == "completed" and r.report_id and not r.research_study_id}
 
 
+def _unanswered(db: Database, pid: str) -> Any:
+    """For a paper, the variables that nobody has looked for in it, such as ones added after it was read."""
+    fields, values = db.list_extraction_fields(pid), db.map_effective_extraction_values(pid)
+    return lambda rid: {f.field_id for f in fields if (rid, f.field_id) not in values}
+
+
 def _events(db: Database, pid: str) -> dict[str, list[ScreeningEvent]]:
     events: dict[str, list[ScreeningEvent]] = {}
     for event in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT):
@@ -350,6 +385,7 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
     values = db.map_effective_extraction_values(pid)
     read = _read(db, pid)
     failed = job.failed if job else {}
+    open_fields = _unanswered(db, pid)
     papers = []
     for item in list_fulltext_items(db, pid):
         key = item.report.report_id if item.report else None
@@ -358,7 +394,7 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         papers.append({
             "id": item.study.study_id, "key": key, "title": item.study.title, "year": item.study.year,
             "doi": item.study.doi, "pmid": item.study.pmid, "has_pdf": _has_pdf(db, item), "retrieval": item.retrieval.value,
-            "read": key in read, "failed": failed.get(key or ""), "verified": checked, "decision": decision.value if decision else None,
+            "read": key in read, "new_fields": len(open_fields(key)) if key in read else 0, "failed": failed.get(key or ""), "verified": checked, "decision": decision.value if decision else None,
         })
     undecided = [r for r in records if r["decision"] is None]
     active = [p for p in papers if p["decision"] != "exclude" and p["retrieval"] != "not_retrieved"]
@@ -440,7 +476,10 @@ def run(db: Database, request: Request, body: Any) -> Any:
         _start(db, pid, what, lambda own, job: _get_pdfs(own, job, pid))
     elif what == "read":
         _require_ai(consent)
-        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False))
+        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False, first=1 if body.get("one") is True else None))
+    elif what == "read_new":
+        _require_ai(consent)
+        _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False, new=True))
     else:
         raise ValueError("Request refused.")
     return get_state(db, request, None)

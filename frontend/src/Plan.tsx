@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { message, TYPES, type AutoVariable, type Plan, type SentencePart } from './api'
+import { SETS } from './sets'
 import { framework, FRAMEWORKS } from './frameworks'
 import { recall, remember } from './store'
 
 const KINDS = ['text', 'number', 'whole number', 'yes or no', 'choice']
-export const NEW: AutoVariable = { name: '', type: 'text', description: '', unit: '', options: '' }
+export const NEW: AutoVariable = { name: '', type: 'text', description: '', unit: '', options: '', when: '', who: '' }
 const words = (text: string) => text.split(',').map((t) => t.trim()).filter(Boolean)
 const GOALS: Record<Plan['goal'], [string, string]> = {
   review: ['Search for the papers', 'Start the search'], extraction: ['Use papers I already have', 'Add my papers'], analysis: ['Enter numbers I already have', 'Enter my numbers'],
@@ -98,6 +99,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
             setOpen(null)
             set({ variables: names.map((n) => plan.variables.find((v) => v.name === n) ?? { ...NEW, name: n }) })
           }} />
+          <Sets taken={plan.variables} onAdd={(rows) => set({ variables: [...plan.variables, ...rows] })} />
           {editing && (
             <div className="editor">
               <div className="pair"><label>Name<input value={editing.name} onChange={(e) => change({ name: e.target.value })} /></label>
@@ -105,6 +107,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
               <label>What to look for<input value={editing.description} onChange={(e) => change({ description: e.target.value })} /></label>
               {editing.type === 'choice' && <label>Choices, with commas between them<input value={editing.options} onChange={(e) => change({ options: e.target.value })} /></label>}
               {['number', 'whole number'].includes(editing.type) && <label>Unit<input placeholder="for example years" value={editing.unit} onChange={(e) => change({ unit: e.target.value })} /></label>}
+              <Where row={editing} onChange={change} />
               <div><button onClick={() => setOpen(null)}>Done</button></div>
             </div>
           )}
@@ -222,9 +225,35 @@ export function Variables({ rows, onChange }: { rows: AutoVariable[]; onChange: 
           <input aria-label={`What to look for, variable ${i + 1}`} placeholder="What to look for" value={r.description} onChange={(e) => set(i, { description: e.target.value })} />
           {r.type === 'choice' && <input aria-label={`Choices of variable ${i + 1}`} placeholder="Choices, separated by commas" value={r.options} onChange={(e) => set(i, { options: e.target.value })} />}
           {['number', 'whole number'].includes(r.type) && <input aria-label={`Unit of variable ${i + 1}`} placeholder="Unit, for example years" value={r.unit} onChange={(e) => set(i, { unit: e.target.value })} />}
+          <Where row={r} onChange={(c) => set(i, c)} />
         </div>
       ))}
       <button type="button" className="link same" onClick={() => onChange([...rows, NEW])}>Add a variable</button>
+      <Sets taken={rows} onAdd={(more) => onChange([...rows.filter((r) => r.name.trim()), ...more])} />
     </>
+  )
+}
+
+const WHO = [['', 'Whole study'], ['each group', 'Treatment and control, separately'], ['treatment group', 'Treatment group only'], ['control group', 'Control group only']]
+
+/** Papers give the same measure for several groups and times. This says which one is meant. */
+function Where({ row, onChange }: { row: AutoVariable; onChange: (c: Partial<AutoVariable>) => void }) {
+  return (
+    <div className="pair">
+      <label>For whom<select value={row.who ?? ''} onChange={(e) => onChange({ who: e.target.value })}>{WHO.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+      <label>Time point<input placeholder="for example 12 weeks" value={row.when ?? ''} onChange={(e) => onChange({ when: e.target.value })} /></label>
+    </div>
+  )
+}
+
+function Sets({ taken, onAdd }: { taken: AutoVariable[]; onAdd: (rows: AutoVariable[]) => void }) {
+  const names = taken.map((t) => t.name.toLowerCase())
+  const left = SETS.map((s) => ({ ...s, rows: s.rows.filter((r) => !names.includes(r.name.toLowerCase())) })).filter((s) => s.rows.length)
+  if (!left.length) return null
+  return (
+    <div className="sets">
+      <span className="muted">Ready-made sets:</span>
+      {left.map((s) => <button type="button" className="add" key={s.name} title={s.rows.map((r) => r.name).join(', ')} onClick={() => onAdd(s.rows)}>+ {s.name}</button>)}
+    </div>
   )
 }

@@ -43,6 +43,7 @@ from meta_engine.core.models import (
 from meta_engine.export.prisma import compute_prisma_counts
 from meta_engine.pipeline.checks import check_numbers, compare_readings, second_readings
 from meta_engine.pipeline.extractor import (
+    classify_value_state,
     ValueState,
     extract_report_data,
     find_exact_quote,
@@ -57,12 +58,13 @@ from meta_engine.pipeline.fulltext import (
     record_retrieval,
     resolve_pdf_path,
 )
+from meta_engine.pipeline import ocr
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
 from meta_engine.pipeline.results import Result, add_result, get_result, list_results, remove_result
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, keywords, known, licences, local_ai, planner, practice, preferences, setup, today,
+    analysis, appraisal, assistant, autopilot, citations, dropbox, export, keywords, known, licences, local_ai, planner, practice, preferences, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -81,9 +83,14 @@ for _type, _ext in (("text/javascript", ".js"), ("text/javascript", ".mjs"), ("a
 
 
 @lru_cache(maxsize=20)
-def _parse(path: str) -> ParsedDocument:
-    """Stored PDFs never change (their name includes a content hash), so parsing once is enough."""
+def _parsed(path: str, scans_read: float) -> ParsedDocument:
     return parse_pdf(path)
+
+
+def _parse(path: str) -> ParsedDocument:
+    """Stored PDFs never change (their name includes a content hash), so parsing once is enough, and again after its scans were read."""
+    saved = ocr.saved_file(path)
+    return _parsed(path, saved.stat().st_mtime if saved.is_file() else 0.0)
 
 
 def _papers(db: Database, project_id: str) -> list[dict[str, Any]]:
@@ -235,6 +242,9 @@ def _views(
         view = _field_view(f, history, doc)
         agrees, difference = compare_readings(mine.get(f.field_id), (second or {}).get(f.field_id))
         view["checks"] = [*([difference] if difference else []), *sums.get(f.field_id, [])]
+        if view["status"] == "check" and view["page"] in doc.ocr_needed_pages and classify_value_state(view["value"]) == ValueState.PRESENT:
+            lost = " A decimal point seems to be missing." if re.search(r"\b0\d{2,}\b", view["value"]) else ""
+            view["checks"].append(f"Read from a scanned page. Compare it with the picture of the page.{lost}")
         view["read_twice"] = agrees == "same"
         view["read_once"] = agrees == "once"
         rows.append((f, history, view))
@@ -352,7 +362,7 @@ def verify(db: Database, request: Request, body: Any) -> Any:
 
 def propose(db: Database, request: Request, body: Any) -> Any:
     pid, rid = request.path_params["pid"], request.path_params["rid"]
-    doc = _parse(str(_report_pdf(db, pid, rid)))
+    doc = autopilot.read_with_scans(str(_report_pdf(db, pid, rid)))
     settings = get_settings()
     consent = body.get("consent") is True
     try:
@@ -544,6 +554,10 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/known-papers", known.check, "POST"),
             route(p + "/auto/table", autopilot.get_table),
             route(p + "/auto/table.csv", autopilot.get_table_file),
+            route(p + "/map", starmap.get_map),
+            route(p + "/map/citations", starmap.find_citations, "POST"),
+            route(p + "/extracted.xlsx", export.get_workbook),
+            route(p + "/extracted.csv", export.get_statistics_file),
             route(p + "/auto/papers/{rid}", autopilot.get_values),
             route(p + "/auto/papers/{rid}", autopilot.confirm_values, "POST"),
             route(p + "/assistant", assistant.ask, "POST"),

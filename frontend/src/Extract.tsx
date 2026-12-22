@@ -186,6 +186,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
         {panel}
         <AddFields project={project} reload={reload} />
         <AddVariables project={project} reload={reload} />
+        {project.field_count > 0 && <p className="muted">All values as a file: <a href={api.extractedFile(pid, 'xlsx')} download>Excel with evidence</a>, <a href={api.extractedFile(pid, 'csv')} download>CSV for R</a></p>}
       </aside>
     </div>
   )

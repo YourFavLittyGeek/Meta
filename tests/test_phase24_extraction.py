@@ -1,0 +1,176 @@
+"""Version 1.4: scans, tables, variables with a group and time point, files with evidence, and the star map."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from pathlib import Path
+
+import pytest
+from openpyxl import load_workbook
+from PIL import Image, ImageDraw, ImageFont
+
+from meta_engine.connectors.openalex import OpenAlexClient
+from meta_engine.core.db import Database
+from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Project
+from meta_engine.pipeline import extractor, ocr, tables
+from meta_engine.pipeline.pdf_parser import parse_pdf
+from meta_engine.web.common import surname
+from meta_engine.web.export import column_names
+from tests.test_phase18_autopilot import QUOTE, SEARCH, _done, _project, auto  # noqa: F401
+
+
+def _scan(path: Path) -> Path:
+    page = Image.new("RGB", (1240, 1754), "white")
+    draw = ImageDraw.Draw(page)
+    for n, line in enumerate(["Results", "Live birth 27 of 128 women", "Mean age 28.4 years"]):
+        draw.text((120, 200 + 90 * n), line, fill="black", font=ImageFont.load_default(44))
+    page.save(path, resolution=150)
+    return path
+
+
+def test_a_scan_is_read_once_and_stays_marked(tmp_path: Path, monkeypatch) -> None:
+    pdf = _scan(tmp_path / "a.pdf")
+    before = parse_pdf(pdf)
+    assert before.ocr_needed_pages == [1] and not before.pages[0].markdown.strip()
+    ocr.read_scans(pdf, [1])
+    after = parse_pdf(pdf)
+    assert after.ocr_needed_pages == [1] and "27 of 128" in after.pages[0].markdown and "28.4" in after.pages[0].markdown
+    monkeypatch.setattr(ocr, "_read", lambda *a: pytest.fail("read twice"))
+    ocr.read_scans(pdf, [1])
+
+
+def test_two_columns_are_read_one_after_the_other() -> None:
+    left = [(50.0, 100.0 + 20 * n, 480.0, 115.0 + 20 * n, f"left {n}") for n in range(6)]
+    right = [(520.0, 100.0 + 20 * n, 950.0, 115.0 + 20 * n, f"right {n}") for n in range(6)]
+    title = (50.0, 20.0, 950.0, 40.0, "Title")
+    text = ocr._in_order([*right, title, *left], 1000).split("\n")
+    assert text == ["Title", *(f"left {n}" for n in range(6)), *(f"right {n}" for n in range(6))]
+    row = [(50.0, 100.0, 200.0, 115.0, "Age"), (400.0, 101.0, 450.0, 116.0, "41.2"), (700.0, 99.0, 750.0, 114.0, "40.8")]
+    assert ocr._in_order(row, 1000) == "Age | 41.2 | 40.8"
+
+
+def test_table_columns_stay_apart() -> None:
+    class Page:
+        width, height = 600, 800
+
+        def extract_words(self, **_):
+            rows = [["Table 1. Baseline", 50], ["Variable", 50, "Metformin", 250, "Placebo", 400], ["Age", 50, "41.2", 250, "40.8", 400], ["Women", 50, "12", 250, "14", 400]]
+            out = []
+            for n, row in enumerate(rows):
+                for text, x in zip(row[::2], row[1::2]):
+                    for word in text.split():
+                        out.append({"text": word, "x0": x, "x1": x + 5 * len(word), "top": 100 + 15 * n, "bottom": 110 + 15 * n})
+                        x += 5 * len(word) + 3
+            return out
+
+        def __getattr__(self, name):
+            return []
+
+    found = str(tables.page_tables(Page()))
+    assert "41.2 | 40.8" in found and "12 | 14" in found
+
+
+def test_a_quote_from_a_table_is_found_without_its_bars() -> None:
+    assert extractor.find_exact_quote("Age 41.2 40.8", "Age | 41.2 | 40.8") == "Age 41.2 40.8"
+
+
+def test_a_long_list_is_asked_in_groups(tmp_path: Path) -> None:
+    fields = [ExtractionField(project_id="p", name=f"V{n}", data_type=FieldDataType.STRING) for n in range(23)]
+    groups = extractor._in_groups(fields)
+    assert all(len(g) <= extractor.FIELDS_AT_ONCE for g in groups) and [f for g in groups for f in g] == fields
+
+
+def test_one_variable_for_each_group(auto) -> None:  # noqa: F811
+    client, _, path = auto
+    base = _project(client)
+    row = {"name": "BMI", "type": "number", "description": "Mean BMI.", "unit": "kg/m²", "who": "each group", "when": "12 weeks"}
+    assert client.post(f"{base}/fields", json={"variables": [row]}).json()["created"] == 2
+    assert client.post(f"{base}/fields", json={"variables": [row]}).json()["created"] == 0
+    made = {f.name: f.description for f in Database(path).list_extraction_fields(base.rsplit("/", 1)[1])}
+    assert made["BMI, treatment"] == "Mean BMI. Time point: 12 weeks. Only in this group: treatment group" and "BMI, control" in made
+
+
+def _read(client, base) -> str:
+    rev = client.post(f"{base}/reviewers", json={"name": "R"}).json()["id"]
+    client.post(f"{base}/auto/run", json=SEARCH)
+    rows = [{"id": r["id"], "decision": r["ai"]["decision"]} for r in _done(client, base)["records"]]
+    client.post(f"{base}/auto/screening", json={"reviewer_id": rev, "decisions": rows})
+    _done(client, base)
+    client.post(f"{base}/auto/run", json={"what": "read", "consent": True, "twice": False})
+    _done(client, base)
+    return rev
+
+
+def test_new_variables_are_collected_from_papers_already_read(auto) -> None:  # noqa: F811
+    client, ai, _ = auto
+    base = _project(client)
+    _read(client, base)
+    client.post(f"{base}/fields", json={"variables": [{"name": "Funding", "type": "text"}]})
+    assert [p["new_fields"] for p in _done(client, base)["papers"] if p["has_pdf"]] == [1]
+    ai.prompts.clear()
+    usual = ai.generate_json
+    ai.generate_json = lambda prompt, schema: json.dumps({**json.loads(usual(prompt, schema)), "funding": {"raw_value": None}})
+    client.post(f"{base}/auto/run", json={"what": "read_new", "consent": True})
+    state = _done(client, base)
+    assert state["job"]["error"] == "" and all(not p["new_fields"] for p in state["papers"])
+    assert ai.prompts and all("Funding" in p and "Country" not in p.split("PAGE 2")[-1] for p in ai.prompts)
+
+
+def test_files_with_evidence(auto) -> None:  # noqa: F811
+    client, _, _ = auto
+    base = _project(client)
+    rev = _read(client, base)
+    key = next(p["key"] for p in client.get(f"{base}/auto").json()["papers"] if p["has_pdf"])
+    seen = {f["id"]: f["value"] for f in client.get(f"{base}/auto/papers/{key}").json()["fields"]}
+    client.post(f"{base}/auto/papers/{key}", json={"reviewer_id": rev, "seen": seen})
+    book = load_workbook(io.BytesIO(client.get(f"{base}/extracted.xlsx").content))
+    assert book.sheetnames == ["Data", "Evidence", "Variables"]
+    proof = {r[2]: r for r in book["Evidence"].iter_rows(min_row=2, values_only=True) if r[10] == "Hypertension among adults"}
+    assert proof["Hypertension: Events"][3] == 12 and proof["Hypertension: Events"][5:8] == ("Confirmed", QUOTE, 2)
+    assert proof["Hypertension: Total"][5] == "Suggested, not confirmed" and proof["Country"][5] == "Not reported (confirmed)"
+    data = [dict(zip([c.value for c in book["Data"][1]], r)) for r in book["Data"].iter_rows(min_row=2, values_only=True)]
+    mine = next(d for d in data if d["Title"] == "Hypertension among adults")
+    assert mine["Hypertension: Events"] == 12 and mine["Hypertension: Total"] is None  # not confirmed, so not in the clean data
+    table = list(csv.DictReader(io.StringIO(client.get(f"{base}/extracted.csv").text)))
+    mine = next(d for d in table if d["title"] == "Hypertension among adults")
+    assert (mine["hypertension_events"], mine["hypertension_total"], mine["country"], mine["design"]) == ("12", "NA", "NA", "survey")
+
+
+def test_names_that_statistics_programs_accept() -> None:
+    names = ["BMI (kg/m²)", "BMI kg m2", "6-week weight", "Year", "Âge moyen", "???"]
+    fields = [ExtractionField(project_id="p", name=n, data_type=FieldDataType.STRING) for n in names]
+    assert column_names(fields) == ["bmi_kg_m2", "bmi_kg_m2_2", "v_6_week_weight", "year_2", "age_moyen", "variable"]
+
+
+@pytest.mark.parametrize(("name", "last"), [("Haddad, Rami", "Haddad"), ("Haddad R", "Haddad"), ("De Leo V", "De Leo"), ("Rami A. Haddad", "Haddad"), ("WHO", "WHO"), ("", "")])
+def test_surnames(name: str, last: str) -> None:
+    assert surname(name) == last
+
+
+def test_the_star_map(tmp_path: Path, monkeypatch) -> None:
+    from starlette.testclient import TestClient
+
+    from meta_engine.web.server import create_app
+
+    path = tmp_path / "t.db"
+    client = TestClient(create_app(path), base_url="http://127.0.0.1")
+    db = Database(path)
+    pid = db.create_project(Project(title="P")).project_id
+    ids = [db.upsert_canonical_study(CanonicalStudy(project_id=pid, title=f"Paper {n}", doi=f"10.1/{n}", authors=["Haddad R"], year=2000 + n)).study_id for n in range(3)]
+    monkeypatch.setattr("meta_engine.web.starmap._verdicts", lambda *a: dict.fromkeys(ids[:2], "include"))
+    asked: list[str] = []
+
+    def answer(self, params):
+        asked.append(params["filter"])
+        if params["filter"].startswith("doi:"):
+            return {"results": [{"id": f"https://openalex.org/W{n}", "doi": f"https://doi.org/10.1/{n}", "referenced_works": (["https://openalex.org/W2"] if n == 0 else []) + ["https://openalex.org/W9"]} for n in range(3)]}
+        return {"results": [{"id": "https://openalex.org/W9", "title": "Landmark trial", "doi": None, "publication_year": 1998, "type": "article"}]}
+
+    monkeypatch.setattr(OpenAlexClient, "_get_with_retry", answer)
+    first = client.get(f"/api/projects/{pid}/map").json()
+    assert first["citations"] is None and [(h["kind"], h["name"], len(h["papers"])) for h in first["hubs"]] == [("author", "Haddad R", 3)]
+    found = client.post(f"/api/projects/{pid}/map/citations", json={}).json()["citations"]
+    assert found["links"] == [[ids[0], ids[2]]] and found["missed"][0]["title"] == "Landmark trial" and found["missed"][0]["count"] == 2
+    assert all("Paper" not in a and "Haddad" not in a for a in asked)  # only DOIs and PubMed numbers leave

@@ -15,3 +15,13 @@ def require_project(db: Database, project_id: str) -> Project:
     if project is None:
         raise NotFound("This project no longer exists.")
     return project
+
+
+def surname(name: str) -> str:
+    """The last name in 'Haddad, Rami', 'Haddad R', 'De Leo V' and 'Rami A. Haddad'."""
+    name = " ".join(name.split())
+    if "," in name:
+        return name.partition(",")[0].strip()
+    first, _, end = name.rpartition(" ")
+    initials = end.replace(".", "").replace("-", "")
+    return first if first and len(initials) <= 3 and initials.isupper() else end

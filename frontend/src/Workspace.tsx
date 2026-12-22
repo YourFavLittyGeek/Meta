@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
@@ -14,6 +14,9 @@ import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
 
+const StarMapView = lazy(() => import('./Map').then((m) => ({ default: m.StarMapView })))
+const StarMap = (props: ViewProps) => <Suspense fallback={<main><p className="muted">Loading…</p></main>}><StarMapView {...props} /></Suspense>
+
 export interface ViewProps {
   project: Project
   itemKey: string | null
@@ -27,7 +30,7 @@ export interface ViewProps {
 }
 
 const VIEWS = {
-  Plan: 'chat', Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
+  Plan: 'chat', Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma', 'Star map': 'map',
 } as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
@@ -89,7 +92,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (known === 'chat') return <Chat project={project} reload={reload} />
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
-    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
+    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap,
   }[known]
   return (
     <div className="workspace">

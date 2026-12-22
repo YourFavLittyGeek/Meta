@@ -40,6 +40,8 @@ from meta_engine.pipeline.screener import (
     apply_human_override,
 )
 
+FIELDS_AT_ONCE = 10  # with the quotes, the answer for many more is cut off
+
 _NOT_REPORTED_TOKENS = {"nr", "n.r.", "not reported", "not stated", "unreported", "unknown"}
 _NOT_APPLICABLE_TOKENS = {"na", "n/a", "n.a.", "not applicable"}
 _TRUE_TOKENS = {"true", "yes", "1", "y"}
@@ -63,10 +65,15 @@ class ValidationStatus(str, Enum):
     INVALID = "invalid"
 
 
+def _all_required(schema: dict[str, Any]) -> None:
+    # Models skip what is optional, and then a value is lost. An answer without them is still accepted.
+    schema["required"] = list(schema.get("properties", {}))
+
+
 class GroundedFieldValue(BaseModel):
     """Per-cell quote-grounded extraction output returned by the LLM."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="ignore", json_schema_extra=_all_required)
 
     raw_value: str | None = None
     source_quote: str | None = None
@@ -140,7 +147,7 @@ def find_exact_quote(page_text: str, selected: str) -> str | None:
         origin: list[int] = []
         for i, ch in enumerate(text):
             for c in unicodedata.normalize("NFKC", ch):
-                if not c.isspace() and c not in "\u00ad\u200b":
+                if not c.isspace() and c not in "\u00ad\u200b|":  # | is only between the cells of a table
                     chars.append(c)
                     origin.append(i)
         return "".join(chars), origin
@@ -387,7 +394,7 @@ def compile_extraction_model(fields: list[ExtractionField]) -> tuple[type[BaseMo
         )
         key_map[key] = f
 
-    model_cls = create_model("DynamicExtractionResult", **field_defs)
+    model_cls = create_model("DynamicExtractionResult", __config__=ConfigDict(json_schema_extra=_all_required), **field_defs)
     return model_cls, key_map
 
 
@@ -446,20 +453,57 @@ def build_extraction_prompt(
     return (
         "You are an expert systematic-review data extractor.\n"
         f"Review Title: {project.title}\n\n"
-        "Extract the requested fields strictly from the parsed full-text document below.\n"
+        # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
+        "FULL-TEXT DOCUMENT:\n"
+        f"{parsed_doc.full_markdown()}\n\n"
+        "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"
         "RULES:\n"
         "1. Every extracted cell MUST include `raw_value`, a verbatim `source_quote`, "
         "exact `page_number` matching the `[[PAGE N]]` marker, and `confidence` (0.0 to 1.0).\n"
         "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
-        "3. `source_quote` is ONE unbroken passage of the document. Never join separate sentences or add '...'.\n"
+        "3. `source_quote` is ONE unbroken passage of the document. Never join separate sentences or add '...'. For a number in a table it is the whole row, copied exactly.\n"
         f"4. {scope}"
         "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
-        "6. Return ONLY valid JSON matching the requested schema.\n\n"
+        "6. In a [TABLE], | separates the columns. Count them, and take the number that stands under the right heading.\n"
+        "7. Return ONLY valid JSON matching the requested schema.\n\n"
         "EXTRACTION SCHEMA:\n"
         + "\n".join(schema_lines)
-        + "\n\nFULL-TEXT DOCUMENT:\n"
-        + parsed_doc.full_markdown()
     )
+
+
+def _in_groups(fields: list[ExtractionField]) -> list[list[ExtractionField]]:
+    """Small enough for one answer. The numbers of one outcome stay together, because they belong to each other."""
+    groups: list[list[ExtractionField]] = []
+    families: dict[str, list[ExtractionField]] = {}
+    for f in fields:
+        families.setdefault(f.name.rpartition(": ")[0] or f.field_id, []).append(f)
+    for family in families.values():
+        if not groups or len(groups[-1]) + len(family) > FIELDS_AT_ONCE:
+            groups.append([])
+        groups[-1].extend(family)
+    return groups
+
+
+def ask_for_fields(
+    llm: ScreeningBackend, project: Project, doc: ParsedDocument, fields: list[ExtractionField], *, focus: str | None = None
+) -> dict[str, GroundedFieldValue]:
+    """The AI's answer by field id. A field that is missing here got no answer."""
+    found: dict[str, GroundedFieldValue] = {}
+    waiting = _in_groups(fields)
+    while waiting:
+        group = waiting.pop(0)
+        model, keys = compile_extraction_model(group)
+        try:
+            answer = json.loads(strip_code_fences(llm.generate_json(build_extraction_prompt(project, doc, group, keys, focus=focus), model)))
+        except json.JSONDecodeError:
+            if len(group) == 1:
+                raise
+            waiting[:0] = [group[: len(group) // 2], group[len(group) // 2 :]]  # it was cut off, so ask for less
+            continue
+        if not isinstance(answer, dict):
+            raise ValueError("Extraction response must be a JSON object.")
+        found |= {f.field_id: GroundedFieldValue.model_validate(answer[key]) for key, f in keys.items() if answer.get(key) is not None}
+    return found
 
 
 def extract_report_data(
@@ -470,6 +514,7 @@ def extract_report_data(
     *,
     research_study_id: str | None = None,
     focus: str | None = None,
+    only: set[str] | None = None,
     backend: ScreeningBackend | None = None,
     settings: Settings | None = None,
     cloud_consent_granted: bool = False,
@@ -493,8 +538,9 @@ def extract_report_data(
         if st is None or st.project_id != project_id:
             raise ValueError(f"Cross-project violation: study '{research_study_id}' does not belong to project '{project_id}'.")
 
-    fields = db.list_extraction_fields(project_id)
-    model_cls, key_map = compile_extraction_model(fields)
+    fields = [f for f in db.list_extraction_fields(project_id) if only is None or f.field_id in only]
+    if not fields:
+        raise ValueError("There is nothing to extract.")
     pv = db.get_latest_protocol_version(project_id)
 
     owns_backend = backend is None
@@ -526,11 +572,7 @@ def extract_report_data(
         )
 
         try:
-            prompt = build_extraction_prompt(project, parsed_doc, fields, key_map, focus=focus)
-            raw_json = llm.generate_json(prompt, model_cls)
-            parsed_payload = json.loads(strip_code_fences(raw_json))
-            if not isinstance(parsed_payload, dict):
-                raise ValueError("Extraction response must be a JSON object.")
+            answers = ask_for_fields(llm, project, parsed_doc, fields, focus=focus)
 
             versions_created: list[ExtractionValueVersion] = []
             effective_values: dict[str, ExtractionValueVersion] = {}
@@ -539,11 +581,11 @@ def extract_report_data(
             conflicting: list[str] = []
             omitted: list[str] = []
 
-            for key, field_def in key_map.items():
+            for field_def in fields:
                 existing_eff = db.get_effective_extraction_value(
                     project_id, field_def.field_id, report_id=report_id, research_study_id=research_study_id
                 )
-                if key not in parsed_payload or parsed_payload[key] is None:
+                if field_def.field_id not in answers:
                     # Missing AI output MUST NOT erase any existing value
                     omitted.append(field_def.name)
                     if existing_eff is not None:
@@ -552,7 +594,7 @@ def extract_report_data(
                             preserved_verified.append(field_def.name)
                     continue
 
-                cell = _locate_quote(GroundedFieldValue.model_validate(parsed_payload[key]), parsed_doc)
+                cell = _locate_quote(answers[field_def.field_id], parsed_doc)
                 val_res = validate_extracted_cell(
                     field_def,
                     raw_value=cell.raw_value,
