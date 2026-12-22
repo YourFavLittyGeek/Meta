@@ -174,3 +174,9 @@ def test_the_star_map(tmp_path: Path, monkeypatch) -> None:
     found = client.post(f"/api/projects/{pid}/map/citations", json={}).json()["citations"]
     assert found["links"] == [[ids[0], ids[2]]] and found["missed"][0]["title"] == "Landmark trial" and found["missed"][0]["count"] == 2
     assert all("Paper" not in a and "Haddad" not in a for a in asked)  # only DOIs and PubMed numbers leave
+
+
+def test_the_apps_own_licence_is_listed() -> None:
+    from meta_engine.web.licences import python_text
+
+    assert "DALIL\nLicence: All rights reserved" in python_text()

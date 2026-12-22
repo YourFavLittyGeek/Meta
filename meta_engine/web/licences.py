@@ -43,7 +43,9 @@ def python_text() -> str:
             if _LICENCE_FILE.search(file.name) and file.suffix.lower() not in (".py", ".pyc", ".pyi") and path.is_file():
                 texts.append(path.read_text("utf-8", errors="replace").strip())
         parts[name.lower()] = _entry(f"{name} {package.version}", licence, list(dict.fromkeys(texts)))
-    return "\n".join([_python(), *(parts[k] for k in sorted(parts))])
+    places = [HERE.parents[1] / "LICENSE", *HERE.parents[1].glob("meta_engine-*.dist-info/licenses/LICENSE")]  # from source, or installed
+    dalil = [_entry("DALIL", "All rights reserved", [p.read_text("utf-8").strip()]) for p in places if p.is_file()][:1]
+    return "\n".join([*dalil, _python(), *(parts[k] for k in sorted(parts))])
 
 
 def full_text() -> str:

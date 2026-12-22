@@ -1,10 +1,12 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "meta-engine"
 dynamic = ["version"]
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
 description = "100% free, local-first, PRISMA 2020-compliant meta-analysis software"
 readme = "README.md"
 requires-python = ">=3.11"

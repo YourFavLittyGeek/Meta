@@ -147,3 +147,6 @@ Analytical and textbook closed-form validation was executed in `tests/test_phase
 - **Phase 7 LOW #4:** Reproduced analyses via `reproduce_analysis()` do not record a `reproduced_from_analysis_id` link.
 - **One row per paper:** two papers reporting the same trial are not combined, so exclude one of them or its participants are counted twice in the analysis.
 - **Phase 4 LOW:** `classify_value_state` intercepts `"unknown"` / `"N/A"` before checking `allowed_values`.
+## Licence
+
+All rights reserved, see [LICENSE](LICENSE). The tools DALIL is built with keep their own licences, listed in the app under Settings.
