@@ -12,9 +12,9 @@ import re
 import unicodedata
 from datetime import date
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema, create_model
 
 from meta_engine.core.config import Settings, get_settings
 from meta_engine.core.db import Database
@@ -70,6 +70,19 @@ def _all_required(schema: dict[str, Any]) -> None:
     schema["required"] = list(schema.get("properties", {}))
 
 
+def _as_text(value: Any) -> Any:
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value) if isinstance(value, (int, float)) else value
+
+
+# A number may come as 19 or as "19". An AI that must follow the schema leaves the value empty when only text is allowed
+_Plain = Annotated[
+    str | None, BeforeValidator(_as_text),
+    WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "number"}, {"type": "boolean"}, {"type": "null"}]}),
+]
+
+
 class GroundedFieldValue(BaseModel):
     """Per-cell quote-grounded extraction output returned by the LLM."""
 
@@ -78,7 +91,7 @@ class GroundedFieldValue(BaseModel):
     # In this order, because the AI writes them one after the other: first it finds the evidence, then it takes the number from it
     source_quote: str | None = None
     page_number: int | None = Field(default=None, ge=1)
-    raw_value: str | None = None
+    raw_value: _Plain = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
@@ -534,7 +547,7 @@ def _ask(llm: ScreeningBackend, project: Project, doc: ParsedDocument, fields: l
         group = waiting.pop(0)
         model, keys = compile_extraction_model(group)
         try:
-            answer = json.loads(strip_code_fences(llm.generate_json(build_extraction_prompt(project, doc, group, keys, focus=focus), model)))
+            answer = json.loads(strip_code_fences(llm.generate_json(build_extraction_prompt(project, doc, group, keys, focus=focus), model)), parse_float=str)  # 24.80 stays 24.80
         except json.JSONDecodeError:
             if len(group) == 1:
                 raise
