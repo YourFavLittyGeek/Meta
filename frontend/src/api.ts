@@ -226,6 +226,20 @@ export interface ProjectSummary {
   question: string
 }
 
+export interface Today {
+  id: string
+  title: string
+  changed: string
+  working: { step: string; done: number; total: number } | null
+  items: { text: string; view: string; problem: boolean }[]
+}
+
+export interface PdfMatch {
+  status: 'match' | 'guess' | 'none' | 'stored' | 'has_pdf' | 'excluded' | 'not_chosen'
+  study_id: string | null
+  title: string | null
+}
+
 export interface Preferences {
   version: string
   folder: string
@@ -399,6 +413,9 @@ export const api = {
   addFields: (pid: string, outcome: string, outcome_type: string) =>
     post<{ created: number }>(`${project(pid)}/fields`, { outcome, outcome_type }),
   addReviewer: (pid: string, name: string) => post<{ id: string; name: string }>(`${project(pid)}/reviewers`, { name }),
+  today: (pid: string) => request<Today>(`${project(pid)}/today`),
+  matchPdf: (pid: string, file: File) =>
+    request<PdfMatch>(`${project(pid)}/pdfs/match?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
   upload: (pid: string, file: File, studyId: string | null) => {
     const query = new URLSearchParams(studyId ? { study_id: studyId } : { title: file.name.replace(/\.pdf$/i, '') })
     return request<{ key: string }>(`${project(pid)}/pdfs?${query}`, {

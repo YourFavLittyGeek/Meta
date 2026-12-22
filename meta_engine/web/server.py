@@ -59,7 +59,7 @@ from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, 
 from meta_engine.pipeline.results import Result, add_result, get_result, list_results, remove_result
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
-from meta_engine.web import analysis, appraisal, assistant, autopilot, known, local_ai, practice, preferences, setup
+from meta_engine.web import analysis, appraisal, assistant, autopilot, dropbox, known, local_ai, practice, preferences, setup, today
 from meta_engine.web.common import NotFound, require_project
 
 STATIC = Path(__file__).parent / "static"
@@ -549,6 +549,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/fields", add_fields, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/pdfs", upload_pdf, "POST", "application/pdf"),
+            route(p + "/pdfs/match", dropbox.match, "POST", "application/pdf"),
+            route(p + "/today", today.get_today),
             route(p + "/screening", get_screening),
             route(p + "/fulltext", get_fulltext),
             route(p + "/decisions", save_decision, "POST"),

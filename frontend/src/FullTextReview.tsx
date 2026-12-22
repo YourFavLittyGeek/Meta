@@ -89,6 +89,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
             {!left && <a className="button next" href={`#/p/${project.id}/extract`}>Next: extract the values</a>}
           </section>
         )}
+        {records?.some((r) => todo(r) && !r.has_pdf) && <a className="button next" href={`#/p/${project.id}/pdfs`}>Add many PDFs at once</a>}
         <Criteria title="Include if" items={project.criteria.inclusion} />
         {panel}
       </aside>

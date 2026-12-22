@@ -8,6 +8,7 @@ import { Home } from './Home'
 import { Plugins } from './Plugins'
 import { Settings } from './Settings'
 import { Sidebar } from './Sidebar'
+import { Today } from './Today'
 import { Workspace } from './Workspace'
 
 function App() {
@@ -24,9 +25,12 @@ function App() {
     <div className="shell">
       <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p'} onNew={() => setFresh((n) => n + 1)} />
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : <Home key={fresh} />}
     </div>
   )
 }
+
+// A file dropped beside the drop box would otherwise replace the whole app
+for (const event of ['dragover', 'drop']) addEventListener(event, (e) => e.preventDefault())
 
 createRoot(document.getElementById('root')!).render(<App />)

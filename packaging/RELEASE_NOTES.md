@@ -10,6 +10,8 @@ META for Mac and Windows. Python and all libraries are inside, so there is nothi
 
 **Check that you can trust it:** practise on a few papers with the AI before it reads the rest, test your search with papers you already know, record several groups or time points from one paper, and let META question numbers that don't add up.
 
+**Save time:** Today lists what each project needs from you. Drop many PDFs at once, and META finds the paper each one belongs to.
+
 **The first time you open it**, your computer warns you, because the app is not signed with a paid developer certificate.
 
 - **Mac:** open the file and drag META to Applications. Open META and close the warning. Then go to System Settings, Privacy & Security, scroll down and choose **Open Anyway**.

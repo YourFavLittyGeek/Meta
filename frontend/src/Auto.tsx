@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, type AutoTable, type SearchData, type StudyRecord, type Verdict } from './api'
 import { checkKey, KnownPapers, type Checked } from './Known'
 import { AbstractPractice, PaperPractice } from './Practice'
+import { DropBox } from './DropBox'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -233,7 +234,7 @@ function Row({ record: r, rules, choice, onChoose }: { record: StudyRecord; rule
 }
 
 function PapersStep(props: StepProps) {
-  const { project, state, act, refresh, busy, agreed, consent } = props
+  const { project, state, act, refresh, reload, busy, agreed, consent } = props
   const [twice, setTwice] = useState(true)
   const practising = state.paper_practice.status !== '' && state.paper_practice.status !== 'offer'
   const active = state.papers.filter((p) => p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
@@ -243,14 +244,17 @@ function PapersStep(props: StepProps) {
   const unread = have.filter((p) => !p.read)
   const given = state.papers.filter((p) => p.retrieval === 'not_retrieved')
   const searching = busy && state.job.kind === 'pdfs'
+  const [needed, setNeeded] = useState(false) // the drop box stays after the last PDF, with what it says
+  useEffect(() => { if (missing.length) setNeeded(true) }, [missing.length])
   return (
     <>
       <h2>{have.length} of {active.length} papers have a PDF</h2>
       {state.paper_practice.status && <PaperPractice {...props} />}
+      {(needed || missing.length > 0) && <DropBox project={project} onAdded={async () => { await refresh(); await reload() }} />}
       {missing.length > 0 && (
         <section>
           <h3>Add these yourself ({missing.length})</h3>
-          <p className="muted">No free PDF was found. Open the paper, download it with your library or university access, then add it here.</p>
+          <p className="muted">No free PDF was found. Open the paper, download it with your library or university access, then add it here, or drop many at once in the box above.</p>
           <ul className="options">
             {missing.map((p) => (
               <li key={p.id}>

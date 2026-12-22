@@ -122,6 +122,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             </label>
           )}
           <Upload label={paper ? 'Add another paper' : 'Add a paper'} pid={pid} studyId={null} onDone={async (k) => { await reload(); leave(k) }} />
+          <a className="button" href={`#/p/${pid}/pdfs`}>Add many PDFs</a>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {!paper && <div className="blank"><h2>No papers yet</h2><p>Add a PDF to extract from it now. Papers from your search appear here once they pass abstract screening.</p></div>}

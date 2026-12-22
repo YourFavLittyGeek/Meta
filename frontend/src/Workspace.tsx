@@ -3,6 +3,7 @@ import { api, message, type Project } from './api'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
 import { Auto } from './Auto'
+import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
 import { Prisma } from './Prisma'
@@ -24,7 +25,7 @@ export interface ViewProps {
 }
 
 const VIEWS = {
-  Automatic: 'auto', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
+  Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma',
 } as const
 type View = (typeof VIEWS)[keyof typeof VIEWS]
 
@@ -83,7 +84,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
-    auto: Auto, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
+    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma,
   }[known]
   return (
     <div className="workspace">

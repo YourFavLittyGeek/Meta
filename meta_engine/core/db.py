@@ -207,6 +207,11 @@ class Database:
             created_at=now,
         )
 
+    def last_audit_time(self, project_id: str) -> str | None:
+        """When something was last saved in the project."""
+        row = self.conn.execute("SELECT created_at FROM audit_events WHERE project_id = ? ORDER BY event_id DESC LIMIT 1", (project_id,)).fetchone()
+        return row["created_at"] if row else None
+
     def list_audit_events(self, project_id: str | None = None, *, entity_type: str | None = None) -> list[AuditEvent]:
         if project_id is not None and entity_type is not None:
             rows = self.conn.execute(
