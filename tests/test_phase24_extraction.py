@@ -180,3 +180,27 @@ def test_the_apps_own_licence_is_listed() -> None:
     from meta_engine.web.licences import python_text
 
     assert "DALIL\nLicence: All rights reserved" in python_text()
+
+
+def test_what_was_overlooked_is_asked_again_with_the_right_table() -> None:
+    from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
+
+    long = "Nothing to see in this sentence about methods. " * 200
+    pages = [ParsedPage(page_number=n, markdown=long) for n in range(1, 5)]
+    pages[2].tables = ["Table 1 | Metformin | Placebo\nCurrent smokers | 7 | 4"]
+    doc = ParsedDocument.model_construct(pages=pages)
+    field = ExtractionField(project_id="p", name="Smokers", data_type=FieldDataType.INTEGER, description="Number of current smokers")
+    other = ExtractionField(project_id="p", name="Country", data_type=FieldDataType.STRING)
+    prompts: list[str] = []
+
+    class Overlooks:
+        def generate_json(self, prompt, schema) -> str:
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                return json.dumps({"smokers": {"raw_value": None}, "country": {"raw_value": "Spain"}})
+            return json.dumps({"smokers": {"raw_value": "7", "source_quote": "Current smokers | 7 | 4", "page_number": 3}})
+
+    found = extractor.ask_for_fields(Overlooks(), Project(title="P"), doc, [field, other])
+    assert found[field.field_id].raw_value == "7" and found[other.field_id].raw_value == "Spain"
+    assert len(prompts) == 2 and len(prompts[1]) < len(prompts[0]) / 2 and "Current smokers | 7 | 4" in prompts[1] and "Country" not in prompts[1]
+    assert len(doc.pages) == 4  # the paper itself is not changed

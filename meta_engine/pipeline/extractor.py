@@ -448,7 +448,7 @@ def build_extraction_prompt(
     scope = (
         f"Take values ONLY for this group or time point: {json.dumps(focus)}. Use null when a value is given only for everyone or for another group.\n"
         if focus
-        else "Unless a field asks for one group, take the value for the whole study. If only separate groups are reported, use null.\n"
+        else "When a field names a group, take the value of that group only. For every other field take the value for the whole study, and use null if only separate groups are reported.\n"
     )
     return (
         "You are an expert systematic-review data extractor.\n"
@@ -484,10 +484,49 @@ def _in_groups(fields: list[ExtractionField]) -> list[list[ExtractionField]]:
     return groups
 
 
+_CLOSE_LOOK_CHARS = 14_000  # about 4,000 tokens, which a small AI still reads carefully
+_PLAIN_WORDS = set("only this group number count percentage with from that were have mean value study time point each which before after start people".split())
+
+
+def _best_parts(doc: ParsedDocument, fields: list[ExtractionField]) -> ParsedDocument:
+    """The tables and pages that share most words with these fields, in the order of the paper."""
+    wanted = {w for f in fields for w in re.findall(r"[a-z0-9]{3,}", f"{f.name} {f.description or ''} {_meaning(f.name)}".lower())} - _PLAIN_WORDS
+    parts = [(p.page_number, True, t) for p in doc.pages for t in p.tables] + [(p.page_number, False, p.markdown) for p in doc.pages if p.markdown.strip()]
+    words = [set(re.findall(r"[a-z0-9]{3,}", text.lower())) for _, _, text in parts]
+    rarity = {w: 1 / n for w in wanted if (n := sum(w in s for s in words))}
+    # A number is more often in a table, so tables count double
+    ranked = sorted(range(len(parts)), key=lambda i: -(2 if parts[i][1] else 1) * sum(rarity[w] for w in words[i] & rarity.keys()))
+    chosen: set[int] = set()
+    room = _CLOSE_LOOK_CHARS
+    for i in ranked:
+        if len(parts[i][2]) <= room or not chosen:
+            chosen.add(i)
+            room -= len(parts[i][2])
+    pages = []
+    for p in doc.pages:
+        mine = [parts[i] for i in sorted(chosen) if parts[i][0] == p.page_number]
+        if mine:
+            pages.append(p.model_copy(update={"tables": [t for _, table, t in mine if table], "markdown": "".join(t for _, table, t in mine if not table)}))
+    return doc.model_copy(update={"pages": pages})
+
+
 def ask_for_fields(
     llm: ScreeningBackend, project: Project, doc: ParsedDocument, fields: list[ExtractionField], *, focus: str | None = None
 ) -> dict[str, GroundedFieldValue]:
-    """The AI's answer by field id. A field that is missing here got no answer."""
+    """The AI's answer by field id. A field that is missing here got no answer.
+
+    A small AI overlooks numbers in a long paper. What it did not find is asked again with only the parts that fit.
+    """
+    found = _ask(llm, project, doc, fields, focus)
+    if len(doc.full_markdown()) > 1.5 * _CLOSE_LOOK_CHARS:
+        empty = [f for f in fields if f.field_id in found and classify_value_state(found[f.field_id].raw_value) != ValueState.PRESENT]
+        for group in _in_groups(empty):
+            again = _ask(llm, project, _best_parts(doc, group), group, focus)
+            found |= {k: v for k, v in again.items() if classify_value_state(v.raw_value) == ValueState.PRESENT}
+    return found
+
+
+def _ask(llm: ScreeningBackend, project: Project, doc: ParsedDocument, fields: list[ExtractionField], focus: str | None) -> dict[str, GroundedFieldValue]:
     found: dict[str, GroundedFieldValue] = {}
     waiting = _in_groups(fields)
     while waiting:
