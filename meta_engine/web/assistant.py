@@ -18,6 +18,7 @@ from starlette.requests import Request
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.connectors.query_builder import build_query_translation, translate_raw_query
+from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.logging_utils import redact_secrets
@@ -216,7 +217,7 @@ def explain(exc: Exception) -> str:
     text = redact_secrets(str(exc))
     low = text.lower()
     if isinstance(exc, httpx.ConnectError):
-        return "The local AI is not running. Open Settings to start it." if get_settings().llm_provider == "ollama" else "The AI service could not be reached. Check your internet connection."
+        return "The local AI is not running. Open Settings to start it." if get_settings().llm_provider == "ollama" else f"The AI service could not be reached. {network.explain(exc, 'generativelanguage.googleapis.com')}"
     if "429" in low or "resource_exhausted" in low:
         return f"The limit of your {provider_name()} plan is reached. Wait a minute and try again. If it stays, the daily limit is used up."
     if "api key not valid" in low or "api_key_invalid" in low or "401" in low or "403" in low:

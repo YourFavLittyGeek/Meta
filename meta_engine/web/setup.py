@@ -16,6 +16,7 @@ from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSCo
 from meta_engine.connectors.openalex import KEYLESS_PREVIEW_LIMIT, OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation, translate_raw_query
+from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.logging_utils import redact_secrets
@@ -211,7 +212,7 @@ def run_search(db: Database, request: Request, body: Any) -> Any:
     except httpx.HTTPStatusError as exc:
         raise ValueError(f"The database refused the search (error {exc.response.status_code}). Check the search, or try again later.") from exc
     except httpx.HTTPError as exc:
-        raise ValueError("The database could not be reached. Check your internet connection and try again.") from exc
+        raise ValueError(f"The database could not be reached. {network.explain(exc)}") from exc
     except (RuntimeError, OSError) as exc:
         raise ValueError(f"The search failed: {redact_secrets(str(exc))}") from exc
     deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)

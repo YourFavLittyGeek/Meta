@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,7 @@ from urllib.parse import urlparse
 import httpx
 from starlette.requests import Request
 
+from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.web.preferences import write_env
@@ -35,9 +37,15 @@ _FILES = {
     ("win32", "arm64"): ("ollama-windows-arm64.zip", 466_513_638, "52b7b14809a96b14f982600a73dac4d23b9d53bdda49ead6018ea0fdb8570d3a"),
 }
 MODELS = [
-    {"id": "qwen3.5:4b", "name": "Small", "bytes": 3_400_000_000, "memory": 8},
-    {"id": "qwen3.5:9b", "name": "Better answers, slower", "bytes": 6_600_000_000, "memory": 16},
+    {"id": "qwen3.5:4b", "name": "Qwen 3.5, small", "bytes": 3_400_000_000, "memory": 8},
+    {"id": "qwen3.5:9b", "name": "Qwen 3.5, better answers, slower", "bytes": 6_600_000_000, "memory": 16},
+    {"id": "gemma4:e4b", "name": "Gemma 4 from Google", "bytes": 6_600_000_000, "memory": 16},
+    {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
+    {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
+
+
+_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,60}(?::[A-Za-z0-9._-]{1,60})?")  # a model of Ollama's own library
 
 
 class Cancelled(Exception):
@@ -60,6 +68,7 @@ class _Job:
 
 _job = _Job()
 _process: subprocess.Popen[bytes] | None = None
+_process_proxy: str | None = None
 _process_lock = threading.Lock()
 
 
@@ -97,7 +106,7 @@ def _is_local() -> bool:
 def _models() -> list[str] | None:
     """Models that are ready to use, or None when Ollama is not running."""
     try:
-        response = httpx.get(f"{_base()}/api/tags", timeout=2.0)
+        response = httpx.get(f"{_base()}/api/tags", timeout=2.0, trust_env=not _is_local())
         response.raise_for_status()
         return [str(m["name"]) for m in response.json().get("models") or []]
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
@@ -178,7 +187,7 @@ def _install_program() -> None:
 
 def start_program(wait: float = 60.0) -> None:
     """Start Ollama unless it is already running, and wait until it answers."""
-    global _process
+    global _process, _process_proxy
     with _process_lock:
         if _models() is not None:
             return
@@ -189,6 +198,7 @@ def start_program(wait: float = 60.0) -> None:
             raise RuntimeError("The AI program is not installed.")
         if _process is None or _process.poll() is not None:
             address = urlparse(_base())
+            _process_proxy = network.proxy_in_use()
             env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}"}
             log = folder()
             log.mkdir(parents=True, exist_ok=True)
@@ -204,7 +214,19 @@ def start_program(wait: float = 60.0) -> None:
             if _process.poll() is not None:
                 break
             time.sleep(0.3)
-        raise RuntimeError("The local AI could not start. Its messages are in local-ai/ollama.log in META's folder.")
+        code = _process.poll()
+        raise RuntimeError(
+            "The local AI could not start. "
+            + ("Security software on this computer stopped it. Ask your IT team to allow Ollama." if code in (-9, 126) else f"Its last message: {_last_words()}")
+        )
+
+
+def _last_words() -> str:
+    try:
+        lines = [line for line in (folder() / "ollama.log").read_text("utf-8", errors="replace").splitlines() if line.strip()]
+    except OSError:
+        lines = []
+    return lines[-1][:300] if lines else "none"
 
 
 def stop_program() -> None:
@@ -233,7 +255,7 @@ def _pull(model: str) -> None:
     expected = next((int(str(m["bytes"])) for m in MODELS if m["id"] == model), 0)  # Ollama names the parts one at a time
     _job.step, _job.done, _job.total = "Downloading the AI model", 0, expected
     parts: dict[str, tuple[int, int]] = {}
-    with httpx.stream("POST", f"{_base()}/api/pull", json={"model": model}, timeout=httpx.Timeout(30.0, read=300.0)) as response:
+    with httpx.stream("POST", f"{_base()}/api/pull", json={"model": model}, timeout=httpx.Timeout(30.0, read=300.0), trust_env=not _is_local()) as response:
         if response.status_code >= 400:
             raise RuntimeError("Ollama refused to download the model.")
         finished = False
@@ -244,7 +266,7 @@ def _pull(model: str) -> None:
                 continue
             news = json.loads(line)
             if news.get("error"):
-                raise RuntimeError(f"The model could not be downloaded: {news['error']}")
+                raise RuntimeError(_pull_problem(str(news["error"])))
             if news.get("digest") and news.get("total"):
                 parts[news["digest"]] = (int(news.get("completed") or 0), int(news["total"]))
                 _job.done, _job.total = sum(d for d, _ in parts.values()), max(expected, sum(t for _, t in parts.values()))
@@ -253,12 +275,24 @@ def _pull(model: str) -> None:
             raise RuntimeError("The download stopped early. Try again.")
 
 
+def _pull_problem(text: str) -> str:
+    if "file does not exist" in text or "not found" in text:
+        return "Ollama has no model with this name. Look it up on ollama.com/library."
+    low = text.lower()
+    if any(sign in low for sign in ("dial tcp", "tls", "x509", "timeout", "proxy", "connection", "eof", "403", "407", "no such host")):
+        return f"The model could not be downloaded. {network.explain(RuntimeError(text), 'registry.ollama.ai')}"
+    return f"The model could not be downloaded: {text}"
+
+
 def _choose(model: str) -> None:
     write_env({"llm_provider": "ollama", "ollama_screening_model": model, "ollama_extraction_model": model})
 
 
 def _set_up(model: str) -> None:
     try:
+        network.use_system_proxy(now=True)
+        if _process is not None and _process_proxy != network.proxy_in_use():
+            stop_program()  # it only reads the proxy when it starts
         ready = _models()
         if ready is None:
             if not _is_local():
@@ -273,8 +307,8 @@ def _set_up(model: str) -> None:
         _choose(model)
     except Cancelled:
         pass
-    except httpx.HTTPError:
-        _job.error = "The download stopped. Check your internet connection and try again. It goes on where it was."
+    except httpx.HTTPError as exc:
+        _job.error = f"The download stopped. {network.explain(exc)} Trying again goes on where it was."
     except OSError as exc:
         full = getattr(exc, "errno", None) == 28 or getattr(exc, "winerror", None) == 112
         _job.error = "The disk is full." if full else f"The local AI could not be set up: {exc}"
@@ -319,6 +353,11 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
     }
 
 
+def check_connection(db: Database, request: Request, body: Any) -> Any:
+    wanted = _file() or _FILES[("darwin", "any")]
+    return {"services": network.check(_URL + wanted[0]), "proxy": network.proxy_in_use()}
+
+
 def change(db: Database, request: Request, body: Any) -> Any:
     action, model = body.get("action"), str(body.get("model") or "")
     if action == "cancel":
@@ -333,12 +372,12 @@ def change(db: Database, request: Request, body: Any) -> Any:
         known = {m["id"]: m for m in MODELS}
         if action == "set_up":
             ready = _models() or []
-            if model not in known and model not in ready:
-                raise ValueError("Choose a model from the list.")
+            if model not in known and model not in ready and not _NAME.fullmatch(model):
+                raise ValueError("Type a model name as on ollama.com/library, for example mistral:7b.")
             if model not in ready:
                 status = get_status(db, request, None)
                 # The program is needed twice for a moment: packed and unpacked
-                needed = known[model]["bytes"] + 3 * (status["program_bytes"] or 0)
+                needed = (known[model]["bytes"] if model in known else 0) + 3 * (status["program_bytes"] or 0)
                 if status["free_bytes"] < needed:
                     raise ValueError(f"This needs {needed / 1e9:.0f} GB of free disk space, and {status['free_bytes'] / 1e9:.0f} GB is free.")
             _job.stop.clear()
@@ -352,9 +391,9 @@ def change(db: Database, request: Request, body: Any) -> Any:
                 raise ValueError(str(exc)) from exc
         elif action == "remove":
             if model not in known:
-                raise ValueError("Only models downloaded by META can be removed here.")
+                raise ValueError("Only models from the list can be removed here.")
             try:
-                httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=30.0).raise_for_status()
+                httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=30.0, trust_env=not _is_local()).raise_for_status()
             except httpx.HTTPError as exc:
                 raise ValueError("The model could not be removed. Start the local AI first.") from exc
             if get_settings().llm_provider == "ollama" and get_settings().ollama_screening_model == model:

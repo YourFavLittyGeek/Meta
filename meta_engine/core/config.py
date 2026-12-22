@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     ollama_screening_model: str = Field(default="llama3.1")
     ollama_extraction_model: str = Field(default="llama3.1")
 
+    # --- Network ---
+    # Only for networks whose proxy the computer does not know itself, for example http://proxy.example.org:8080
+    proxy_url: str | None = Field(default=None)
+
     # --- Default-ON API Connectors ---
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)

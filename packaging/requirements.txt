@@ -12,6 +12,7 @@ fonttools
 rapidfuzz
 rispy
 starlette
+truststore
 tzdata
 uvicorn
 pyinstaller==6.22.3

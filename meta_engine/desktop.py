@@ -91,6 +91,7 @@ def main() -> int:
 
     import uvicorn
 
+    from meta_engine.core import network
     from meta_engine.web import local_ai
     from meta_engine.web.server import create_app
 
@@ -101,6 +102,7 @@ def main() -> int:
     server = uvicorn.Server(uvicorn.Config(_watch(app, seen) if check else app, log_level="warning"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
+    network.prepare()
     local_ai.start_if_chosen()
     try:
         import webview

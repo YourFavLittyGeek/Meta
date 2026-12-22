@@ -16,6 +16,7 @@ from typing import Any, Callable, Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from meta_engine.core.network import is_local_address
 from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -157,7 +158,9 @@ class OllamaBackend:
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self._owns_client = http_client is None
         # A model on this computer can need minutes for a long paper, and loads from disk first
-        self.client = http_client or httpx.Client(timeout=max(self.settings.llm_timeout_seconds, 900.0))
+        self.client = http_client or httpx.Client(
+            timeout=max(self.settings.llm_timeout_seconds, 900.0), trust_env=not is_local_address(self.base_url)
+        )
 
     def generate_json(self, prompt: str, schema: type[BaseModel]) -> str:
         json_schema = schema.model_json_schema()

@@ -24,6 +24,7 @@ from starlette.staticfiles import StaticFiles
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields, list_standalone_reports
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
+from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -456,6 +457,8 @@ def upload_pdf(db: Database, request: Request, body: bytes) -> Any:
 
 def _endpoint(db_path: str, handler: Any, content_type: str = "application/json") -> Any:
     def call(request: Request, body: Any) -> Response:
+        if request.method == "POST":
+            network.use_system_proxy()  # a laptop changes networks while the app is open
         with Database(db_path) as db:
             result = handler(db, request, body)
         return result if isinstance(result, Response) else JSONResponse(result)
@@ -511,6 +514,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/settings", preferences.save_preferences, "POST"),
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
+            route("/api/connection", local_ai.check_connection, "POST"),
             route("/api/auto/plan", autopilot.plan, "POST"),
             route("/api/auto/projects", autopilot.create, "POST"),
             route(p, get_project),
@@ -579,6 +583,7 @@ def serve(db_path: str | Path, port: int = 8600, *, open_browser: bool = True) -
     url = f"http://127.0.0.1:{port}"
     # Ends in the normal way, so that the local AI is stopped too
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    network.prepare()
     local_ai.start_if_chosen()
     print(f"META is running at {url}. Press Ctrl+C to stop.")
     if open_browser:

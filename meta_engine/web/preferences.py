@@ -11,12 +11,14 @@ from typing import Any
 from starlette.requests import Request
 
 from meta_engine import __version__
+from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
 _PLUGINS = ("pubmed", "openalex", "scopus", "wos", "embase")
 _KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS)}
+_PROXY = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+(?::\d{1,5})?/?")
 _SWITCHES = {f"{p}_enabled" for p in _PLUGINS}
 _NEEDS_KEY = {"scopus", "wos", "embase"}
 
@@ -53,6 +55,7 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
         "folder": str(db.db_path.resolve().parent),
         # Keys never go back to the page, only whether there is one
         "ai": {"provider": s.llm_provider, "gemini_key": bool((s.gemini_api_key or "").strip()), "model": s.ollama_screening_model, "ready": s.llm_ready, "local": s.llm_stays_local},
+        "proxy": {"typed": s.proxy_url or "", "in_use": network.proxy_in_use()},
         "plugins": [
             {
                 "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY,
@@ -73,10 +76,17 @@ def save_preferences(db: Database, request: Request, body: Any) -> Any:
             changes[name] = value
         elif name in _SWITCHES and isinstance(value, bool):
             changes[name] = str(value).lower()
+        elif name == "proxy_url" and isinstance(value, str):
+            value = value.strip()
+            if value and not _PROXY.fullmatch(value):
+                raise ValueError("Type the proxy like this: proxy.example.org:8080")
+            changes[name] = value if "://" in value or not value else f"http://{value}"
         elif name == "llm_provider" and value in ("gemini", "ollama"):
             changes[name] = value
         else:
             raise ValueError("This setting cannot be changed here.")
     if changes:
         write_env(changes)
+    if "proxy_url" in changes:
+        network.use_system_proxy(now=True)
     return get_preferences(db, request, None)
