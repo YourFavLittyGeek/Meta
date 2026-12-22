@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, message, type LocalAi, type Preferences } from './api'
+import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
@@ -9,7 +9,7 @@ export function Settings() {
   const [error, setError] = useState('')
   const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
   useEffect(() => {
-    document.title = 'Settings · META'
+    document.title = 'Settings · DALIL'
     void load()
   }, [load])
   return (
@@ -24,16 +24,20 @@ export function Settings() {
         <>
           <section>
             <h2>AI</h2>
-            <p className="muted">Powers the assistant and the suggestions. META works without it, and every suggestion waits for your approval.</p>
+            <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
             <Local provider={data.ai.provider} onChanged={load} />
             <Gemini data={data} onSaved={setData} />
           </section>
           <section>
+            <h2>Internet connection</h2>
+            <Connection data={data} onSaved={setData} />
+          </section>
+          <section>
             <h2>Your data</h2>
-            <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while META is closed.</p>
+            <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while DALIL is closed.</p>
             <code>{data.folder}</code>
           </section>
-          <p className="muted">META {data.version}</p>
+          <p className="muted">DALIL {data.version}</p>
         </>
       )}
     </main>
@@ -62,6 +66,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
   const [ai, setAi] = useState<LocalAi | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [other, setOther] = useState('')
   const working = ai?.job.running ?? false
   useEffect(() => {
     let live = true
@@ -90,8 +95,8 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
       <li>
         <div className="option">
           <div>
-            <strong>On this computer</strong>
-            <p className="muted">Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.{ai.memory_gb ? ` This computer has ${ai.memory_gb} GB of memory.` : ''}</p>
+            <strong>Ollama, on this computer</strong>
+            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.{ai.memory_gb ? ` This computer has ${ai.memory_gb} GB of memory.` : ''}</p>
           </div>
         </div>
         {!ai.can_install && <p className="warn">Install Ollama from ollama.com and start it. The models then appear here.</p>}
@@ -106,6 +111,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
         )}
         {working && <div><button disabled={busy} onClick={() => void run('cancel')}>Stop</button></div>}
         {(error || job.error) && <p className="error" role="alert">{error || job.error}</p>}
+        {job.error && !working && <p className="muted">On a work or school network? <a href="#connection" onClick={(e) => { e.preventDefault(); document.getElementById('connection')?.scrollIntoView({ behavior: 'smooth' }) }}>Check the connection</a> to see what is blocked.</p>}
       </li>
       {ai.can_install && [...ai.models, ...own].map((m) => {
         const here = ai.installed.includes(m.id)
@@ -123,6 +129,62 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
           </li>
         )
       })}
+      {ai.can_install && (
+        <li>
+          <form onSubmit={(e) => { e.preventDefault(); void run('set_up', other.trim()) }}>
+            <input className="grow" aria-label="Another Ollama model" placeholder="Another model, for example mistral:7b" value={other} onChange={(e) => setOther(e.target.value)} />
+            <button disabled={busy || working || !other.trim()}>Download</button>
+          </form>
+          <p className="muted">Any name from <a href="https://ollama.com/library" target="_blank" rel="noreferrer">ollama.com/library</a>. DALIL was tested with Qwen 3.5.</p>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function Connection({ data, onSaved }: { data: Preferences; onSaved: (p: Preferences) => void }) {
+  const [found, setFound] = useState<Found | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [proxy, setProxy] = useState(data.proxy.typed)
+  const check = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setFound(await api.checkConnection())
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const blocked = found?.services.filter((s) => s.problem) ?? []
+  return (
+    <ul className="options" id="connection">
+      <li>
+        <div className="option">
+          <p className="muted">Hospitals, universities and companies often block downloads. This tries every service DALIL uses.{data.proxy.in_use && ` Your network uses the proxy ${data.proxy.in_use}.`}</p>
+          <button disabled={busy} onClick={() => void check()}>{busy ? 'Checking…' : 'Check the connection'}</button>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+      </li>
+      {found?.services.map((s) => (
+        <li key={s.id}>
+          <div className="option"><div><strong>{s.name}</strong>{s.problem && <p className="warn">{s.problem}</p>}</div><span>{s.problem ? 'Blocked' : 'Works'}</span></div>
+        </li>
+      ))}
+      {blocked.length > 0 && (
+        <li>
+          <strong>What to do</strong>
+          <p>Ask your IT team to allow these addresses: {blocked.map((s) => s.allow).join(', ')}.</p>
+          {blocked.some((s) => s.id === 'program' || s.id === 'models') && <p>Or download the AI once on another network, such as at home. After that it works without the internet.{!blocked.some((s) => s.id === 'gemini') && ' Google Gemini works on this network, so you can use it now with a free key.'}</p>}
+        </li>
+      )}
+      <li>
+        <form onSubmit={(e) => { e.preventDefault(); api.savePreferences({ proxy_url: proxy }).then((p) => { onSaved(p); setProxy(p.proxy.typed); void check() }, (x) => setError(message(x))) }}>
+          <input className="grow" aria-label="Proxy address" placeholder="Proxy, only if your IT team gave you one" value={proxy} onChange={(e) => setProxy(e.target.value)} />
+          <button disabled={busy || proxy.trim() === data.proxy.typed}>Save</button>
+        </form>
+      </li>
     </ul>
   )
 }

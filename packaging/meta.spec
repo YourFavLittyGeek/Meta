@@ -1,4 +1,4 @@
-# PyInstaller: META with Python and every library inside, so nothing else has to be installed.
+# PyInstaller: DALIL with Python and every library inside, so nothing else has to be installed.
 import sys
 from importlib.metadata import version
 
@@ -12,11 +12,11 @@ a = Analysis(
     excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
 )
 exe = EXE(
-    PYZ(a.pure), a.scripts, exclude_binaries=True, name="META", console=False, icon="../build/icon.png",
+    PYZ(a.pure), a.scripts, exclude_binaries=True, name="DALIL", console=False, icon="../build/icon.png",
 )
-files = COLLECT(exe, a.binaries, a.datas, name="META")
+files = COLLECT(exe, a.binaries, a.datas, name="DALIL")
 if sys.platform == "darwin":
     app = BUNDLE(
-        files, name="META.app", icon="../build/icon.png", bundle_identifier="io.github.yourfavlittygeek.meta", version=version("meta-engine"),
+        files, name="DALIL.app", icon="../build/icon.png", bundle_identifier="io.github.yourfavlittygeek.meta", version=version("meta-engine"),
         info_plist={"NSHighResolutionCapable": True, "LSMinimumSystemVersion": "12.0", "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}},
     )

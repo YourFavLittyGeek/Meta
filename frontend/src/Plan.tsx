@@ -6,7 +6,7 @@ const KINDS = ['text', 'number', 'whole number', 'yes or no', 'choice']
 export const NEW: AutoVariable = { name: '', type: 'text', description: '', unit: '', options: '' }
 
 /** The reviewer checks and changes everything the AI planned. Nothing is saved before that. */
-export function PlanForm({ plan, onChange, onBack }: { plan: AutoPlan; onChange: (p: AutoPlan) => void; onBack: () => void }) {
+export function PlanForm({ plan, wrote, onChange, onBack }: { plan: AutoPlan; wrote: string; onChange: (p: AutoPlan) => void; onBack: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const busy = useRef(false)
@@ -27,6 +27,7 @@ export function PlanForm({ plan, onChange, onBack }: { plan: AutoPlan; onChange:
     <form className="setup" onSubmit={(e) => { e.preventDefault(); void confirm() }}>
       <h1>Check the plan</h1>
       <p className="muted">The AI wrote this from what you typed. Change anything that is wrong: the search and every later step follow it.</p>
+      {wrote && <blockquote className="wrote"><strong>You wrote</strong><br />{wrote}</blockquote>}
       <label>Title<input value={plan.title} onChange={(e) => onChange({ ...plan, title: e.target.value })} /></label>
       <SetupForm full automatic value={plan.setup} onChange={(setup) => onChange({ ...plan, setup })} />
       <fieldset>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type ProjectSummary } from './api'
+import { Icon as Mark } from './Logo'
 
 const ICONS = {
   panel: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
@@ -30,7 +31,7 @@ export function Sidebar({ area, inProject, onNew }: { area: string; inProject: b
   const phone = matchMedia('(max-width: 760px)').matches
   const small = inProject || phone ? !over : choice === 'small'
   useEffect(() => {
-    api.projects().then(setProjects, () => {}) // the page itself reports when META is not running
+    api.projects().then(setProjects, () => {}) // the page itself reports when DALIL is not running
     setOver(false)
   }, [area])
   useEffect(() => {
@@ -55,6 +56,7 @@ export function Sidebar({ area, inProject, onNew }: { area: string; inProject: b
   return (
     <nav className="side" aria-label="Main" data-small={small || undefined} data-over={(inProject && !small) || undefined}>
       <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
+      <a className="brand" href="#/" aria-label="DALIL, home" onClick={onNew}><Mark /><strong>DALIL</strong></a>
       {link('#/', 'add', 'New project', area === '', onNew)}
       {link('#/today', 'list', 'Today', area === 'today')}
       {link('#/plugins', 'plug', 'Plugins', area === 'plugins')}

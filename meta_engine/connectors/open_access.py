@@ -15,7 +15,7 @@ OPENALEX_WORK_URL = "https://api.openalex.org/works/"
 PMC_FILES_URL = "https://pmc-oa-opendata.s3.amazonaws.com/{id}.{version}/{id}.{version}.pdf"
 MAX_BYTES = 100 * 1024 * 1024
 MAX_LINKS = 6
-_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; META systematic review app)", "Accept": "application/pdf,*/*;q=0.8"}
+_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; DALIL systematic review app)", "Accept": "application/pdf,*/*;q=0.8"}
 
 
 def _public(url: httpx.URL) -> bool:

@@ -173,3 +173,18 @@ def test_the_window_fits_a_small_screen():
 
     assert _fit([Screen(width=1366, height=768)]) == (1326, 658)
     assert _fit([Screen(width=2560, height=1440)]) == _fit([]) == (1360, 880)
+
+
+def test_projects_from_before_the_new_name_are_kept(tmp_path, monkeypatch):
+    from meta_engine import desktop
+
+    monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    new = desktop.data_folder()
+    assert new.name == "DALIL"
+    old = new.with_name("META")
+    old.mkdir(parents=True)
+    assert desktop.data_folder() == new
+    (old / "meta_engine.db").write_bytes(b"x")
+    assert desktop.data_folder() == old

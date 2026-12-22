@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, message, type AutoPlan, type Framework, type Kind, type Preferences, type Setup } from './api'
 import { PlanForm } from './Plan'
+import { Logo } from './Logo'
+import { anyQuote, QUOTES } from './quotes'
 import { SetupForm } from './SetupForm'
 
 const START: Record<Kind, { name: string; info: string; view: string }> = {
@@ -30,74 +32,141 @@ const blank = (kind: Kind, framework: Framework = 'cocopop', title = '', element
   kind, title, setup: { framework, question: title, elements, start_year: '', end_year: '', ...RULES[framework] },
 })
 
+const AGREED = 'home-gemini'
+const remembered = () => {
+  try {
+    return localStorage.getItem(AGREED) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** A line from a film or series, typed out in the empty box. It makes way as soon as someone writes. */
+function Quote() {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [n, setN] = useState(anyQuote)
+  const [line, source] = QUOTES[n]
+  const [shown, setShown] = useState(still ? line.length : 0)
+  const done = shown >= line.length
+  useEffect(() => {
+    if (still) return
+    const timer = done ? setTimeout(() => { setShown(0); setN(anyQuote()) }, 14000) : setTimeout(() => setShown(shown + 1), 32)
+    return () => clearTimeout(timer)
+  }, [still, done, shown])
+  return (
+    <div className="quote" aria-hidden="true">
+      <p>{line.slice(0, shown)}{!done && <span className="caret" />}</p>
+      <p className="source" data-on={done || undefined}>{source}</p>
+    </div>
+  )
+}
+
 export function Home() {
   const [error, setError] = useState('')
   const [text, setText] = useState('')
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [wanted, setWanted] = useState('')
+  const [talk, setTalk] = useState<{ mine: boolean; text: string }[]>([])
   const [plan, setPlan] = useState<AutoPlan | null>(null)
   const [ai, setAi] = useState<Preferences['ai'] | null>(null)
-  const [agreed, setAgreed] = useState(false)
+  const [agreed, setAgreed] = useState(remembered)
   const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
-    document.title = 'META'
-    api.preferences().then((p) => setAi(p.ai), () => {})
+    document.title = 'DALIL'
+    api.preferences().then((p) => setAi(p.ai), (e) => setError(message(e)))
   }, [])
-  const automatic = async () => {
-    if (!text.trim() || busy || !ai?.ready || !(ai.local || agreed)) return
-    setBusy(true)
-    setError('')
+  // The box grows with what is written
+  useLayoutEffect(() => {
+    const b = box.current
+    if (!b) return
+    b.style.height = 'auto'
+    b.style.height = `${b.scrollHeight}px`
+  }, [text])
+  const agree = (on: boolean) => {
+    setAgreed(on)
     try {
-      setPlan(await api.autoPlan(text, wanted, true))
-    } catch (e) {
-      setError(message(e))
+      localStorage.setItem(AGREED, on ? '1' : '0')
+    } catch {
+      // Storage is blocked: the answer lasts until the page is closed
     }
-    setBusy(false)
   }
-  const start = async () => {
-    if (!text.trim()) return
+  const alone = !ai?.ready
+  const blocked = !!ai && ai.ready && !ai.local && !agreed
+  const start = (s: { kind: Kind; framework: Framework; title: string; elements: Record<string, string> }) => setDraft(blank(s.kind, s.framework, s.title, s.elements))
+  const everything = [...talk.filter((t) => t.mine).map((t) => t.text), text.trim()].filter(Boolean).join('\n')
+  const byHand = async () => {
     try {
-      const s = await api.suggest(text)
-      setDraft(blank(s.kind, s.framework, s.title, s.elements))
+      start(await api.suggest(everything))
       setError('')
     } catch (e) {
       setError(message(e))
     }
   }
+  const send = async () => {
+    const said = text.trim()
+    if (!said || busy || !ai || blocked) return
+    if (alone) return byHand()
+    setBusy(true)
+    setError('')
+    setTalk([...talk, { mine: true, text: said }])
+    setText('')
+    try {
+      const answer = await api.understand(everything, true)
+      if (answer.reply) setTalk((t) => [...t, { mine: false, text: answer.reply! }])
+      else if (answer.start) start(answer.start)
+      else if (answer.plan) setPlan(answer.plan)
+    } catch (e) {
+      setError(message(e))
+      setTalk(talk)
+      setText(said)
+    }
+    setBusy(false)
+    setTimeout(() => box.current?.focus())
+  }
   return (
       <main className="home">
         {plan ? (
-          <PlanForm plan={plan} onChange={setPlan} onBack={() => setPlan(null)} />
+          <PlanForm plan={plan} wrote={everything} onChange={setPlan} onBack={() => setPlan(null)} />
         ) : draft ? (
           <Confirm draft={draft} onChange={setDraft} onCancel={() => setDraft(null)} />
         ) : (
           <div className="ask-box">
-            <h1>What do you want to work on?</h1>
-            <form onSubmit={(e) => { e.preventDefault(); void automatic() }}>
-              <textarea
-                autoFocus rows={2} aria-label="What do you want to work on?" value={text} disabled={busy}
-                placeholder="Prevalence of hypertension among adults in Egypt"
-                onChange={(e) => setText(e.target.value)}
-              />
-              <label className="wanted">What to collect from each paper
-                <textarea rows={3} value={wanted} disabled={busy} placeholder="Sample size, number with hypertension, mean age, region, how blood pressure was measured" onChange={(e) => setWanted(e.target.value)} />
-              </label>
-              {ai?.ready && !ai.local && (
-                <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Send my question to Google Gemini, an outside service</label>
-              )}
+            <h1><Logo /></h1>
+            {talk.length > 0 && (
+              <ol className="talk" aria-live="polite">
+                {talk.map((t, i) => <li key={i} className={t.mine ? 'user' : ''}><p>{t.text}</p></li>)}
+                {busy && <li><p className="thinking">Reading it and making a plan</p></li>}
+              </ol>
+            )}
+            <form className="composer" onSubmit={(e) => { e.preventDefault(); void send() }} onClick={(e) => { if (e.target === e.currentTarget) box.current?.focus() }}>
+              <div className="write">
+                <textarea
+                  ref={box} autoFocus rows={talk.length ? 1 : 3} value={text} disabled={busy}
+                  aria-label="Your question, and what to collect from each paper"
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }}
+                />
+                {!text && !talk.length && <Quote />}
+              </div>
               <div className="row">
-                <button type="button" disabled={busy || !text.trim()} onClick={() => void start()}>Do it myself</button>
-                {ai && !ai.ready ? <a className="button primary" href="#/settings">Set up the AI to do it for you</a>
-                  : <button className="primary" disabled={busy || !text.trim() || !ai || !(ai.local || agreed)}>{busy ? 'Making a plan…' : 'Let the AI do it'}</button>}
+                <span className="grow">
+                  {ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => agree(e.target.checked)} />Send what I type here to Google Gemini</label>
+                    : ai?.ready ? <span className="muted">{ai.model}, on this computer</span>
+                    : ai && <a className="muted" href="#/settings">Set up the AI</a>}
+                </span>
+                <button className="send" aria-label="Send" title="Send" disabled={busy || !text.trim() || !ai || blocked}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500" /></svg>
+                </button>
               </div>
             </form>
-            <p className="muted">The AI searches, screens, gets the free PDFs and collects the values. You confirm each step.</p>
             {error && <p className="error" role="alert">{error}</p>}
-            <div className="starters">
-              {(Object.keys(START) as Kind[]).map((kind) => (
-                <button key={kind} onClick={() => setDraft(blank(kind))}><strong>{START[kind].name}</strong><span className="muted">{START[kind].info}</span></button>
-              ))}
-            </div>
+            {everything && !alone && !busy ? <p className="muted center"><button type="button" className="link" onClick={() => void byHand()}>Set it up myself, without the AI</button></p>
+              : !talk.length && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}
+            {!talk.length && (
+              <div className="starters">
+                {(Object.keys(START) as Kind[]).map((kind) => <button key={kind} title={START[kind].info} onClick={() => setDraft(blank(kind))}>{START[kind].name}</button>)}
+              </div>
+            )}
           </div>
         )}
       </main>

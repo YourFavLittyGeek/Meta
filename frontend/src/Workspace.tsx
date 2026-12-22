@@ -64,7 +64,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   }, [pid])
   useEffect(() => void reload(), [reload])
   useEffect(() => {
-    if (project) document.title = `${project.title} · META`
+    if (project) document.title = `${project.title} · DALIL`
   }, [project])
 
   const known = Object.values(VIEWS).find((v) => v === view)

@@ -23,7 +23,7 @@ export function Today() {
     setLoaded(true)
   }, [])
   useEffect(() => {
-    document.title = 'Today · META'
+    document.title = 'Today · DALIL'
     void load()
     addEventListener('focus', load)
     return () => removeEventListener('focus', load)

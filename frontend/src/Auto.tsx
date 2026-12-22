@@ -89,7 +89,7 @@ export function Auto(props: ViewProps) {
             <section role="status" className="working">
               <h3>{state.job.step || 'Starting'}{state.job.total ? `: ${state.job.done} of ${state.job.total}` : '…'}</h3>
               {state.job.total ? <progress value={state.job.done} max={state.job.total} aria-label={state.job.step} /> : <progress aria-label="Starting" />}
-              <div className="row"><span className="muted grow">You can use other pages meanwhile. Keep META open.</span><button onClick={() => void act(() => api.autoStop(pid))}>Stop</button></div>
+              <div className="row"><span className="muted grow">You can use other pages meanwhile. Keep DALIL open.</span><button onClick={() => void act(() => api.autoStop(pid))}>Stop</button></div>
             </section>
           )}
           {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}

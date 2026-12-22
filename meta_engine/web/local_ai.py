@@ -165,7 +165,7 @@ def _download(url: str, target: Path, size: int, sha256: str) -> None:
 def _install_program() -> None:
     wanted = _file()
     if wanted is None:
-        raise RuntimeError("META can install the local AI on macOS and Windows only. Install Ollama from ollama.com, start it, and try again.")
+        raise RuntimeError("DALIL can install the local AI on macOS and Windows only. Install Ollama from ollama.com, start it, and try again.")
     name, size, sha256 = wanted
     root = folder()
     root.mkdir(parents=True, exist_ok=True)
@@ -230,7 +230,7 @@ def _last_words() -> str:
 
 
 def stop_program() -> None:
-    """Stop Ollama, but only when META started it. Its helpers hold the model in memory, so they go too."""
+    """Stop Ollama, but only when DALIL started it. Its helpers hold the model in memory, so they go too."""
     global _process
     process, _process = _process, None
     if process is None or process.poll() is not None:
@@ -319,7 +319,7 @@ def _set_up(model: str) -> None:
 
 
 def start_if_chosen() -> None:
-    """At launch: bring the local AI back when it is the one in use and META can start it."""
+    """At launch: bring the local AI back when it is the one in use and DALIL can start it."""
     settings = get_settings()
     if settings.llm_provider != "ollama" or not _is_local() or _binary() is None:
         return

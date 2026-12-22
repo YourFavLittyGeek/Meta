@@ -91,7 +91,7 @@ export function DropBox({ project, onAdded }: { project: Project; onAdded: () =>
         onDrop={(e) => { e.preventDefault(); setOver(false); void take([...e.dataTransfer.files]) }}
       >
         <strong>{busy || 'Drop PDFs here, or click to choose them'}</strong>
-        <span className="muted">{fresh ? 'Each file becomes a paper.' : 'META finds the paper each file belongs to. You check before anything is saved.'}</span>
+        <span className="muted">{fresh ? 'Each file becomes a paper.' : 'DALIL finds the paper each file belongs to. You check before anything is saved.'}</span>
         <input type="file" accept="application/pdf,.pdf" multiple disabled={!!busy} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void take(files) }} />
       </label>
       {refused && <p className="warn" role="status">{refused}</p>}

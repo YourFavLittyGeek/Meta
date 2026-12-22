@@ -515,6 +515,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/connection", local_ai.check_connection, "POST"),
+            route("/api/auto/understand", autopilot.understand, "POST"),
             route("/api/auto/plan", autopilot.plan, "POST"),
             route("/api/auto/projects", autopilot.create, "POST"),
             route(p, get_project),
@@ -585,7 +586,7 @@ def serve(db_path: str | Path, port: int = 8600, *, open_browser: bool = True) -
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     network.prepare()
     local_ai.start_if_chosen()
-    print(f"META is running at {url}. Press Ctrl+C to stop.")
+    print(f"DALIL is running at {url}. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     uvicorn.run(create_app(db_path), host="127.0.0.1", port=port, log_level="warning")

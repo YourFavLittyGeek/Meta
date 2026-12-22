@@ -14,7 +14,7 @@ export function Plugins() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    document.title = 'Plugins · META'
+    document.title = 'Plugins · DALIL'
     api.preferences().then(setData, (e) => setError(message(e)))
   }, [])
   const turn = (id: string, on: boolean) => {
@@ -26,7 +26,7 @@ export function Plugins() {
   return (
     <main className="page">
       <h1>Plugins</h1>
-      <p className="muted">Databases that META can search for you. When one is off, you can still import its results from a file.</p>
+      <p className="muted">Databases that DALIL can search for you. When one is off, you can still import its results from a file.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data && (
         <ul className="options">

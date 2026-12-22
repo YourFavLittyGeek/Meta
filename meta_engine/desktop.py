@@ -1,4 +1,4 @@
-"""The desktop app: META in its own window, with its data in the user's app folder."""
+"""The desktop app: DALIL in its own window, with its data in the user's app folder."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ import threading
 import time
 from pathlib import Path
 
-TITLE = "META"
+TITLE = "DALIL"
+OLD = "META"  # the name until version 1.1
 PORT = 8600  # kept the same between launches, because the window's saved choices belong to the address
 
 
@@ -16,10 +17,13 @@ def data_folder() -> Path:
     if override := os.environ.get("META_DATA_DIR"):
         return Path(override)
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "META"
-    if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "META"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "META"
+        place = Path.home() / "Library" / "Application Support"
+    elif sys.platform == "win32":
+        place = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        place = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    # Projects made under the old name stay where they are, so an update never loses them
+    return place / OLD if (place / OLD / "meta_engine.db").is_file() else place / TITLE
 
 
 def _show_running_window() -> bool:
@@ -29,10 +33,10 @@ def _show_running_window() -> bool:
     import ctypes
 
     user32 = ctypes.windll.user32
-    ctypes.WinDLL("kernel32", use_last_error=True).CreateMutexW(None, False, "Local\\META-desktop")  # Windows frees it when META closes
+    ctypes.WinDLL("kernel32", use_last_error=True).CreateMutexW(None, False, "Local\\META-desktop")  # Windows frees it when DALIL closes
     if ctypes.get_last_error() != 183:  # already exists
         return False
-    if window := user32.FindWindowW(None, TITLE):
+    if window := user32.FindWindowW(None, TITLE) or user32.FindWindowW(None, OLD):
         user32.ShowWindow(window, 9)
         user32.SetForegroundWindow(window)
     return True
@@ -50,7 +54,7 @@ def _socket():
             return s
         except OSError:
             s.close()
-    raise RuntimeError("META could not open a local address.")
+    raise RuntimeError("DALIL could not open a local address.")
 
 
 def _fit(screens) -> tuple[int, int]:

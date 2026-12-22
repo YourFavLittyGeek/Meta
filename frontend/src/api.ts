@@ -244,7 +244,13 @@ export interface Preferences {
   version: string
   folder: string
   ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string; ready: boolean; local: boolean }
+  proxy: { typed: string; in_use: string | null }
   plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; has_key: boolean }[]
+}
+
+export interface Connection {
+  services: { id: string; name: string; problem: string; allow: string }[]
+  proxy: string | null
 }
 
 export interface LocalAi {
@@ -327,10 +333,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, init)
   } catch {
-    throw new Error('META is not running. Start it again, then reload this page.')
+    throw new Error('DALIL is not running. Start it again, then reload this page.')
   }
   const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error ?? 'Something went wrong in META. Look at its terminal window for details.')
+  if (!response.ok) throw new Error(data?.error ?? 'Something went wrong in DALIL. Look at its terminal window for details.')
   return data
 }
 
@@ -349,7 +355,9 @@ export const api = {
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
-  autoPlan: (text: string, variables: string, consent: boolean) => post<AutoPlan>('/api/auto/plan', { text, variables, consent }),
+  understand: (text: string, consent: boolean) =>
+    post<{ reply?: string; start?: { kind: Kind; framework: Framework; title: string; elements: Record<string, string> }; plan?: AutoPlan }>('/api/auto/understand', { text, consent }),
+  checkConnection: () => post<Connection>('/api/connection', {}),
   autoCreate: (body: object) => post<{ id: string }>('/api/auto/projects', body),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
   autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),

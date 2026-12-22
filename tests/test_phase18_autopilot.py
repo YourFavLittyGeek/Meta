@@ -42,11 +42,14 @@ class FakeAi:
     model = "fake"
     prompts: list[str] = []
     fail: list[Exception] = []
+    understood: dict = {}
 
     def generate_json(self, prompt, schema) -> str:
         self.prompts.append(prompt)
         if self.fail:
             raise self.fail.pop(0)
+        if schema is autopilot._Understood:
+            return json.dumps(self.understood)
         if schema is autopilot.OneGroupPlan:
             return json.dumps(PLAN)
         ids = re.findall(r"STUDY_ID: (\S+)\nTitle: (.*)", prompt)
@@ -132,6 +135,21 @@ def test_plan_keeps_everything_asked_for_and_saves_nothing(auto) -> None:
     # The AI forgot the age, so it is added as it was typed
     assert [v["name"] for v in plan["variables"]] == ["Country", "Design", "mean age (years, all adults)"]
     assert client.get("/api/projects").json() == []
+
+
+def test_one_box_for_question_and_variables(auto) -> None:
+    client, ai = auto[0], next(v for v in auto if isinstance(v, FakeAi)) if isinstance(auto, tuple) else auto
+    text = "Prevalence of hypertension in Egypt. I need country, design and the mean age"
+    ai.understood = {"has_topic": True, "already_has": "papers", "already_has_words": "I have the papers", "question": "Prevalence of hypertension in Egypt", "wanted": ["country", "design", "mean age", "smoking status"], "reply": ""}
+    assert client.post("/api/auto/understand", json={"text": text}).status_code == 400  # nothing is sent before the person agrees
+    names = [v["name"].lower() for v in client.post("/api/auto/understand", json={"text": text, "consent": True}).json()["plan"]["variables"]]
+    assert {"country", "design", "mean age"} <= set(names) and "smoking status" not in names
+
+    ai.understood = {"has_topic": False, "already_has": "nothing", "already_has_words": "", "question": "", "wanted": [], "reply": "Which condition?"}
+    assert client.post("/api/auto/understand", json={"text": "hello", "consent": True}).json() == {"reply": "Which condition?"}
+    ai.understood = {"has_topic": True, "already_has": "papers", "already_has_words": "I have 12 papers", "question": "stroke", "wanted": [], "reply": ""}
+    assert client.post("/api/auto/understand", json={"text": "I have 12 papers on stroke", "consent": True}).json()["start"]["kind"] == "extraction"
+    assert client.get("/api/projects").json() in ([], {"projects": []})
 
 
 def test_a_bad_plan_saves_nothing(auto) -> None:

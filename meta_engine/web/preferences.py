@@ -1,4 +1,4 @@
-"""Settings page: the AI, database keys and where data is kept. Saved in the .env file that the rest of META reads."""
+"""Settings page: the AI, database keys and where data is kept. Saved in the .env file that the rest of DALIL reads."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def write_env(changes: dict[str, str]) -> None:
     """Change some lines of the .env file and keep the rest, comments included."""
     for name in changes:
         if name.upper() in os.environ or name in os.environ:
-            raise ValueError(f"{name.upper()} is set outside META, on this computer. Change it there.")
+            raise ValueError(f"{name.upper()} is set outside DALIL, on this computer. Change it there.")
     lines = ENV_FILE.read_text("utf-8").splitlines() if ENV_FILE.is_file() else []
     left = {name.upper(): value for name, value in changes.items()}
     kept = []

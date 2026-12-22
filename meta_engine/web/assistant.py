@@ -63,7 +63,7 @@ class Reply(BaseModel):
     actions: list[Action] = Field(default_factory=list)
 
 
-_RULES = """You are the assistant inside META, an app for systematic reviews and meta-analyses. Help the reviewer with this one project.
+_RULES = """You are the assistant inside DALIL, an app for systematic reviews and meta-analyses. Help the reviewer with this one project.
 
 How to answer:
 - Plain text without markdown. Short: at most 120 words unless asked for more.

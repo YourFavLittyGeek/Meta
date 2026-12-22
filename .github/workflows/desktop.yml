@@ -68,24 +68,24 @@ jobs:
       - name: Build the app
         run: |
           mkdir -p build
-          python packaging/icon.py build/icon.png
+          cp packaging/icon.png build/icon.png
           python -c "from PIL import Image; Image.open('build/icon.png').save('build/icon.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])"
           pyinstaller --noconfirm --distpath dist --workpath build/work packaging/meta.spec
 
       - name: Mac disk image
         if: runner.os == 'macOS'
         run: |
-          mkdir image && cp -R dist/META.app image/ && ln -s /Applications image/Applications
-          for n in 1 2 3; do hdiutil create -volname META -srcfolder image -ov -format UDZO "dist/META-$VERSION-${{ matrix.name }}.dmg" && break; sleep 5; done
-          codesign --verify --deep --strict dist/META.app
+          mkdir image && cp -R dist/DALIL.app image/ && ln -s /Applications image/Applications
+          for n in 1 2 3; do hdiutil create -volname DALIL -srcfolder image -ov -format UDZO "dist/DALIL-$VERSION-${{ matrix.name }}.dmg" && break; sleep 5; done
+          codesign --verify --deep --strict dist/DALIL.app
       - name: Open the Mac app from the disk image
         if: runner.os == 'macOS'
         timeout-minutes: 5
         env: { META_DATA_DIR: "${{ runner.temp }}/data" }
         run: |
-          hdiutil attach -nobrowse -mountpoint /tmp/meta "dist/META-$VERSION-${{ matrix.name }}.dmg"
-          cp -R /tmp/meta/META.app "$RUNNER_TEMP/"
-          "$RUNNER_TEMP/META.app/Contents/MacOS/META" --check & app=$!
+          hdiutil attach -nobrowse -mountpoint /tmp/meta "dist/DALIL-$VERSION-${{ matrix.name }}.dmg"
+          cp -R /tmp/meta/DALIL.app "$RUNNER_TEMP/"
+          "$RUNNER_TEMP/DALIL.app/Contents/MacOS/DALIL" --check & app=$!
           mkdir pictures
           for n in 1 2 3 4 5 6; do sleep 4; kill -0 $app 2>/dev/null && screencapture -x "pictures/$n.png" || true; done
           wait $app
@@ -104,9 +104,9 @@ jobs:
         timeout-minutes: 6
         env: { META_DATA_DIR: "${{ runner.temp }}\\data" }
         run: |
-          $setup = Start-Process -Wait -PassThru "dist\META-$env:VERSION-Windows-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=$env:RUNNER_TEMP\setup.log"
+          $setup = Start-Process -Wait -PassThru "dist\DALIL-$env:VERSION-Windows-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($setup.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; exit 1 }
-          $app = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\META\META.exe" -ArgumentList "--check"
+          $app = Start-Process -PassThru "$env:LOCALAPPDATA\Programs\DALIL\DALIL.exe" -ArgumentList "--check"
           $null = $app.Handle  # keeps the exit code readable
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           mkdir pictures | Out-Null
@@ -127,7 +127,7 @@ jobs:
         with: { name: "pictures-${{ matrix.name }}", path: pictures, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
         with:
-          name: META-${{ matrix.name }}
+          name: DALIL-${{ matrix.name }}
           path: |
             dist/*.dmg
             dist/*-Setup.exe
@@ -141,11 +141,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: files, pattern: "META-*", merge-multiple: true }
+        with: { path: files, pattern: "DALIL-*", merge-multiple: true }
       - run: |
-          (cd files && sha256sum META-* > SHA256SUMS.txt)
+          (cd files && sha256sum DALIL-* > SHA256SUMS.txt)
           # A release made on the website already exists and only needs the files
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --prerelease --title "META ${GITHUB_REF_NAME#v}" --notes ""
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --prerelease --title "DALIL ${GITHUB_REF_NAME#v}" --notes ""
           gh release upload "$GITHUB_REF_NAME" files/* --clobber
           gh release edit "$GITHUB_REF_NAME" --notes-file packaging/RELEASE_NOTES.md
         env: { GH_TOKEN: "${{ github.token }}" }

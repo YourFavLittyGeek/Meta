@@ -33,7 +33,7 @@ def list_results(db: Database, project_id: str) -> dict[str, list[Result]]:
             notes = json.loads(study.notes)
             result = Result(study.study_id, notes["result_of"], study.label, bool(notes["separate"]))
         except (ValueError, KeyError, TypeError):
-            continue  # a study made by another part of META
+            continue  # a study made by another part of DALIL
         if result.id not in removed:
             out.setdefault(result.report_id, []).append(result)
     return out
