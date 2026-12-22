@@ -167,3 +167,29 @@ def test_the_same_conversation_without_an_ai(tmp_path, monkeypatch) -> None:
     assert client.post(f"{base}/chat/confirm", json={"name": "Dana"}).json() == {"view": "search"}
     assert client.get(base).json()["automatic"] is False
     get_settings.cache_clear()
+
+
+def test_a_test_question_names_the_test_and_the_disease(auto) -> None:  # noqa: F811
+    client, ai, _ = auto
+    text = "sensitivity of ultrasound for appendicitis in children"
+    ai.talk = TALK | {"kind": "test accuracy", "who": "children", "what": "sensitivity of ultrasound", "result": "", "place": "", "wanted": []}
+    ai.plan = {"population": ["children"], "intervention": ["ultrasound sensitivity", "ultrasonography"], "comparison": [], "outcome": ["appendicitis"], "rest": PLAN["rest"] | {"variables": [{"asked": "", "name": "Sensitivity", "type": "number", "description": ""}]}}
+    base = f"/api/projects/{client.post('/api/chats', json={'text': text, 'consent': True}).json()['id']}"
+    assert [q["about"] for q in _chat(client, base)["questions"]] == ["comparison", "start_year"]
+    client.post(f"{base}/chat", json={"skip": True, "consent": True})
+    chat = _chat(client, base)
+    assert chat["plan"]["elements"]["intervention"] == "ultrasound, ultrasonography" and "detect appendicitis" in "".join(p["text"] for p in chat["sentence"])
+    assert [o["name"] for o in chat["plan"]["outcomes"]] == ["Sensitivity", "Specificity"] and chat["plan"]["variables"] == []
+
+
+def test_what_to_collect_is_not_the_topic(auto) -> None:  # noqa: F811
+    client, ai, _ = auto
+    ai.talk = TALK | {"already_has": "papers", "already_has_words": "I have 12 papers", "who": "stroke rehabilitation", "result": "sample size and barthel index", "place": "", "wanted": ["sample size", "barthel index"]}
+    ai.plan = PLAN | {"population": ["stroke"], "rest": PLAN["rest"] | {"outcomes": [{"asked": ["sample size"], "name": "Sample size", "type": "single_mean"}, {"asked": ["barthel index"], "name": "Barthel index", "type": "single_mean"}]}}
+    text = "I have 12 papers on stroke rehabilitation, i want sample size and barthel index"
+    base = f"/api/projects/{client.post('/api/chats', json={'text': text, 'consent': True}).json()['id']}"
+    _chat(client, base)
+    client.post(f"{base}/chat", json={"skip": True, "consent": True})
+    chat = _chat(client, base)
+    assert "".join(p["text"] for p in chat["sentence"]) == "What do my papers report about stroke rehabilitation?"
+    assert [o["name"] for o in chat["plan"]["outcomes"]] == ["Barthel index"] and "Sample size" in [v["name"] for v in chat["plan"]["variables"]]

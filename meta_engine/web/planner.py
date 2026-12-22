@@ -25,7 +25,7 @@ from meta_engine.core.services import create_project_with_protocol, update_proje
 from meta_engine.web import assistant, autopilot, setup
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import (
-    find_design, find_framework, find_time, find_wanted, find_years, is_open, plain_terms, quick_name, suggest_setup,
+    find_design, find_diagnosis, find_framework, find_time, find_wanted, find_years, is_open, plain_terms, quick_name, suggest_setup,
 )
 
 LOG = "plan_chat"
@@ -181,6 +181,12 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
         if parts["population"].lower() in (parts["context"].lower(), parts["condition"].lower()):
             parts["population"] = ""  # "Egypt" is a place and "hypertension" a disease, not the people
         wanted = [w for w in (" ".join(w.split()) for w in found.wanted) if _is_written(w, text)]
+        for field in ("condition", "intervention", "outcome"):  # what to collect is not the topic
+            if any(len(w) > 2 and w.lower() in parts[field].lower() for w in wanted):
+                parts[field] = ""
+        if framework == "pird":
+            parts["intervention"] = _test_name(parts["intervention"])
+            parts["outcome"] = parts["outcome"] or find_diagnosis(text)
         topic = found.has_topic and any(parts.values())
     else:
         goal, framework, wanted = str(start["kind"]), find_framework(text, str(start["framework"])), find_wanted(text)
@@ -275,8 +281,17 @@ _ONE = "proportion (events and total in one group), single_mean (mean, SD and N 
 _TWO = "binary (events and total in two groups), continuous (mean, SD and N in two groups), time_to_event (hazard ratio with its interval)"
 
 
+_ACCURACY = r"(?:diagnostic |test )?(?:sensitivity|specificity|accuracy|performance)"
+
+
+def _test_name(text: str) -> str:
+    """ "Sensitivity of ultrasound" names a measure. The test is ultrasound."""
+    text = re.sub(rf"^(?:the )?{_ACCURACY}(?: and {_ACCURACY})* of (?:the )?", "", text, flags=re.I)
+    return re.sub(rf"\s+{_ACCURACY}(?: and {_ACCURACY})*$", "", text, flags=re.I).strip()
+
+
 _GENERIC = {
-    "women", "woman", "men", "man", "female", "females", "male", "males", "adult", "adults", "older adults", "patient", "patients", "people", "person", "persons",
+    "women", "woman", "men", "man", "female", "females", "male", "males", "adult", "adults", "patient", "patients", "people", "person", "persons",
     "human", "humans", "participants", "subjects", "individuals", "population", "treatment", "therapy", "intervention", "drug", "medication", "disease", "disorder",
     "condition", "syndrome", "outcome", "study", "studies", "test", "exposure", "risk factor",
 }
@@ -384,6 +399,13 @@ def _by_ai(info: dict[str, Any], words: str, settings: Any, consent: bool) -> di
         e["field"]: parts.get(e["field"], "") if e["field"] in PLAIN else (assistant._join(_specific(getattr(draft, e["field"])[:10])) or parts[e["field"]]) if parts.get(e["field"]) else ""
         for e in about["elements"]
     }
+    if framework == "pird":
+        elements["intervention"] = assistant._join([_test_name(t) for t in elements["intervention"].split(",")])
+        variables = [v for v in variables if v["name"].lower() not in ("sensitivity", "specificity")]  # these are the results
+    counts = [o for o in outcomes if re.fullmatch(r"(?:total )?(?:sample size|number of (?:patients|participants)|n)", o["name"], re.I)]
+    if counts:  # a sample size describes a paper and is not pooled
+        outcomes = [o for o in outcomes if o not in counts]
+        variables = [*({"name": o["name"], "type": "whole number", "description": "Number of people in the study.", "unit": "", "options": ""} for o in counts if o["name"].lower() not in {v["name"].lower() for v in variables}), *variables]
     return _finish(info, words, elements, [r.strip() for r in rest.include_if if r.strip()], [r.strip() for r in rest.exclude_if if r.strip()], outcomes, variables)
 
 
@@ -426,6 +448,9 @@ def sentence(plan: dict[str, Any]) -> list[dict[str, str]]:
             return str(said["text"])
         return now.split(",")[0].strip()
 
+    main = "condition" if plan["framework"] == "cocopop" else "intervention"
+    if plan.get("goal") == "extraction" and not value(main) and value("population"):
+        return [{"text": "What do my papers report about "}, {"text": value("population"), "field": "population", "letter": letters["population"][0], "missing": ""}, {"text": "?"}]
     template = re.sub(r"\[([^\]]*)\]", lambda m: m[1] if all(value(f) for f in re.findall(r"\{(\w+)\}", m[1])) else "", about["sentence"])
     pieces = []
     for part in re.split(r"(\{\w+\})", template):

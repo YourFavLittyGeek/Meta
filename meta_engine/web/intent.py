@@ -119,6 +119,12 @@ def find_design(text: str) -> str:
     return "randomised controlled trials" if re.match(r"randomi|rct", m[1], re.I) else m[1].lower()
 
 
+def find_diagnosis(text: str) -> str:
+    """The disease a test looks for, from "ultrasound for appendicitis in children"."""
+    m = re.search(r"\b(?:for|to (?:detect|diagnose|find|identify)|(?:in )?(?:detecting|diagnosing|identifying)|diagnosis of|detection of)\s+(?:the\s+)?(?:diagnosis of\s+|detecting\s+|diagnosing\s+)?([^.,;?!\n]+?)(?=\s+(?:in|among|versus|vs|compared|using|with|by|within)\b|[.,;?!\n]|$)", text, re.I)
+    return m[1].strip() if m and len(m[1].split()) <= 6 else ""
+
+
 def find_years(text: str) -> tuple[int | None, int | None]:
     """Publication years: "the last 10 years", "since 2015", "2010 to 2020", "before 2000". The last mention counts."""
     this, found = date.today().year, (None, None)
