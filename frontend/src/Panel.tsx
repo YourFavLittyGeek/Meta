@@ -32,7 +32,7 @@ export function Overview({ project, view, views, reviewerId, onReviewer, reload 
             </li>
           ))}
         </ol>
-        {view !== 'auto' && (project.automatic || project.ai.ready) && <a className="next-link" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let the AI do the steps'}</a>}
+        {view !== 'auto' && (project.automatic || project.ai.ready) && <a className="next-link" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let DALIL do the steps'}</a>}
       </nav>
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>

@@ -128,10 +128,10 @@ def test_today_follows_automatic_mode(auto, monkeypatch) -> None:
     assert _todo(client, base) == [("Check the search and start it", "auto/search")]
     client.post(f"{base}/auto/run", json=SEARCH)
     state = _done(client, base)
-    assert _todo(client, base) == [("Check the AI's suggestions for 3 abstracts", "auto/screen")]
+    assert _todo(client, base) == [("Check DALIL's suggestions for 3 abstracts", "auto/screen")]
     client.post(f"{base}/auto/screening", json={"reviewer_id": rev, "decisions": [{"id": r["id"], "decision": r["ai"]["decision"]} for r in state["records"]]})
     _done(client, base)
-    assert _todo(client, base) == [("Add 1 PDF", "auto/papers"), ("Let the AI read 1 paper", "auto/papers")]
+    assert _todo(client, base) == [("Add 1 PDF", "auto/papers"), ("Let DALIL read 1 paper", "auto/papers")]
     client.post(f"{base}/auto/run", json={"what": "read", "consent": True})
     state = _done(client, base)
     assert ("Check the values of 1 paper", "auto/values") in _todo(client, base)

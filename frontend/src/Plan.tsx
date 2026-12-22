@@ -77,7 +77,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
       )}
       {about.pools ? (
         <div>
-          <h3>Results to pool</h3>
+          <h3 aria-level={2}>Results to pool</h3>
           {plan.outcomes.map((o, i) => {
             const outcome = (c: object) => set({ outcomes: plan.outcomes.map((r, n) => (n === i ? { ...r, ...c } : r)) })
             return (
@@ -93,7 +93,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
       ) : <p className="muted">Studies of this kind are described and compared, not pooled into one number.</p>}
       {plan.goal !== 'analysis' && (
         <div>
-          <h3>Collected from each paper <span className="muted">Click one to change it</span></h3>
+          <h3 aria-level={2}>Collected from each paper <span className="muted">Click one to change it</span></h3>
           <Chips label="variable" items={plan.variables.map((v) => v.name)} current={open} onOpen={(i) => setOpen(open === i ? null : i)} onChange={(names) => {
             setOpen(null)
             set({ variables: names.map((n) => plan.variables.find((v) => v.name === n) ?? { ...NEW, name: n }) })
@@ -194,7 +194,7 @@ function Year({ label, none, value, onChange }: { label: string; none: string; v
 function Rules({ title, kind, rows, onChange }: { title: string; kind: 'yes' | 'no'; rows: { text: string }[]; onChange: (rows: { text: string }[]) => void }) {
   return (
     <div>
-      <h3>{title}</h3>
+      <h3 aria-level={2}>{title}</h3>
       <ul className={`marks ${kind}`}>
         {rows.map((r, i) => (
           <li key={i}>

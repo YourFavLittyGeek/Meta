@@ -8,17 +8,17 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
-- **Start with a conversation.** Your first message makes a project with its own name and place in the sidebar. The AI asks up to three short questions, then shows a plan you can change by clicking or by typing. You can close DALIL and go on later.
+- **Start with a conversation.** Your first message makes a project with its own name and place in the sidebar. DALIL asks up to three short questions, then shows a plan you can change by clicking or by typing. You can close DALIL and go on later.
 - **The plan fits the question:** PICO, PICOT, PICOS, PECO, CoCoPop, PIRD, PFO, PICo, SPIDER or PCC. Switch between them at any time.
-- **Clearer screening.** Green, yellow and red show what you chose. Words that speak for or against a paper are coloured, and the reason stands below each abstract. Finished steps get a green check.
+- **Clearer screening.** DALIL checks each abstract against every part of your question and the study design, and says what it found for each one: met, not met or unclear. A quote counts only if it really is in the abstract. Words for and against a paper are coloured, and a thin green, yellow or red outline shows what you chose.
 - **Zotero, EndNote and Mendeley.** Export the final studies as RIS, BibTeX, EndNote XML or CSV, and import a library in the same formats.
 - **Calmer buttons and a new side panel.**
-- **Waiting is more fun.** While the AI thinks, DALIL shows film and series lines and how long it has taken.
+- **Waiting is more fun.** While DALIL thinks, it shows film and series lines and how long it has taken.
 - The comparison (such as placebo) is no longer part of the search, because abstracts often leave it out and good papers were lost. Projects you already have get this in their suggested search too.
 
-**Let the AI do it:** type your question and what to collect from each paper, all in one box. The AI plans, searches, screens and collects the values, and DALIL gets the free PDFs. Add the PDFs that are not free yourself. You check and confirm each step.
+**Let DALIL do it:** type your question and what to collect from each paper, all in one box. DALIL plans, searches, screens, gets the free PDFs and collects the values. Add the PDFs that are not free yourself. You check and confirm each step.
 
-**Check that you can trust it:** practise on a few papers with the AI before it reads the rest, test your search with papers you already know, record several groups or time points from one paper, and let DALIL question numbers that don't add up.
+**Check that you can trust it:** practise on a few papers with DALIL before it reads the rest, test your search with papers you already know, record several groups or time points from one paper, and let DALIL question numbers that don't add up.
 
 **Save time:** Today lists what each project needs from you. Drop many PDFs at once, and DALIL finds the paper each one belongs to.
 

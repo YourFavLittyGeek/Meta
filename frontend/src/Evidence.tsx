@@ -27,7 +27,7 @@ export function Marked({ text, words }: { text: string; words: Keywords }) {
   return <>{parts}</>
 }
 
-/** Black until chosen, then green, yellow or red. */
+/** Black, with a quiet green, yellow or red outline once chosen. */
 export function Verdicts({ value, label, disabled, keys, only, onChoose }: { value: string | null | undefined; label: string; disabled?: boolean; keys?: boolean; only?: Verdict[]; onChoose: (v: Verdict) => void }) {
   return (
     <div className="verdicts" role="group" aria-label={label}>
@@ -38,7 +38,20 @@ export function Verdicts({ value, label, disabled, keys, only, onChoose }: { val
   )
 }
 
-/** Why a paper is in or out: the decision and its rule, what the AI says, and the words found. */
+/** The stored reasons: one line for each part that was checked, then the conclusion. Older ones are a single sentence. */
+export function reasons(text: string | null) {
+  const checks: { part: string; met: string; finding: string }[] = []
+  const rest: string[] = []
+  for (const line of (text ?? '').split('\n')) {
+    const m = line.match(/^(.{1,80}?): (met|not met|unclear)\. (.+)$/)
+    if (m) checks.push({ part: m[1], met: m[2], finding: m[3] })
+    else if (line.trim()) rest.push(line.trim())
+  }
+  return { checks, conclusion: rest.join(' ') }
+}
+const SIGN: Record<string, string> = { met: '✓', 'not met': '×', unclear: '?' }
+
+/** Why a paper is in or out: the decision and its rule, what DALIL found for each part, and the words found. */
 export function Why({ record: r, rules, words, ai, choice }: { record: StudyRecord; rules: Criterion[]; words: Keywords; ai: boolean; choice?: Verdict }) {
   const found = useMemo(() => {
     const seen = new Map<string, string>()
@@ -51,21 +64,27 @@ export function Why({ record: r, rules, words, ai, choice }: { record: StudyReco
   const rule = (code: string | null) => rules.find((c) => c.code === code)?.text ?? code
   const told = ai ? r.ai : null
   const side = decided ?? choice ?? told?.decision
-  const reason = decided === 'exclude' ? rule(r.reason) : null
+  const { checks, conclusion } = reasons(told?.why ?? null)
   if (!decided && !told && !found.include.length && !found.exclude.length) return null
   return (
-    <section className="why" data-verdict={side} aria-label="Reason">
-      {decided && <p><b>{DONE[decided]}</b>{reason && `: ${reason}`}{r.note && <span className="muted"> {r.note}</span>}</p>}
+    <section className="why" data-verdict={side} aria-label={`Reason: ${r.title}`}>
+      {decided && <p><b>{DONE[decided]}</b>{decided === 'exclude' && r.reason && `: ${rule(r.reason)}`}{r.note && <span className="muted"> {r.note}</span>}</p>}
       {told && (
         <>
-          <p>{decided || (choice && choice !== told.decision) ? <span className="muted">The AI suggested {VERDICT[told.decision].toLowerCase()}: </span> : <b>{VERDICT[told.decision]}: </b>}{[told.decision === 'exclude' && rule(told.reason), told.why].filter(Boolean).join('. ') || 'It gave no reason.'}</p>
-          {told.quote && <blockquote><Marked text={told.quote} words={words} /></blockquote>}
+          <p>{decided || (choice && choice !== told.decision) ? <span className="muted">DALIL suggested {VERDICT[told.decision].toLowerCase()}</span> : <><span className="muted">DALIL suggests </span><b>{VERDICT[told.decision]}</b></>}{told.decision === 'exclude' && told.reason && !(decided === 'exclude' && r.reason === told.reason) && `: ${rule(told.reason)}`}</p>
+          {conclusion ? <p>{conclusion}</p> : !checks.length && <p className="muted">It gave no reason.</p>}
+          {checks.length > 0 && (
+            <ul className="checks">
+              {checks.map((c, i) => <li key={i} data-met={c.met}><span aria-hidden="true">{SIGN[c.met]}</span><div><strong>{c.part}</strong>{c.met === 'met' ? <span className="unseen"> met</span> : <span className="muted"> {c.met}</span>}: {c.finding}</div></li>)}
+            </ul>
+          )}
+          {told.quote && <div><p className="muted">From the paper</p><blockquote><Marked text={told.quote} words={words} /></blockquote></div>}
         </>
       )}
       {(found.include.length > 0 || found.exclude.length > 0) && (
         <p className="found">
-          {found.include.length > 0 && <span><span className="muted">For </span>{found.include.slice(0, 8).map((w) => <mark key={w} data-side="include">{w}</mark>)}</span>}
-          {found.exclude.length > 0 && <span><span className="muted">Against </span>{found.exclude.slice(0, 8).map((w) => <mark key={w} data-side="exclude">{w}</mark>)}</span>}
+          {found.include.length > 0 && <span><span className="muted">Words for </span>{found.include.slice(0, 8).map((w) => <mark key={w} data-side="include">{w}</mark>)}</span>}
+          {found.exclude.length > 0 && <span><span className="muted">Words against </span>{found.exclude.slice(0, 8).map((w) => <mark key={w} data-side="exclude">{w}</mark>)}</span>}
         </p>
       )}
     </section>

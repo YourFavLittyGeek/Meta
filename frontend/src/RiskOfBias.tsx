@@ -39,7 +39,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
             />
             {data.figures.map((id) => (
               <section key={id}>
-                <h3>All studies: {data.tools.find((t) => t.id === id)!.name}</h3>
+                <h3 aria-level={2}>All studies: {data.tools.find((t) => t.id === id)!.name}</h3>
                 {/* The count makes the browser load the figure again after each judgement */}
                 <div className="figure"><img src={`${api.robFigure(project.id, id)}?${JSON.stringify(data.papers.map((p) => p.judgement)).length}-${done}`} alt="Risk of bias for each study and question" /></div>
                 <div><a className="button" href={api.robFigure(project.id, id)} download={`risk-of-bias-${id}.svg`}>Download the figure</a></div>

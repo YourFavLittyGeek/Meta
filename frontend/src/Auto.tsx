@@ -144,7 +144,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   return (
     <>
       <h2>Check the search</h2>
-      <p className="muted">This comes from your plan. Next, the AI reads the abstracts and suggests what to include.</p>
+      <p className="muted">This comes from your plan. Next, DALIL reads the abstracts and suggests what to include.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
@@ -166,7 +166,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   )
 }
 
-const GROUPS = [['uncertain', 'The AI is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
+const GROUPS = [['uncertain', 'DALIL is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
 
 function ScreenStep(props: StepProps) {
   return props.state.practice.status ? <AbstractPractice {...props} /> : <Suggestions {...props} />
@@ -190,13 +190,13 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
   }
   return (
     <>
-      <h2>Check the AI's suggestions</h2>
+      <h2>Check DALIL's suggestions</h2>
       <p className="muted">Look through each group and change what is wrong. Papers left as Unsure are kept and read in full. Nothing counts until you confirm.</p>
       {state.waiting > 0 && !busy && (
         <section>
           <p>{state.waiting} papers have no suggestion yet.</p>
           {consent}
-          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let the AI read them</button></div>
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read them</button></div>
         </section>
       )}
       {GROUPS.map(([id, name]) => {
@@ -251,7 +251,8 @@ function PapersStep(props: StepProps) {
   useEffect(() => { if (missing.length) setNeeded(true) }, [missing.length])
   return (
     <>
-      <h2>{have.length} of {active.length} papers have a PDF</h2>
+      <h2>{active.length ? `${have.length} of ${active.length} papers have a PDF` : 'No papers yet'}</h2>
+      {!active.length && <p>Papers come here once you confirm them in <a href={`#/p/${project.id}/auto/screen`}>Screening</a>.</p>}
       {state.paper_practice.status && <PaperPractice {...props} />}
       {(needed || missing.length > 0) && <DropBox project={project} onAdded={async () => { await refresh(); await reload() }} />}
       {missing.length > 0 && (
@@ -346,7 +347,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
       {error && <p className="error" role="alert">{error}</p>}
       {!fields && !error && <p className="muted">Loading…</p>}
       {fields && (
-        <div className="table"><table>
+        <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
           <thead><tr><th>Variable</th><th>Value</th><th>Quote from the paper</th><th>Status</th></tr></thead>
           <tbody>
             {fields.map((f) => (
@@ -396,7 +397,7 @@ function TableStep({ project, state }: StepProps) {
     <>
       <h2>Your confirmed values</h2>
       <p className="muted">{data.rows.filter((r) => !r.result).length} {data.rows.filter((r) => !r.result).length === 1 ? 'paper' : 'papers'}. Only values you confirmed are shown. The file also has the quote and page of each one.</p>
-      <div className="table"><table>
+      <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
         <thead><tr><th>Paper</th>{data.fields.map((f) => <th key={f}>{f}</th>)}</tr></thead>
         <tbody>
           {data.rows.map((r) => (

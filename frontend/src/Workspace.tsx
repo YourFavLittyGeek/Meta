@@ -95,7 +95,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     <div className="workspace">
       <header>
         <h1>{project.title}</h1>
-        <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you ask the AI.'}</span>
+        <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Current
@@ -110,7 +110,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
           <>
             <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
               <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
-              <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask the AI</button>
+              <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
             </div>
             <Assistant
               project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}

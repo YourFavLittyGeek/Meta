@@ -31,7 +31,6 @@ from meta_engine.core.models import (
     RecordReportLink,
     Report,
     ReportStudyLink,
-    ReportStudyRelationship,
     RetrievalStatus,
     Reviewer,
     ReviewerRole,

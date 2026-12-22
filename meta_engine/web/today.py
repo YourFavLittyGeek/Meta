@@ -25,14 +25,14 @@ def _screening(state: dict[str, Any], auto: bool) -> list[tuple[str, str]]:
     if practice["status"]:
         unanswered = sum(1 for i in practice["items"] if i["mine"] is None)
         return [({
-            "offer": f"Practise with the AI before it reads {_n(state['waiting'], 'abstract')}",
+            "offer": f"Practise with DALIL before it reads {_n(state['waiting'], 'abstract')}",
             "decide": f"Judge {_n(unanswered, 'practice abstract')}",
-            "waiting": "Let the AI judge the practice abstracts",
-            "compare": "Compare your practice answers with the AI's",
+            "waiting": "Let DALIL judge the practice abstracts",
+            "compare": "Compare your practice answers with DALIL's",
         }[practice["status"]], page)]
     suggested = len(left) - state["waiting"]
-    rows = [(f"Check the AI's suggestions for {_n(suggested, 'abstract')}", page)] if suggested else []
-    return rows + ([(f"Let the AI read {_n(state['waiting'], 'abstract')}", page)] if state["waiting"] else [])
+    rows = [(f"Check DALIL's suggestions for {_n(suggested, 'abstract')}", page)] if suggested else []
+    return rows + ([(f"Let DALIL read {_n(state['waiting'], 'abstract')}", page)] if state["waiting"] else [])
 
 
 def _papers(state: dict[str, Any], auto: bool, extra: list[dict[str, Any]]) -> list[tuple[str, str]]:
@@ -51,19 +51,19 @@ def _papers(state: dict[str, Any], auto: bool, extra: list[dict[str, Any]]) -> l
         practice = state["paper_practice"]["status"]
         if practice in ("fill", "ready", "compare"):
             rows.append(({
-                "fill": "Fill in the practice papers yourself", "ready": "Let the AI read the practice papers",
-                "compare": "Compare your practice values with the AI's",
+                "fill": "Fill in the practice papers yourself", "ready": "Let DALIL read the practice papers",
+                "compare": "Compare your practice values with DALIL's",
             }[practice], "auto/papers"))
         else:
             unread = [p for p in have if not p["read"] and not p["failed"] and (p["verified"] < fields or p["decision"] != "include")]
             if unread:
-                rows.append((f"Let the AI read {_n(len(unread), 'paper')}", "auto/papers"))
+                rows.append((f"Let DALIL read {_n(len(unread), 'paper')}", "auto/papers"))
             check = [p for p in have if p["read"] and (p["verified"] < fields or p["decision"] != "include")]
             if check:
                 rows.append((f"Check the values of {_n(len(check), 'paper')}", "auto/values"))
         by_hand = [p for p in have if p["failed"] and not p["read"] and p["verified"] < fields]
         if by_hand:
-            rows.append((f"Fill in {_n(len(by_hand), 'paper')} the AI could not read", f"extract/{by_hand[0]['key']}"))
+            rows.append((f"Fill in {_n(len(by_hand), 'paper')} DALIL could not read", f"extract/{by_hand[0]['key']}"))
     else:
         undecided = [p for p in active if p["decision"] is None and p["retrieval"] == "retrieved"]
         if undecided:

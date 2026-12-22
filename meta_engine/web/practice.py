@@ -189,7 +189,7 @@ def change_papers(db: Database, request: Request, body: Any) -> Any:
         read = autopilot._read(db, pid)
         free = [i.report.report_id for i in autopilot._chosen(db, pid) if autopilot._has_pdf(db, i) and i.report.report_id not in read]
         if now["status"] == "open" or not free:
-            raise ValueError("Practice needs papers with a PDF that the AI has not read yet.")
+            raise ValueError("Practice needs papers with a PDF that DALIL has not read yet.")
         _log(db, pid, PAPERS, "started", {"ids": _sample(pid, now["round"], free, PAPER_SAMPLE)})
     elif action in ("skip", "finish"):
         _log(db, pid, PAPERS, "skipped" if action == "skip" else "finished")

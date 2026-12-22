@@ -88,7 +88,7 @@ export function Summary({ pid }: { pid: string }) {
       {rows?.length === 0 && <p>Nothing here yet. Open a saved analysis and rate its certainty.</p>}
       {rows && rows.length > 0 && (
         <>
-          <div className="table"><table>
+          <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
             <thead><tr><th>Outcome</th><th>Studies</th><th>People</th><th>Result</th><th>Certainty</th><th>Reasons</th></tr></thead>
             <tbody>
               {rows.map((r) => (

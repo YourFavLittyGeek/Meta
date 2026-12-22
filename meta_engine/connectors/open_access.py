@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 import socket
+import time
 from typing import Any, Iterator
 from urllib.parse import urljoin
 
@@ -15,6 +16,7 @@ OPENALEX_WORK_URL = "https://api.openalex.org/works/"
 PMC_FILES_URL = "https://pmc-oa-opendata.s3.amazonaws.com/{id}.{version}/{id}.{version}.pdf"
 MAX_BYTES = 100 * 1024 * 1024
 MAX_LINKS = 6
+RETRY_AFTER = 2.0
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; DALIL systematic review app)", "Accept": "application/pdf,*/*;q=0.8"}
 
 
@@ -69,6 +71,8 @@ class OpenAccessClient:
                 if response.is_redirect:
                     url = httpx.URL(urljoin(str(url), response.headers["location"]))
                     continue
+                if response.status_code == 429 or response.status_code >= 500:
+                    response.raise_for_status()  # busy for a moment
                 if response.status_code != 200:
                     return None
                 content = bytearray()
@@ -88,9 +92,15 @@ class OpenAccessClient:
             if link in tried or len(tried) >= MAX_LINKS:
                 continue
             tried.add(link)
-            try:
-                content = self._download(link)
-            except (httpx.HTTPError, httpx.InvalidURL, ValueError):
-                continue
+            content = None
+            for wait in (RETRY_AFTER, None):  # a busy site must not make a free paper look as if it were not free
+                try:
+                    content = self._download(link)
+                    break
+                except httpx.HTTPError:
+                    if wait is not None:
+                        time.sleep(wait)
+                except (httpx.InvalidURL, ValueError):
+                    break
             if content:
                 yield content

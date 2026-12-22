@@ -122,7 +122,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
           {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
           {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
           {dataset.rows.length ? (
-            <div className="table"><table>
+            <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
               <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
               <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td>{r.human_verified ? 'Yes' : 'No'}</td></tr>)}</tbody>
             </table></div>
@@ -189,7 +189,7 @@ function Grid({ columns, rows, onChange }: { columns: { id: string; label: strin
     onChange(next)
   }
   return (
-    <div className="table"><table className="grid">
+    <div className="table" tabIndex={0} role="region" aria-label="Table"><table className="grid">
       <thead><tr>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th /></tr></thead>
       <tbody>
         {rows.map((row, i) => (
@@ -252,7 +252,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
       {r.subgroups.length > 0 && (
         <section>
           <h3>Subgroups</h3>
-          <div className="table"><table>
+          <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
             <thead><tr><th>Subgroup</th><th>Studies</th><th>Result (95% CI)</th></tr></thead>
             <tbody>{r.subgroups.map((g) => <tr key={g.name}><td>{g.name}</td><td>{g.studies}</td><td>{g.estimate}</td></tr>)}</tbody>
           </table></div>

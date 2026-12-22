@@ -49,7 +49,7 @@ export function Today() {
           <h2><a href={`#/p/${r.id}`}>{r.title}</a></h2>
           {r.working && (
             <div role="status">
-              <p className="muted">The AI is working. {r.working.step}{r.working.total ? `: ${r.working.done} of ${r.working.total}` : '…'}</p>
+              <p className="muted">DALIL is working. {r.working.step}{r.working.total ? `: ${r.working.done} of ${r.working.total}` : '…'}</p>
               <progress {...(r.working.total ? { value: r.working.done, max: r.working.total } : {})} aria-label={r.working.step || 'Starting'} />
             </div>
           )}

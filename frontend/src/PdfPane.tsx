@@ -184,7 +184,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote 
       {scanned && <p className="hint">This page has little or no readable text, so it is probably a scan. Type the quote yourself.</p>}
       {error && <p className="error" role="alert">The PDF could not be shown: {error}</p>}
       {/* Focusable so the page can be scrolled from the keyboard */}
-      <div className="pdf-scroll" ref={scroller} tabIndex={0} aria-label={`Page ${page}`}>
+      <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`}>
         <div className="sheet" ref={sheet}>
           <canvas ref={canvas} />
           {boxes.map((b, i) => <div key={i} className="mark" style={b} />)}

@@ -18,16 +18,13 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Callable
 
 import httpx
-from pydantic import BaseModel, Field
-from rapidfuzz import fuzz
+from pydantic import BaseModel
 from starlette.requests import Request
 from starlette.responses import Response
 
-from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
-from meta_engine.analysis.models import OutcomeType
 from meta_engine.connectors.open_access import OpenAccessClient
 from meta_engine.connectors.query_builder import translate_raw_query
 from meta_engine.core.config import get_settings
@@ -187,7 +184,7 @@ def _start(db: Database, pid: str, kind: str, work: Callable[[Database, Job], No
     with _lock:
         old = _jobs.get(key)
         if old and old.running:
-            raise ValueError("The AI is still working on this project.")
+            raise ValueError("DALIL is still working on this project.")
         job = Job(kind, thread=threading.Thread(target=run, daemon=True))
         _jobs[key] = job
         job.thread.start()  # type: ignore[union-attr]
@@ -284,7 +281,7 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
             try:
                 doc = _parse(str(resolve_pdf_path(db, report)))
                 if len(doc.ocr_needed_pages) >= doc.total_pages:
-                    raise ValueError("This PDF is a scan without text, so the AI cannot read it. Fill in its values by hand.")
+                    raise ValueError("This PDF is a scan without text, so DALIL cannot read it. Fill in its values by hand.")
                 if not done:
                     extract_report_data(db, pid, report.report_id, doc, settings=settings, cloud_consent_granted=consent)
                     done = True
@@ -469,7 +466,7 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
             reason = ai.rule_code if same and decision == ScreeningVerdict.EXCLUDE and ai.rule_code in codes else None  # type: ignore[union-attr]
             decide(
                 db, pid, reviewer, ScreeningStage.ABSTRACT, decision, study_id, rule_code=reason,
-                rationale="Confirmed the AI suggestion" if same else "Changed from the AI suggestion" if ai else None,
+                rationale="Confirmed DALIL's suggestion" if same else "Changed from DALIL's suggestion" if ai else None,
             )
     try:
         _start(db, pid, "pdfs", lambda own, job: _get_pdfs(own, job, pid))

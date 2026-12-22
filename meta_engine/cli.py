@@ -17,11 +17,9 @@ from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation
 from meta_engine.core.config import CloudLLMConsentError, ConnectorDisabledError, get_settings
 from meta_engine.core.db import Database
-from meta_engine.core.logging_utils import redact_secrets
 from meta_engine.core.frameworks import FRAMEWORKS
 from meta_engine.core.models import (
     DATABASES,
-    Criteria,
     PICO,
     Project,
     RetrievalStatus,

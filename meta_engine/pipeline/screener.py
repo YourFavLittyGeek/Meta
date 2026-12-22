@@ -8,10 +8,11 @@ and `audit_events` tables while keeping legacy `screening_decisions` synchronize
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Literal, Protocol
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -65,12 +66,28 @@ OLLAMA_ANSWER_TOKENS = 4096
 OLLAMA_MAX_CONTEXT = 65_536
 
 
-class ScreeningResultItem(BaseModel):
-    """Structured per-paper screening proposal returned by the LLM."""
+class ScreeningCheck(BaseModel):
+    """What the abstract shows about one part of the question or the study design."""
 
     model_config = ConfigDict(extra="ignore")
 
+    part: str
+    met: Literal["yes", "no", "unclear"]
+    finding: str
+
+
+def _checks_required(schema: dict[str, Any]) -> None:
+    # Models skip what is optional. An answer without them is still accepted.
+    schema["required"] = [*schema.get("required", []), "checks", "evidence_quote", "rationale"]
+
+
+class ScreeningResultItem(BaseModel):
+    """Structured per-paper screening proposal returned by the LLM."""
+
+    model_config = ConfigDict(extra="ignore", json_schema_extra=_checks_required)
+
     study_id: str
+    checks: list[ScreeningCheck] = Field(default_factory=list)  # before the decision, so that it follows from them
     decision: ScreeningVerdict
     rule_code: str | None = None
     evidence_quote: str | None = None
@@ -927,6 +944,7 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
     inc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.inclusion) or "  - (none specified)"
     exc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.exclusion) or "  - (none specified)"
 
+    parts = [name for name, value in pico.elements() if value] + ["Study design"]
     papers_block = []
     for study in batch:
         abstract_text = study.abstract.strip() if study.abstract and study.abstract.strip() else "(MISSING ABSTRACT)"
@@ -950,8 +968,13 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         "1. Use 3-state classification ONLY: 'include', 'exclude', or 'uncertain'. NEVER force binary include/exclude.\n"
         "2. Bias heavily toward HIGH RECALL: if abstract is missing, ambiguous, or lacks enough detail to confidently exclude, return 'uncertain'.\n"
         "3. For every 'exclude', provide the exact `rule_code` from Exclusion Criteria and a verbatim `evidence_quote` copied from the title or abstract.\n"
-        "4. For 'include' or 'uncertain', provide a short `rationale` and a relevant verbatim `evidence_quote` when available.\n"
-        "5. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n\n"
+        "4. For 'include' or 'uncertain', copy a relevant verbatim `evidence_quote` when available.\n"
+        f"5. First fill `checks`, one entry for each of: {', '.join(parts)}. `finding` is one factual sentence of at most 25 words with the details the abstract gives "
+        "(who and how many, dose, comparator, length, design). Never add facts that are not in the text.\n"
+        "6. In `checks`, 'no' means the abstract clearly shows something else. What it does not mention is 'unclear', never 'no'. "
+        "A missing outcome alone is no reason to exclude, because abstracts often leave outcomes out.\n"
+        "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria.\n"
+        "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n\n"
         "PAPERS TO SCREEN:\n"
         + "\n".join(papers_block)
     )
@@ -1007,6 +1030,30 @@ def apply_human_override(
 # ------------------------------------------------------------------------------
 # Batched Checkpointed AI Screening with Per-ID Retry
 # ------------------------------------------------------------------------------
+
+
+_MET = {"yes": "met", "no": "not met", "unclear": "unclear"}
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
+def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy) -> ScreeningResultItem:
+    """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part."""
+    quote = item.evidence_quote.strip() if item.evidence_quote else ""
+    if quote and _plain(quote) not in _plain(f"{study.title} {study.abstract or ''}"):
+        quote = ""  # not in the paper, so it is no evidence
+    decision, why = item.decision, item.rationale.strip()
+    against = [c.part.strip() for c in item.checks if c.met == "no"]
+    if decision == ScreeningVerdict.INCLUDE and against:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
+    lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}" for c in item.checks if c.finding.strip()]
+    return item.model_copy(update={
+        "decision": decision, "evidence_quote": quote or None, "rationale": "\n".join([*lines, " ".join(why.split())]).strip(),
+        "rule_code": item.rule_code if decision == item.decision else None,
+    })
 
 
 @dataclass
@@ -1196,6 +1243,7 @@ def screen_abstracts(
 
                 # Checkpoint all valid items atomically
                 for sid, item in val.valid_items.items():
+                    item = settle_proposal(item, study_by_id[sid])
                     effective = _checkpoint_ai_item(
                         db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
                     )

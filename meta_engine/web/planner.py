@@ -19,7 +19,7 @@ from meta_engine.analysis.dataset import create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
-from meta_engine.core.frameworks import FIELDS, FRAMEWORKS, PLAIN, convert, fields_of
+from meta_engine.core.frameworks import FIELDS, FRAMEWORKS, PLAIN, convert
 from meta_engine.core.models import PICO, Reviewer, ReviewerRole
 from meta_engine.core.services import create_project_with_protocol, update_project_protocol
 from meta_engine.web import assistant, autopilot, setup

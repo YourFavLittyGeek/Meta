@@ -208,7 +208,7 @@ function Propose({ project, paperKey, result, onDone }: { project: Project; pape
   }
   return (
     <>
-      {!asking && <button disabled={busy} onClick={() => (project.ai.local ? void run() : setAsking(true))}>{busy ? 'Reading the paper…' : 'Ask the AI to propose values'}</button>}
+      {!asking && <button disabled={busy} onClick={() => (project.ai.local ? void run() : setAsking(true))}>{busy ? 'Reading the paper…' : 'Ask DALIL to propose values'}</button>}
       {asking && (
         <div className="ask">
           <p>This sends the text of this paper to {project.ai.name}, an outside service. You still check every value.</p>
@@ -271,9 +271,9 @@ function Results({ project, paperKey, data, result, onShow, onChanged }: {
             </select>
             <button className="primary" disabled={busy || !name.trim()}>Add</button>
           </form>
-          {project.ai.ready && !asking && <div><button disabled={busy} onClick={() => (project.ai.local ? void find() : setAsking(true))}>{busy ? 'Working…' : 'Let the AI look for them'}</button></div>}
+          {project.ai.ready && !asking && <div><button disabled={busy} onClick={() => (project.ai.local ? void find() : setAsking(true))}>{busy ? 'Working…' : 'Let DALIL look for them'}</button></div>}
           {asking && <><p>This sends the text of this paper to {project.ai.name}, an outside service.</p><div className="row"><button className="primary" onClick={() => void find()}>Send this paper</button><button onClick={() => setAsking(false)}>Cancel</button></div></>}
-          {found?.length === 0 && <p>The AI found no {data.results.length ? 'other ' : ''}groups with their own numbers.</p>}
+          {found?.length === 0 && <p>DALIL found no {data.results.length ? 'other ' : ''}groups with their own numbers.</p>}
           {found?.map((g) => (
             <div key={g.name} className="row nowrap"><div className="grow"><strong>{g.name}</strong> <span className="muted">{g.separate ? 'its own group' : 'same people'}</span><p className="muted">“{g.quote}” page {g.page}</p></div><button disabled={busy} onClick={() => void add(g.name, g.separate, false)}>Add</button></div>
           ))}

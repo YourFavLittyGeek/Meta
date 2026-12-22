@@ -128,9 +128,9 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
       </div>
       {exclusion.length > 0 && (
         <div className="reasons">
-          <span className="muted">Exclude because:</span>
+          <span className="muted">Reason to exclude:</span>
           {exclusion.map((c, i) => (
-            <button key={c.code} data-verdict="exclude" disabled={!!blocked} aria-pressed={pressed('exclude', c.code)} onClick={() => void decide('exclude', c.code)}>
+            <button key={c.code} disabled={!!blocked} aria-pressed={pressed('exclude', c.code)} onClick={() => void decide('exclude', c.code)}>
               {i < 9 && <kbd>{i + 1}</kbd>}<span>{c.text}</span>
             </button>
           ))}

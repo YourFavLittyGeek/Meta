@@ -17,8 +17,9 @@ from meta_engine.connectors import open_access
 from meta_engine.connectors.open_access import OpenAccessClient
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
-from meta_engine.core.models import RawRecord, SearchRun
+from meta_engine.core.models import CanonicalStudy, RawRecord, SearchRun
 from meta_engine.pipeline.deduplicator import deduplicate_project
+from meta_engine.pipeline.screener import ScreeningResultItem, settle_proposal
 from meta_engine.web import autopilot, planner
 from meta_engine.web.server import create_app
 from tests.test_phase11_fulltext_dataset import _pdf
@@ -266,3 +267,32 @@ def test_quotes_are_found_across_line_breaks_and_on_the_right_page(tmp_path: Pat
     assert (moved.source_quote, moved.page_number, moved.raw_value) == (QUOTE, 2, "12")
     joined = GroundedFieldValue(raw_value="12", source_quote="Hypertension was present. In 12 of 100 adults it was treated.", page_number=2)
     assert _locate_quote(joined, doc) == joined
+
+
+def test_reasons_are_held_to_the_paper_and_to_themselves() -> None:
+    study = CanonicalStudy(project_id="p", title="Metformin in PCOS", abstract="We randomised 320 women\nto metformin or placebo.")
+    checks = [{"part": "Population", "met": "yes", "finding": "320 women."}, {"part": "Study design", "met": "yes", "finding": "Randomised."}]
+    item = ScreeningResultItem(study_id="s", decision="include", rule_code="I1", evidence_quote="randomised 320 women to metformin", rationale="It fits.", checks=checks)
+    good = settle_proposal(item, study)
+    assert good.rationale == "Population: met. 320 women.\nStudy design: met. Randomised.\nIt fits." and good.evidence_quote and good.rule_code == "I1"
+    assert settle_proposal(item.model_copy(update={"evidence_quote": "Half of the women conceived"}), study).evidence_quote is None  # invented
+    odd = settle_proposal(ScreeningResultItem.model_validate(item.model_dump() | {"checks": [checks[0], checks[1] | {"met": "no"}]}), study)
+    assert odd.decision.value == "uncertain" and "study design not met" in odd.rationale and odd.rule_code is None
+    assert settle_proposal(item.model_copy(update={"checks": []}), study).rationale == "It fits."
+
+
+def test_a_busy_site_is_tried_again(monkeypatch) -> None:
+    monkeypatch.setattr(open_access, "RETRY_AFTER", 0)
+    monkeypatch.setattr(open_access, "_public", lambda url: True)
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "europepmc" in str(request.url):
+            return httpx.Response(200, json={})
+        if "openalex" in str(request.url):
+            return httpx.Response(200, json={"locations": [{"is_oa": True, "pdf_url": "https://x.org/a.pdf"}]})
+        asked.append(1)
+        return httpx.Response(503) if len(asked) == 1 else httpx.Response(200, content=b"%PDF-1.4 text")
+
+    found = list(OpenAccessClient(httpx.Client(transport=httpx.MockTransport(answer))).pdfs("10.1/a", None))
+    assert found == [b"%PDF-1.4 text"] and len(asked) == 2

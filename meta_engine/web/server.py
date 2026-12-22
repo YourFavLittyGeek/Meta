@@ -193,13 +193,13 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
         status = "verified"
         later = [v for v in history if not v.is_human_verified and v.version_number > value.version_number]
         if later and later[-1].normalized_value not in (None, value.normalized_value):
-            note = f"The AI later proposed {later[-1].raw_value} (page {later[-1].page_number})."
+            note = f"DALIL later proposed {later[-1].raw_value} (page {later[-1].page_number})."
     else:
         check = validate_extracted_cell(
             field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number, parsed_doc=doc
         )
         if check.value_state != ValueState.PRESENT:
-            status, note = "check", "The AI did not find this in the paper."
+            status, note = "check", "DALIL did not find this in the paper."
         elif validate_extracted_cell(field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number).normalized_value is None:
             status, note = "problem", "This must be a number and nothing else." if field.data_type in _NUMERIC else "This value is not the right type for the field."
         elif not (check.quote_verified and check.page_verified):
@@ -362,7 +362,7 @@ def propose(db: Database, request: Request, body: Any) -> Any:
             settings=settings, cloud_consent_granted=consent,
         )
     except Exception as exc:  # provider libraries raise many unrelated types
-        raise ValueError(f"The AI could not propose values. {assistant.explain(exc)}") from exc
+        raise ValueError(f"DALIL could not propose values. {assistant.explain(exc)}") from exc
     try:
         autopilot.second_reading(db, pid, rid, doc, settings, consent, result)
     except Exception:  # the first reading is saved; the page shows that these numbers were read once

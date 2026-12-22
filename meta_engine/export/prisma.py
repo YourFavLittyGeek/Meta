@@ -17,7 +17,7 @@ import tempfile
 import textwrap
 from collections import Counter
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,7 +28,6 @@ from meta_engine.core.models import (
     ScreeningStage,
     ScreeningVerdict,
     SearchRunStatus,
-    StudyStatus,
 )
 from meta_engine.pipeline.screener import ScreeningState, derive_screening_state
 

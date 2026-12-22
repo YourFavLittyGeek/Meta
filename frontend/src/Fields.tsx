@@ -30,7 +30,7 @@ export function Fields({ fields, openId, ...rest }: Props) {
     <section className="fields" aria-label="Values to extract">
       {groups.map((outcome) => (
         <div key={outcome} className="group">
-          {outcome && <h3>{outcome}</h3>}
+          {outcome && <h3 aria-level={2}>{outcome}</h3>}
           {fields.filter((f) => f.outcome === outcome).map((f) => (
             <FieldCard key={f.id} field={f} open={f.id === openId} {...rest} />
           ))}
@@ -80,8 +80,8 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
           {field.description && <p className="muted">{field.description}</p>}
           {field.note && <p className={field.status === 'problem' ? 'warn' : 'muted'}>{field.note}</p>}
           {field.checks.map((c) => <p key={c} className="warn">{c}</p>)}
-          {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">The AI read this twice and got the same answer.</p>}
-          {field.read_once && <p className="muted">The AI did not find this number in its second reading.</p>}
+          {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">DALIL read this twice and got the same answer.</p>}
+          {field.read_once && <p className="muted">DALIL did not find this number in its second reading.</p>}
           <label htmlFor={`${id}-v`}>Value{field.unit ? ` (${field.unit})` : ''}</label>
           {options ? (
             <select id={`${id}-v`} value={draft.value} onChange={(e) => set({ value: e.target.value })}>
