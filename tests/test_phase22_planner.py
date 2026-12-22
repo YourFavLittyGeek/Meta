@@ -19,7 +19,7 @@ from tests.test_phase18_autopilot import PLAN, TALK, _chat, auto  # noqa: F401
 THIS = date.today().year
 METFORMIN = TALK | {
     "name": "Metformin for fertility in PCOS", "kind": "treatment", "who": "women with PCOS", "what": "metformin", "result": "pregnancy", "place": "Mars", "wanted": ["BMI", "smoking"],
-    "questions": [{"about": "comparison", "ask": "Compared with what?", "options": ["Placebo or no treatment", "Clomiphene"]}, {"about": "outcome", "ask": "Which outcome?", "options": ["a", "b"]}],
+    "questions": [{"about": "comparison", "ask": "placebo", "options": ["Placebo or no treatment", "Clomiphene"]}, {"about": "outcome", "ask": "Which outcome?", "options": ["a", "b"]}],
 }
 TREATMENT = {
     "population": ["women", "polycystic ovary syndrome", "PCOS"], "intervention": ["metformin"], "comparison": ["placebo", "no treatment"], "outcome": ["pregnancy", "live birth"], "time": ["x"],
@@ -85,6 +85,7 @@ def test_a_message_makes_a_named_project_then_questions_then_the_plan(auto) -> N
     assert chat["title"] == "Metformin for fertility in PCOS" == client.get("/api/projects").json()[0]["title"]
     assert chat["framework"] == "pico" and chat["parts"]["population"] == "women with PCOS" and chat["parts"]["context"] == ""  # Mars was never said
     assert [q["about"] for q in chat["questions"]] == ["comparison", "time", "study_design"]
+    assert chat["questions"][0]["ask"].endswith("?")  # a single word is no question
     assert chat["questions"][0]["options"] == ["Placebo or no treatment", "Clomiphene", "Any other treatment"]
     assert client.get(base).json()["draft"] is True and client.get(f"{base}/today").json()["items"][0]["text"] == "Finish the plan"
 
@@ -173,12 +174,12 @@ def test_a_test_question_names_the_test_and_the_disease(auto) -> None:  # noqa: 
     client, ai, _ = auto
     text = "sensitivity of ultrasound for appendicitis in children"
     ai.talk = TALK | {"kind": "test accuracy", "who": "children", "what": "sensitivity of ultrasound", "result": "", "place": "", "wanted": []}
-    ai.plan = {"population": ["children"], "intervention": ["ultrasound sensitivity", "ultrasonography"], "comparison": [], "outcome": ["appendicitis"], "rest": PLAN["rest"] | {"variables": [{"asked": "", "name": "Sensitivity", "type": "number", "description": ""}]}}
+    ai.plan = {"population": ["children"], "intervention": ["ultrasound sensitivity", "ultrasonography"], "comparison": [], "outcome": ["sensitivity", "diagnostic accuracy", "true positive rate"], "rest": PLAN["rest"] | {"variables": [{"asked": "", "name": "Sensitivity", "type": "number", "description": ""}]}}
     base = f"/api/projects/{client.post('/api/chats', json={'text': text, 'consent': True}).json()['id']}"
     assert [q["about"] for q in _chat(client, base)["questions"]] == ["comparison", "start_year"]
     client.post(f"{base}/chat", json={"skip": True, "consent": True})
     chat = _chat(client, base)
-    assert chat["plan"]["elements"]["intervention"] == "ultrasound, ultrasonography" and "detect appendicitis" in "".join(p["text"] for p in chat["sentence"])
+    assert chat["plan"]["elements"]["intervention"] == "ultrasound, ultrasonography" and chat["plan"]["elements"]["outcome"] == "appendicitis" and "detect appendicitis" in "".join(p["text"] for p in chat["sentence"])
     assert [o["name"] for o in chat["plan"]["outcomes"]] == ["Sensitivity", "Specificity"] and chat["plan"]["variables"] == []
 
 

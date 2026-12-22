@@ -151,7 +151,7 @@ def _questions(framework: str, parts: dict[str, str], own: list[_Question] | Non
             options = list(dict.fromkeys(" ".join(x.split())[:80] for x in better.options if x.strip()))[:3]
             if not any(is_open(o) for o in options) and (open_ := next((o for o in q["options"] if is_open(o)), None)):
                 options.append(open_)
-            asked.append({"about": q["about"], "ask": " ".join(better.ask.split())[:200], "options": options})
+            asked.append({"about": q["about"], "ask": ask if (ask := " ".join(better.ask.split())[:200]).endswith("?") and len(ask.split()) >= 3 else q["ask"], "options": options})
         else:
             asked.append(q)
     return asked[:3]
@@ -303,6 +303,17 @@ def _specific(terms: list[str]) -> list[str]:
     return kept or terms
 
 
+def _terms(found: list[str], said: str, framework: str) -> str:
+    """The AI's search words. When none of them has anything to do with what the person said, their own words go first."""
+    if framework == "pird":  # "sensitivity" is what is measured, never what is searched for
+        found = [t for t in found if not re.search(rf"^{_ACCURACY}$|true positive|false positive|predictive value", t.strip(), re.I)] if not re.search(_ACCURACY, said, re.I) else found
+    terms = _specific(found[:10])
+    words = {w for w in re.findall(r"\w+", said.lower()) if len(w) > 2 and w not in _GENERIC | {"with", "and", "the", "for", "from"}}
+    if not any(w in t.lower() for w in words for t in terms) and len(said.split()) <= 4:
+        terms = [said, *terms]
+    return assistant._join(terms) or said
+
+
 def _phrase(text: str, field: str) -> str:
     """An answer from a button, as it reads inside a sentence."""
     text = " ".join(text.split()).strip(" .")
@@ -396,7 +407,7 @@ def _by_ai(info: dict[str, Any], words: str, settings: Any, consent: bool) -> di
             variables.append({"name": item, "type": "text", "description": "", "unit": "", "options": ""})
     # A part the person left open stays open: the AI may not narrow the question by itself
     elements = {
-        e["field"]: parts.get(e["field"], "") if e["field"] in PLAIN else (assistant._join(_specific(getattr(draft, e["field"])[:10])) or parts[e["field"]]) if parts.get(e["field"]) else ""
+        e["field"]: parts.get(e["field"], "") if e["field"] in PLAIN else _terms(getattr(draft, e["field"]), parts[e["field"]], framework) if parts.get(e["field"]) else ""
         for e in about["elements"]
     }
     if framework == "pird":
