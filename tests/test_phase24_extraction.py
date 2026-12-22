@@ -204,3 +204,19 @@ def test_what_was_overlooked_is_asked_again_with_the_right_table() -> None:
     assert found[field.field_id].raw_value == "7" and found[other.field_id].raw_value == "Spain"
     assert len(prompts) == 2 and len(prompts[1]) < len(prompts[0]) / 2 and "Current smokers | 7 | 4" in prompts[1] and "Country" not in prompts[1]
     assert len(doc.pages) == 4  # the paper itself is not changed
+
+
+def test_a_shortened_table_quote_becomes_the_whole_row() -> None:
+    table = "Table 1 | Metformin Group | Placebo Group\n | (n = 19) | (n = 21)\nAge (y) | 56.5 (53-62) | 56.2 (53-59)\nFemale | 7 (36.8) | 5 (23.8)\nFemale smokers | 7 (36.8) | 4 (19.0)"
+    row = extractor._table_row
+    assert row("Placebo Group\n(n = 21)\nAge (y) | 56.2 (53-59)", [table]) == "Age (y) | 56.5 (53-62) | 56.2 (53-59)"
+    assert row("Female | 5 (23.8)", [table]) == "Female | 7 (36.8) | 5 (23.8)"
+    assert row("Female | 9 (42.9)", [table]) is None  # a number that is not in the paper
+    assert row("Age (y) | 5 (23.8)", [table]) is None  # a number from another row
+    assert row("Age (y)", [table]) is None
+    assert row("Female | 5 (23.8)", [table, table.replace("7 (36.8) | 5", "8 (40.0) | 5")]) is None  # two rows fit
+
+
+def test_plain_numbers_keep_their_digits() -> None:
+    read = lambda v: extractor.GroundedFieldValue.model_validate(json.loads('{"raw_value": %s}' % v, parse_float=str)).raw_value  # noqa: E731
+    assert [read(v) for v in ("24.80", "19", "-0.50", "true", "null", '"x"')] == ["24.80", "19", "-0.50", "yes", None, "x"]

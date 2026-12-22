@@ -172,6 +172,23 @@ def find_exact_quote(page_text: str, selected: str) -> str | None:
     return page_text[origin[start] : origin[start + len(needle) - 1] + 1] if start >= 0 else None
 
 
+def _table_row(quote: str, tables: list[str]) -> str | None:
+    """The full row of a table that a shortened quote was taken from, such as "Age | 40.8" from "Age | 41.2 | 40.8".
+
+    The quote has to hold the name of the row and one of its cells, and everything else in it has to be in that table.
+    """
+    def plain(text: str) -> str:
+        return "".join(unicodedata.normalize("NFKC", text).split())
+
+    parts = {plain(p) for p in re.split(r"[|\n]", quote)} - {""}
+    found = set()
+    for table in tables:
+        rows = [(row, [plain(c) for c in row.split("|")]) for row in table.split("\n")]
+        if parts <= {c for _, cells in rows for c in cells}:
+            found |= {row.strip() for row, cells in rows if cells[0] and cells[0] in parts and any(c and c in parts for c in cells[1:])}
+    return found.pop() if len(found) == 1 else None
+
+
 def _locate_quote(cell: GroundedFieldValue, doc: ParsedDocument) -> GroundedFieldValue:
     """Use the paper's own wording when the quote differs only in spacing, and the page the quote is really on.
 
@@ -183,6 +200,9 @@ def _locate_quote(cell: GroundedFieldValue, doc: ParsedDocument) -> GroundedFiel
     exact = find_exact_quote(doc.page_text(cell.page_number) or "", quote) if cell.page_number else None
     if exact is not None:
         return cell.model_copy(update={"source_quote": exact})
+    page = next((p for p in doc.pages if p.page_number == cell.page_number), None)
+    if page and (row := _table_row(quote, page.tables)):
+        return cell.model_copy(update={"source_quote": row})
     if sum(ch.isalnum() for ch in quote) < 20:
         return cell  # too short to say which page it came from
     found = [(p.page_number, text) for p in doc.pages if (text := find_exact_quote(doc.page_text(p.page_number) or "", quote)) is not None]
