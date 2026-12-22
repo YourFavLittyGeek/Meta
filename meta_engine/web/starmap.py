@@ -1,31 +1,49 @@
-"""The papers as a map of stars: who cites whom, who shares authors, words and outcomes, and what may be missing.
+"""The library as a map: every paper once, linked by similar ideas, citations and shared authors.
 
-Citations come from OpenAlex, which gets the DOIs and PubMed numbers of the papers and nothing else.
+Ideas come from the words of titles and abstracts, on this computer and without an AI. Citations come from OpenAlex,
+which gets the DOIs and PubMed numbers of the papers and nothing else. They are public, so they are kept in one file
+beside the database and used for every project.
 """
 
 from __future__ import annotations
 
+import json
+import math
 import re
 from collections import Counter
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import httpx
 from starlette.requests import Request
 
-from meta_engine.connectors.openalex import OpenAlexClient
+from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work, reconstruct_abstract
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, ScreeningVerdict, utc_now_iso
-from meta_engine.core.normalize import normalize_doi, normalize_pmid
-from meta_engine.pipeline.extractor import ValueState, classify_value_state
-from meta_engine.pipeline.fulltext import list_fulltext_items
+from meta_engine.core.models import CanonicalStudy, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
+from meta_engine.core.normalize import normalize_doi, normalize_pmid, normalize_title
+from meta_engine.pipeline.deduplicator import deduplicate_project
+from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
 from meta_engine.web.common import require_project, surname
 
-_SAVED = "citation_map"
 _AT_ONCE = 50
-MOST_PAPERS = 2000
+MOST_LOOKED_UP = 3000
 MOST_MISSED = 15
+_NEIGHBOURS = 4
+_TAG = re.compile(r"</?[A-Za-z][^<>]{0,80}>|\bUNLABELLED:")
+_STOP = set("""a about after all also among an and any are as at be been before being between both but by can compared could did do does during each
+either for from group groups had has have having he her here high higher his how however if in into is it its less low lower may mean median methods
+method more most no non not of on one only or other our out over patient patients per results result conclusion conclusions background objective
+objectives aim aims same she significant significantly since so some study studies such than that the their them then there these they this those three
+through to total trial trials two under up use used using versus very via vs was we were what when where which while who with within without would
+years year months month weeks week day days data analysis effect effects associated association risk ratio confidence interval included including
+participants women men people treatment control clinical outcomes outcome randomized randomised controlled increased decreased showed found based
+respectively received assigned primary secondary baseline however early late first second new well further evaluated assessed performed review
+systematic undergoing undergo achieve achieved followed performed therapy therapies therapeutic throughout emerging current role potential use compare comparison comparing impact efficacy safety
+placebo dose administration line one-line novel recent different similar available including known whether common important need needed several
+systematic research evidence improve improved improves increase reduce reduced p n ci or rr vs mg kg ml time rate rates level levels number""".split())
 
 
 def _verdicts(db: Database, pid: str) -> dict[str, str]:
@@ -51,98 +69,263 @@ def _person(name: str) -> str:
     return f"{last.title()} {first[:1].upper()}".strip()
 
 
-def _hubs(db: Database, pid: str, studies: list[CanonicalStudy]) -> list[dict[str, Any]]:
-    """What several papers share. Each one becomes a small star between them."""
-    hubs: dict[tuple[str, str], set[str]] = {}
-    words = [(w, re.compile(rf"\b{re.escape(w)}(?:s|es)?\b", re.I)) for w in keywords.get(db, require_project(db, pid))["include"]]
-    for s in studies:
-        for author in s.authors:
-            if author.strip():
-                hubs.setdefault(("author", _person(author)), set()).add(s.study_id)
-        text = f"{s.title} {s.abstract or ''}"
-        for word, pattern in words:
-            if pattern.search(text):
-                hubs.setdefault(("word", word), set()).add(s.study_id)
-        if s.journal:
-            hubs.setdefault(("journal", s.journal.strip()), set()).add(s.study_id)
-    values = db.map_effective_extraction_values(pid)
-    outcomes = {f.field_id: f.name.rpartition(": ")[0] for f in db.list_extraction_fields(pid) if ": " in f.name}
-    for item in list_fulltext_items(db, pid):
-        for field_id, outcome in outcomes.items():
-            v = values.get((item.report.report_id, field_id)) if item.report else None
-            if v and classify_value_state(v.raw_value) == ValueState.PRESENT:
-                hubs.setdefault(("outcome", outcome), set()).add(item.study.study_id)
-    known = {s.study_id for s in studies}
-    return [{"kind": k, "name": n, "papers": sorted(p & known)} for (k, n), p in sorted(hubs.items()) if len(p & known) > 1]
+def _keys(s: CanonicalStudy) -> list[str]:
+    """What tells that two records are the same paper."""
+    doi, pmid, title = normalize_doi(s.doi), normalize_pmid(s.pmid), normalize_title(s.title)
+    return [k for k in (doi and f"doi:{doi.lower()}", pmid and f"pmid:{pmid}", len(title) > 25 and f"title:{title}|{s.year}") if k]
 
 
-def get_map(db: Database, request: Request, body: Any) -> Any:
-    pid = request.path_params["pid"]
-    require_project(db, pid)
-    studies, verdicts = db.list_canonical_studies(pid), _verdicts(db, pid)
-    events = db.list_audit_events(pid, entity_type=_SAVED)
-    saved = events[-1].payload if events else None
-    known = {s.study_id for s in studies}
-    return {
-        "papers": [
-            {"id": s.study_id, "title": s.title or "Untitled", "author": s.authors[0] if s.authors else "", "short": surname(s.authors[0]) if s.authors else "", "year": s.year, "verdict": verdicts.get(s.study_id, "open")}
-            for s in studies
-        ],
-        "hubs": _hubs(db, pid, studies),
-        "citations": saved and {
-            "date": saved["date"], "links": [x for x in saved["links"] if x[0] in known and x[1] in known],
-            "missed": [m for m in saved["missed"]], "unknown": saved["unknown"], "new": len(known - set(saved["asked"])),
-        },
-    }
+# ---- ideas ----------------------------------------------------------------------------------------------------------
 
 
-def find_citations(db: Database, request: Request, body: Any) -> Any:
-    """Ask OpenAlex for the reference lists, then keep the links between these papers and what they often cite."""
-    pid = request.path_params["pid"]
-    require_project(db, pid)
-    verdicts = _verdicts(db, pid)
-    order = {"include": 0, "screened": 1, "open": 2, "exclude": 3}
-    studies = sorted(db.list_canonical_studies(pid), key=lambda s: order[verdicts.get(s.study_id, "open")])[:MOST_PAPERS]
-    ids = {"doi": {}, "pmid": {}}  # type: dict[str, dict[str, str]]
-    for s in studies:
-        if (doi := normalize_doi(s.doi)) and not re.search(r"[|,\s]", doi):
-            ids["doi"][doi.lower()] = s.study_id
-        elif pmid := normalize_pmid(s.pmid):
-            ids["pmid"][pmid] = s.study_id
-    work_of: dict[str, str] = {}
-    cites: dict[str, list[str]] = {}
+@lru_cache(maxsize=4)
+def _ideas(texts: tuple[tuple[str, str], ...]) -> tuple[list[tuple[int, int, float]], list[list[tuple[str, float]]]]:
+    """Which papers use the same telling words (pairs with a strength), and the words that stand out in each."""
+    import numpy as np
+
+    shown: dict[str, Counter[str]] = {}
+    papers: list[Counter[str]] = []
+    for title, abstract in texts:
+        count: Counter[str] = Counter()
+        for text, weight in ((title, 3), (abstract, 1)):
+            before = ""
+            for written in re.findall(r"[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]", _TAG.sub(" ", text)):
+                word = written.lower()
+                if word in _STOP or len(word) < 3:
+                    before = ""
+                    continue
+                stem = word[:-1] if len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "is", "us")) else word
+                seen_as = written if sum(ch.isupper() for ch in written) > 1 else word  # GLP-1 keeps its capitals
+                for term, seen in ((stem, seen_as), (f"{before} {stem}", "")) if before else ((stem, seen_as),):
+                    count[term] += weight
+                    if seen:
+                        shown.setdefault(term, Counter())[seen] += 1
+                before = stem
+        papers.append(count)
+    n = len(papers)
+    spread = Counter(t for p in papers for t in p)
+    terms = [t for t, d in spread.most_common() if d >= 2 and (n < 12 or d <= 0.5 * n)][:4000]
+    at = {t: i for i, t in enumerate(terms)}
+    matrix = np.zeros((n, len(terms)), dtype=np.float32)
+    for i, p in enumerate(papers):
+        for t, c in p.items():
+            if t in at:
+                matrix[i, at[t]] = (1 + math.log(c)) * math.log(1 + n / spread[t])
+    size = np.linalg.norm(matrix, axis=1, keepdims=True)
+    matrix /= np.where(size == 0, 1, size)
+    pairs: dict[tuple[int, int], float] = {}
+    for start in range(0, n, 500):
+        close = matrix[start : start + 500] @ matrix.T
+        for row in range(close.shape[0]):
+            i = start + row
+            close[row, i] = 0
+            for j in np.argsort(-close[row])[:_NEIGHBOURS]:
+                if close[row, j] > 0.12:
+                    pairs[(min(i, int(j)), max(i, int(j)))] = round(float(close[row, j]), 3)
+
+    def name(term: str) -> str:
+        return " ".join(shown[w].most_common(1)[0][0] if w in shown else w for w in term.split())
+
+    best = [[(name(terms[j]), round(float(matrix[i, j]), 3)) for j in np.argsort(-matrix[i])[:16] if matrix[i, j] > 0] for i in range(n)]
+    return [(i, j, w) for (i, j), w in sorted(pairs.items())], best
+
+
+# ---- citations ------------------------------------------------------------------------------------------------------
+
+
+def _file(db: Database) -> Path | None:
+    return None if db.is_memory else db.db_path.with_name(db.db_path.name + ".citations.json")
+
+
+def _saved(db: Database) -> dict[str, Any]:
+    empty: dict[str, Any] = {"date": None, "works": {}, "about": {}}
+    try:
+        return {**empty, **json.loads(_file(db).read_text("utf-8"))}  # type: ignore[union-attr]
+    except (OSError, ValueError, AttributeError):
+        return empty
+
+
+def _lookup_key(s: CanonicalStudy) -> str | None:
+    return next((k for k in _keys(s) if not k.startswith("title:") and not re.search(r"[|,\s]", k)), None)
+
+
+def _missed(papers: list[dict[str, Any]], works: dict[str, Any]) -> list[tuple[str, list[str]]]:
+    """Works that several papers cite which passed screening, but that are not in the library part shown."""
+    here = {works[p["key"]]["id"] for p in papers if p["key"] in works and works[p["key"]]}
+    base = [p for p in papers if works.get(p["key"]) and any(v["verdict"] in ("include", "screened") for v in p["in"])]
+    by: dict[str, list[str]] = {}
+    for p in base:
+        for w in set(works[p["key"]]["refs"]) - here:
+            by.setdefault(w, []).append(p["id"])
+    least = 3 if len(base) >= 6 else 2
+    return sorted(((w, ids) for w, ids in by.items() if len(ids) >= least), key=lambda x: (-len(x[1]), x[0]))[:MOST_MISSED]
+
+
+def look_up(db: Database, projects: list[str]) -> None:
+    """Ask OpenAlex for the reference lists that are not known yet, and what is needed to show the missed papers."""
+    saved = _saved(db)
+    works, about = saved["works"], saved["about"]
+    papers = _papers(db, projects)[0]
+    new = list(dict.fromkeys(p["key"] for p in papers if p["key"] and p["key"] not in works))[:MOST_LOOKED_UP]
     client = OpenAlexClient()
 
-    def works(condition: str, select: str) -> list[dict[str, Any]]:
+    def ask(condition: str, select: str) -> list[dict[str, Any]]:
         return client._get_with_retry(client._params(**{"filter": condition, "per-page": _AT_ONCE, "select": select})).get("results") or []
 
     try:
-        for kind, mine in ids.items():
-            keys = list(mine)
-            for at in range(0, len(keys), _AT_ONCE):
-                for w in works(f"{kind}:{'|'.join(keys[at : at + _AT_ONCE])}", "id,doi,ids,referenced_works"):
+        for kind in ("doi", "pmid"):
+            mine = [k.partition(":")[2] for k in new if k.startswith(kind + ":")]
+            for at in range(0, len(mine), _AT_ONCE):
+                part = mine[at : at + _AT_ONCE]
+                works.update({f"{kind}:{k}": None for k in part})  # OpenAlex may not know it: do not ask again each time
+                for w in ask(f"{kind}:{'|'.join(part)}", "id,doi,ids,referenced_works"):
                     key = normalize_doi(w.get("doi")) if kind == "doi" else normalize_pmid((w.get("ids") or {}).get("pmid"))
-                    study = mine.get((key or "").lower())
-                    if study:
-                        work_of[w["id"]] = study
-                        cites[study] = w.get("referenced_works") or []
-        links = sorted({(a, work_of[w]) for a, refs in cites.items() for w in refs if w in work_of and work_of[w] != a})
-        base = [s for s in cites if verdicts.get(s) in ("include", "screened")]
-        counts = Counter(w for s in base for w in set(cites[s]) if w not in work_of)
-        least = 3 if len(base) >= 6 else 2
-        often = [(w, n) for w, n in counts.most_common(MOST_MISSED) if n >= least]
-        about = {}
-        if often:
-            about = {w["id"]: w for w in works("ids.openalex:" + "|".join(w.rsplit("/", 1)[-1] for w, _ in often), "id,title,doi,publication_year,type")}
+                    if key and key.lower() in part:
+                        works[f"{kind}:{key.lower()}"] = {"id": w["id"].rsplit("/", 1)[-1], "refs": [r.rsplit("/", 1)[-1] for r in w.get("referenced_works") or []]}
+        scopes = [papers, *([p for p in papers if any(v["project"] == pid for v in p["in"])] for pid in projects)]
+        wanted = list(dict.fromkeys(w for scope in scopes for w, _ in _missed(scope, works) if w not in about))
+        for at in range(0, len(wanted), _AT_ONCE):
+            for w in ask("ids.openalex:" + "|".join(wanted[at : at + _AT_ONCE]), "id,title,doi,publication_year,type,authorships,abstract_inverted_index"):
+                names = [(a.get("author") or {}).get("display_name") or "" for a in w.get("authorships") or []]
+                about[w["id"].rsplit("/", 1)[-1]] = {
+                    "title": w.get("title"), "year": w.get("publication_year"), "doi": normalize_doi(w.get("doi")), "review": w.get("type") == "review",
+                    "author": surname(names[0]) if names else "", "abstract": reconstruct_abstract(w.get("abstract_inverted_index")),
+                }
     except (httpx.HTTPError, ValueError) as exc:
         raise ValueError("OpenAlex could not be reached, so the citations are not there yet. Check the internet connection and try again.") from exc
     finally:
         client.close()
+    if (path := _file(db)) is not None:
+        fresh = path.with_suffix(".tmp")
+        fresh.write_text(json.dumps({"date": utc_now_iso(), "works": works, "about": about}), "utf-8")
+        fresh.replace(path)
+
+
+# ---- the map --------------------------------------------------------------------------------------------------------
+
+
+def _papers(db: Database, projects: list[str]) -> tuple[list[dict[str, Any]], list[CanonicalStudy]]:
+    """Every paper once, with its place and decision in each project, and one record of it for its texts."""
+    papers: list[dict[str, Any]] = []
+    records: list[CanonicalStudy] = []
+    known: dict[str, int] = {}
+    for pid in projects:
+        verdicts = _verdicts(db, pid)
+        pdfs = {i.study.study_id: i.report.report_id for i in list_fulltext_items(db, pid) if i.report and resolve_pdf_path(db, i.report)}
+        for s in db.list_canonical_studies(pid):
+            keys = _keys(s)
+            i = next((known[k] for k in keys if k in known), None)
+            if i is None:
+                i = len(papers)
+                papers.append({
+                    "id": s.study_id, "title": s.title or "Untitled", "author": surname(s.authors[0]) if s.authors else "", "year": s.year,
+                    "key": _lookup_key(s), "in": [], "pdf": None,
+                })
+                records.append(s)
+            elif len(s.abstract or "") > len(records[i].abstract or ""):
+                records[i] = s
+            known.update(dict.fromkeys(keys, i))
+            p = papers[i]
+            p["key"] = p["key"] or _lookup_key(s)
+            p["author"] = p["author"] or (surname(s.authors[0]) if s.authors else "")
+            p["year"] = p["year"] or s.year
+            p["in"].append({"project": pid, "id": s.study_id, "verdict": verdicts.get(s.study_id, "open")})
+            if s.study_id in pdfs and not p["pdf"]:
+                p["pdf"] = {"project": pid, "key": pdfs[s.study_id]}
+    return papers, records
+
+
+def _scope(db: Database, request: Request) -> list[str]:
+    pid = request.query_params.get("project")
+    if pid:
+        require_project(db, pid)
+        return [pid]
+    return [p.project_id for p in db.list_projects()]
+
+
+def get_library(db: Database, request: Request, body: Any) -> Any:
+    projects = _scope(db, request)
+    papers, records = _papers(db, projects)
+    ideas, terms = _ideas(tuple((s.title or "", s.abstract or "") for s in records)) if papers else ([], [])
+    saved = _saved(db)
+    works = saved["works"]
+    star = {works[p["key"]]["id"]: i for i, p in enumerate(papers) if works.get(p["key"])}
+    cites = sorted({(i, star[r]) for i, p in enumerate(papers) if works.get(p["key"]) for r in works[p["key"]]["refs"] if r in star and star[r] != i})
+    people: dict[str, list[int]] = {}
+    for i, s in enumerate(records):
+        for name in {_person(a) for a in s.authors if a.strip()}:
+            people.setdefault(name, []).append(i)
+    shared = Counter((a, b) for group in people.values() if len(group) <= 40 for n, a in enumerate(group) for b in group[n + 1 :])
+    place = {p["id"]: i for i, p in enumerate(papers)}
     missed = [
-        {"title": a["title"], "year": a.get("publication_year"), "doi": normalize_doi(a.get("doi")), "review": a.get("type") == "review", "count": n}
-        for w, n in often if (a := about.get(w)) and a.get("title")
+        {"id": w, "by": [place[x] for x in by], **{k: v for k, v in saved["about"][w].items() if k != "abstract"}}
+        for w, by in _missed(papers, works) if saved["about"].get(w, {}).get("title")
     ]
-    db.append_audit_event(project_id=pid, entity_type=_SAVED, entity_id=pid, action="found", payload={
-        "date": utc_now_iso(), "links": links, "missed": missed, "asked": [s.study_id for s in studies], "unknown": len(studies) - len(cites),
-    })
-    return get_map(db, request, None)
+    names = {p.project_id: p.title for p in db.list_projects()}
+    return {
+        "projects": [{"id": pid, "title": names[pid]} for pid in projects],
+        "papers": [{**{k: v for k, v in p.items() if k != "key"}, "terms": terms[i]} for i, p in enumerate(papers)],
+        "ideas": ideas, "cites": cites, "authors": [(a, b, n) for (a, b), n in sorted(shared.items()) if n >= 2],
+        "missed": missed, "date": saved["date"],
+        "new": sum(1 for p in papers if p["key"] and p["key"] not in works),
+        "unknown": sum(1 for p in papers if not p["key"] or (p["key"] in works and not works[p["key"]])),
+    }
+
+
+def find_citations(db: Database, request: Request, body: Any) -> Any:
+    look_up(db, _scope(db, request))
+    return get_library(db, request, None)
+
+
+def _plain(text: str | None) -> str | None:
+    return " ".join(_TAG.sub(" ", text).split()) or None if text else None
+
+
+def get_paper(db: Database, request: Request, body: Any) -> Any:
+    """The texts of one star. A missed paper has only what OpenAlex tells about it."""
+    if work := request.query_params.get("work"):
+        about = _saved(db)["about"].get(work)
+        if not about:
+            raise ValueError("This paper is not known.")
+        return {"abstract": _plain(about["abstract"]), "authors": about["author"], "journal": None, "doi": about["doi"], "pmid": None, "keywords": {"include": [], "exclude": []}}
+    pid = request.query_params.get("project", "")
+    project = require_project(db, pid)
+    study = db.get_canonical_study(request.query_params.get("id", ""))
+    if study is None or study.project_id != pid:
+        raise ValueError("This paper is not known.")
+    return {
+        "abstract": _plain(study.abstract), "authors": ", ".join(study.authors), "journal": study.journal, "doi": normalize_doi(study.doi), "pmid": study.pmid,
+        "keywords": keywords.get(db, project),
+    }
+
+
+def add_missed(db: Database, request: Request, body: Any) -> Any:
+    """Put a missed paper into a project, where it waits for screening like any other."""
+    pid, work = str(body.get("project")), str(body.get("work"))
+    require_project(db, pid)
+    if not re.fullmatch(r"W\d+", work):
+        raise ValueError("This paper is not known.")
+    client = OpenAlexClient()
+    try:
+        found = client._get_with_retry(client._params(**{"filter": f"ids.openalex:{work}", "per-page": 1})).get("results") or []
+    except httpx.HTTPError as exc:
+        raise ValueError("OpenAlex could not be reached. Check the internet connection and try again.") from exc
+    finally:
+        client.close()
+    if not found:
+        raise ValueError("OpenAlex does not have this paper any more.")
+    with db.transaction():
+        run = db.create_search_run(SearchRun(
+            project_id=pid, source_db=SourceDB.OPENALEX, method=SearchMethod.CITATIONS, query_string=f"Found through citations: {found[0].get('title')}", raw_hit_count=1,
+        ))
+        db.insert_raw_records([parse_openalex_work(found[0], run_id=run.run_id, project_id=pid)])
+    deduplicate_project(db, pid, auto_merge_fuzzy=False)
+    return {}
+
+
+def get_missed(db: Database, request: Request, body: Any) -> Any:
+    """How many papers the search of a project may have missed, for the reminder after screening."""
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    saved = _saved(db)
+    return {"count": sum(1 for w, _ in _missed(_papers(db, [pid])[0], saved["works"]) if saved["about"].get(w, {}).get("title"))}

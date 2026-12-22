@@ -149,7 +149,8 @@ def test_surnames(name: str, last: str) -> None:
     assert surname(name) == last
 
 
-def test_the_star_map(tmp_path: Path, monkeypatch) -> None:
+@pytest.fixture
+def library(tmp_path: Path, monkeypatch):
     from starlette.testclient import TestClient
 
     from meta_engine.web.server import create_app
@@ -157,9 +158,12 @@ def test_the_star_map(tmp_path: Path, monkeypatch) -> None:
     path = tmp_path / "t.db"
     client = TestClient(create_app(path), base_url="http://127.0.0.1")
     db = Database(path)
-    pid = db.create_project(Project(title="P")).project_id
-    ids = [db.upsert_canonical_study(CanonicalStudy(project_id=pid, title=f"Paper {n}", doi=f"10.1/{n}", authors=["Haddad R"], year=2000 + n)).study_id for n in range(3)]
-    monkeypatch.setattr("meta_engine.web.starmap._verdicts", lambda *a: dict.fromkeys(ids[:2], "include"))
+    pid, second = (db.create_project(Project(title=t)).project_id for t in ("P", "Q"))
+    text = "Metformin and ovulation in polycystic ovary syndrome"
+    study = lambda n, p=pid: db.upsert_canonical_study(CanonicalStudy(project_id=p, title=f"Paper {n} about {text}", abstract=f"<p>UNLABELLED: {text}, where p < 0.05 and n > 3.</p>", doi=f"10.1/{n}", authors=["Haddad R", "Aziz M"], year=2000 + n)).study_id  # noqa: E731
+    ids, twin = [study(n) for n in range(3)], study(0, second)
+    verdicts = {pid: dict.fromkeys(ids[:2], "include"), second: {twin: "exclude"}}
+    monkeypatch.setattr("meta_engine.web.starmap._verdicts", lambda db, p: verdicts[p])
     asked: list[str] = []
 
     def answer(self, params):
@@ -169,11 +173,59 @@ def test_the_star_map(tmp_path: Path, monkeypatch) -> None:
         return {"results": [{"id": "https://openalex.org/W9", "title": "Landmark trial", "doi": None, "publication_year": 1998, "type": "article"}]}
 
     monkeypatch.setattr(OpenAlexClient, "_get_with_retry", answer)
-    first = client.get(f"/api/projects/{pid}/map").json()
-    assert first["citations"] is None and [(h["kind"], h["name"], len(h["papers"])) for h in first["hubs"]] == [("author", "Haddad R", 3)]
-    found = client.post(f"/api/projects/{pid}/map/citations", json={}).json()["citations"]
-    assert found["links"] == [[ids[0], ids[2]]] and found["missed"][0]["title"] == "Landmark trial" and found["missed"][0]["count"] == 2
+    return client, db, pid, second, ids, asked
+
+
+def test_the_library_map(library) -> None:
+    client, db, pid, second, ids, asked = library
+    first = client.get("/api/library").json()
+    assert len(first["papers"]) == 3 and first["date"] is None and first["new"] == 3 and not asked  # nothing leaves before someone asks
+    both = next(p for p in first["papers"] if len(p["in"]) == 2)
+    assert {(i["project"], i["verdict"]) for i in both["in"]} == {(pid, "include"), (second, "exclude")}
+    assert len(first["ideas"]) == 3 and len(first["authors"]) == 3
+    found = client.post("/api/library/citations", json={}).json()
+    place = {p["in"][-1]["id"] if len(p["in"]) == 1 else ids[0]: i for i, p in enumerate(found["papers"])}
+    assert found["cites"] == [[place[ids[0]], place[ids[2]]]] and found["new"] == 0
+    assert [(m["title"], len(m["by"])) for m in found["missed"]] == [("Landmark trial", 2)]
     assert all("Paper" not in a and "Haddad" not in a for a in asked)  # only DOIs and PubMed numbers leave
+    before = len(asked)
+    client.post("/api/library/citations", json={})
+    assert len(asked) == before  # what is known is not asked again
+    assert client.get(f"/api/projects/{pid}/missed").json() == {"count": 1} and client.get(f"/api/projects/{second}/missed").json() == {"count": 0}
+    assert len(client.get(f"/api/library?project={second}").json()["papers"]) == 1
+
+
+def test_a_star_shows_its_abstract_and_a_missed_paper_can_be_added(library) -> None:
+    client, db, pid, second, ids, _ = library
+    star = client.get(f"/api/library/paper?project={pid}&id={ids[1]}").json()
+    assert star["abstract"] == "Metformin and ovulation in polycystic ovary syndrome, where p < 0.05 and n > 3."
+    assert client.get(f"/api/library/paper?project={second}&id={ids[1]}").status_code == 400
+    client.post("/api/library/citations", json={})
+    assert client.get("/api/library/paper?work=W9").status_code == 200
+    assert client.post("/api/library/add", json={"project": second, "work": "W9"}).status_code == 200
+    assert [r.method.value for r in db.list_search_runs(second)] == ["citations"]
+    assert any(s.title == "Landmark trial" for s in db.list_canonical_studies(second))
+    assert client.post("/api/library/add", json={"project": pid, "work": "W9|W1"}).status_code == 400
+
+
+def test_the_value_of_one_group_comes_from_the_table_first() -> None:
+    from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
+
+    pages = [ParsedPage(page_number=n, markdown="Median age was 56.4 years in all the people. " * 200) for n in range(1, 5)]
+    pages[2].tables = ["Table 1 | Metformin | Placebo\nAge (y) | 56.5 | 56.2"]
+    doc = ParsedDocument.model_construct(pages=pages)
+    age = ExtractionField(project_id="p", name="Age", data_type=FieldDataType.FLOAT, description=f"Median age. {extractor.ONE_GROUP}metformin")
+    country = ExtractionField(project_id="p", name="Country", data_type=FieldDataType.STRING)
+    prompts: list[str] = []
+
+    class Hurried:
+        def generate_json(self, prompt, schema) -> str:
+            prompts.append(prompt)
+            value = "56.5" if len(prompt) < 25_000 else "56.4"
+            return json.dumps({"age": {"raw_value": value, "source_quote": "x", "page_number": 3}} if "Age" in schema.model_fields or "age" in schema.model_fields else {"country": {"raw_value": "Spain"}})
+
+    found = extractor.ask_for_fields(Hurried(), Project(title="P"), doc, [country, age])
+    assert found[age.field_id].raw_value == "56.5" and found[country.field_id].raw_value == "Spain" and len(prompts) == 2
 
 
 def test_the_apps_own_licence_is_listed() -> None:

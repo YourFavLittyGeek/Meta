@@ -309,11 +309,27 @@ export interface LocalAi {
   job: { running: boolean; step: string; done: number; total: number; error: string }
 }
 
-export interface StarMap {
-  papers: { id: string; title: string; author: string; short: string; year: number | null; verdict: 'include' | 'screened' | 'open' | 'exclude' }[]
-  hubs: { kind: 'author' | 'word' | 'journal' | 'outcome'; name: string; papers: string[] }[]
-  citations: { date: string; links: [string, string][]; missed: { title: string; year: number | null; doi: string | null; review: boolean; count: number }[]; unknown: number; new: number } | null
+export interface LibraryPaper {
+  id: string; title: string; author: string; year: number | null
+  in: { project: string; id: string; verdict: 'include' | 'screened' | 'open' | 'exclude' }[]
+  pdf: { project: string; key: string } | null
+  terms: [string, number][]
 }
+
+export interface Library {
+  projects: { id: string; title: string }[]
+  papers: LibraryPaper[]
+  /** Pairs of places in `papers`, the last number is how strong the link is */
+  ideas: [number, number, number][]
+  cites: [number, number][]
+  authors: [number, number, number][]
+  missed: { id: string; title: string; author: string; year: number | null; doi: string | null; review: boolean; by: number[] }[]
+  date: string | null
+  new: number
+  unknown: number
+}
+
+export interface StarText { abstract: string | null; authors: string; journal: string | null; doi: string | null; pmid: string | null; keywords: Keywords }
 
 export interface AutoVariable {
   name: string
@@ -417,8 +433,11 @@ export const api = {
   checkSearch: (pid: string, papers: string, searches: { source: string; query: string }[]) =>
     post<{ papers: KnownPaper[] }>(`${project(pid)}/known-papers`, { papers, searches }),
   autoTable: (pid: string) => request<AutoTable>(`${project(pid)}/auto/table`),
-  map: (pid: string) => request<StarMap>(`${project(pid)}/map`),
-  findCitations: (pid: string) => post<StarMap>(`${project(pid)}/map/citations`, {}),
+  library: (pid?: string) => request<Library>(`/api/library${pid ? `?project=${encodeURIComponent(pid)}` : ''}`),
+  findCitations: (pid?: string) => post<Library>(`/api/library/citations${pid ? `?project=${encodeURIComponent(pid)}` : ''}`, {}),
+  star: (which: Record<string, string>) => request<StarText>(`/api/library/paper?${new URLSearchParams(which)}`),
+  addMissed: (pid: string, work: string) => post<object>('/api/library/add', { project: pid, work }),
+  missed: (pid: string) => request<{ count: number }>(`${project(pid)}/missed`),
   extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
   addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),

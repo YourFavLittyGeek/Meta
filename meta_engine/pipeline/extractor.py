@@ -518,6 +518,7 @@ def _in_groups(fields: list[ExtractionField]) -> list[list[ExtractionField]]:
     return groups
 
 
+ONE_GROUP = "Only in this group: "  # in the description of a value that belongs to one group
 _CLOSE_LOOK_CHARS = 14_000  # about 4,000 tokens, which a small AI still reads carefully
 _PLAIN_WORDS = set("only this group number count percentage with from that were have mean value study time point each which before after start people".split())
 
@@ -550,13 +551,22 @@ def ask_for_fields(
     """The AI's answer by field id. A field that is missing here got no answer.
 
     A small AI overlooks numbers in a long paper. What it did not find is asked again with only the parts that fit.
+    For the value of one group it starts with those parts: in the whole paper it often takes the number of all the people.
     """
-    found = _ask(llm, project, doc, fields, focus)
-    if len(doc.full_markdown()) > 1.5 * _CLOSE_LOOK_CHARS:
-        empty = [f for f in fields if f.field_id in found and classify_value_state(found[f.field_id].raw_value) != ValueState.PRESENT]
-        for group in _in_groups(empty):
-            again = _ask(llm, project, _best_parts(doc, group), group, focus)
-            found |= {k: v for k, v in again.items() if classify_value_state(v.raw_value) == ValueState.PRESENT}
+    if len(doc.full_markdown()) <= 1.5 * _CLOSE_LOOK_CHARS:
+        return _ask(llm, project, doc, fields, focus)
+
+    def closely(some: list[ExtractionField]) -> dict[str, GroundedFieldValue]:
+        answers: dict[str, GroundedFieldValue] = {}
+        for group in _in_groups(some):
+            answers |= _ask(llm, project, _best_parts(doc, group), group, focus)
+        return {k: v for k, v in answers.items() if classify_value_state(v.raw_value) == ValueState.PRESENT}
+
+    of_group = [f for f in fields if ONE_GROUP in (f.description or "")] if any(p.tables for p in doc.pages) else []
+    found = closely(of_group)
+    if rest := [f for f in fields if f.field_id not in found]:
+        found |= _ask(llm, project, doc, rest, focus)
+        found |= closely([f for f in rest if f not in of_group and f.field_id in found and classify_value_state(found[f.field_id].raw_value) != ValueState.PRESENT])
     return found
 
 

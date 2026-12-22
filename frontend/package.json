@@ -9,6 +9,8 @@
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "force-graph": "^1.52.1",
+    "graphology": "^0.26.0",
+    "graphology-communities-louvain": "^2.0.2",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

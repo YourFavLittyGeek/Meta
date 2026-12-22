@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
@@ -10,6 +10,8 @@ import { Settings } from './Settings'
 import { Sidebar } from './Sidebar'
 import { Today } from './Today'
 import { Workspace } from './Workspace'
+
+const LibraryPage = lazy(() => import('./Library').then((m) => ({ default: m.LibraryPage })))
 
 function App() {
   const [hash, setHash] = useState(location.hash)
@@ -25,7 +27,7 @@ function App() {
     <div className="shell">
       <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p' && !!view && view !== 'chat'} onNew={() => setFresh((n) => n + 1)} />
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
     </div>
   )
 }

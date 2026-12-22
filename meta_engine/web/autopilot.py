@@ -45,6 +45,7 @@ from meta_engine.pipeline import ocr
 from meta_engine.pipeline.checks import read_again
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import (
+    ONE_GROUP,
     ValueState,
     build_extraction_backend,
     classify_value_state,
@@ -61,7 +62,7 @@ from meta_engine.pipeline.screener import (
     derive_screening_state,
     screen_abstracts,
 )
-from meta_engine.web import assistant, known, practice, setup
+from meta_engine.web import assistant, known, practice, setup, starmap
 from meta_engine.web.common import NotFound, require_project
 
 SOURCES = ("pubmed", "openalex")
@@ -124,7 +125,7 @@ def add_variables(db: Database, project_id: str, rows: Any) -> int:
             if full.lower() in taken:
                 continue
             taken.add(full.lower())
-            meaning = [str(row.get("description") or "").strip().rstrip(".")[:500], f"Time point: {when}" if when else "", f"Only in this group: {group}" if group else ""]
+            meaning = [str(row.get("description") or "").strip().rstrip(".")[:500], f"Time point: {when}" if when else "", f"{ONE_GROUP}{group}" if group else ""]
             db.create_extraction_field(ExtractionField(
                 project_id=project_id, name=full, data_type=kind, description=". ".join(m for m in meaning if m),
                 unit=str(row.get("unit") or "").strip()[:40] or None, allowed_values=options if kind == FieldDataType.CATEGORICAL else None,
@@ -269,6 +270,11 @@ def _get_pdfs(db: Database, job: Job, pid: str) -> None:
             job.show("Looking for free PDFs", n + 1, len(todo))
     finally:
         client.close()
+    job.show("Looking for papers the search missed", 0, 1)
+    try:
+        starmap.look_up(db, [pid])
+    except ValueError:
+        pass  # only an extra: the map offers it again
 
 
 def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None) -> None:

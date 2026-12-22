@@ -14,8 +14,10 @@ import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
 
-const StarMapView = lazy(() => import('./Map').then((m) => ({ default: m.StarMapView })))
-const StarMap = (props: ViewProps) => <Suspense fallback={<main><p className="muted">Loading…</p></main>}><StarMapView {...props} /></Suspense>
+const LibraryMap = lazy(() => import('./Library').then((m) => ({ default: m.LibraryMap })))
+const StarMap = ({ project, panel }: ViewProps) => (
+  <div className="columns"><main className="map-page"><Suspense fallback={<p className="muted">Loading…</p>}><LibraryMap pid={project.id} /></Suspense></main><aside aria-label="Project status">{panel}</aside></div>
+)
 
 export interface ViewProps {
   project: Project

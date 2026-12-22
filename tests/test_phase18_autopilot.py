@@ -107,6 +107,7 @@ def auto(tmp_path: Path, monkeypatch):
         def close(self) -> None: ...
 
     monkeypatch.setattr(autopilot, "OpenAccessClient", Free)
+    monkeypatch.setattr("meta_engine.web.starmap.look_up", lambda *a: None)
     monkeypatch.setattr(autopilot, "_is_this_paper", lambda title, doc: True)
     client = TestClient(create_app(tmp_path / "t.db"), base_url="http://127.0.0.1:8600")
     yield client, ai, tmp_path / "t.db"

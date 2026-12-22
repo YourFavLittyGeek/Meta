@@ -6,6 +6,7 @@ const ICONS = {
   panel: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
   add: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
   list: <path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" />,
+  stars: <><circle cx="6" cy="7" r="2.2" /><circle cx="18" cy="6" r="1.8" /><circle cx="13" cy="17" r="2.8" /><path d="M8.2 7l8-.8M7 9l4.6 5.6M17.4 7.7l-3.2 6.7" /></>,
   plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
   sliders: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></>,
 }
@@ -62,6 +63,7 @@ export function Sidebar({ area, inProject, onNew }: { area: string; inProject: b
       <a className="brand" href="#/" aria-label="DALIL, home" onClick={onNew}><Mark /><strong>DALIL</strong></a>
       {link('#/', 'add', 'New project', area === '', onNew)}
       {link('#/today', 'list', 'Today', area === 'today')}
+      {link('#/library', 'stars', 'Library map', area === 'library')}
       {link('#/plugins', 'plug', 'Plugins', area === 'plugins')}
       <div className="side-list">
         <h2>Projects</h2>

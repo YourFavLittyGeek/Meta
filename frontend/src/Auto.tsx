@@ -103,6 +103,7 @@ export function Auto(props: ViewProps) {
           {!state && !error && <p className="muted">Loading…</p>}
           {state && !running && state.duplicates > 0 && shown !== 'search' && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
           {state && !running && state.known_missing.length > 0 && <p className="warn">{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p>}
+          {state && !running && shown === 'papers' && <Missed pid={project.id} when={state} />}
           {state && !running && ['papers', 'values', 'table'].includes(shown ?? '') && <NewVariables {...props} state={state} act={act} busy={busy} agreed={project.ai.local || agreed} consent={consent} />}
           {state && Body && !(running && shown === 'search') && (
             <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
@@ -235,6 +236,14 @@ function Row({ record: r, project, choice, onChoose }: { record: StudyRecord; pr
       <Verdicts label={`Decision for ${r.title}`} value={choice} onChoose={onChoose} />
     </li>
   )
+}
+
+/** After screening is the best time to add a paper, before the values are collected. */
+function Missed({ pid, when }: { pid: string; when: unknown }) {
+  const [count, setCount] = useState(0)
+  useEffect(() => { api.missed(pid).then((m) => setCount(m.count), () => {}) }, [pid, when])
+  if (!count) return null
+  return <section className="ask"><p>{count} {count === 1 ? 'paper' : 'papers'} you may have missed: several of your papers cite {count === 1 ? 'it' : 'them'}, but the search did not find {count === 1 ? 'it' : 'them'}.</p><div><a className="button" href={`#/p/${pid}/map`}>Look at {count === 1 ? 'it' : 'them'} on the map</a></div></section>
 }
 
 /** Variables added after papers were read would otherwise stay empty in them. */

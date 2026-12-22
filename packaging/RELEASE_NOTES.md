@@ -8,11 +8,21 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
-- **Star map.** See all papers as stars, linked by who cites whom and by shared authors, words, outcomes or journals. Click a star to open its paper. DALIL also lists papers that many of yours cite but your search did not find.
+- **Library map.** A new button in the left sidebar shows the papers of all your projects as stars, grouped by topic and linked by similar ideas and by who cites whom. Press a star to read its abstract or open its PDF on top of the map. Play the years, find the path between two papers, and see where two of your projects decided differently about the same paper.
+- **Papers you may have missed.** After screening, DALIL tells you which papers many of yours cite but your search did not find. Read them and add them to a project with one click.
 - **Any variable you want.** Say what it means, for whom (the whole study, treatment, control or both) and at which time point, or start from ready-made sets. Try them on one paper before DALIL reads the rest. Variables you add later are collected from the papers it already read.
 - **Excel file with the evidence.** One sheet with your clean data, one with the quote, page and status of every value, and one with what each variable means. There is also a CSV for R, SPSS or Stata.
 - **Scanned papers.** DALIL reads scanned pages on your computer and marks each value from them, so you compare it with the picture. On a Mac this needs macOS 13 or newer.
-- **Tables keep their columns**, so numbers are not taken from the wrong group.
+- **Tables keep their columns**, and for the value of one group DALIL looks in the tables first, so it does not take the number of all the people.
+
+**Also new since 1.2**
+
+- **Start with a conversation.** Your first message makes a project with its own name and place in the sidebar. DALIL asks up to three short questions, then shows a plan you can change by clicking or by typing. You can close DALIL and go on later.
+- **The plan fits the question:** PICO, PICOT, PICOS, PECO, CoCoPop, PIRD, PFO, PICo, SPIDER or PCC. Switch between them at any time.
+- **Clearer screening.** DALIL checks each abstract against every part of your question and the study design, and says what it found for each one: met, not met or unclear. A quote counts only if it really is in the abstract. Words for and against a paper are coloured, and a thin green, yellow or red outline shows what you chose.
+- **Zotero, EndNote and Mendeley.** Export the final studies as RIS, BibTeX, EndNote XML or CSV, and import a library in the same formats.
+- **Calmer buttons and a new side panel.**
+- The comparison (such as placebo) is no longer part of the search, because abstracts often leave it out and good papers were lost. Projects you already have get this in their suggested search too.
 
 **Let DALIL do it:** type your question and what to collect from each paper, all in one box. DALIL plans, searches, screens, gets the free PDFs and collects the values. Add the PDFs that are not free yourself. You check and confirm each step.
 

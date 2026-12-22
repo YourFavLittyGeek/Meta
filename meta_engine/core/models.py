@@ -47,6 +47,7 @@ class SearchMethod(str, Enum):
     XLSX = "xlsx"
     BIB = "bib"
     ENDNOTE = "endnote"
+    CITATIONS = "citations"  # one paper that many of the others cite
 
 
 class StudyStatus(str, Enum):
