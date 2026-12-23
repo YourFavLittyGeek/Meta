@@ -131,3 +131,10 @@ def test_dalil_starts_ollama_without_its_cloud(tmp_path, monkeypatch) -> None:
     local_ai.start_program()
     monkeypatch.setattr(local_ai, "_process", None)
     assert started["OLLAMA_NO_CLOUD"] == "1" and started["OLLAMA_HOST"].startswith("127.0.0.1:")
+
+
+def test_every_listed_model_has_a_name_that_ollama_accepts_and_the_default_stays_small() -> None:
+    names = [str(m["id"]) for m in local_ai.MODELS]
+    assert {"gemma4:e4b", "gemma4:12b-it-qat", "gemma4:26b-a4b-it-qat"} <= set(names) and len(names) == len(set(names))
+    assert all(local_ai._NAME.fullmatch(n) for n in names)
+    assert names[:2] == ["qwen3.5:4b", "qwen3.5:9b"]  # `recommended` takes one of the first two

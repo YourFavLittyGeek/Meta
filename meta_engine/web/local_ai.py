@@ -39,7 +39,10 @@ _FILES = {
 MODELS = [
     {"id": "qwen3.5:4b", "name": "Qwen 3.5, small", "bytes": 3_400_000_000, "memory": 8},
     {"id": "qwen3.5:9b", "name": "Qwen 3.5, better answers, slower", "bytes": 6_600_000_000, "memory": 16},
-    {"id": "gemma4:e4b", "name": "Gemma 4 from Google", "bytes": 6_600_000_000, "memory": 16},
+    {"id": "gemma4:e4b", "name": "Gemma 4 from Google, small", "bytes": 6_600_000_000, "memory": 16},
+    # Trained for 4 bits, so little is lost. The large one writes faster than the medium one: it uses a part of itself for each word
+    {"id": "gemma4:12b-it-qat", "name": "Gemma 4 from Google, medium", "bytes": 7_150_000_000, "memory": 24},
+    {"id": "gemma4:26b-a4b-it-qat", "name": "Gemma 4 from Google, large", "bytes": 15_630_000_000, "memory": 32},
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
