@@ -2,15 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { message } from './api'
+import { type Box, selectByMouse, textBoxes } from './pdfSelect'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
-
-interface Box {
-  left: number
-  top: number
-  width: number
-  height: number
-}
 
 const compact = (text: string) => text.normalize('NFKC').replace(/[\s\u00ad\u200b|]/g, '')
 
@@ -31,21 +25,11 @@ function findQuote(layer: HTMLElement, quote: string): Box[] {
   }
   const start = text.indexOf(needle)
   if (start < 0) return []
-  const base = layer.getBoundingClientRect()
-  const boxes: Box[] = []
-  // One range per text node: a range across nodes would also cover the gaps between columns
-  for (let i = start; i < start + needle.length; ) {
-    let end = i
-    while (end + 1 < start + needle.length && at[end + 1].node === at[i].node) end++
-    const range = document.createRange()
-    range.setStart(at[i].node, at[i].offset)
-    range.setEnd(at[end].node, at[end].offset + 1)
-    for (const r of range.getClientRects()) {
-      boxes.push({ left: r.left - base.left, top: r.top - base.top, width: r.width, height: r.height })
-    }
-    i = end + 1
-  }
-  return boxes
+  const end = at[start + needle.length - 1]
+  const range = document.createRange()
+  range.setStart(at[start].node, at[start].offset)
+  range.setEnd(end.node, end.offset + 1)
+  return textBoxes(layer, range)
 }
 
 interface Props {
@@ -69,6 +53,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
   const [rendered, setRendered] = useState(0)
   const [boxes, setBoxes] = useState<Box[]>([])
   const [selected, setSelected] = useState('')
+  const [picked, setPicked] = useState<Box[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -118,6 +103,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
     let text: pdfjs.TextLayer | undefined
     setBoxes([])
     setSelected('')
+    setPicked([])
     ;(async () => {
       const p = await doc.getPage(page)
       if (!live || !canvas.current || !layer.current || !sheet.current) return
@@ -170,9 +156,14 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
       const s = document.getSelection()
       const inside = s && !s.isCollapsed && layer.current?.contains(s.anchorNode) && layer.current.contains(s.focusNode)
       setSelected(inside ? s.toString().trim() : '')
+      setPicked(inside ? textBoxes(layer.current!, s.getRangeAt(0)) : [])
     }
+    const stop = selectByMouse(scroller.current!, layer.current!)
     document.addEventListener('selectionchange', update)
-    return () => document.removeEventListener('selectionchange', update)
+    return () => {
+      stop()
+      document.removeEventListener('selectionchange', update)
+    }
   }, [])
 
   const total = doc?.numPages ?? 0
@@ -194,7 +185,8 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
       <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`}>
         <div className="sheet" ref={sheet}>
           <canvas ref={canvas} />
-          {boxes.map((b, i) => <div key={i} className="mark" style={b} />)}
+          <div className="pdf-marks">{boxes.map((b, i) => <div key={i} style={b} />)}</div>
+          <div className="pdf-marks pdf-selected">{picked.map((b, i) => <div key={i} style={b} />)}</div>
           <div className="textLayer" ref={layer} />
         </div>
       </div>

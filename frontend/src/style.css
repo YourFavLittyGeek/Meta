@@ -150,7 +150,11 @@ dd { overflow-wrap: anywhere; }
 .pdf-scroll { flex: 1; overflow: auto; border: 1px solid var(--line); background: var(--panel); scrollbar-gutter: stable; }
 .sheet { position: relative; --scale-round-x: 1px; --scale-round-y: 1px; }
 .sheet canvas { display: block; width: 100%; height: 100%; }
-.mark { position: absolute; background: #ffd84d; mix-blend-mode: multiply; pointer-events: none; }
+.pdf-marks { position: absolute; inset: 0; mix-blend-mode: multiply; pointer-events: none; }
+.pdf-marks div { position: absolute; background: #ffd84d; }
+/* Drawn as one layer, so it stays even where pieces of text overlap */
+.pdf-selected { opacity: .28; }
+.pdf-selected div { background: rgb(20 70 170); }
 .use-quote { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 3; min-height: 44px; max-width: 90%; }
 
 /* Text positions from pdf.js, placed over the drawn page so that it can be selected */
@@ -158,8 +162,7 @@ dd { overflow-wrap: anywhere; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer ::selection { background: rgb(20 70 170 / .28); }
-.textLayer br::selection { background: transparent; }
+.textLayer ::selection { background: transparent; }
 
 .fields { display: grid; gap: 16px; }
 .group { display: grid; gap: 6px; }
