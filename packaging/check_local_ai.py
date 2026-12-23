@@ -5,7 +5,9 @@ import re
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import httpx
 from pydantic import BaseModel
@@ -58,6 +60,35 @@ def main() -> None:
     log = Path("local-ai/ollama.log").read_text(errors="replace").splitlines()
     print("\n".join("log: " + line[-260:] for line in [x for x in log if re.search(r"cache|checkpoint|re-processing|library=|system_info|runner", x, re.IGNORECASE)][-60:]))
     assert local_ai._models() is None, "Ollama is still running"
+    several_at_once(local_ai)
+
+
+def several_at_once(local_ai: Any) -> None:
+    """Only measured: is the AI quicker when it answers four questions together?"""
+    os.environ["OLLAMA_NUM_PARALLEL"] = "4"
+    local_ai.start_program()
+    client = httpx.Client(base_url=local_ai._base(), timeout=300, trust_env=False)
+
+    def ask(n: int) -> tuple[int, str]:
+        text = f"Study {n}. " + "Nurses who worked at night were followed for years and some of them developed dementia. " * 20 + "\nWrite 150 words about its design."
+        told = client.post("/api/chat", json={
+            "model": MODEL, "messages": [{"role": "user", "content": text}], "stream": False, "think": False,
+            "options": {"num_ctx": 4096, "num_predict": 150, "temperature": 0},
+        }).raise_for_status().json()
+        return told["eval_count"], told["message"]["content"]
+
+    ask(0)  # so that loading is not counted
+    answers = []
+    for together in (1, 4, 1, 4):
+        began = time.monotonic()
+        with ThreadPoolExecutor(together) as pool:
+            told = list(pool.map(ask, range(1, 5)))
+        took = time.monotonic() - began
+        answers.append([t for _, t in told])
+        print(together, "at once:", sum(n for n, _ in told), "tokens in", round(took, 1), "s")
+    print("same answers alone and together:", sum(a == b for a, b in zip(answers[0], answers[1], strict=True)), "of 4; alone twice:", sum(a == b for a, b in zip(answers[0], answers[2], strict=True)), "of 4")
+    client.close()
+    local_ai.stop_program()
 
 
 if __name__ == "__main__":
