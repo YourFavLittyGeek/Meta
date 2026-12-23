@@ -69,6 +69,31 @@ def main() -> None:
     several_at_once(local_ai)
 
 
+def screening() -> None:
+    """The real request for 4 abstracts, 8 times, alone and with four open at once."""
+    from meta_engine.core.models import CanonicalStudy, Project
+    from meta_engine.pipeline.screener import OllamaBackend, ScreeningBatchPayload, build_screening_prompt
+
+    project = Project(title="Night work and dementia", research_question="Does night work raise the risk of dementia?")
+    designs = ("cohort study", "cross-sectional survey", "systematic review", "randomised trial")
+    prompts = [
+        build_screening_prompt(project, [
+            CanonicalStudy(study_id=f"s{n}p{k}", project_id=project.project_id, title=f"Night work and dementia: a {design}",
+                           abstract=f"We did a {design} of {n * 317 + k * 91 + 200} nurses. " + "Night work was reported at the start and dementia was found in hospital records. " * 12)
+            for k, design in enumerate(designs)
+        ])
+        for n in range(8)
+    ]
+    for together in (1, 4, 1, 4):
+        written: list[int] = []
+        with OllamaBackend(model=MODEL) as model, ThreadPoolExecutor(together) as pool:
+            model.client.event_hooks["response"].append(lambda r, w=written: (r.read(), w.append(r.json().get("eval_count", 0))))
+            began = time.monotonic()
+            list(pool.map(lambda text, m=model: m.generate_json(text, ScreeningBatchPayload), prompts))
+            took = time.monotonic() - began
+        print("screening,", together, "at once:", sum(written), "tokens in", round(took, 1), "s =", round(sum(written) / took, 1), "a second")
+
+
 def several_at_once(local_ai: Any) -> None:
     """Only measured: is the AI quicker when it answers four questions together?"""
     os.environ["OLLAMA_NUM_PARALLEL"] = "4"
@@ -95,6 +120,7 @@ def several_at_once(local_ai: Any) -> None:
         print(together, "at once:", sum(n for n, _ in told), "tokens in", round(took, 1), "s")
     print("same answers alone and together:", sum(a == b for a, b in zip(answers[0], answers[1], strict=True)), "of 4; alone twice:", sum(a == b for a, b in zip(answers[0], answers[2], strict=True)), "of 4")
     client.close()
+    screening()
     questions_about_a_paper()  # the paper must still be read only once
     local_ai.stop_program()
 
