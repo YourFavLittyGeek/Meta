@@ -1,0 +1,48 @@
+{
+ "papers": 19,
+ "result": {
+  "dalil": {
+   "ok": 511,
+   "n": 863,
+   "pct": 59.2
+  },
+  "docling": {
+   "ok": 693,
+   "n": 946,
+   "pct": 73.3
+  },
+  "agree": {
+   "ok": 477,
+   "n": 596,
+   "pct": 80.0
+  },
+  "only_dalil": {
+   "ok": 34,
+   "n": 267,
+   "pct": 12.7
+  },
+  "only_docling": {
+   "ok": 217,
+   "n": 350,
+   "pct": 62.0
+  },
+  "recall_agree": {
+   "ok": 476,
+   "n": 794,
+   "pct": 59.9
+  },
+  "recall_either": {
+   "ok": 727,
+   "n": 794,
+   "pct": 91.6
+  }
+ },
+ "agree_ci": [
+  53.5,
+  98.4
+ ],
+ "papers_with_symbol_rows": [
+  "PMC6872511"
+ ],
+ "symbol_rows": 34
+}
