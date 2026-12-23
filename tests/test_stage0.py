@@ -42,7 +42,9 @@ EXPECTED_TABLES = {
 
 
 class TestConnectorGating:
-    def test_defaults_pubmed_openalex_on_and_institutional_off(self) -> None:
+    def test_defaults_pubmed_openalex_on_and_institutional_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for name in Settings.model_fields:  # the defaults, whatever this computer or the CI has set
+            monkeypatch.delenv(name.upper(), raising=False)
         settings = Settings(_env_file=None)
         active = settings.active_api_connectors()
         assert active == {
