@@ -13,7 +13,7 @@ const ICONS = {
 }
 
 const Icon = ({ name }: { name: keyof typeof ICONS }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
 )
 
 const KEY = 'sidebar'
@@ -60,8 +60,10 @@ export function Sidebar({ area, inProject, onNew }: { area: string; inProject: b
   )
   return (
     <nav className="side" aria-label="Main" data-small={small || undefined} data-over={(inProject && !small) || undefined}>
-      <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
-      <a className="brand" href="#/" aria-label="DALIL, home" onClick={onNew}><Mark /><strong>DALIL</strong></a>
+      <div className="side-top">
+        <a className="brand" href="#/" aria-label="DALIL, home" onClick={onNew}><Mark /><strong>DALIL</strong></a>
+        <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
+      </div>
       {link('#/', 'add', 'New project', area === '', onNew)}
       {link('#/today', 'list', 'Today', area === 'today')}
       {link('#/papers', 'book', 'My papers', area === 'papers')}
