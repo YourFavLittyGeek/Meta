@@ -1,0 +1,38 @@
+{
+  "description": "Independently fetched OA HTML/JATS pairs (NOT derived from JATS XML)",
+  "total_pairs": 1,
+  "entries": [
+    {
+      "pmcid": "PMC13885525",
+      "source_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0363348",
+      "final_url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0363348",
+      "local_path": "corpus/html_pairs/PMC13885525.html",
+      "sha256": "ee80714c4f461634d1c3d3eb941c18f12b73a589b6f75932c3a1314f3f5c9df7",
+      "byte_size": 259168,
+      "retrieved_at_utc": "2026-12-23T02:04:05Z",
+      "source_type": "INDEPENDENT_OA_HTML"
+    }
+  ],
+  "blocked_or_unavailable": [
+    {
+      "pmcid": "PMC11674304",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11674304/",
+      "reason": "reCAPTCHA browser check"
+    },
+    {
+      "pmcid": "PMC11682608",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11682608/",
+      "reason": "reCAPTCHA browser check"
+    },
+    {
+      "pmcid": "PMC11701459",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11701459/",
+      "reason": "reCAPTCHA browser check"
+    },
+    {
+      "pmcid": "PMC11809628",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11809628/",
+      "reason": "reCAPTCHA browser check"
+    }
+  ]
+}

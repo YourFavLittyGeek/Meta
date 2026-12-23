@@ -1,0 +1,79 @@
+{
+  "registry_name": "DALIL P0.1 Excluded-Source Registry (Not Benchmarked)",
+  "total_excluded": 6,
+  "generated_at_utc": "2026-12-23T02:04:04Z",
+  "entries": [
+    {
+      "pmcid": "PMC11608469",
+      "pmid": "39617878",
+      "doi": "10.1186/s13063-024-08663-z",
+      "journal": "Trials",
+      "pub_year": "2024",
+      "licence": "CC BY-NC-ND 4.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11608469/fullTextXML",
+      "historical_sha256": "8ab60cec5d519abfd574e133d40cbf1383e466633c9894d05dabe46306846c9b",
+      "available_in_repo": false
+    },
+    {
+      "pmcid": "PMC11625435",
+      "pmid": "39650211",
+      "doi": "10.2147/jpr.s508145",
+      "journal": "Journal of Pain Research",
+      "pub_year": "2024",
+      "licence": "CC BY-NC 3.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11625435/fullTextXML",
+      "historical_sha256": "5b0d42037a1776063b627a53c92cbaa4e6a943106f055dece90ecf82886b2214",
+      "available_in_repo": false
+    },
+    {
+      "pmcid": "PMC13770952",
+      "pmid": "43035613",
+      "doi": "10.1007/s13679-026-00775-8",
+      "journal": "Current Obesity Reports",
+      "pub_year": "2026",
+      "licence": "CC BY-NC-ND 4.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13770952/fullTextXML",
+      "historical_sha256": "fb0070a65bb25a6dc4bcaf4587ab9b61b2afceaeed7b515303fdbd86b1ca3c3d",
+      "available_in_repo": false
+    },
+    {
+      "pmcid": "PMC13855339",
+      "pmid": "43166904",
+      "doi": "10.18787/jr.2026.00053",
+      "journal": "Journal of Rhinology",
+      "pub_year": "2026",
+      "licence": "CC BY-NC 4.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13855339/fullTextXML",
+      "historical_sha256": "d3a5df088b3cf5d3b6468f3e88bbdc0404d134836fad34b6c6d62db18ec697e8",
+      "available_in_repo": false
+    },
+    {
+      "pmcid": "PMC13871218",
+      "pmid": "43195494",
+      "doi": "10.1002/hsr2.73669",
+      "journal": "Health Science Reports",
+      "pub_year": "2026",
+      "licence": "CC BY-NC-ND 4.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13871218/fullTextXML",
+      "historical_sha256": "529c7c52773e33e4ac9f28fa239be2d77917c10fbbf90391a734d077dcaf3285",
+      "available_in_repo": false
+    },
+    {
+      "pmcid": "PMC13876743",
+      "pmid": null,
+      "doi": "10.1093/ehjdh/ztag188.214",
+      "journal": "European Heart Journal. Digital Health",
+      "pub_year": "2026",
+      "licence": "CC BY-NC 4.0",
+      "exclusion_reason": "Excluded from git redistribution due to NC/ND Creative Commons terms.",
+      "source_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13876743/fullTextXML",
+      "historical_sha256": "028de99b6e5eadd09740c0d0ca6335f8d6c03e651919e41c0d4ae809fa7d11a6",
+      "available_in_repo": false
+    }
+  ]
+}
