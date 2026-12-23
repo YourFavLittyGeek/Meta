@@ -199,7 +199,8 @@ def start_program(wait: float = 60.0) -> None:
         if _process is None or _process.poll() is not None:
             address = urlparse(_base())
             _process_proxy = network.proxy_in_use()
-            env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}"}
+            # Without its cloud, Ollama cannot send a paper to a model on another computer
+            env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}", "OLLAMA_NO_CLOUD": "1"}
             log = folder()
             log.mkdir(parents=True, exist_ok=True)
             with (log / "ollama.log").open("wb") as output:

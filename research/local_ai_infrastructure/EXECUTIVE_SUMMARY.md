@@ -1,6 +1,6 @@
 # Executive Summary: Local AI for DALIL
 
-2026-12-23. Research only. The application was not changed.
+2026-12-23. Describes v1.8.0. Step 1 below has been done since: `IMPLEMENTED_FIXES.md`.
 
 ## Recommendation
 
@@ -50,7 +50,7 @@ confirmation and offline scan reading. Missing are structured documents, search 
 
 | Step | Content | Size |
 | --- | --- | --- |
-| 1 | Four small fixes from question 11 | Small |
+| 1 | Small fixes from question 11. **Done** | Small |
 | 2 | Benchmark on your Mac: 30 papers, values extracted by two people, 48 GB of model downloads | The human extraction is most of the work |
 | 3 | New model choices in Settings, from the result | Small |
 | 4 | Finish P2: XML first, renumber its database change | Large |

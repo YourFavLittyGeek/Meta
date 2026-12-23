@@ -3,7 +3,7 @@
 **Date:** 2026-12-23. **Status:** proposed, waiting for the owner's approval. **Scope:** research only.
 
 **Start:** commit `61ac16d9fb96f9ecbb20aadf1d92c3e034a143ce` (main, v1.8.0). **Branch:** `claude/modest-fermi-xqxo47`.
-**Changes:** only new files in `research/local_ai_infrastructure/`. No application code, database, interface or dependency was changed.
+**Changes:** only new files in `research/local_ai_infrastructure/`. No application code, database, interface or dependency was changed during the research. Approved fixes made later: `IMPLEMENTED_FIXES.md`.
 
 | # | Decision | Reason | Confidence | What would change it |
 | --- | --- | --- | --- | --- |
@@ -21,7 +21,7 @@
 
 ## Open points
 
-1. **Which Mac?** Apple lists no M3 with 32 GB.
+1. **Which memory?** The owner has an M3 Pro and an M4 Pro. Apple lists neither with 32 GB.
 2. The P2 branch and v1.8.0 both use database version 2. P2 must be renumbered.
 3. The brief names `research/manuscript_neurology_stage1/` and `research/dalil-p1-architecture`. Neither is on GitHub, so they were not reviewed.
 4. MedGemma's licence terms need the owner's reading.
