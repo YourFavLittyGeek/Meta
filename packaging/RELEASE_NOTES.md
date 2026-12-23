@@ -8,6 +8,13 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **One track of eight stages** on every project page, the same with DALIL or by hand. A stage opens when the ones before it are done, and the points between two stages become a line. Stages with work in them stay open.
+- **My papers.** A new button in the left sidebar lists every paper of all your projects, like a reference manager. Search, sort and filter, see the details and abstract, copy the reference, and read or add the PDF.
+- **Add a PDF to any paper**, from My papers or from the map, also before screening. It changes no decision and no PRISMA number.
+- **A livelier map.** It stays still if your computer asks for less motion.
+
+**New in 1.5**
+
 - **Library map.** A new button in the left sidebar shows the papers of all your projects as stars, grouped by topic and linked by similar ideas and by who cites whom. Press a star to read its abstract or open its PDF on top of the map. Play the years, find the path between two papers, and see where two of your projects decided differently about the same paper.
 - **Papers you may have missed.** After screening, DALIL tells you which papers many of yours cite but your search did not find. Read them and add them to a project with one click.
 - **Any variable you want.** Say what it means, for whom (the whole study, treatment, control or both) and at which time point, or start from ready-made sets. Try them on one paper before DALIL reads the rest. Variables you add later are collected from the papers it already read.
