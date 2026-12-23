@@ -97,7 +97,7 @@ def parse_openalex_work(
         year=year,
         journal=journal,
         raw_payload={
-            "id": work.get("id"), "doi": doi, "source": "openalex", "volume": biblio.get("volume"), "issue": biblio.get("issue"),
+            "id": work.get("id"), "doi": doi, "source": "openalex", "type": work.get("type"), "volume": biblio.get("volume"), "issue": biblio.get("issue"),
             "start_page": biblio.get("first_page"), "end_page": biblio.get("last_page"),
         },
     )

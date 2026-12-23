@@ -10,7 +10,8 @@ from starlette.testclient import TestClient
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import Criteria, Criterion, PICO, Project, Reviewer, ReviewerRole, ScreeningEvent, ScreeningEventSource, ScreeningStage, ScreeningVerdict
-from meta_engine.export.citations import last_first
+from meta_engine.connectors.file_importer import _split_authors
+from meta_engine.export.citations import details, last_first
 from meta_engine.web.server import create_app
 
 BIB = r"""
@@ -106,3 +107,98 @@ def test_words_to_colour_can_be_changed(web) -> None:
     words = client.post(f"{base}/keywords", json={"side": "exclude", "word": "mice", "on": False}).json()
     assert "mice" not in words["exclude"] and "mice" not in client.get(base).json()["keywords"]["exclude"]
     assert client.post(f"{base}/keywords", json={"side": "x", "word": "mice", "on": True}).status_code == 400
+
+
+CHAPTER = """TY  - CHAP
+TI  - Salt in the diet of older adults
+AU  - Smith, John
+A2  - Doe, Jane
+A2  - van der Berg, Eva
+T2  - Handbook of Nutrition
+PB  - Wiley & Sons
+CY  - Chichester
+SN  - 978-1-1195-3660-4
+PY  - 2020
+SP  - 10
+EP  - 20
+KW  - sodium
+KW  - Blood Pressure, High
+N1  - Read chapter 3
+ER  - 
+
+TY  - BOOK
+TI  - A whole book about sodium
+A2  - Series, Ed
+A3  - Lopez Garcia, Ana Maria
+PB  - Springer
+PY  - 2019
+ER  - 
+
+TY  - THES
+TI  - A thesis about sodium intake
+AU  - Lopez Garcia, Ana Maria
+PB  - Cairo University
+PY  - 2018
+ER  - 
+"""
+
+
+def test_kind_editors_publisher_and_notes_survive_every_format(web) -> None:
+    client, base = web
+    assert _import(client, base, "a.ris", CHAPTER.encode()).status_code == 200
+
+    def table(where):
+        text = client.get(f"{where}/citations/csv?set=all").content.decode("utf-8-sig")
+        return {r["Title"]: r for r in csv.DictReader(io.StringIO(text))}
+
+    first = table(base)
+    chapter, book, thesis = (first[t] for t in ("Salt in the diet of older adults", "A whole book about sodium", "A thesis about sodium intake"))
+    assert {k: chapter[k] for k in ("Type", "Editors", "Journal", "Publisher", "Place", "ISSN", "ISBN", "Keywords", "Notes", "Pages")} == {
+        "Type": "Book chapter", "Editors": "Doe, Jane; van der Berg, Eva", "Journal": "Handbook of Nutrition", "Publisher": "Wiley & Sons", "Place": "Chichester",
+        "ISSN": "", "ISBN": "978-1-1195-3660-4", "Keywords": "sodium; Blood Pressure, High", "Notes": "Read chapter 3", "Pages": "10-20",
+    }
+    assert (book["Type"], book["Editors"]) == ("Book", "Lopez Garcia, Ana Maria")
+    assert (thesis["Type"], thesis["Publisher"], thesis["Authors"]) == ("Thesis", "Cairo University", "Lopez Garcia, Ana Maria")
+
+    for fmt, name, sign in (("ris", "a.ris", "TY  - CHAP"), ("bib", "a.bib", "@incollection{"), ("endnote", "a.xml", 'name="Book Section"'), ("csv", "a.csv", "Book chapter")):
+        file = client.get(f"{base}/citations/{fmt}?set=all")
+        assert sign in file.text, fmt
+        other = client.post("/api/projects", json={"title": fmt, "framework": "pico"}).json()["id"]
+        assert _import(client, f"/api/projects/{other}", name, file.content).status_code == 200, fmt
+        assert table(f"/api/projects/{other}") == first, fmt
+
+
+def test_details_of_other_sources() -> None:
+    bib = details({"id": "x", "entry_type": "phdthesis", "author": "Doe, Jane", "school": "K{\\\"o}ln", "keywords": "a, b", "editor": "M{\\\"u}ller, Eva and Roe, Al"})
+    assert (bib["kind"], bib["publisher"], bib["keywords"], bib["editors"]) == ("thesis", "Köln", "a; b", "Müller, Eva; Roe, Al")
+    nbib = details({"PMID": ["1"], "IS": ["1234-567X (Electronic)", "1234-5678 (Linking)"], "MH": ["*Hypertension", "Sodium, Dietary"]})
+    assert (nbib["kind"], nbib["issn"], nbib["keywords"]) == ("article", "1234-567X", "Hypertension; Sodium, Dietary")
+    zotero = details({"Item Type": "bookSection", "Type": "x", "Editor": "Doe, Jane", "Manual Tags": "a; b", "Automatic Tags": None, "ISSN": None})
+    assert (zotero["kind"], zotero["editors"], zotero["keywords"]) == ("chapter", "Doe, Jane", "a; b")
+    assert details({"type": "book-chapter"})["kind"] == "chapter" and details({"type": "editorial"})["kind"] == ""
+
+
+def test_keywords_of_endnote_tagged_files(web) -> None:
+    client, base = web
+    enw = "%0 Book Section\n%A Smith, John\n%E Doe, Jane\n%T From EndNote\n%B A book\n%I Wiley\n%K salt\nblood pressure\n%@ 1234-5678\n"
+    assert _import(client, base, "a.enw", enw.encode()).status_code == 200
+    text = client.get(f"{base}/citations/ris?set=all").text
+    assert all(line in text for line in ("TY  - CHAP", "A2  - Doe, Jane", "T2  - A book", "PB  - Wiley", "KW  - salt\r\nKW  - blood pressure", "SN  - 1234-5678"))
+
+
+def test_a_published_preprint_is_an_article(web) -> None:
+    client, base = web
+    ris = "TY  - {}\nTI  - The same paper about sodium intake\nAU  - Smith, John\nDO  - 10.1/same\nPY  - 2020\nER  - \n"
+    for kind, name in (("INPR", "a.ris"), ("JOUR", "b.ris")):
+        assert _import(client, base, name, ris.format(kind).encode()).status_code == 200
+    text = client.get(f"{base}/citations/ris?set=all").text
+    assert text.count("TY  - ") == 1 and "TY  - JOUR" in text
+
+
+@pytest.mark.parametrize(("text", "authors"), [
+    ("Smith, John", ["Smith, John"]), ("Smith, J.", ["Smith, J."]), ("van der Berg, John Peter", ["van der Berg, John Peter"]), ("Smith, John A.", ["Smith, John A."]),
+    ("Smith J, Doe K", ["Smith J", "Doe K"]), ("John Smith, Jane Doe", ["John Smith", "Jane Doe"]), ("Smith, J., Doe, K. L.", ["Smith, J.", "Doe, K. L."]),
+    ("Smith J, Doe K, Roe L", ["Smith J", "Doe K", "Roe L"]), ("Smith, John; Doe, Jane", ["Smith, John", "Doe, Jane"]), ("", []),
+])
+def test_authors_in_one_cell(text, authors) -> None:
+    assert _split_authors(text) == authors

@@ -10,7 +10,7 @@ from starlette.responses import Response
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import ScreeningEvent, ScreeningStage, ScreeningVerdict
-from meta_engine.export.citations import FORMATS, WRITERS, Citation, details
+from meta_engine.export.citations import DETAILS, FORMATS, WRITERS, Citation, details
 from meta_engine.pipeline.fulltext import list_fulltext_items
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web.common import require_project
@@ -60,9 +60,10 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
     found: dict[str, dict[str, str]] = {}
     for link in db.list_dedup_log(pid):  # the same study may come from several databases, and one of them knows the pages
         for key, value in details(raw.get(link.raw_id) or {}).items():
-            if value:
-                found.setdefault(link.canonical_study_id, {}).setdefault(key, value)
-    empty = {"volume": "", "number": "", "pages": ""}
+            known = found.setdefault(link.canonical_study_id, {})
+            if value and (key not in known or (key == "kind" and known[key] == "manuscript")):  # a preprint that was published since
+                known[key] = value
+    empty = dict.fromkeys(DETAILS, "")
     rows = [Citation(s, empty | found.get(s.study_id, {}), decision, reason) for s, decision, reason in _choose(db, pid)[chosen]]
     ending, kind = FORMATS[name]
     title = re.sub(r"[^A-Za-z0-9]+", "-", project.title).strip("-")[:60] or "studies"

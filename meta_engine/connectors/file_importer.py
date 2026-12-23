@@ -59,6 +59,25 @@ def _parse_year(raw: Any) -> int | None:
     return int(match.group(0)) if match else None
 
 
+_INITIALS = re.compile(r"(?:[^\W\d_]\.?[\s-]?){1,4}")
+_PARTICLE = re.compile(r"(?:van|von|der|den|de|del|della|di|da|dos|la|le|el|al|bin|ibn|ter|ten)\s", re.I)
+
+
+def _is_initials(text: str) -> bool:
+    return text == text.upper() and bool(_INITIALS.fullmatch(text))
+
+
+def _split_at_commas(text: str) -> list[str]:
+    """'Smith, John' is one author, 'Smith J, Doe K' and 'John Smith, Jane Doe' are two."""
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    pairs = list(zip(parts[::2], parts[1::2], strict=False))
+    if len(parts) % 2 == 0 and all(_is_initials(b) and not _is_initials(a.split()[-1]) for a, b in pairs):
+        return [f"{a}, {b}" for a, b in pairs]  # Smith, J., Doe, K.
+    if len(parts) == 2 and not _is_initials(parts[0].split()[-1]) and (_PARTICLE.match(parts[0]) or any(" " not in p for p in parts)):
+        return [", ".join(parts)]
+    return parts
+
+
 def _split_authors(raw: Any) -> list[str]:
     if isinstance(raw, list):
         return [str(a).strip() for a in raw if str(a).strip()]
@@ -69,7 +88,7 @@ def _split_authors(raw: Any) -> list[str]:
     if ";" in text or "\n" in text:
         parts = re.split(r"[;\n]+", text)
     else:
-        parts = text.split(",")
+        parts = _split_at_commas(text)
     return [p.strip() for p in parts if p.strip()]
 
 
@@ -202,6 +221,9 @@ def parse_dataframe(
     columns = [str(c) for c in df.columns]
     col_map = {name: _resolve_column(columns, name) for name in _COLUMN_ALIASES}
 
+    # Zotero, DALIL and the full names of Scopus and Web of Science put ";" between authors, so "Last, First" is one author
+    one_name = col_map["abstract"] == "Abstract Note" or {"Decision", "Reason"} <= set(columns) or str(col_map["authors"]).strip().lower() == "author full names"
+
     records: list[RawRecord] = []
     for row_dict in df.to_dict(orient="records"):
         def _get(field: str) -> Any:
@@ -214,7 +236,7 @@ def parse_dataframe(
         title = _clean_str(_get("title")) or ""
         abstract = _clean_str(_get("abstract"))
         authors = _split_authors(_get("authors"))
-        if col_map["abstract"] == "Abstract Note" and ";" not in str(_get("authors")):  # Zotero: "Last, First" is one author
+        if one_name and ";" not in str(_get("authors")):
             authors = [a for a in [_clean_str(_get("authors"))] if a]
         year = _parse_year(_get("year"))
         journal = _clean_str(_get("journal"))
@@ -249,7 +271,7 @@ _ACCENTS = {'"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u
 _LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å", "i": "i"}
 
 
-def _untex(text: str) -> str:
+def untex(text: str) -> str:
     text = re.sub(r"\\(ss|ae|AE|aa|AA|o|O|l|L|i)(?![A-Za-z])\s?(?:\{\})?", lambda m: _LETTERS[m[1]], text)
     text = re.sub(
         r"""\\(?:(["'`^~=.])\s*\{?|([cvuHkr])(?:\s+|\s*\{))([^\W\d_])\}?""",
@@ -265,7 +287,7 @@ def _bib_entries(content: str) -> list[dict[str, str]]:
     for head in re.finditer(r"@(\w+)\s*[{(]\s*([^,\s]*)\s*,", content):
         if head[1].lower() in ("comment", "string", "preamble"):
             continue
-        entry, at = {"id": head[2]}, head.end()
+        entry, at = {"id": head[2], "entry_type": head[1].lower()}, head.end()
         while name := re.compile(r"\s*,?\s*([\w-]+)\s*=\s*").match(content, at):
             at = name.end()
             begin, depth, quoted = at, 0, content[at : at + 1] == '"'
@@ -300,15 +322,19 @@ def _record(run_id: str, project_id: str, source_db: SourceDB, payload: dict[str
     )
 
 
+def split_bibtex_names(text: str) -> list[str]:
+    return [a for a in map(untex, re.split(r"\s+and\s+(?![^{]*\})", text)) if a]
+
+
 def parse_bibtex(content: str, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
     """Parse a BibTeX or BibLaTeX file, as exported by Zotero, Mendeley and EndNote."""
     records = []
     for e in _bib_entries(content):
         records.append(_record(
-            run_id, project_id, source_db, e, doi=_untex(e.get("doi", "")), pmid=e.get("pmid"), title=_untex(e.get("title", "")),
-            abstract=_untex(e.get("abstract", "")) or None, year=_parse_year(e.get("year") or e.get("date")),
-            authors=[a for a in map(_untex, re.split(r"\s+and\s+(?![^{]*\})", e.get("author", ""))) if a],
-            journal=_untex(e.get("journal") or e.get("journaltitle") or e.get("booktitle") or "") or None,
+            run_id, project_id, source_db, e, doi=untex(e.get("doi", "")), pmid=e.get("pmid"), title=untex(e.get("title", "")),
+            abstract=untex(e.get("abstract", "")) or None, year=_parse_year(e.get("year") or e.get("date")),
+            authors=split_bibtex_names(e.get("author", "")),
+            journal=untex(e.get("journal") or e.get("journaltitle") or e.get("booktitle") or e.get("series") or "") or None,
         ))
     return records
 
@@ -323,7 +349,15 @@ def parse_endnote_xml(content: bytes, *, run_id: str, project_id: str, source_db
             found = r.find(path)
             return " ".join("".join(found.itertext()).split()) if found is not None else ""
 
-        payload = {k: v for k, v in (("volume", text("volume")), ("number", text("number")), ("pages", text("pages"))) if v}
+        def texts(path: str, r: ET.Element = r) -> list[str]:
+            return [t for found in r.findall(path) if (t := " ".join("".join(found.itertext()).split()))]
+
+        kind = r.find("ref-type")
+        payload = {k: v for k, v in (
+            ("volume", text("volume")), ("number", text("number")), ("pages", text("pages")), ("type", kind.get("name") if kind is not None else ""),
+            ("editors", texts("contributors/secondary-authors/author")), ("publisher", text("publisher")), ("place", text("pub-location")),
+            ("issn", text("isbn")), ("keywords", texts("keywords/keyword")), ("notes", text("notes")),
+        ) if v}
         records.append(_record(
             run_id, project_id, source_db, payload, doi=text("electronic-resource-num"), pmid=text("accession-num"), title=text("titles/title"),
             abstract=text("abstract") or None, year=_parse_year(text("dates/year")),
@@ -343,12 +377,15 @@ def parse_enw(content: str, *, run_id: str, project_id: str, source_db: SourceDB
             if m := re.match(r"%(\S)\s(.*)", line):
                 tag = m[1]
                 fields.setdefault(tag, []).append(m[2].strip())
+            elif tag == "K" and line.strip():  # one keyword on each line
+                fields[tag].append(line.strip())
             elif tag and line.strip():
                 fields[tag][-1] += " " + line.strip()
         if not fields:
             continue
         one = {t: v[0] for t, v in fields.items()}
-        payload = {k: one[t] for k, t in (("volume", "V"), ("number", "N"), ("pages", "P")) if t in one}
+        payload = {k: one[t] for k, t in (("volume", "V"), ("number", "N"), ("pages", "P"), ("type", "0"), ("publisher", "I"), ("place", "C"), ("issn", "@"), ("notes", "Z")) if t in one}
+        payload |= {k: fields[t] for k, t in (("editors", "E"), ("keywords", "K")) if t in fields}
         records.append(_record(
             run_id, project_id, source_db, payload, doi=one.get("R"), pmid=one.get("M"), title=one.get("T", ""), abstract=one.get("X"),
             year=_parse_year(one.get("D")), authors=[a.rstrip(",") for a in fields.get("A", [])], journal=one.get("J") or one.get("B"),
