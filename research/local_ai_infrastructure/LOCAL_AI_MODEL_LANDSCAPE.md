@@ -101,7 +101,7 @@ only as a hint that a person has to read from the picture. Forest plots usually 
 | Nemotron 3.5 Rerank 1B | OpenMDW 1.1 | 3.1 GB | Also reads page images. Its card documents vLLM and Transformers |
 | bge-reranker-v2-m3 | Apache-2.0 | 2.3 GB | Older |
 
-Results of the measurements: `LOCAL_RAG_ARCHITECTURE.md`.
+One reranker was measured and showed no gain: `LOCAL_RAG_ARCHITECTURE.md`.
 
 ## Sources
 

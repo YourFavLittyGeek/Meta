@@ -26,9 +26,9 @@ Look at **Apple menu > About This Mac**. It matters: with 24 GB the 26B model is
 | Its context at 32k tokens | 1.0 | Calculated |
 | Working memory of the runtime | 1-2 | Estimate |
 | Embedding model | 0.3-0.6 | File size |
-| Search index, 400,000 passages | see `LOCAL_RAG_ARCHITECTURE.md` | Measured |
+| Search index, 400,000 passages | 0.4-1.2 | Measured on Linux |
 | **Total while answering** | **about 25-28** | |
-| Docling, if used | 2.0 | Measured on Linux. Run it before the AI, not beside it |
+| Docling, if used | 2.9 | Measured on Linux. Run it before the AI, not beside it |
 
 Rules that follow:
 

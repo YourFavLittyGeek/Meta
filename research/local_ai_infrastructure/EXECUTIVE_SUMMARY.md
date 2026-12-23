@@ -36,7 +36,7 @@ confirmation and offline scan reading. Missing are structured documents, search 
 | 1 | Main reasoning model? | `gemma4:26b-a4b-it-qat` for 32 GB, `gemma4:12b-it-qat` for less. To be confirmed by the benchmark |
 | 2 | Figures and tables? | The same model, only as a hint. Numbers come from XML, the PDF readers and Docling |
 | 3 | Best embedding model? | Start with `embeddinggemma-2:270m`. Compare with the biomedical version on your own questions |
-| 4 | Is a reranker necessary? | Not at first. The measurement is still running |
+| 4 | Is a reranker necessary? | **No.** It showed no gain in our test (-0.013, 95% interval -0.052 to 0.023; 60 questions, one reranker) and took 5 s per question |
 | 5 | Main PDF reader? | XML first when available, otherwise the present reader. Docling as second reader for tables |
 | 6 | Ollama, MLX or llama.cpp? | Ollama |
 | 7 | LM Studio only for development? | Yes |
