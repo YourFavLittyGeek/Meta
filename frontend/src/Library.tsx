@@ -1,12 +1,13 @@
 import Graph from 'graphology'
 import louvain from 'graphology-communities-louvain'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
 import { Stars, type Line, type Star, type Topic } from './stars'
+import { AddMany } from './AddMany'
+import { Reader } from './Reader'
 import { Upload } from './Upload'
 
-const PdfPane = lazy(() => import('./PdfPane').then((m) => ({ default: m.PdfPane })))
 const COLORS = ['#dba45c', '#6ea6dc', '#d67f92', '#62b8a2', '#a18fdc', '#c9b458', '#7fb3c9', '#cf8fc4', '#93b86a', '#d98a6a', '#8f9fe0', '#b5a08a']
 const DARKER = ['#a5661a', '#2f6fab', '#a8435b', '#1f7f69', '#6450b3', '#857212', '#33788f', '#92458a', '#557d2a', '#a34f2c', '#4457b0', '#77624c']
 const GREY = ['#8c8c8c', '#6b7280']
@@ -74,6 +75,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [from, setFrom] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [adding, setAdding] = useState(false)
   const [reading, setReading] = useState<{ title: string; url: string } | null>(null)
   const [light, setLight] = useState(isLight)
   const box = useRef<HTMLDivElement>(null)
@@ -184,7 +186,9 @@ export function LibraryMap({ pid }: { pid?: string }) {
             <select aria-label="Colour of the stars" value={colour} onChange={(e) => setColour(e.target.value as Colour)}><option value="topic">Colour: topic</option>{!pid && <option value="project">Colour: project</option>}<option value="decision">Colour: decision</option></select>
             <select aria-label="Papers to show" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">All papers ({data.papers.length})</option><option value="pdf">With a PDF ({data.papers.filter((p) => p.pdf).length})</option>{!pid && <option value="disagree">Decided differently ({split})</option>}</select>
             <button onClick={() => { choose(null); stars.current?.all() }}>Show everything</button>
+            <button className="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>Add PDFs</button>
           </div>
+          {adding && <AddMany projects={data.projects} onAdded={load} onClose={() => setAdding(false)} />}
           <div className="sky">
             <div className="map" ref={box} role="img" aria-label={`Map of ${data.papers.length} papers. The search box finds the same papers as a list.`} />
             {(from || note) && <p className="map-note" role="status">{from ? `Now press the paper you want to connect with ${nameOf(from)}.` : note} <button className="link" onClick={() => choose(null)}>Close</button></p>}
@@ -212,7 +216,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
           </section>
         </>
       )}
-      {reading && <Reader {...reading} onClose={() => setReading(null)} />}
+      {reading && <Reader {...reading} back="Back to the map" onClose={() => setReading(null)} />}
     </div>
   )
 }
@@ -228,7 +232,7 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
   const [texts, setTexts] = useState<StarText | null>(null)
   const [error, setError] = useState('')
   const [to, setTo] = useState(data.projects[0]?.id ?? '')
-  const [added, setAdded] = useState(false)
+  const [added, setAdded] = useState<{ id: string | null; pdf: boolean } | null>(null)
   const card = useRef<HTMLElement>(null)
   const first = paper?.in[0]
   useEffect(() => { api.star(ghost ? { work: ghost.id } : { project: first!.project, id: first!.id }).then(setTexts, (e) => setError(message(e))) }, [ghost, first])
@@ -249,6 +253,7 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
   }, [it.id, stars, texts])
   const title = (id: string) => data.projects.find((p) => p.id === id)?.title ?? ''
   const at = paper?.in.length ? paper.in : []
+  const home = at.find((i) => i.verdict !== 'exclude') ?? at[0]
   const link = texts?.doi ? `https://doi.org/${encodeURI(texts.doi)}` : texts?.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(texts.pmid)}/` : null
   return (
     <section className="star-card" ref={card} style={{ borderColor: colour }} aria-label={it.title}>
@@ -260,30 +265,17 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
       <div className="abstract">{error ? <p className="error" role="alert">{error}</p> : !texts ? <p className="muted">Loading…</p> : texts.abstract ? <p><Marked text={texts.abstract} words={texts.keywords} /></p> : <p className="muted">There is no abstract.</p>}</div>
       <div className="row">
         {paper?.pdf && <button className="primary" onClick={() => onRead({ title: it.title, url: api.pdfUrl(paper.pdf!.project, paper.pdf!.key) })}>Read the PDF</button>}
-        {paper && !paper.pdf && at.some((i) => i.verdict !== 'exclude') && <Upload label="Add the PDF" pid={(at.find((i) => i.verdict !== 'exclude') ?? at[0]).project} studyId={(at.find((i) => i.verdict !== 'exclude') ?? at[0]).id} onDone={onChanged} />}
+        {paper && !paper.pdf && <Upload primary keep label="Add the PDF" pid={home!.project} studyId={home!.id} onDone={onChanged} />}
         {links > 0 && <button onClick={onConnect}>Connect to…</button>}
         {link && <a className="button" href={link} target="_blank" rel="noreferrer">Website</a>}
       </div>
-      {ghost && (added ? <p role="status">Added. It waits for screening in {title(to)}.</p> : (
+      {ghost && (added ? <><p role="status">Added{added.pdf ? ' with its PDF' : ''}. It waits for screening in {title(to)}.</p>{added.id && !added.pdf && <Upload primary keep label="Add its PDF now" pid={to} studyId={added.id} onDone={() => setAdded({ ...added, pdf: true })} />}</> : (
         <div className="row">
           {data.projects.length > 1 && <select aria-label="Project to add it to" value={to} onChange={(e) => setTo(e.target.value)}>{data.projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
-          <button className="primary" onClick={async () => { try { await api.addMissed(to, ghost.id); setAdded(true) } catch (e) { setError(message(e)) } }}>Add to {data.projects.length > 1 ? 'this project' : 'the project'}</button>
+          <button className="primary" onClick={async () => { try { setAdded({ ...(await api.addMissed(to, ghost.id)), pdf: false }) } catch (e) { setError(message(e)) } }}>Add to {data.projects.length > 1 ? 'this project' : 'the project'}</button>
         </div>
       ))}
     </section>
-  )
-}
-
-/** The PDF, over the map. Closing it brings back the map as it was. */
-function Reader({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
-  const [page, setPage] = useState(1)
-  const back = useRef<HTMLButtonElement>(null)
-  useEffect(() => { const was = document.activeElement as HTMLElement | null; back.current?.focus(); return () => was?.focus?.() }, [])
-  return (
-    <div className="reader" role="dialog" aria-modal="true" aria-label={title}>
-      <header><strong>{title}</strong><button ref={back} onClick={onClose}>Back to the map</button></header>
-      <Suspense fallback={<p className="muted">Opening the PDF…</p>}><PdfPane url={url} page={page} onPage={setPage} quote={null} scanned={false} target={null} onUseQuote={() => {}} /></Suspense>
-    </div>
   )
 }
 

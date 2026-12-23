@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, message } from './api'
 
-export function Upload({ label, primary, pid, studyId, onDone }: { label: string; primary?: boolean; pid: string; studyId: string | null; onDone: (key: string) => void }) {
+export function Upload({ label, primary, pid, studyId, keep, onDone }: { label: string; primary?: boolean; /** Also for a paper that has not passed screening */ keep?: boolean; pid: string; studyId: string | null; onDone: (key: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -17,7 +17,7 @@ export function Upload({ label, primary, pid, studyId, onDone }: { label: string
             setBusy(true)
             setError('')
             try {
-              onDone((await api.upload(pid, file, studyId)).key)
+              onDone((await (keep && studyId ? api.keepPdf(pid, studyId, file) : api.upload(pid, file, studyId))).key)
             } catch (x) {
               setError(message(x))
             }

@@ -1,6 +1,6 @@
 import ForceGraph from 'force-graph'
 
-export interface Star { id: string; index: number; name: string; topic: number; hollow: boolean; ghost: boolean; mark: boolean; size: number; color: string; x?: number; y?: number; vx?: number; vy?: number; phase?: number }
+export interface Star { id: string; index: number; name: string; topic: number; hollow: boolean; ghost: boolean; mark: boolean; size: number; color: string; x?: number; y?: number; vx?: number; vy?: number; phase?: number; at?: [number, number]; born?: number; glow?: number }
 export interface Line { source: string | Star; target: string | Star; kind: 'idea' | 'cites' | 'author'; weight: number }
 export interface Topic { name: string; color: string }
 interface Sky { stars: Star[]; lines: Line[]; topics: Topic[] }
@@ -8,7 +8,8 @@ interface Sky { stars: Star[]; lines: Line[]; topics: Topic[] }
 const PARTS = 34
 const FAR = 46
 const MS = 820
-const IDLE = 25_000
+const IDLE = 90_000
+const DUST = 170
 const id = (x: string | Star) => (typeof x === 'string' ? x : x.id)
 const ease = (x: number) => 1 - (1 - x) ** 3
 const alpha = (hex: string, a: number, up = 0, to = 255) => {
@@ -26,6 +27,12 @@ export class Stars {
   private lit: Set<string> | null = null
   private path: string[] = []
   private since = 0
+  /** Points of light on their way along a line */
+  private lights: { line: Line; from: boolean; start: number; ms: number }[] = []
+  private dust = Array.from({ length: DUST }, () => ({ x: Math.random(), y: Math.random(), far: 0.15 + Math.random() * 0.85, phase: Math.random() * 6.28 }))
+  private meteor = { start: 0, x: 0, y: 0, turn: 0 }
+  private nextMeteor = performance.now() + 4000
+  private mouse: { x: number; y: number } | null = null
   private sparks: { a: number; d: number; s: number; w: number }[] = []
   private halos = new Map<string, HTMLCanvasElement>()
   private light = false
@@ -41,7 +48,8 @@ export class Stars {
     const g = new ForceGraph<Star, Line>(el)
     this.g = g
     g.backgroundColor('rgba(0,0,0,0)').nodeId('id').nodeLabel(() => '').autoPauseRedraw(false).minZoom(0.1).maxZoom(9).nodeVal((n) => n.size ** 2 / 7).enableNodeDrag(false)
-      .linkCanvasObject((l, c) => this.line(l, c)).nodeCanvasObject((n, c) => this.star(n, c)).onRenderFramePost((c, z) => this.top(c, z))
+      .linkCanvasObject((l, c) => this.line(l, c)).nodeCanvasObject((n, c) => this.star(n, c)).onRenderFramePre((c, z) => this.before(c, z)).nodePointerAreaPaint((n, color, c) => { const [x, y] = this.at(n); c.fillStyle = color; c.beginPath(); c.arc(x, y, n.size + 2, 0, 7); c.fill() })
+      .onRenderFramePost((c, z) => this.top(c, z))
       .onNodeHover((n) => { this.hover = n; el.style.cursor = n ? 'pointer' : '' })
       .onNodeClick((n) => onChoose(n.id)).onBackgroundClick(() => onChoose(null)).cooldownTime(6000)
     g.d3Force('charge')?.strength(-26).distanceMax(320)
@@ -49,7 +57,7 @@ export class Stars {
     let all: Star[] = []
     const home = (a: number) => {
       const n = this.sky.topics.length || 1
-      const wide = Math.sqrt(all.length) * (n > 1 ? 8.5 : 0)
+      const wide = Math.sqrt(all.length) * (n > 1 ? 6.8 : 0)
       for (const s of all) {
         const turn = (s.topic / n) * 2 * Math.PI
         const far = s.topic < 0 ? 0 : wide * (n > 7 && s.topic % 2 ? 0.55 : 1)
@@ -67,14 +75,18 @@ export class Stars {
     }
     on('pointerdown', () => { this.moved = true; this.wake() })
     on('wheel', () => { this.moved = true; this.wake() })
-    on('pointermove', () => this.wake())
+    const move = (e: PointerEvent) => { const b = el.getBoundingClientRect(); this.mouse = e.pointerType === 'mouse' ? { x: e.clientX - b.left, y: e.clientY - b.top } : null; this.wake() }
+    const leave = () => { this.mouse = null }
+    el.addEventListener('pointermove', move, { passive: true })
+    el.addEventListener('pointerleave', leave)
+    this.stops.push(() => el.removeEventListener('pointermove', move), () => el.removeEventListener('pointerleave', leave))
     const size = new ResizeObserver(() => { g.width(el.clientWidth).height(el.clientHeight); fit(); this.wake() })
     size.observe(el)
     const theme = new MutationObserver(() => this.theme())
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     // Nobody looks at it: stop drawing, and save the battery
     this.timer = window.setInterval(() => {
-      if (!this.asleep && (document.hidden || performance.now() - this.touched > (this.still() ? 7000 : IDLE))) { this.asleep = true; g.pauseAnimation() }
+      if (!this.asleep && (document.hidden || performance.now() - this.touched > (this.calm ? 7000 : IDLE))) { this.asleep = true; g.pauseAnimation() }
     }, 1000)
     const back = () => { if (!document.hidden) this.wake() }
     document.addEventListener('visibilitychange', back)
@@ -93,7 +105,10 @@ export class Stars {
   show(sky: Sky) {
     const before = new Map(this.sky.stars.map((s) => [s.id, s]))
     // A star keeps its place when others come or go
-    const stars = sky.stars.map((s) => { const b = before.get(s.id); return b ? Object.assign(b, s) : { ...s, phase: Math.random() * 6.28 } })
+    const now = performance.now()
+    const wait = Math.min(1100, sky.stars.length * 12) // the first ones light up one after the other
+    const stars = sky.stars.map((s) => { const b = before.get(s.id); return b ? Object.assign(b, s) : { ...s, phase: Math.random() * 6.28, born: now + (before.size ? 0 : Math.random() * wait) } })
+    this.lights = []
     this.sky = { ...sky, stars }
     this.near = new Map()
     for (const l of sky.lines) for (const [a, b] of [[id(l.source), id(l.target)], [id(l.target), id(l.source)]]) this.near.set(a, (this.near.get(a) ?? new Set()).add(b))
@@ -122,7 +137,7 @@ export class Stars {
       this.g.centerAt(s.x, s.y! + (this.el.clientHeight * 0.32) / this.g.zoom(), this.calm ? 0 : 400)
       return { x: this.el.clientWidth / 2, y: 0 }
     }
-    const at = this.g.graph2ScreenCoords(s.x, s.y!)
+    const at = this.g.graph2ScreenCoords(...this.at(s))
     if (at.x < 20 || at.y < 20 || at.x > this.el.clientWidth - 20 || at.y > this.el.clientHeight - 20) {
       this.moved = true
       this.g.centerAt(s.x, s.y!, 0)
@@ -132,11 +147,109 @@ export class Stars {
   }
   close() { this.stops.forEach((s) => s()); this.g._destructor() }
 
-  private at(s: Star): [number, number] {
-    if (this.still()) return [s.x!, s.y!]
-    const t = performance.now() / 2600
-    const quiet = Math.max(0, Math.min(1, (IDLE - 3000 - (performance.now() - this.touched)) / 3000))
-    return [s.x! + Math.sin(t + s.phase!) * 1.1 * quiet, s.y! + Math.cos(t * 0.8 + s.phase! * 2) * 1.1 * quiet]
+  private at(s: Star): [number, number] { return s.at ?? [s.x!, s.y!] }
+
+  /** Once for each picture: where every star is now, and the sky behind them. */
+  private before(c: CanvasRenderingContext2D, z: number) {
+    const now = performance.now()
+    this.move(now, z)
+    if (this.calm) return
+    const { width, height } = c.canvas
+    const dpr = width / Math.max(1, this.el.clientWidth)
+    const { x: cx, y: cy } = this.g.centerAt()
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    const ink = this.light ? '70,95,150' : '205,218,255'
+    for (const d of this.dust) { // the far ones move less than the near ones when the map moves
+      const wrap = (v: number) => ((v % 1) + 1) % 1
+      const x = wrap(d.x - (cx * z * d.far * 0.14) / this.el.clientWidth + now * 0.0000016 * d.far) * width
+      const y = wrap(d.y - (cy * z * d.far * 0.14) / this.el.clientHeight) * height
+      c.fillStyle = `rgba(${ink},${(this.light ? 0.4 : 0.7) * d.far * (0.55 + 0.45 * Math.sin(now / 900 + d.phase))})`
+      c.beginPath(); c.arc(x, y, (0.5 + d.far * 0.9) * dpr, 0, 7); c.fill()
+    }
+    const m = this.meteor
+    if (now > this.nextMeteor) { Object.assign(m, { start: now, x: 0.1 + Math.random() * 0.6, y: Math.random() * 0.4, turn: 0.35 + Math.random() * 0.4 }); this.nextMeteor = now + 7000 + Math.random() * 9000 }
+    const p = (now - m.start) / 1100
+    if (m.start && p < 1) {
+      const [dx, dy] = [Math.cos(m.turn) * dpr, Math.sin(m.turn) * dpr]
+      const [x, y] = [m.x * width + dx * 420 * p, m.y * height + dy * 420 * p]
+      const tail = c.createLinearGradient(x - dx * 90, y - dy * 90, x, y)
+      tail.addColorStop(0, `rgba(${ink},0)`)
+      tail.addColorStop(1, `rgba(${ink},${0.75 * Math.sin(Math.PI * p)})`)
+      c.strokeStyle = tail; c.lineWidth = 1.5 * dpr; c.beginPath(); c.moveTo(x - dx * 90, y - dy * 90); c.lineTo(x, y); c.stroke()
+    }
+    c.restore()
+  }
+
+  /** Topics sway around their middle, stars float, and the ones near the pointer lean towards it. */
+  private move(now: number, z: number) {
+    if (this.still()) { for (const s of this.sky.stars) s.at = undefined; return }
+    const quiet = Math.max(0, Math.min(1, (IDLE - 3000 - (now - this.touched)) / 3000)) // comes to rest before it sleeps
+    const middle = new Map<number, [number, number, number]>()
+    for (const s of this.sky.stars) if (s.x !== undefined) { const m = middle.get(s.topic) ?? [0, 0, 0]; m[0] += s.x; m[1] += s.y!; m[2]++; middle.set(s.topic, m) }
+    const mouse = this.mouse && this.g.screen2GraphCoords(this.mouse.x, this.mouse.y)
+    const reach = 90 / z
+    const t = now / 1000
+    for (const s of this.sky.stars) {
+      if (s.x === undefined) continue
+      const [mx, my, n] = middle.get(s.topic)!
+      const [ox, oy] = [mx / n, my / n]
+      const turn = Math.sin(t * 0.22 + s.topic * 1.7) * 0.11 * quiet
+      const breath = 1 + Math.sin(t * 0.5 + s.topic) * 0.025 * quiet
+      const [dx, dy] = [(s.x - ox) * breath, (s.y! - oy) * breath]
+      let x = ox + dx * Math.cos(turn) - dy * Math.sin(turn) + Math.sin(t * 0.7 + s.phase!) * 1.8 * quiet
+      let y = oy + dx * Math.sin(turn) + dy * Math.cos(turn) + Math.cos(t * 0.55 + s.phase! * 2) * 1.8 * quiet
+      const near = mouse ? Math.max(0, 1 - Math.hypot(mouse.x - x, mouse.y - y) / reach) : 0
+      s.glow = (s.glow ?? 0) + (near - (s.glow ?? 0)) * 0.12
+      if (mouse) { x += (mouse.x - x) * s.glow * 0.14; y += (mouse.y - y) * s.glow * 0.14 }
+      s.at = [x, y]
+    }
+  }
+  /** 0 before a star lights up, a little over 1 as it does, then 1 */
+  private grown(s: Star) {
+    if (this.calm || !s.born) return 1
+    const p = Math.max(0, Math.min(1, (performance.now() - s.born) / 700))
+    return p === 0 ? 0 : 1 + 2.2 * (p - 1) ** 3 + 1.2 * (p - 1) ** 2
+  }
+  /** Lights run along the lines, and only along those of the star you look at. */
+  private run(c: CanvasRenderingContext2D) {
+    if (this.calm) return
+    const now = performance.now()
+    const { links } = this.g.graphData() as { links: Line[] }
+    const focus = this.chosen ?? this.hover
+    const ends = (l: Line) => [l.source as Star, l.target as Star]
+    const fits = (l: Line) => {
+      const [a, b] = ends(l)
+      if (this.path.length) { const [i, j] = [this.path.indexOf(a.id), this.path.indexOf(b.id)]; return i >= 0 && j >= 0 && Math.abs(i - j) === 1 }
+      return focus ? a === focus || b === focus : !this.lit || (this.lit.has(a.id) && this.lit.has(b.id))
+    }
+    this.lights = this.lights.filter((p) => now - p.start < p.ms && fits(p.line))
+    const most = focus || this.path.length ? 14 : Math.min(34, 4 + links.length / 7)
+    if (links.length && this.lights.length < most && Math.random() < 0.35) {
+      const pool = focus || this.path.length || this.lit ? links.filter(fits) : links
+      const line = pool[Math.floor(Math.random() * pool.length)]
+      if (line) this.lights.push({ line, from: focus ? line.source === focus : line.kind === 'cites' || Math.random() < 0.5, start: now, ms: 1300 + Math.random() * 1300 })
+    }
+    for (const p of this.lights) {
+      const [a, b] = ends(p.line)
+      if (a?.x === undefined || b?.x === undefined || this.grown(a) < 1 || this.grown(b) < 1) continue
+      const t = (now - p.start) / p.ms
+      const color = (p.from ? a : b).color
+      for (let i = 0; i < 5; i++) { // a head and a short tail
+        const [x, y] = this.along(a, b, p.from ? Math.max(0, t - i * 0.025) : Math.min(1, 1 - t + i * 0.025))
+        c.fillStyle = alpha(color, Math.sin(Math.PI * t) * (1 - i / 5), 0.45, this.light ? 0 : 255)
+        c.beginPath(); c.arc(x, y, 1.15 - i * 0.17, 0, 7); c.fill()
+      }
+    }
+  }
+  private bend(a: Star, b: Star) {
+    const [[x, y], [u, v]] = [this.at(a), this.at(b)]
+    return [(x + u) / 2 + (v - y) * 0.12, (y + v) / 2 - (u - x) * 0.12]
+  }
+  private along(a: Star, b: Star, t: number) {
+    const [[x, y], [cx, cy], [u, v]] = [this.at(a), this.bend(a, b), this.at(b)]
+    const w = 1 - t
+    return [w * w * x + 2 * w * t * cx + t * t * u, w * w * y + 2 * w * t * cy + t * t * v]
   }
   private shown(s: Star) {
     if (this.path.length) return this.path.includes(s.id)
@@ -165,12 +278,15 @@ export class Stars {
     if (a?.x === undefined || b?.x === undefined) return // its ends have no place yet
     const [x, y] = this.at(a)
     const [u, v] = this.at(b)
-    const [cx, cy] = [(x + u) / 2 + (v - y) * 0.12, (y + v) / 2 - (u - x) * 0.12]
+    const [cx, cy] = this.bend(a, b)
+    const shown = Math.min(1, this.grown(a), this.grown(b))
+    if (!shown) return
+    const looked = !this.chosen && !this.path.length && (a === this.hover || b === this.hover)
     const step = this.path.length ? this.path.findIndex((p, i) => (p === a.id && this.path[i + 1] === b.id) || (p === b.id && this.path[i + 1] === a.id)) : -1
     const on = this.path.length ? step >= 0 : !!this.chosen && (a === this.chosen || b === this.chosen)
     const dim = this.chosen || this.path.length || this.lit
-    c.lineWidth = 0.55
-    c.strokeStyle = alpha(a.color, (dim ? 0.07 : l.kind === 'idea' ? 0.24 : 0.36) * (this.light ? 1.5 : 1))
+    c.lineWidth = looked ? 0.9 : 0.55
+    c.strokeStyle = alpha(a.color, (looked ? 0.62 : dim ? 0.07 : l.kind === 'idea' ? 0.24 : 0.36) * (this.light ? 1.5 : 1) * shown)
     if (a.ghost || b.ghost) c.setLineDash([2, 2])
     c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(cx, cy, u, v); c.stroke()
     c.setLineDash([])
@@ -189,9 +305,12 @@ export class Stars {
     const [x, y] = this.at(n)
     const front = n === this.hover || n === this.chosen
     const pop = n === this.chosen && !this.calm ? 1 + 0.45 * Math.max(0, 1 - (performance.now() - this.since) / 300) : 1
-    const r = n.size * pop * (front ? 1.15 : 1)
+    const grown = this.grown(n)
+    if (!grown) return
+    const r = n.size * pop * grown * (1 + 0.3 * (n.glow ?? 0)) * (front ? 1.15 : 1)
+    const twinkle = this.calm ? 1 : 1 + 0.16 * Math.sin(performance.now() / 620 + n.phase! * 3) + 0.5 * (n.glow ?? 0)
     c.globalAlpha = this.shown(n) ? 1 : 0.25
-    if (!n.ghost && (front || this.sky.stars.length < 1500)) { const w = r * (front ? 4.6 : 3.1); c.drawImage(this.halo(n.color), x - w, y - w, 2 * w, 2 * w) }
+    if (!n.ghost && (front || this.sky.stars.length < 1500)) { const w = r * (front ? 4.6 : 3.1) * twinkle; c.drawImage(this.halo(n.color), x - w, y - w, 2 * w, 2 * w) }
     c.beginPath(); c.arc(x, y, r, 0, 7)
     if (n.hollow || n.ghost) {
       c.fillStyle = this.light ? '#ffffff' : '#000000'; c.fill()
@@ -204,6 +323,7 @@ export class Stars {
 
   /** Names and the burst come last, so nothing covers them. */
   private top(c: CanvasRenderingContext2D, z: number) {
+    this.run(c)
     const used: number[][] = []
     const write = (text: string, x: number, y: number, size: number, color: string, weight = 400) => {
       c.font = `${weight} ${size / z}px ${this.font}`

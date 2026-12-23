@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-sans/latin-600.css'
 import './style.css'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
+import { ReferencesPage } from './References'
 import { Settings } from './Settings'
 import { Sidebar } from './Sidebar'
 import { Today } from './Today'
@@ -27,7 +28,7 @@ function App() {
     <div className="shell">
       <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p' && !!view && view !== 'chat'} onNew={() => setFresh((n) => n + 1)} />
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
     </div>
   )
 }

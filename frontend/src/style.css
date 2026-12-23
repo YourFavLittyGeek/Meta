@@ -284,11 +284,6 @@ a.button { text-decoration: none; }
 
 .variable { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .variable select, .setup .nowrap > select { flex: 0 0 190px; width: 190px; }
-.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; font-size: 14px; }
-.steps li > :is(a, span) { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px; border-radius: 18px; color: var(--soft); text-decoration: none; }
-.steps a { color: inherit; }
-.steps a:hover, .steps a[aria-current] { background: var(--tint); }
-.steps a[aria-current] { font-weight: 600; }
 .working { border: 1px solid var(--edge); border-radius: 10px; padding: 14px 16px; }
 .options .row button { min-height: 34px; padding: 0 12px; font-size: 14px; }
 .options .reason { font-size: 14px; }
@@ -406,15 +401,6 @@ aside:has(> .tabs[data-tab='ask']) > :not(.tabs, .assistant), aside:has(> .tabs[
 [data-done] > * > .dot { background: none; color: var(--yes-ink); box-shadow: inset 0 0 0 1.5px var(--yes); }
 [aria-current] > .dot { background: var(--amber); color: var(--on-amber); }
 [data-done] > [aria-current] > .dot { background: none; color: var(--yes-ink); }
-.stepper { list-style: none; }
-.stepper li { position: relative; }
-.stepper li + li::before { content: ''; position: absolute; left: 19px; top: -8px; height: 16px; width: 2px; background: var(--button); }
-.stepper li[data-done] + li::before { background: var(--yes); }
-.stepper a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px; border-radius: 8px; color: inherit; text-decoration: none; }
-.stepper a:hover { background: var(--tint); }
-.stepper a[aria-current] { font-weight: 600; background: var(--tint); }
-.stepper .dot { position: relative; }
-.stepper small { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--soft); text-align: right; }
 .next-link { margin-top: 4px; padding: 0 8px; }
 .fold { border-top: 1px solid var(--line); padding-top: 12px; }
 .fold > :not(summary) { margin-top: 10px; }
@@ -575,3 +561,79 @@ textarea.inline { resize: none; field-sizing: content; }
 aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 @media (prefers-reduced-motion: reduce) { .star-card { animation: none; } }
 @media (max-width: 760px) { .library-page { padding: 14px 14px 32px; } .star-card { max-height: 64%; } .star-card .abstract { max-height: 130px; } }
+
+/* The stages, on every page of a project */
+.journey { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 12px 8px; }
+.journey ol { list-style: none; display: flex; max-width: 1240px; margin: 0 auto; }
+.journey li { flex: 1 1 0; min-width: 0; position: relative; }
+.journey li > :is(a, button) { position: relative; z-index: 1; display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; min-height: 48px; padding: 0 4px; border-radius: 8px; background: none; color: var(--soft); font-size: 13px; line-height: 1.25; text-align: center; text-decoration: none; }
+.journey li > :is(a, button):hover { background: none; color: var(--ink); }
+.journey .dot { transition: background .3s, color .3s, box-shadow .3s; }
+.journey li[data-here] > a { color: var(--ink); font-weight: 600; }
+.journey li[data-now]:not([data-here]) .dot { box-shadow: inset 0 0 0 1.5px var(--amber); color: var(--ink); }
+.journey li[data-locked] > button { cursor: not-allowed; }
+.journey li[data-locked] > button:hover { color: var(--soft); }
+.journey li[data-locked] .dot { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.journey li[data-locked] .name { opacity: .72; }
+/* Points between two stages. The line is drawn over them when the first one is done */
+.journey li + li::before, .journey li + li::after { content: ''; position: absolute; top: 11px; left: calc(-50% + 20px); width: calc(100% - 40px); height: 2px; }
+.journey li + li::before { height: 4px; top: 10px; background: radial-gradient(circle at 2px 2px, var(--soft) 1.3px, transparent 1.8px) 0 0 / 9px 4px repeat-x; opacity: .55; transition: opacity .5s .3s; }
+.journey li + li::after { border-radius: 1px; background: var(--yes-ink); transform: scaleX(0); transform-origin: left; transition: transform .8s cubic-bezier(.3, .7, .2, 1); }
+.journey li[data-passed]::before { opacity: 0; }
+.journey li[data-passed]::after { transform: scaleX(1); }
+.journey-note { text-align: center; font-size: 14px; }
+.journey-note:empty { display: none; }
+.now { justify-items: start; }
+.now p + p { font-size: 14px; }
+.now .next-link { padding: 0; }
+.seg { display: inline-flex; justify-self: start; gap: 2px; padding: 3px; border-radius: 9px; background: var(--button); font-size: 14px; }
+.seg > :is(a, span) { padding: 6px 12px; border-radius: 7px; color: var(--soft); text-decoration: none; }
+.seg > a:hover { color: var(--ink); }
+.seg > span { opacity: .55; }
+.seg > [aria-current] { background: var(--panel); color: var(--ink); font-weight: 500; }
+@media (max-width: 760px) {
+  .journey { padding: 8px 4px 6px; }
+  .journey li > :is(a, button) { min-height: 44px; padding: 0; }
+  .journey .name { display: none; }
+  .journey li[data-here] .name { display: block; white-space: nowrap; }
+  .journey li + li::before, .journey li + li::after { left: calc(-50% + 15px); width: calc(100% - 30px); }
+}
+@media (prefers-reduced-motion: reduce) { .journey *, .journey li::before, .journey li::after { transition: none !important; } }
+
+/* My papers */
+.add-many { display: grid; gap: 12px; max-width: 860px; padding: 16px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); }
+.add-many h2 { font-size: 17px; font-weight: 600; }
+.add-many .drop { position: relative; display: grid; justify-items: center; text-align: center; gap: 6px; padding: 26px 16px; border: 1px dashed var(--edge); border-radius: 10px; cursor: pointer; }
+.add-many .nowrap { flex-wrap: nowrap; }
+.refs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.refs[data-open] { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+.refs table { font-size: 14px; }
+.refs :is(th, td) { border-width: 0 0 1px; vertical-align: top; }
+.refs th { padding: 0; background: var(--panel); white-space: nowrap; }
+.refs th button { width: 100%; justify-content: flex-start; padding: 0 10px; border-radius: 6px; background: none; color: var(--soft); font-weight: 500; }
+.refs tbody tr { cursor: pointer; }
+.refs tbody tr:hover, .refs tr[aria-selected='true'] { background: var(--tint); }
+.refs td a { color: var(--ink); text-decoration: none; font-weight: 500; }
+.refs td a:hover { text-decoration: underline; }
+.refs td button.link { min-height: 0; padding: 0; }
+.refs td[data-col='title'] { min-width: 260px; }
+.refs td:is([data-col='author'], [data-col='journal']) { min-width: 130px; max-width: 240px; }
+.refs[data-open] :is([data-col='journal'], [data-col='author']) { display: none; }
+.refs .empty { padding: 16px 10px; }
+.verdict { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--button); color: var(--soft); font-size: 13px; white-space: nowrap; }
+.verdict:is([data-verdict='include'], [data-verdict='added']) { background: var(--yes); color: var(--yes-ink); }
+.verdict[data-verdict='screened'] { background: var(--maybe); color: var(--maybe-ink); }
+.verdict[data-verdict='exclude'] { background: var(--no); color: var(--no-ink); }
+.ref-card { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 10px; align-content: start; padding: 16px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); font-size: 14px; overflow-wrap: anywhere; }
+.ref-card h2 { font-size: 17px; line-height: 1.3; font-weight: 600; padding-right: 26px; }
+.ref-card h3 { font-size: 14px; font-weight: 600; margin-top: 4px; }
+.ref-card .close { position: absolute; right: 8px; top: 8px; font-size: 20px; text-decoration: none; }
+.ref-card ul { list-style: none; display: grid; gap: 6px; }
+.ref-card dl { display: grid; gap: 4px; }
+.ref-card dl div { display: grid; grid-template-columns: 70px 1fr; }
+.ref-card dt { color: var(--soft); }
+@media (max-width: 1000px) {
+  .refs[data-open] { grid-template-columns: minmax(0, 1fr); }
+  .refs[data-open] .ref-card { order: -1; position: relative; top: 0; max-height: none; }
+}
+@media (max-width: 760px) { .refs :is([data-col='journal'], [data-col='author']) { display: none; } .refs td[data-col='title'] { min-width: 180px; } }

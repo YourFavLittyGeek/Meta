@@ -7,6 +7,7 @@ import { Chat } from './Chat'
 import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
 import { FullTextReview } from './FullTextReview'
+import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Overview } from './Panel'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
@@ -31,24 +32,13 @@ export interface ViewProps {
   onUnsaved: (unsaved: boolean) => void
 }
 
-const VIEWS = {
-  Plan: 'chat', Automatic: 'auto', 'Add PDFs': 'pdfs', Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma', 'Star map': 'map',
-} as const
-type View = (typeof VIEWS)[keyof typeof VIEWS]
+const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map'] as const
 
-/** The earliest stage with work left, so a project opens where you stopped. */
-function startView(project: Project): View {
-  const left = (name: string) => {
-    const match = project.stages.find((s) => s.name === name)?.info.match(/^(\d+) of (\d+)/)
-    return !!match && Number(match[1]) < Number(match[2])
-  }
+function startView(project: Project): string {
   if (project.draft) return 'chat'
   if (project.automatic) return 'auto'
-  if (!project.has_records) {
-    if (project.papers.length || project.field_count) return 'extract'
-    return project.stages.some((s) => s.name === 'Analysis' && s.info !== 'Not started') ? 'analysis' : 'search'
-  }
-  return left('Screening') ? 'screen' : left('Full text') ? 'fulltext' : left('Extraction') || !project.papers.length ? 'extract' : left('Risk of bias') ? 'rob' : 'analysis'
+  const stage = nextStage(project)
+  return stage ? pageOf(project, stage, '').split('/').slice(3).join('/') : 'analysis'
 }
 
 export function Workspace({ pid, view, itemKey }: { pid: string; view: string | null; itemKey: string | null }) {
@@ -76,7 +66,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     if (project) document.title = `${project.title} · DALIL`
   }, [project])
 
-  const known = Object.values(VIEWS).find((v) => v === view)
+  const known = VIEWS.find((v) => v === view)
   useEffect(() => {
     if (project && !known) location.replace(`#/p/${pid}/${startView(project)}`)
   }, [project, known, pid])
@@ -96,6 +86,23 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const Current = {
     auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap,
   }[known]
+  const stage = stageOf(project, known, itemKey)
+  // DALIL sends a paper it could not read to its own page, and adding PDFs early does no harm
+  const early = known === 'auto' || known === 'pdfs' || (known === 'extract' && !!itemKey && project.automatic)
+  const locked = stage?.locked && !early ? stage : null
+  const panel = (
+    <>
+      <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
+        <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
+        <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
+      </div>
+      <Assistant
+        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
+        onChanged={() => { setRevision((r) => r + 1); void reload() }}
+      />
+      <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />
+    </>
+  )
   return (
     <div className="workspace">
       <header>
@@ -103,6 +110,8 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
+      <Journey project={project} view={known} item={itemKey} />
+      {locked ? <div className="columns"><Locked project={project} stage={locked} view={known} /><aside aria-label="Project status">{panel}</aside></div> : (
       <Current
         project={project}
         itemKey={itemKey}
@@ -111,20 +120,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         open={open}
         revision={revision}
         onUnsaved={setUnsaved}
-        panel={
-          <>
-            <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
-              <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
-              <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
-            </div>
-            <Assistant
-              project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
-              onChanged={() => { setRevision((r) => r + 1); void reload() }}
-            />
-            <Overview project={project} view={known} views={VIEWS} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />
-          </>
-        }
+        panel={panel}
       />
+      )}
     </div>
   )
 }

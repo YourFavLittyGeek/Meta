@@ -18,12 +18,13 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
+from meta_engine.analysis.dataset import list_standalone_reports
 from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work, reconstruct_abstract
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
+from meta_engine.core.models import CanonicalStudy, Report, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
 from meta_engine.core.normalize import normalize_doi, normalize_pmid, normalize_title
 from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
+from meta_engine.pipeline.fulltext import keep_pdf, list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
 from meta_engine.web.common import require_project, surname
@@ -69,7 +70,7 @@ def _person(name: str) -> str:
     return f"{last.title()} {first[:1].upper()}".strip()
 
 
-def _keys(s: CanonicalStudy) -> list[str]:
+def _keys(s: CanonicalStudy | Report) -> list[str]:
     """What tells that two records are the same paper."""
     doi, pmid, title = normalize_doi(s.doi), normalize_pmid(s.pmid), normalize_title(s.title)
     return [k for k in (doi and f"doi:{doi.lower()}", pmid and f"pmid:{pmid}", len(title) > 25 and f"title:{title}|{s.year}") if k]
@@ -211,7 +212,7 @@ def _papers(db: Database, projects: list[str]) -> tuple[list[dict[str, Any]], li
     known: dict[str, int] = {}
     for pid in projects:
         verdicts = _verdicts(db, pid)
-        pdfs = {i.study.study_id: i.report.report_id for i in list_fulltext_items(db, pid) if i.report and resolve_pdf_path(db, i.report)}
+        pdfs = {sid: r.report_id for sid, r in db.map_study_reports(pid).items() if resolve_pdf_path(db, r)}
         for s in db.list_canonical_studies(pid):
             keys = _keys(s)
             i = next((known[k] for k in keys if k in known), None)
@@ -320,7 +321,45 @@ def add_missed(db: Database, request: Request, body: Any) -> Any:
         ))
         db.insert_raw_records([parse_openalex_work(found[0], run_id=run.run_id, project_id=pid)])
     deduplicate_project(db, pid, auto_merge_fuzzy=False)
-    return {}
+    raw = {r.raw_id for r in db.list_raw_records(pid) if r.run_id == run.run_id}
+    return {"id": next((e.canonical_study_id for e in db.list_dedup_log(pid) if e.raw_id in raw), None)}
+
+
+def get_references(db: Database, request: Request, body: Any) -> Any:
+    """Every paper of every project once, for the table of references, with the papers that were added as a PDF only."""
+    projects = db.list_projects()
+    ids = [p.project_id for p in projects]
+    papers, records = _papers(db, ids)
+    known = {k: i for i, s in reversed(list(enumerate(records))) for k in _keys(s)}
+    rows = [{k: p[k] for k in ("id", "title", "year", "in", "pdf")} for p in papers]
+    about: list[CanonicalStudy | Report] = list(records)
+    for pid in ids:
+        for r in list_standalone_reports(db, pid):
+            keys = _keys(r)
+            i = next((known[k] for k in keys if k in known), None)
+            if i is None:
+                i = len(rows)
+                rows.append({"id": r.report_id, "title": r.title or "Untitled", "year": r.year, "in": [], "pdf": None})
+                about.append(r)
+                known.update(dict.fromkeys(keys, i))
+            stored = resolve_pdf_path(db, r) is not None
+            rows[i]["in"].append({"project": pid, "id": None, "key": r.report_id, "verdict": "added"})
+            if stored and not rows[i]["pdf"]:
+                rows[i]["pdf"] = {"project": pid, "key": r.report_id}
+    return {
+        "projects": [{"id": p.project_id, "title": p.title} for p in projects],
+        "papers": [
+            {**row, "authors": s.authors, "journal": s.journal, "doi": normalize_doi(s.doi), "pmid": normalize_pmid(s.pmid)}
+            for row, s in zip(rows, about, strict=True)
+        ],
+    }
+
+
+def add_pdf(db: Database, request: Request, body: bytes) -> Any:
+    """The PDF of any paper of the library, whatever was decided about it."""
+    pid = request.query_params.get("project", "")
+    require_project(db, pid)
+    return {"key": keep_pdf(db, pid, request.query_params.get("id", ""), body).report_id}
 
 
 def get_missed(db: Database, request: Request, body: Any) -> Any:

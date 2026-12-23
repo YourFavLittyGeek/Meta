@@ -128,26 +128,67 @@ def _report_pdf(db: Database, project_id: str, report_id: str) -> Path:
 
 
 def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_fields: int) -> list[dict[str, Any]]:
+    """The eight stages in order. `locked` says why a stage cannot be opened yet, or is None.
+
+    A stage opens when the ones before it are done. It never closes again on work that is already in it, so a new
+    search or a new variable does not hide what was saved. Stages a project has no use for hold nothing up.
+    """
     counts = compute_prisma_counts(db, project_id)
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
     analyses = len(list_analysis_history(db, project_id))
+    draft, goal = planner.is_draft(db, project_id), planner.goal(db, project_id)
+    auto = autopilot.is_automatic(db, project_id)
+    records = counts.records_remaining_for_screening
+    # Papers that could not be obtained have nothing to extract or judge
+    papers = [p for p in papers if p["retrieval"] != "not_retrieved"]
+    with_pdf = [p for p in papers if p["has_pdf"]]
     judged = appraisal.count_judged(papers, list_risk_of_bias(db, project_id))
-    done = sum(1 for p in papers if n_fields and p["verified"] == n_fields)
+    verified = sum(1 for p in with_pdf if n_fields and p["verified"] == n_fields)
 
-    def row(name: str, count: int, total: int, what: str) -> dict[str, Any]:
-        return {"name": name, "info": f"{count} of {total} {what}" if total else "Not started", "done": 0 < total <= count}
+    searched = bool(runs or db.list_canonical_studies(project_id))  # a PDF of your own is counted as a record too
+    own_numbers = not searched and not papers and (goal == "analysis" or analyses > 0)
+    own_papers = not searched and not own_numbers and (goal == "extraction" or bool(papers))
 
-    return [
-        {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved", "done": bool(protocol) and not planner.is_draft(db, project_id)},
-        {"name": "Search", "info": f"{counts.identified_total} records" if runs else "Not started", "done": counts.identified_total > 0},
-        row("Screening", counts.screened, counts.records_remaining_for_screening, "records"),
-        row("Full text", counts.fulltext_assessed + counts.reports_not_retrieved, counts.reports_sought, "papers"),
-        row("Extraction", done, len(papers), "papers"),
-        row("Risk of bias", judged, len(papers), "papers"),
-        {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started", "done": analyses > 0},
-        {"name": "PRISMA", "info": "Diagram" if runs else "Needs a search", "done": False},
+    found = counts.reports_sought
+    if auto:  # here the decision on a paper comes with its values, so this stage is about getting the PDFs
+        chosen = [p for p in papers if p["from_search"]]
+        texts, texts_info = found - sum(1 for p in chosen if not p["has_pdf"]), "PDFs"
+    else:
+        texts, texts_info = counts.fulltext_assessed + counts.reports_not_retrieved, "papers"
+    texts_done = 0 < found <= texts
+    in_print = texts_done and bool(papers) and not with_pdf  # every paper was read outside the app
+
+    def row(name: str, count: int, total: int, what: str, started: bool, unused: str = "") -> dict[str, Any]:
+        info = unused or (f"{count} of {total} {what}" if total else "Not started")
+        return {"name": name, "info": info, "done": 0 < total <= count, "started": started, "unused": bool(unused)}
+
+    no_search = "Your own papers" if own_papers else "Your own numbers" if own_numbers else ""
+    no_papers = "Your own numbers" if own_numbers else ""
+    read = auto and bool(autopilot._read(db, project_id) & {p["key"] for p in with_pdf})
+    stages = [
+        {"name": "Protocol", "info": f"Version {protocol.version_number}" if protocol else "Not saved", "done": bool(protocol) and not draft, "started": True, "unused": False},
+        {"name": "Search", "info": no_search or (f"{counts.identified_total} records" if runs else "Not started"), "done": counts.identified_total > 0, "started": searched, "unused": bool(no_search)},
+        row("Screening", counts.screened, records, "records", counts.screened > 0, no_search),
+        row("Full text", texts, found, texts_info, counts.reports_retrieved + counts.reports_not_retrieved > 0, no_search),
+        row("Extraction", verified, len(with_pdf), "papers", read or any(p["verified"] for p in papers), no_papers),
+        row("Risk of bias", judged, len(papers), "papers", judged > 0, no_papers),
+        {"name": "Analysis", "info": f"{analyses} saved" if analyses else "Not started", "done": analyses > 0, "started": analyses > 0, "unused": False},
+        {"name": "PRISMA", "info": no_search or "Diagram", "done": False, "started": False, "unused": bool(no_search)},
     ]
+    if in_print:
+        stages[4] |= {"info": "No PDFs to read", "done": True}
+    waits_for = None
+    for stage in stages:
+        if stage["unused"]:
+            stage["locked"] = None if stage["name"] == "Search" else "Not needed for this project"
+        else:
+            stage["locked"] = f"Finish {waits_for} first" if waits_for and not stage["started"] else None
+        # A review without a meta-analysis still has a PRISMA diagram
+        if not waits_for and not stage["done"] and not stage["unused"] and stage["name"] != "Analysis":
+            waits_for = stage["name"]
+    stages[-1]["done"] = not stages[-1]["locked"] and not no_search
+    return [{k: v for k, v in s.items() if k != "started"} for s in stages]
 
 
 def get_projects(db: Database, request: Request, body: Any) -> Any:
@@ -542,6 +583,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/library/citations", starmap.find_citations, "POST"),
             route("/api/library/paper", starmap.get_paper),
             route("/api/library/add", starmap.add_missed, "POST"),
+            route("/api/references", starmap.get_references),
+            route("/api/references/pdf", starmap.add_pdf, "POST", "application/pdf"),
             route(p, get_project),
             route(p + "/chat", planner.get),
             route(p + "/chat", planner.send, "POST"),

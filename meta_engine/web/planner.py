@@ -79,6 +79,12 @@ def is_draft(db: Database, pid: str) -> bool:
     return _Chat(db, pid).draft
 
 
+def goal(db: Database, pid: str) -> str:
+    """What the confirmed plan is for: review, extraction or analysis. Empty for a project without one."""
+    chat = _Chat(db, pid)
+    return str((chat.plan or {}).get("goal") or "") if chat.confirmed else ""
+
+
 def is_removed(db: Database, pid: str) -> bool:
     return _Chat(db, pid).removed
 

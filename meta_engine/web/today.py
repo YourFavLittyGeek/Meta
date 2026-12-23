@@ -35,8 +35,11 @@ def _screening(state: dict[str, Any], auto: bool) -> list[tuple[str, str]]:
     return rows + ([(f"Let DALIL read {_n(state['waiting'], 'abstract')}", page)] if state["waiting"] else [])
 
 
-def _papers(state: dict[str, Any], auto: bool, extra: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    """PDFs to get, papers to read, and values to check. `extra` are papers added without a search."""
+def _papers(state: dict[str, Any], auto: bool, extra: list[dict[str, Any]], screened: bool) -> list[tuple[str, str]]:
+    """PDFs to get, papers to read, and values to check. `extra` are papers added without a search.
+
+    By hand, values wait until the stages before them are done, as the pages do.
+    """
     fields, rows = state["field_count"], []
     active = [p for p in state["papers"] if p["decision"] != "exclude" and p["retrieval"] != "not_retrieved"]
     without = [p for p in active if not p["has_pdf"]]
@@ -68,7 +71,7 @@ def _papers(state: dict[str, Any], auto: bool, extra: list[dict[str, Any]]) -> l
         undecided = [p for p in active if p["decision"] is None and p["retrieval"] == "retrieved"]
         if undecided:
             rows.append((f"Decide on {_n(len(undecided), 'full text')}", "fulltext"))
-        have = [p for p in have if p["decision"]]
+        have = [p for p in have if p["decision"]] if (screened and not rows) or any(p["verified"] for p in have) else []
     if not auto or extra:
         open_ = [p for p in (extra if auto else have + extra) if p["verified"] < fields]
         if open_:
@@ -100,7 +103,8 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
         items = [(job["error"], "chat" if job["kind"] == "chat" else f"auto/{state['step']}", True)] if job["error"] else []
         if state["duplicates"]:
             items.append((f"Check {_n(state['duplicates'], 'pair')} that may be the same study", "search", False))
-        rows = _screening(state, auto) + _papers(state, auto, extra)
+        rows = _screening(state, auto)
+        rows += _papers(state, auto, extra, not rows)
         analyses = list_analysis_history(db, pid)
         searched = bool(state["records"] or db.list_search_runs(pid))
         if planner.is_draft(db, pid):
@@ -115,7 +119,7 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
             unjudged = sum(1 for p in included if p["id"] not in judged)
             if unjudged:
                 rows.append((f"Judge the risk of bias of {_n(unjudged, 'paper')}", "rob"))
-            if not analyses and len(included) + len(extra) > 1:
+            elif not analyses and len(included) + len(extra) > 1:
                 rows.append(("Run the analysis", "analysis"))
         items += [(*row, False) for row in rows]
     events = db.last_audit_time(pid)

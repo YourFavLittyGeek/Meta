@@ -111,6 +111,15 @@ def add_study_pdf(db: Database, project_id: str, study_id: str, content: bytes, 
     return store_report_pdf(db, ensure_report_for_study(db, project_id, study_id).report_id, content, reviewer_id=reviewer_id)
 
 
+def keep_pdf(db: Database, project_id: str, study_id: str, content: bytes) -> Report:
+    """Store the PDF of any paper of a project, also before it is screened. It decides nothing about the paper."""
+    study = db.get_canonical_study(study_id)
+    if study is None or study.project_id != project_id:
+        raise ValueError("This paper is not in the project.")
+    with db.transaction():  # an unreadable PDF must not leave a report behind
+        return store_report_pdf(db, ensure_report_for_study(db, project_id, study_id).report_id, content)
+
+
 def add_standalone_pdf(db: Database, project_id: str, title: str, content: bytes) -> Report:
     """Add a paper for extraction-only work, outside the search and PRISMA flow."""
     with db.transaction():  # an unreadable PDF must not leave an empty paper behind

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, message, type Keywords, type Project } from './api'
 import { ExportCitations } from './Export'
+import { Now } from './Journey'
 import { Chips } from './Plan'
 
 export const Check = () => <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Done"><path d="M2.500 6.500L5 9l4.500-6" /></svg>
@@ -8,33 +9,21 @@ export const Check = () => <svg width="12" height="12" viewBox="0 0 12 12" fill=
 interface Props {
   project: Project
   view: string
-  views: Record<string, string>
+  item: string | null
   reviewerId: string
   onReviewer: (id: string) => void
   reload: () => Promise<unknown>
 }
 
 /** Where the project stands, what it asks, and what can be taken out of it. */
-export function Overview({ project, view, views, reviewerId, onReviewer, reload }: Props) {
+export function Overview({ project, view, item, reviewerId, onReviewer, reload }: Props) {
   const pid = project.id
   const screening = view === 'screen' || view === 'auto' || view === 'fulltext'
   const { inclusion, exclusion } = project.criteria
   return (
     <>
       <Reviewer project={project} id={reviewerId} onPick={onReviewer} reload={reload} />
-      <nav aria-label="Stages">
-        <ol className="stepper">
-          {project.stages.map((s, i) => (
-            <li key={s.name} data-done={s.done || undefined}>
-              <a href={`#/p/${pid}/${views[s.name]}`} aria-current={views[s.name] === view ? 'page' : undefined}>
-                <span className="dot">{s.done ? <Check /> : i + 1}</span><span>{s.name}</span><small>{s.info}</small>
-              </a>
-            </li>
-          ))}
-        </ol>
-        {view !== 'auto' && (project.automatic || project.ai.ready) && <a className="next-link" href={`#/p/${pid}/auto`}>{project.automatic ? 'Back to automatic mode' : 'Let DALIL do the steps'}</a>}
-        {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${pid}/map`}>Star map of the papers</a>}
-      </nav>
+      <Now project={project} view={view} item={item} />
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>
         <dl className="letters">{project.elements.map((e, i) => <div key={i}><dt><b aria-hidden="true">{e.letter}</b><span>{e.name}</span></dt><dd>{e.value || <span className="muted">Not set</span>}</dd></div>)}</dl>

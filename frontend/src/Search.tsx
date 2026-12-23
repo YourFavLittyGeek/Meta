@@ -19,6 +19,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
       <main>
         <div className="setup wide">
           <h2>Search</h2>
+          {data && !data.runs.length && !project.automatic && <p className="muted">Do you have the PDFs already? <a href={`#/p/${project.id}/pdfs`}>Add them</a>, and this project needs no search.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {!data && !error && <p className="muted">Loading…</p>}
           {data && (

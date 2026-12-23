@@ -89,7 +89,8 @@ export interface Project {
   /** The plan is still being talked about */
   draft: boolean
   planned: boolean
-  stages: { name: string; info: string; done: boolean }[]
+  /** `locked` says why a stage cannot be opened yet. `unused` stages have no part in this project */
+  stages: { name: string; info: string; done: boolean; unused: boolean; locked: string | null }[]
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
@@ -329,6 +330,14 @@ export interface Library {
   unknown: number
 }
 
+export interface Reference {
+  id: string; title: string; year: number | null; authors: string[]; journal: string | null; doi: string | null; pmid: string | null
+  /** `id` is empty for a paper that was added as a PDF, without a search */
+  in: { project: string; id: string | null; key?: string; verdict: 'include' | 'screened' | 'open' | 'exclude' | 'added' }[]
+  pdf: { project: string; key: string } | null
+}
+export interface References { projects: { id: string; title: string }[]; papers: Reference[] }
+
 export interface StarText { abstract: string | null; authors: string; journal: string | null; doi: string | null; pmid: string | null; keywords: Keywords }
 
 export interface AutoVariable {
@@ -436,7 +445,10 @@ export const api = {
   library: (pid?: string) => request<Library>(`/api/library${pid ? `?project=${encodeURIComponent(pid)}` : ''}`),
   findCitations: (pid?: string) => post<Library>(`/api/library/citations${pid ? `?project=${encodeURIComponent(pid)}` : ''}`, {}),
   star: (which: Record<string, string>) => request<StarText>(`/api/library/paper?${new URLSearchParams(which)}`),
-  addMissed: (pid: string, work: string) => post<object>('/api/library/add', { project: pid, work }),
+  addMissed: (pid: string, work: string) => post<{ id: string | null }>('/api/library/add', { project: pid, work }),
+  references: () => request<References>('/api/references'),
+  keepPdf: (pid: string, id: string, file: File) =>
+    request<{ key: string }>(`/api/references/pdf?${new URLSearchParams({ project: pid, id })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
   missed: (pid: string) => request<{ count: number }>(`${project(pid)}/missed`),
   extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,

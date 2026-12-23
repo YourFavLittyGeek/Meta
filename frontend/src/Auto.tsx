@@ -3,14 +3,13 @@ import { api, message, SOURCES, type AutoField, type AutoPaper, type AutoState, 
 import { Marked, Verdicts, Why } from './Evidence'
 import { ExportCitations } from './Export'
 import { checkKey, KnownPapers, type Checked } from './Known'
-import { Check } from './Panel'
 import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
-const STEPS = [['search', 'Search'], ['screen', 'Screening'], ['papers', 'PDFs'], ['values', 'Values'], ['table', 'Table']] as const
 type Step = AutoState['step']
+const STEPS: Step[] = ['search', 'screen', 'papers', 'values', 'table']
 
 export interface StepProps extends ViewProps {
   state: AutoState
@@ -48,7 +47,13 @@ export function Auto(props: ViewProps) {
   }, [running, refresh, reload])
 
   const current = state?.step
-  const shown = (STEPS.find(([id]) => id === itemKey)?.[0] ?? current) as Step | undefined
+  const reached = current ? STEPS.indexOf(current) : -1
+  // A step opens when the ones before it are done, and stays open while there is work in it
+  const can = (id: Step) => STEPS.indexOf(id) <= reached || (id === 'papers' && !!state?.papers.length) || (id === 'values' && !!state?.papers.some((p) => p.read)) || (id === 'table' && !!state?.papers.some((p) => p.decision === 'include'))
+  const asked = STEPS.find((id) => id === itemKey)
+  const shown = !state ? undefined : asked && can(asked) ? asked : current
+  // The address names the step, so that the stages above show where you are
+  useEffect(() => { if (shown && shown !== itemKey) open(shown, true) }, [shown, itemKey, open])
   // When a step is finished, move on to the next one
   const before = useRef(current)
   useEffect(() => {
@@ -67,7 +72,6 @@ export function Auto(props: ViewProps) {
     }
     setBusy(false)
   }
-  const reached = STEPS.findIndex(([id]) => id === current)
   const consent = project.ai.local ? null : (
     <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Send {shown === 'papers' ? 'the text of these papers' : 'these titles and abstracts'} to {project.ai.name}, an outside service</label>
   )
@@ -76,20 +80,11 @@ export function Auto(props: ViewProps) {
     <div className="columns">
       <main>
         <div className="setup wide">
-          <nav aria-label="Automatic steps">
-            <ol className="steps">
-              {STEPS.map(([id, name], i) => {
-                const done = i < reached
-                const inside = <><span className="dot">{done ? <Check /> : i + 1}</span>{name}</>
-                return (
-                  <li key={id} data-done={done || undefined}>
-                    {i <= reached || (id === 'papers' && state?.papers.length) || (id === 'table' && state?.papers.some((p) => p.decision === 'include'))
-                      ? <a href={`#/p/${pid}/auto/${id}`} aria-current={shown === id ? 'step' : undefined}>{inside}</a> : <span>{inside}</span>}
-                  </li>
-                )
-              })}
-            </ol>
-          </nav>
+          {(shown === 'values' || shown === 'table') && (
+            <div className="seg" role="group" aria-label="Extraction">
+              {([['values', 'Check the values'], ['table', 'Finished table']] as const).map(([id, name]) => can(id) ? <a key={id} href={`#/p/${pid}/auto/${id}`} aria-current={shown === id || undefined}>{name}</a> : <span key={id}>{name}</span>)}
+            </div>
+          )}
           {!project.ai.ready && <p className="warn">Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p>}
           {!reviewerId && <p className="warn">Enter your name in the panel first, so what you confirm is recorded under it.</p>}
           {state?.job.running && (
@@ -433,7 +428,7 @@ function TableStep({ project, state }: StepProps) {
           ))}
         </tbody>
       </table></div>
-      <div className="row"><a className="button" href={api.extractedFile(project.id, 'xlsx')} download>Download for Excel</a><a className="button" href={api.extractedFile(project.id, 'csv')} download>CSV for R, SPSS or Stata</a><a className="button" href={api.autoTableFile(project.id)} download>CSV with quotes</a><a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a><a className="button" href={`#/p/${project.id}/analysis`}>Go to the analysis</a></div>
+      <div className="row"><a className="button" href={api.extractedFile(project.id, 'xlsx')} download>Download for Excel</a><a className="button" href={api.extractedFile(project.id, 'csv')} download>CSV for R, SPSS or Stata</a><a className="button" href={api.autoTableFile(project.id)} download>CSV with quotes</a>{!project.stages.find((s) => s.name === 'Risk of bias')?.locked && <a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a>}</div>
       <section><h3>Send the studies to Zotero or EndNote</h3><ExportCitations pid={project.id} revision={state} /></section>
     </>
   )
