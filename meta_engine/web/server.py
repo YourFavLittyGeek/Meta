@@ -252,7 +252,7 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
             status, note = "problem", "This must be a number and nothing else." if field.data_type in _NUMERIC else "This value is not the right type for the field."
         elif not (check.quote_verified and check.page_verified):
             status, note = "problem", "The quote is not on that page word for word."
-        elif field.data_type in _NUMERIC and float(check.normalized_value or "nan") not in _numbers(value.source_quote or ""):
+        elif check.value_in_quote is False:
             status, note = "problem", f"{value.raw_value} does not appear in the quote."
         else:
             status, note = "check", "The quote is on that page. Check that it means what the field asks."
@@ -290,12 +290,6 @@ def _views(
         view["read_once"] = agrees == "once"
         rows.append((f, history, view))
     return rows
-
-
-def _numbers(text: str) -> set[float]:
-    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("\u00b7", ".").replace("\u2212", "-"))
-    found = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
-    return found | {-n for n in found}
 
 
 def get_paper(db: Database, request: Request, body: Any) -> Any:

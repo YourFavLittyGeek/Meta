@@ -323,7 +323,7 @@ export interface LocalAi {
   can_install: boolean
   installed: string[]
   in_use: string | null
-  models: { id: string; name: string; bytes: number; memory: number }[]
+  models: { id: string; name: string; bytes: number; memory: number; note?: string; terms?: string }[]
   recommended: string
   memory_gb: number | null
   free_bytes: number

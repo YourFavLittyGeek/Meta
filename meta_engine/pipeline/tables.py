@@ -26,6 +26,23 @@ def _rows(words: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return [sorted(r, key=lambda w: w["x0"]) for r in rows]
 
 
+def _level(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Some journals draw the ± of "72 ± 8" lower than its numbers. It goes back to the line that has a gap for it."""
+    fixed = []
+    for w in words:
+        if w["text"] == "±":
+            height = w["bottom"] - w["top"]
+            near = [x for x in words if x is not w and abs(x["top"] - w["top"]) < 0.95 * height]
+            before = [x for x in near if -1 < w["x0"] - x["x1"] < 0.5 * height and x["text"][-1].isdigit()]
+            after = [x for x in near if -1 < x["x0"] - w["x1"] < 0.5 * height and x["text"][0].isdigit()]
+            lines = {x["top"]: x for x in before if any(abs(x["top"] - y["top"]) < 1 for y in after)}
+            line = next(iter(lines.values())) if len(lines) == 1 else w
+            if abs(line["top"] - w["top"]) >= 0.45 * height:  # nearer than this, it is already read as the same line
+                w = {**w, "top": line["top"], "bottom": line["bottom"]}
+        fixed.append(w)
+    return fixed
+
+
 def _pieces(row: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Parts of a line with a wide space between them."""
     pieces = [[row[0]]]
@@ -84,7 +101,8 @@ def _table(rows: list[list[dict[str, Any]]]) -> str | None:
     columned = [r for r in body if len(_pieces(r)) > 1 and not _running(r)]
     if len(columned) < 2:
         return None
-    edges = _gutters(columned)
+    # The caption goes across the columns, so it would hide the space between them
+    edges = _gutters([r for r in columned if not _CAPTION.match(_text(r))] or columned)
     if not edges:
         return None
     lines = []
@@ -101,7 +119,7 @@ def _table(rows: list[list[dict[str, Any]]]) -> str | None:
 
 def page_tables(page: Any) -> list[str]:
     """The tables of a pdfplumber page, each with its caption."""
-    words = [w for w in page.extract_words(x_tolerance=1.5, y_tolerance=2) if w.get("upright", True)]
+    words = _level([w for w in page.extract_words(x_tolerance=1.5, y_tolerance=2) if w.get("upright", True)])
     if not words:
         return []
     middle = page.width / 2

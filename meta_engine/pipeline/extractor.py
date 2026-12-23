@@ -109,6 +109,7 @@ class CellValidationResult(BaseModel):
     normalized_value: str | None = None
     quote_verified: bool = False
     page_verified: bool = False
+    value_in_quote: bool | None = None  # only for a number that has a quote
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     conflict_with_verified: bool = False
@@ -210,6 +211,13 @@ def _locate_quote(cell: GroundedFieldValue, doc: ParsedDocument) -> GroundedFiel
         return cell  # too short to say which page it came from
     found = [(p.page_number, text) for p in doc.pages if (text := find_exact_quote(doc.page_text(p.page_number) or "", quote)) is not None]
     return cell.model_copy(update={"page_number": found[0][0], "source_quote": found[0][1]}) if len(found) == 1 else cell
+
+
+def numbers_in(text: str) -> set[float]:
+    """Every number in a text, also with the other sign: a minus is often lost or written as a dash."""
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("\u00b7", ".").replace("\u2212", "-"))
+    found = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
+    return found | {-n for n in found}
 
 
 def validate_extracted_cell(
@@ -382,6 +390,13 @@ def validate_extracted_cell(
         if not (source_quote and source_quote.strip()):
             warnings.append(f"Field '{field_def.name}' is missing supporting source_quote.")
 
+    # A warning and not an error: the paper can write a number as a word, and a person may confirm it
+    value_in_quote: bool | None = None
+    if dtype in (FieldDataType.INTEGER, FieldDataType.FLOAT) and normalized is not None and source_quote and source_quote.strip():
+        value_in_quote = float(normalized) in numbers_in(source_quote)
+        if not value_in_quote:
+            warnings.append(f"Field '{field_def.name}' value {cleaned} does not appear in the quote.")
+
     if errors:
         status = ValidationStatus.INVALID
     elif warnings:
@@ -398,6 +413,7 @@ def validate_extracted_cell(
         normalized_value=normalized if not errors else None,
         quote_verified=quote_verified,
         page_verified=page_verified,
+        value_in_quote=value_in_quote,
         errors=errors,
         warnings=warnings,
     )
@@ -682,6 +698,7 @@ def extract_report_data(
                 research_study_id=research_study_id,
                 provider=provider,
                 model_name=str(model_name),
+                model_version=llm.model_version() if isinstance(llm, OllamaBackend) else None,
                 parser_name=parsed_doc.parser_name,
                 parser_version=parsed_doc.parser_version,
                 protocol_version_id=pv.protocol_version_id if pv else None,

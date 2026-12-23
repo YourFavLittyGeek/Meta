@@ -224,6 +224,17 @@ class OllamaBackend:
         _in_memory[self.base_url, self.model] = (context, time.monotonic())
         return str((data.get("message") or {}).get("content") or "")
 
+    def model_version(self) -> str | None:
+        """The digest of the model's files. The name alone can mean other files after an update."""
+        try:
+            response = self.client.get(f"{self.base_url}/api/tags", timeout=5.0)
+            response.raise_for_status()
+            digests = {str(m["name"]): str(m["digest"]) for m in response.json().get("models") or []}
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.info("Ollama did not tell the version of the model: %s", exc)
+            return None
+        return digests.get(self.model) or digests.get(f"{self.model}:latest")
+
     def _read_paper(self, payload: dict[str, Any], prompt: str) -> None:
         """Let Ollama read only the paper first. It remembers a text up to where a request ended, not up to where two differ.
 

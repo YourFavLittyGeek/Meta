@@ -91,9 +91,14 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
     }
     setBusy(false)
   }
+  const remove = (id: string, bytes: number, inUse: boolean) => {
+    const space = bytes ? ` This frees about ${gb(bytes)}.` : ''
+    const next = inUse ? ' DALIL uses this model now, so you will have to choose another AI.' : ''
+    if (confirm(`Delete ${id} from this computer for good?${space}${next} Other programs that use Ollama lose it too. Your projects stay as they are. To use it again you have to download it again.`)) void run('remove', id)
+  }
   if (!ai) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
   const { job } = ai
-  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0 }))
+  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0, note: undefined, terms: undefined }))
   return (
     <ul className="options">
       <li>
@@ -126,8 +131,9 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
               <div>
                 <strong>{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
                 <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}</p>
+                {m.terms && <p className="muted">{m.note} By downloading it you accept <a href={m.terms} target="_blank" rel="noreferrer">Google's terms</a>.</p>}
               </div>
-              {here && m.bytes > 0 && <button disabled={busy || working} aria-label={`Remove ${m.id}`} onClick={() => void run('remove', m.id)}>Remove</button>}
+              {here && <button disabled={busy || working} aria-label={`Delete ${m.id}`} onClick={() => remove(m.id, m.bytes, using)}>Delete</button>}
               {using && here ? <span>In use</span> : <button className={m.id === ai.recommended ? 'primary' : undefined} disabled={busy || working} aria-label={`${here ? 'Use' : 'Download'} ${m.id}`} onClick={() => void run('set_up', m.id)}>{here ? 'Use' : 'Download'}</button>}
             </div>
           </li>

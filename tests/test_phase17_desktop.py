@@ -72,6 +72,8 @@ def test_a_setting_fixed_outside_the_app_is_reported(client, monkeypatch):
 class FakeOllama:
     def __init__(self) -> None:
         self.models: list[str] = []
+        self.unloaded: list[str] = []
+        self.stubborn = False
         self.fail = ""
         self.ranges: list[str | None] = []
         self.file = b""
@@ -97,10 +99,19 @@ class FakeOllama:
 
             def do_POST(self):
                 model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+                if self.path == "/api/generate":
+                    outer.unloaded.append(model)
+                    return self.reply(b"{}")
                 if outer.fail:
                     return self.reply(json.dumps({"error": outer.fail}).encode())
                 outer.models.append(model)
                 self.reply(b'{"status":"pulling","digest":"a","total":10,"completed":10}\n{"status":"success"}\n')
+
+            def do_DELETE(self):
+                model = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+                if not outer.stubborn:
+                    outer.models.remove(model)
+                self.reply(b"")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
@@ -139,6 +150,35 @@ def test_a_failed_download_changes_nothing(client, ollama):
 def test_only_listed_models(client, ollama):
     assert client.post("/api/local-ai", json={"action": "set_up", "model": "someone/else"}).status_code == 400
     assert client.post("/api/local-ai", json={"action": "remove", "model": "llama3.1:latest"}).status_code == 400
+
+
+def test_any_installed_model_can_be_deleted_for_good(client, ollama):
+    remove = lambda m: client.post("/api/local-ai", json={"action": "remove", "model": m})  # noqa: E731
+    ollama.models = ["medgemma2:26b", "mistral:7b", "own:latest"]
+    client.post("/api/local-ai", json={"action": "set_up", "model": "medgemma2:26b"})
+    assert finish(client)["in_use"] == "medgemma2:26b"
+    data = remove("mistral:7b").json()  # not on DALIL's list, and not in use
+    assert data["installed"] == ["medgemma2:26b", "own:latest"] and data["in_use"] == "medgemma2:26b"
+    data = remove("medgemma2:26b").json()
+    assert data["installed"] == ["own:latest"] and data["in_use"] is None
+    assert ollama.unloaded == ["mistral:7b", "medgemma2:26b"]
+    assert "not on this computer" in remove("medgemma2:26b").json()["error"]
+
+
+def test_a_model_that_is_still_there_is_not_reported_as_deleted(client, ollama):
+    ollama.models, ollama.stubborn = ["medgemma2:26b"], True
+    client.post("/api/local-ai", json={"action": "set_up", "model": "medgemma2:26b"})
+    finish(client)
+    answer = client.post("/api/local-ai", json={"action": "remove", "model": "medgemma2:26b"})
+    assert answer.status_code == 400 and "did not confirm" in answer.json()["error"]
+    assert client.get("/api/local-ai").json()["in_use"] == "medgemma2:26b"
+
+
+def test_models_of_another_computer_are_not_deleted(client, ollama, monkeypatch):
+    ollama.models = ["qwen3.5:4b"]
+    monkeypatch.setattr(local_ai, "_is_local", lambda: False)
+    assert "another computer" in client.post("/api/local-ai", json={"action": "remove", "model": "qwen3.5:4b"}).json()["error"]
+    assert ollama.models == ["qwen3.5:4b"]
 
 
 def archive() -> bytes:
