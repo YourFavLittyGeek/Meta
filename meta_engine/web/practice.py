@@ -147,6 +147,11 @@ def paper_ids(db: Database, pid: str) -> list[str]:
     return now["ids"] if now["status"] == "open" else []
 
 
+def is_open(db: Database, pid: str) -> bool:
+    """The reviewer is filling in papers alone, so DALIL must not read them yet."""
+    return bool(_round(db, pid, PAPERS)["status"] == "open")
+
+
 def papers(db: Database, pid: str, listed: list[dict[str, Any]], n_fields: int, running: bool) -> dict[str, Any]:
     """`listed` are the papers of the automatic page that are still in the review."""
     now = _round(db, pid, PAPERS)

@@ -198,6 +198,21 @@ def test_the_whole_way(auto) -> None:
     assert client.get(f"{base}/auto").json()["step"] == "table"
 
 
+def test_the_papers_are_read_right_away_when_asked(auto) -> None:
+    client, _, path = auto
+    base = _project(client)
+    rev = client.post(f"{base}/reviewers", json={"name": "R"}).json()["id"]
+    client.post(f"{base}/auto/run", json=SEARCH)
+    rows = [{"id": r["id"], "decision": r["ai"]["decision"]} for r in _done(client, base)["records"]]
+    body = {"reviewer_id": rev, "decisions": rows, "read": True}
+    assert client.post(f"{base}/auto/screening", json=body).status_code == 400  # this AI is not on this computer
+    assert client.get(f"{base}/auto").json()["step"] == "screen"  # and nothing was saved
+    client.post(f"{base}/auto/screening", json={**body, "consent": True})
+    state = _done(client, base)
+    assert state["job"]["error"] == "" and state["step"] == "values"
+    assert [p["read"] for p in state["papers"] if p["has_pdf"]] == [True]
+
+
 def test_a_stopped_or_failed_step_goes_on_where_it_was(auto, monkeypatch) -> None:
     client, ai, _ = auto
     base = _project(client)

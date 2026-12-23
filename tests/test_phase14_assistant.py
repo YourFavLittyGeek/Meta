@@ -136,7 +136,7 @@ def test_screening_suggestions_need_consent_and_are_not_decisions(chat, monkeypa
     class Screener(FakeModel):
         def generate_json(self, prompt, schema) -> str:
             with Database(path) as db:
-                ids = [s.study_id for s in db.list_canonical_studies(pid) if s.study_id in prompt]
+                ids = [s.study_id for s in db.list_canonical_studies(pid) if s.study_id[:6] in prompt]
             return json.dumps({"decisions": [{"study_id": i, "decision": "include", "rule_code": "I1", "evidence_quote": None, "rationale": "fits"} for i in ids]})
 
     monkeypatch.setattr("meta_engine.pipeline.screener.build_screening_backend", lambda *a, **k: Screener())
