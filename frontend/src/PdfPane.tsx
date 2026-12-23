@@ -232,23 +232,49 @@ export function PdfPane({ url, page, onPage, quote, quotePage, scanned, target, 
     return pages
   }, [found?.hits])
   const onePage = selected?.boxes.size === 1
+
+  // Beside the end of the selected text, or above its beginning when there is no room below
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    const stop = () => setDragging(false)
+    addEventListener('pointerup', stop)
+    addEventListener('pointercancel', stop)
+    return () => {
+      removeEventListener('pointerup', stop)
+      removeEventListener('pointercancel', stop)
+    }
+  }, [])
+  const beside = () => {
+    const last = selected!.boxes.get(lastPicked)!
+    const first = selected!.boxes.get(firstPicked)!
+    const end = places[lastPicked - 1].top + Math.max(...last.map((b) => b.top + b.height)) + 8
+    const start = places[firstPicked - 1].top + Math.min(...first.map((b) => b.top)) - 52
+    const low = view.top + view.height - 56
+    const left = Math.min(...last.map((b) => b.left))
+    return { top: end <= low ? end : start >= view.top ? start : low, left: Math.max(8, Math.min(left, width - 330)) }
+  }
   return (
     <section className="pdf" aria-label="PDF">
       <div className="pdf-bar">
+        <div className="tools">
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹</button>
         <PageBox page={page} total={total} onPage={onPage} />
         <button aria-label="Next page" disabled={!total || page >= total} onClick={() => onPage(page + 1)}>›</button>
+        </div>
         <span className="grow" />
         <button className="pdf-find" aria-expanded={finding} disabled={!doc} onClick={() => setFinding(!finding)}>Find</button>
+        <div className="tools" role="group" aria-label="Zoom">
         <button aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}>−</button>
+        <span className="zoom">{Math.round(zoom * 100)}%</span>
         <button aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}>+</button>
+        </div>
       </div>
       <FindBar doc={doc} open={finding} onOpen={setFinding} page={page} found={found} onFound={setFound} />
       {scanned && <p className="hint">This page has little or no readable text, so it is probably a scan. Type the quote yourself.</p>}
       {!doc && !error && <progress aria-label="Opening the PDF" max={1} value={loaded} />}
       {error && <p className="error" role="alert">The PDF could not be shown: {error}</p>}
       {/* Focusable so the pages can be scrolled from the keyboard */}
-      <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`} onScroll={onScroll}>
+      <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`} onScroll={onScroll} onPointerDown={(e) => setDragging(!(e.target as Element).closest('button'))}>
         <div className="sheets" ref={sheets} style={{ height: tall, width: Math.max(0, ...places.map((p) => p.width)) }}>
           {doc && shown.map((n) => (
             <PdfPage
@@ -257,21 +283,22 @@ export function PdfPane({ url, page, onPage, quote, quotePage, scanned, target, 
               selected={selected?.boxes.get(n)} onPlace={onPlace} onError={setError}
             />
           ))}
+          {selected && target && !dragging && places[lastPicked - 1] && (
+            <button
+              className="primary use-quote"
+              style={beside()}
+              disabled={!onePage}
+              onPointerDown={(e) => e.preventDefault()} // keeps the selection
+              onClick={() => {
+                onUseQuote(selected.text, picked[0])
+                document.getSelection()?.removeAllRanges()
+              }}
+            >
+              {onePage ? `Use as the quote for ${target}` : 'A quote has to be on one page'}
+            </button>
+          )}
         </div>
       </div>
-      {selected && target && (
-        <button
-          className="primary use-quote"
-          disabled={!onePage}
-          onPointerDown={(e) => e.preventDefault()} // keeps the selection
-          onClick={() => {
-            onUseQuote(selected.text, picked[0])
-            document.getSelection()?.removeAllRanges()
-          }}
-        >
-          {onePage ? `Use as the quote for ${target}` : 'A quote has to be on one page'}
-        </button>
-      )}
     </section>
   )
 }

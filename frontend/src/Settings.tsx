@@ -19,6 +19,7 @@ export function Settings() {
       <section>
         <h2>Appearance</h2>
         <Theme />
+        <TextSize />
       </section>
       {data && (
         <>
@@ -62,6 +63,27 @@ function Theme() {
   return (
     <div className="row" role="group" aria-label="Theme">
       {['dark', 'light'].map((t) => <button key={t} className={theme === t ? 'primary' : undefined} aria-pressed={theme === t} onClick={() => pick(t)}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}
+    </div>
+  )
+}
+
+const SIZES = [['', 'Standard'], ['18px', 'Large'], ['21px', 'Larger'], ['24px', 'Largest']]
+
+function TextSize() {
+  const [size, setSize] = useState(document.documentElement.style.fontSize)
+  const pick = (next: string) => {
+    document.documentElement.style.fontSize = next
+    setSize(next)
+    try {
+      localStorage.setItem('text-size', next)
+    } catch {
+      // Storage is blocked: the choice lasts until the page is closed
+    }
+  }
+  return (
+    <div className="row" role="group" aria-label="Text size">
+      <span className="muted">Text size</span>
+      {SIZES.map(([value, name]) => <button key={name} aria-pressed={size === value} onClick={() => pick(value)}>{name}</button>)}
     </div>
   )
 }
