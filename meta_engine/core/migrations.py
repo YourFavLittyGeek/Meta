@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 from uuid import uuid4
 
-LATEST_SCHEMA_VERSION = 1
+LATEST_SCHEMA_VERSION = 2
 
 
 class MigrationError(RuntimeError):
@@ -780,8 +780,73 @@ def _apply_v1_provenance_foundation(conn: sqlite3.Connection) -> None:
             )
 
 
+def _apply_v2_document_intelligence(conn: sqlite3.Connection) -> None:
+    """Additive v1 -> v2 migration for immutable source_documents, canonical documents, and anchors."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS source_documents (
+            source_document_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            report_id TEXT,
+            parent_source_id TEXT,
+            format TEXT NOT NULL CHECK(format IN ('jats_xml', 'html', 'pdf', 'scanned_pdf', 'supplement', 'unknown')),
+            mime_type TEXT NOT NULL DEFAULT '',
+            acquisition_method TEXT NOT NULL DEFAULT 'upload',
+            source_url TEXT,
+            licence TEXT,
+            licence_version TEXT,
+            source_version TEXT NOT NULL DEFAULT '',
+            document_version INTEGER NOT NULL DEFAULT 1 CHECK(document_version >= 1),
+            relative_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            byte_size INTEGER NOT NULL CHECK(byte_size >= 0),
+            acquired_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (report_id) REFERENCES reports(report_id) ON DELETE CASCADE,
+            FOREIGN KEY (parent_source_id) REFERENCES source_documents(source_document_id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS canonical_documents (
+            canonical_id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL,
+            source_document_id TEXT NOT NULL,
+            extraction_run_id TEXT,
+            schema_version TEXT NOT NULL DEFAULT '1.0',
+            parser_name TEXT NOT NULL,
+            parser_version TEXT NOT NULL,
+            parse_status TEXT NOT NULL,
+            structural_completeness TEXT NOT NULL,
+            publication_type TEXT NOT NULL,
+            extraction_completeness TEXT NOT NULL,
+            human_verification_status TEXT NOT NULL DEFAULT 'unverified',
+            document_status TEXT NOT NULL,
+            canonical_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_document_id) REFERENCES source_documents(source_document_id) ON DELETE CASCADE,
+            FOREIGN KEY (extraction_run_id) REFERENCES extraction_runs(extraction_run_id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_source_docs_proj_rep ON source_documents(project_id, report_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_source_docs_sha ON source_documents(project_id, sha256)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_source_docs_unique_ver ON source_documents(project_id, COALESCE(report_id, ''), format, document_version)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_canonical_docs_source ON canonical_documents(source_document_id)")
+
+    _add_column_if_missing(conn, "extraction_runs", "source_document_id", "TEXT")
+    _add_column_if_missing(conn, "extraction_runs", "parser_config_json", "TEXT")
+    _add_column_if_missing(conn, "extraction_runs", "warnings_json", "TEXT")
+    _add_column_if_missing(conn, "extraction_runs", "errors_json", "TEXT")
+    _add_column_if_missing(conn, "extraction_runs", "completeness_status", "TEXT")
+    _add_column_if_missing(conn, "extraction_value_versions", "evidence_anchor_json", "TEXT")
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="phase1_provenance_foundation", apply=_apply_v1_provenance_foundation),
+    Migration(version=2, name="p2_document_intelligence", apply=_apply_v2_document_intelligence),
 )
 
 
