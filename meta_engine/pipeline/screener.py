@@ -8,6 +8,7 @@ and `audit_events` tables while keeping legacy `screening_decisions` synchronize
 from __future__ import annotations
 
 import json
+import logging
 import re
 import socket
 import time
@@ -64,8 +65,11 @@ class PermanentLLMError(RuntimeError):
     """Non-retryable LLM error (auth, missing key, consent denied, invalid model)."""
 
 
+logger = logging.getLogger(__name__)
+
 OLLAMA_ANSWER_TOKENS = 4096
 OLLAMA_MAX_CONTEXT = 65_536
+PAPER_ENDS = "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"  # up to here, all questions about a paper are the same
 _OLLAMA_STAYS = 240.0  # seconds; Ollama forgets a model that was not used for 5 minutes
 _in_memory: dict[tuple[str, str], tuple[int, float]] = {}  # (address, model): the context it was loaded with, and when it was last used
 
@@ -179,6 +183,7 @@ class OllamaBackend:
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self._owns_client = http_client is None
         self._socket: Any = None
+        self._read_first: tuple[int, float] = (0, 0.0)  # the paper that Ollama has read, and when it was last used
         # A model on this computer can need minutes for a long paper, and loads from disk first
         self.client = http_client or httpx.Client(
             timeout=max(self.settings.llm_timeout_seconds, 900.0), trust_env=not is_local_address(self.base_url)
@@ -210,11 +215,39 @@ class OllamaBackend:
             "think": False,
             "options": {"temperature": 0.0, "num_ctx": context, "num_predict": OLLAMA_ANSWER_TOKENS},
         }
+        self._read_paper(payload, prompt)
         resp = self.client.post(f"{self.base_url}/api/chat", json=payload, extensions={"trace": self._trace})
         resp.raise_for_status()
         data = resp.json()
         _in_memory[self.base_url, self.model] = (context, time.monotonic())
         return str((data.get("message") or {}).get("content") or "")
+
+    def _read_paper(self, payload: dict[str, Any], prompt: str) -> None:
+        """Let Ollama read only the paper first. It remembers a text up to where a request ended, not up to where two differ.
+
+        Without this it reads the paper again for the second question on a Mac, and elsewhere when a question is long.
+        """
+        paper, marker, _ = prompt.partition(PAPER_ENDS)
+        if not marker or len(paper) < 6000:
+            return
+        known, used = self._read_first
+        if known != hash(paper) or time.monotonic() - used > _OLLAMA_STAYS:
+            try:
+                # The text as the model gets it, with the marks that this model needs around it
+                shown = self.client.post(f"{self.base_url}/api/chat", json={**payload, "_debug_render_only": True}, extensions={"trace": self._trace})
+                shown.raise_for_status()
+                text, marker, _ = str((shown.json().get("_debug_info") or {}).get("rendered_template") or "").partition(PAPER_ENDS)
+                if not marker:
+                    return
+                self.client.post(
+                    f"{self.base_url}/api/generate",
+                    json={"model": self.model, "prompt": text + marker, "raw": True, "stream": False, "options": {**payload["options"], "num_predict": 1}},
+                    extensions={"trace": self._trace},
+                ).raise_for_status()
+            except (httpx.HTTPStatusError, ValueError, AttributeError) as exc:  # only slower without it
+                logger.info("Ollama did not read the paper first: %s", exc)
+                return
+        self._read_first = (hash(paper), time.monotonic())
 
     def _trace(self, event: str, info: dict[str, Any]) -> None:
         if event == "connection.connect_tcp.complete":

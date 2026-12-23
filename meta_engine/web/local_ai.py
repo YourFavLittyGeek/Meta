@@ -39,7 +39,6 @@ _FILES = {
 MODELS = [
     {"id": "qwen3.5:4b", "name": "Qwen 3.5, small", "bytes": 3_400_000_000, "memory": 8},
     {"id": "qwen3.5:9b", "name": "Qwen 3.5, better answers, slower", "bytes": 6_600_000_000, "memory": 16},
-    {"id": "qwen3.5:9b-nvfp4", "name": "Qwen 3.5, for Apple chips (new, may be faster)", "bytes": 7_200_000_000, "memory": 24, "apple": True},
     {"id": "gemma4:e4b", "name": "Gemma 4 from Google", "bytes": 6_600_000_000, "memory": 16},
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
@@ -345,7 +344,7 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "can_install": wanted is not None or ready is not None or _binary() is not None,
         "installed": ready or [],
         "in_use": settings.ollama_screening_model if settings.llm_provider == "ollama" else None,
-        "models": [m for m in MODELS if apple or not m.get("apple")],
+        "models": MODELS,
         # Without an Apple chip or a good graphics card the larger model takes minutes for each answer
         "recommended": MODELS[1 if (memory or 0) >= 16 and apple else 0]["id"],
         "memory_gb": memory,

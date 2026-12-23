@@ -34,6 +34,7 @@ from meta_engine.core.models import (
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
 from meta_engine.pipeline.screener import (
+    PAPER_ENDS,
     GeminiBackend,
     OllamaBackend,
     ScreeningBackend,
@@ -490,7 +491,7 @@ def build_extraction_prompt(
         # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
         "FULL-TEXT DOCUMENT:\n"
         f"{parsed_doc.full_markdown()}\n\n"
-        "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"
+        f"{PAPER_ENDS}"
         "RULES:\n"
         "1. For every field, first find the passage or table row that answers it and copy it to `source_quote`, with the "
         "`page_number` of its `[[PAGE N]]` marker. Then take only the requested value from that quote as `raw_value`, and give `confidence` (0.0 to 1.0).\n"

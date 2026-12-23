@@ -25,6 +25,8 @@ class Other(BaseModel):
 def show_times(response: httpx.Response) -> None:
     response.read()
     told = response.json()
+    if response.request.url.path == "/api/generate":
+        print("only the text:", end=" ")
     print("tokens read:", told.get("prompt_eval_count"), "in", round(told.get("prompt_eval_duration", 0) / 1e9, 2), "s; written:", told.get("eval_count"), "in", round(told.get("eval_duration", 0) / 1e9, 2), "s; loading:", round(told.get("load_duration", 0) / 1e9, 2), "s")
 
 
@@ -32,7 +34,7 @@ def main() -> None:
     os.environ["OLLAMA_DEBUG"] = "1"
     os.chdir(tempfile.mkdtemp())
     from meta_engine.core.config import get_settings
-    from meta_engine.pipeline.screener import OllamaBackend
+    from meta_engine.pipeline.screener import PAPER_ENDS, OllamaBackend
     from meta_engine.web import local_ai
 
     local_ai._set_up(MODEL)
@@ -49,7 +51,7 @@ def main() -> None:
         seconds = []
         for question, schema in (("How many events and how many in total?", Answer), ("How many women?", Other), ("How many events and how many in total?", Answer)):
             began = time.monotonic()
-            model.generate_json(f"{paper}\n{question}", schema)
+            model.generate_json(f"{paper}\n{PAPER_ENDS}{question}", schema)
             seconds.append(round(time.monotonic() - began, 1))
     print("a long text, three questions, seconds:", seconds)
     local_ai.stop_program()

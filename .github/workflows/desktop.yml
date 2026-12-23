@@ -43,11 +43,6 @@ jobs:
       - run: python packaging/check_network.py
         shell: bash
       - run: python packaging/check_local_ai.py
-      - name: The same model made for Apple chips (these test Macs have no full graphics chip, so it may fail)
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python packaging/check_local_ai.py qwen3.5:0.8b-mlx
 
   build:
     strategy:

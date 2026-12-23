@@ -1,14 +1,23 @@
 """Less for the AI to read, and the text reader of macOS for scans."""
 
+import json
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
+from pydantic import BaseModel
 
-from meta_engine.pipeline import ocr
+from meta_engine.pipeline import ocr, screener
 from meta_engine.pipeline.extractor import _without_references
 from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
+
+
+class _Any(BaseModel):
+    x: str = ""
+
 
 REFS = "\n1. Gale SA. Dementia. Am J Med. 2018;131:1161.\n2. Raz L. Women. Lancet. 2016;3:55.\n"
 
@@ -51,3 +60,35 @@ def test_macos_reads_a_scan(tmp_path: Path) -> None:
     text = ocr._read(tmp_path / "scan.pdf", 1)
     print("seconds for a page:", round(time.monotonic() - began, 2))
     assert "Deaths | 17/402 | 31/398" in text and "7.05 | 8.61" in text
+
+
+def test_ollama_reads_the_paper_first_and_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(screener, "_in_memory", {})
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append((request.url.path, body))
+        if body.get("_debug_render_only"):
+            return httpx.Response(200, json={"_debug_info": {"rendered_template": "<user>" + body["messages"][1]["content"] + "<end>"}})
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    paper = "A long paper. " * 1000 + screener.PAPER_ENDS
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        ai = screener.OllamaBackend(http_client=client)
+        for question in (paper + "Age?", paper + "Women?", "Short " + screener.PAPER_ENDS):
+            assert ai.generate_json(question, _Any) == "{}"
+    assert [path for path, _ in sent] == ["/api/chat", "/api/generate", "/api/chat", "/api/chat", "/api/chat"]
+    first = sent[1][1]
+    assert first["raw"] and first["prompt"] == "<user>" + paper
+    assert first["options"]["num_ctx"] == sent[2][1]["options"]["num_ctx"]
+
+
+def test_an_older_ollama_still_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(screener, "_in_memory", {})
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"content": "{}"}}) if request.url.path == "/api/chat" else httpx.Response(500)
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        assert screener.OllamaBackend(http_client=client).generate_json("A long paper. " * 1000 + screener.PAPER_ENDS + "Age?", _Any) == "{}"
