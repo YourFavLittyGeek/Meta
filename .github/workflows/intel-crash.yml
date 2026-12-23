@@ -1,29 +1,21 @@
 name: Intel crash
-# Temporary: reads a scan and quits, many times, with the code before and after the fix
+# Temporary: opens the packed Intel app with the fix many times. Without it, 4 of 30 runs crashed
 on:
   push:
     branches: ["claude/**"]
     paths: [".github/workflows/intel-crash.yml"]
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
   loop:
-    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4] } }
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.lock.txt }
+      - uses: actions/download-artifact@v4
+        with: { name: DALIL-Mac-Intel, run-id: 51280017817, github-token: "${{ github.token }}" }
       - run: |
-          pip install -q -r requirements.lock.txt && pip install -q --no-deps -e . && pip install -q pyobjc-framework-Vision==13.1
-          mkdir -p "$RUNNER_TEMP/t"; git show e525b09:meta_engine/pipeline/ocr.py > "$RUNNER_TEMP/t/before.py"; cp meta_engine/pipeline/ocr.py "$RUNNER_TEMP/t/after.py"
-          cat > "$RUNNER_TEMP/t/one.py" <<'P'
-          import importlib, sys
-          from PIL import Image, ImageDraw, ImageFont
-          page = Image.new("RGB", (1240, 1754), "white")
-          ImageDraw.Draw(page).text((120, 200), "Live birth 27 of 128 women", fill="black", font=ImageFont.load_default(48))
-          assert "27 of 128" in " ".join(x[4] for x in importlib.import_module(sys.argv[1])._apple(page))
-          P
-          cd "$RUNNER_TEMP/t"
-          for v in before after; do bad=0; for n in $(seq 100); do python one.py $v 2>err.txt || { bad=$((bad+1)); tail -1 err.txt; }; done; echo "RESULT $v: $bad of 100 failed"; done
+          ls; hdiutil attach -quiet -nobrowse -mountpoint /tmp/meta DALIL-*.dmg; cp -R /tmp/meta/DALIL.app "$RUNNER_TEMP/"
+          bad=0; for n in $(seq 15); do
+            code=0; META_DATA_DIR="$RUNNER_TEMP/d$n" "$RUNNER_TEMP/DALIL.app/Contents/MacOS/DALIL" --check > out.txt 2>&1 || code=$?
+            [ $code = 0 ] || { bad=$((bad+1)); echo "run $n: exit $code"; tail -3 out.txt; }
+          done; echo "RESULT $bad of 15 failed"
