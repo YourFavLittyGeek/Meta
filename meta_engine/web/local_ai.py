@@ -43,6 +43,11 @@ MODELS = [
     # Trained for 4 bits, so little is lost. The large one writes faster than the medium one: it uses a part of itself for each word
     {"id": "gemma4:12b-it-qat", "name": "Gemma 4 from Google, medium", "bytes": 7_150_000_000, "memory": 24},
     {"id": "gemma4:26b-a4b-it-qat", "name": "Gemma 4 from Google, large", "bytes": 15_630_000_000, "memory": 32},
+    {
+        "id": "medgemma2:26b", "name": "MedGemma 2 from Google, trained on medical text", "bytes": 18_740_000_000, "memory": 36,
+        "note": "For research, not for the diagnosis or treatment of patients.",
+        "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
+    },
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
@@ -288,6 +293,31 @@ def _pull_problem(text: str) -> str:
     return f"The model could not be downloaded: {text}"
 
 
+def _full_name(model: str) -> str:
+    return model if ":" in model else f"{model}:latest"
+
+
+def _remove(model: str) -> None:
+    """Delete the files of a model for good. Ollama keeps only the parts that another model also uses."""
+    if not _is_local():
+        raise ValueError("The AI runs on another computer. Remove its models there.")
+    try:
+        start_program()  # only Ollama knows which files belong to the model
+    except (RuntimeError, OSError) as exc:
+        raise ValueError(f"The model was not removed. {exc}") from exc
+    if model not in (_models() or []):
+        raise ValueError("This model is not on this computer.")
+    try:
+        # Out of memory first: Windows cannot delete a file that is in use
+        httpx.post(f"{_base()}/api/generate", json={"model": model, "keep_alive": 0}, timeout=30.0, trust_env=False)
+        httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=60.0, trust_env=False).raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ValueError("The model could not be removed. Try again, or restart DALIL first.") from exc
+    left = _models()
+    if left is None or model in left:
+        raise ValueError("Ollama did not confirm that the model is gone. Look at the list again.")
+
+
 def _choose(model: str) -> None:
     write_env({"llm_provider": "ollama", "ollama_screening_model": model, "ollama_extraction_model": model})
 
@@ -394,13 +424,8 @@ def change(db: Database, request: Request, body: Any) -> Any:
             except (RuntimeError, OSError) as exc:
                 raise ValueError(str(exc)) from exc
         elif action == "remove":
-            if model not in known:
-                raise ValueError("Only models from the list can be removed here.")
-            try:
-                httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=30.0, trust_env=not _is_local()).raise_for_status()
-            except httpx.HTTPError as exc:
-                raise ValueError("The model could not be removed. Start the local AI first.") from exc
-            if get_settings().llm_provider == "ollama" and get_settings().ollama_screening_model == model:
+            _remove(model)
+            if get_settings().llm_provider == "ollama" and _full_name(get_settings().ollama_screening_model) == _full_name(model):
                 write_env({"llm_provider": "gemini"})
         else:
             raise ValueError("Request refused.")
