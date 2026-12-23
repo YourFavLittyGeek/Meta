@@ -107,6 +107,7 @@ function Details({ paper: p, name, onRead, onClose, onChanged }: { paper: Refere
   const study = first?.id
   useEffect(() => { if (project && study) api.star({ project, id: study }).then(setTexts, (e) => setError(message(e))) }, [project, study])
   const home = studies.find((i) => i.project === to)
+  const own = studies.find((i) => i.project === p.pdf?.project)
   return (
     <section className="ref-card" aria-label={p.title}>
       <button className="link close" aria-label="Close" onClick={onClose}>×</button>
@@ -114,7 +115,7 @@ function Details({ paper: p, name, onRead, onClose, onChanged }: { paper: Refere
       {p.authors.length > 0 && <p>{p.authors.join(', ')}</p>}
       <p className="muted">{[p.journal, p.year].filter(Boolean).join(', ')}</p>
       <div className="row">
-        {p.pdf ? <button className="primary" onClick={onRead}>Read the PDF</button>
+        {p.pdf ? <><button className="primary" onClick={onRead}>Read the PDF</button>{own && <Upload icon keep label="Change the PDF" pid={own.project} studyId={own.id} onDone={onChanged} />}</>
           : home && <>
             {studies.length > 1 && <select aria-label="Project to keep the PDF in" value={to} onChange={(e) => setTo(e.target.value)}>{studies.map((i) => <option key={i.project} value={i.project}>{name(i.project)}</option>)}</select>}
             <Upload primary keep label="Add the PDF" pid={home.project} studyId={home.id} onDone={onChanged} />

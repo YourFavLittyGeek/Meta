@@ -5,7 +5,8 @@ import { ExportCitations } from './Export'
 import { checkKey, KnownPapers, type Checked } from './Known'
 import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
-import { Upload } from './Upload'
+import { FullTextReview } from './FullTextReview'
+import { Working } from './Working'
 import type { ViewProps } from './Workspace'
 
 type Step = AutoState['step']
@@ -39,12 +40,27 @@ export function Auto(props: ViewProps) {
   const running = state?.job.running ?? false
   useEffect(() => {
     if (!running) return
-    const timer = setInterval(() => void refresh(), 1500)
+    let seen = ''
+    let last = Date.now()
+    let asking = false
+    const look = async () => {
+      if (asking) return // a slow answer must not pile up more questions
+      asking = true
+      try {
+        const job = await api.autoJob(pid)
+        // Everything else is large, so it is loaded again only when a paper is done, or the work has ended
+        const now = `${job.kind} ${job.done}`
+        if (!job.running || (seen && now !== seen && (job.kind !== 'screen' || Date.now() - last > 8000))) { last = Date.now(); await refresh() } else setState((s) => s && { ...s, job })
+        seen = now
+      } catch { /* the next look tries again */ }
+      asking = false
+    }
+    const timer = setInterval(() => void look(), 1000)
     return () => {
       clearInterval(timer)
       void reload() // the stages in the panel, once the work has ended
     }
-  }, [running, refresh, reload])
+  }, [running, refresh, reload, pid])
 
   const current = state?.step
   const reached = current ? STEPS.indexOf(current) : -1
@@ -75,11 +91,10 @@ export function Auto(props: ViewProps) {
   const consent = project.ai.local ? null : (
     <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />Send {shown === 'papers' ? 'the text of these papers' : 'these titles and abstracts'} to {project.ai.name}, an outside service</label>
   )
-  const Body = shown && { search: SearchStep, screen: ScreenStep, papers: PapersStep, values: ValuesStep, table: TableStep }[shown]
-  return (
-    <div className="columns">
-      <main>
-        <div className="setup wide">
+  const Body = shown && { search: SearchStep, screen: ScreenStep, papers: null, values: ValuesStep, table: TableStep }[shown]
+  const step = state && { ...props, state, act, refresh, busy: busy || running, agreed: project.ai.local || agreed, consent }
+  const notices = (
+        <>
           {(shown === 'values' || shown === 'table') && (
             <div className="seg" role="group" aria-label="Extraction">
               {([['values', 'Check the values'], ['table', 'Finished table']] as const).map(([id, name]) => can(id) ? <a key={id} href={`#/p/${pid}/auto/${id}`} aria-current={shown === id || undefined}>{name}</a> : <span key={id}>{name}</span>)}
@@ -88,11 +103,7 @@ export function Auto(props: ViewProps) {
           {!project.ai.ready && <p className="warn">Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p>}
           {!reviewerId && <p className="warn">Enter your name in the panel first, so what you confirm is recorded under it.</p>}
           {state?.job.running && (
-            <section role="status" className="working">
-              <h3>{state.job.step || 'Starting'}{state.job.total ? `: ${state.job.done} of ${state.job.total}` : '…'}</h3>
-              {state.job.total ? <progress value={state.job.done} max={state.job.total} aria-label={state.job.step} /> : <progress aria-label="Starting" />}
-              <div className="row"><span className="muted grow">You can use other pages meanwhile. Keep DALIL open.</span><button onClick={() => void act(() => api.autoStop(pid))}>Stop</button></div>
-            </section>
+            <Working job={state.job} paper={state.papers.find((p) => p.id === state.job.paper)?.title} onStop={() => act(() => api.autoStop(pid))} />
           )}
           {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}
           {!state && !error && <p className="muted">Loading…</p>}
@@ -100,9 +111,15 @@ export function Auto(props: ViewProps) {
           {state && !running && state.known_missing.length > 0 && <p className="warn">{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p>}
           {state && !running && shown === 'papers' && <Missed pid={project.id} when={state} />}
           {state && !running && ['papers', 'values', 'table'].includes(shown ?? '') && <NewVariables {...props} state={state} act={act} busy={busy} agreed={project.ai.local || agreed} consent={consent} />}
-          {state && Body && !(running && shown === 'search') && (
-            <Body key={shown} {...props} state={state} act={act} refresh={refresh} busy={busy || running} agreed={project.ai.local || agreed} consent={consent} />
-          )}
+        </>
+  )
+  if (step && shown === 'papers') return <PapersStep {...step} notices={notices} />
+  return (
+    <div className="columns">
+      <main>
+        <div className="setup wide">
+          {notices}
+          {step && Body && !(running && shown === 'search') && <Body key={shown} {...step} />}
         </div>
       </main>
       <aside aria-label="Project status">{panel}</aside>
@@ -255,79 +272,39 @@ function NewVariables({ project, state, act, busy, agreed, consent }: Omit<StepP
   )
 }
 
-function PapersStep(props: StepProps) {
-  const { project, state, act, refresh, reload, busy, agreed, consent } = props
+/** The same screen as by hand, with what DALIL can do for these papers above it. */
+function PapersStep(props: StepProps & { notices: React.ReactNode }) {
+  const { project, state, act, refresh, reload, busy, agreed, consent, notices } = props
   const [twice, setTwice] = useState(true)
+  const [paper, setPaper] = useState<string | null>(null)
+  const [many, setMany] = useState(false)
   const practising = state.paper_practice.status !== '' && state.paper_practice.status !== 'offer'
   const active = state.papers.filter((p) => p.decision !== 'exclude' && p.retrieval !== 'not_retrieved')
   const unsought = active.filter((p) => !p.has_pdf && p.retrieval === 'not_sought')
-  const missing = active.filter((p) => !p.has_pdf && p.retrieval !== 'not_sought')
   const have = active.filter((p) => p.has_pdf)
+  const missing = active.length - have.length
   const unread = have.filter((p) => !p.read)
-  const given = state.papers.filter((p) => p.retrieval === 'not_retrieved')
-  const searching = busy && state.job.kind === 'pdfs'
-  const [needed, setNeeded] = useState(false) // the drop box stays after the last PDF, with what it says
-  useEffect(() => { if (missing.length) setNeeded(true) }, [missing.length])
-  return (
+  const pick = useCallback((id: string) => setPaper(id), [])
+  const top = (
     <>
-      <h2>{active.length ? `${have.length} of ${active.length} papers have a PDF` : 'No papers yet'}</h2>
-      {!active.length && <p>Papers come here once you confirm them in <a href={`#/p/${project.id}/auto/screen`}>Screening</a>.</p>}
+      {notices}
+      {!busy && active.length > 0 && (
+        <section className="todo">
+          <p><strong>{have.length} of {active.length} papers have a PDF</strong>{have.length > unread.length && <span className="muted"> · {have.length - unread.length} read by DALIL</span>}</p>
+          {unread.length > 0 && !practising && <>{consent}<label className="confirm"><input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} /><span>Read every number twice<span className="muted"> · Safer, but takes longer</span></span></label></>}
+          <div className="row">
+            {unread.length > 0 && !practising && <button className="primary" disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>}
+            {unread.length > 1 && !practising && <button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice, one: true }))}>Try one paper first</button>}
+            {unsought.length > 0 && <button onClick={() => void act(() => api.autoRun(project.id, 'pdfs'))}>Find {unsought.length} free {unsought.length === 1 ? 'PDF' : 'PDFs'}</button>}
+            {missing > 1 && <button aria-expanded={many} onClick={() => setMany(!many)}>Add many PDFs at once</button>}
+          </div>
+        </section>
+      )}
+      {many && <DropBox project={project} onAdded={async () => { await refresh(); await reload() }} />}
       {state.paper_practice.status && <PaperPractice {...props} />}
-      {(needed || missing.length > 0) && <DropBox project={project} onAdded={async () => { await refresh(); await reload() }} />}
-      {missing.length > 0 && (
-        <section>
-          <h3>Add these yourself ({missing.length})</h3>
-          <p className="muted">No free PDF was found. Open the paper, download it with your library or university access, then add it here, or drop many at once in the box above.</p>
-          <ul className="options">
-            {missing.map((p) => (
-              <li key={p.id}>
-                <Name paper={p} />
-                <div className="row">
-                  <Upload label="Add PDF" pid={project.id} studyId={p.id} onDone={() => void refresh()} />
-                  <button className="link" disabled={busy} onClick={() => void act(async () => { await api.retrieval(project.id, p.id, 'not_retrieved', 'No full text available'); return api.auto(project.id) })}>I can't get this one</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {unsought.length > 0 && !searching && (
-        <section>
-          <p>{unsought.length} papers have not been looked for yet.</p>
-          <div><button disabled={busy} onClick={() => void act(() => api.autoRun(project.id, 'pdfs'))}>Find their free PDFs</button></div>
-        </section>
-      )}
-      {have.length > 0 && (
-        <section>
-          <h3>Ready ({have.length})</h3>
-          <ul className="options">
-            {have.map((p) => (
-              <li key={p.id}>
-                <Name paper={p} />
-                {p.failed && !p.read && <p className="warn">{p.failed}</p>}
-                <p className="row"><a href={`/api/projects/${project.id}/papers/${p.key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a>{p.failed && !p.read && <a href={`#/p/${project.id}/extract/${p.key}`}>Fill in by hand</a>}<span className="muted">{p.read ? 'Read by DALIL' : 'Not read yet'}</span></p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {given.length > 0 && <p className="muted">{given.length} marked as not available. PRISMA reports them. Adding the PDF on the <a href={`#/p/${project.id}/fulltext`}>Full text page</a> brings one back.</p>}
-      {unread.length > 0 && !practising && (
-        <div className="bar">
-          {!busy && consent}
-          {!busy && <label className="confirm"><input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} /><span>Read every number twice<span className="muted"> · Safer, but takes longer</span></span></label>}
-          <button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>
-          {unread.length > 1 && <button disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice, one: true }))}>Try one paper first</button>}
-          {missing.length > 0 && <span className="muted">You can add the missing PDFs later.</span>}
-        </div>
-      )}
     </>
   )
-}
-
-function Name({ paper: p }: { paper: AutoPaper }) {
-  const link = p.doi ? `https://doi.org/${encodeURI(p.doi)}` : p.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(p.pmid)}/` : null
-  return <div><strong>{p.title || 'Untitled'}</strong> <span className="muted">{p.year}</span>{link && !p.has_pdf && <p><a href={link} target="_blank" rel="noreferrer">Open the paper's page</a></p>}</div>
+  return <FullTextReview {...props} itemKey={paper} open={pick} top={top} job={state.job} revision={props.revision + state.papers.filter((p) => p.has_pdf || p.read).length + (state.job.running ? 0 : 0.5)} onChanged={refresh} />
 }
 
 function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {

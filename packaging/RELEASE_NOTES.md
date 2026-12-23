@@ -8,10 +8,17 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
-- **One track of eight stages** on every project page, the same with DALIL or by hand. A stage opens when the ones before it are done, and the points between two stages become a line. Stages with work in them stay open.
-- **My papers.** A new button in the left sidebar lists every paper of all your projects, like a reference manager. Search, sort and filter, see the details and abstract, copy the reference, and read or add the PDF.
-- **Add a PDF to any paper**, from My papers or from the map, also before screening. It changes no decision and no PRISMA number.
-- **A livelier map.** It stays still if your computer asks for less motion.
+- **A new full-text screen.** All papers are on the left with filters (to decide, included, unsure, excluded, needs PDF). The abstract and your decision are in the middle, and the PDF opens on the right. You can hide it or make it full screen. It is the same screen with DALIL or by hand.
+- **You see how far the reading is.** The bar also moves inside a paper, and shows which paper it is, for how long, and about how many minutes are left once the first one is done.
+- **Stop works at once**, also while the AI is still answering. Before, a single long paper could look frozen for minutes.
+- **Reading scans leaves room for your other programs.** It uses about half of the processor.
+- **The library map is a night sky in 3D.** Each topic is a ball of glowing stars that you can turn, with hair-thin lines, a starry background and shooting stars. It stays still if your computer asks for less motion.
+- **PDF buttons only where they belong:** on a paper without a PDF, or as a small icon to change the PDF it has.
+
+**New in 1.6**
+
+- **One track of eight stages** on every project page. A stage opens when the ones before it are done.
+- **My papers** lists every paper of all your projects, like a reference manager, and you can add a PDF to any of them.
 
 **New in 1.5**
 

@@ -4,18 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
 import { Stars, type Line, type Star, type Topic } from './stars'
-import { AddMany } from './AddMany'
 import { Reader } from './Reader'
 import { Upload } from './Upload'
 
-const COLORS = ['#dba45c', '#6ea6dc', '#d67f92', '#62b8a2', '#a18fdc', '#c9b458', '#7fb3c9', '#cf8fc4', '#93b86a', '#d98a6a', '#8f9fe0', '#b5a08a']
-const DARKER = ['#a5661a', '#2f6fab', '#a8435b', '#1f7f69', '#6450b3', '#857212', '#33788f', '#92458a', '#557d2a', '#a34f2c', '#4457b0', '#77624c']
-const GREY = ['#8c8c8c', '#6b7280']
+const COLORS = ['#6eb4ff', '#ffbe64', '#ff7d9b', '#5fe1be', '#b496ff', '#ffe07a', '#7fdcf0', '#ff9ae0', '#b4e66e', '#ff9b6e', '#9db0ff', '#e6c8a0']
+const GREY = '#9aa3b8'
 const KINDS = [['idea', 'Similar ideas'], ['cites', 'Citations'], ['author', 'Same authors']] as const
 const SAY = { include: 'Included', screened: 'Passed screening', open: 'Not decided', exclude: 'Excluded' }
 type Colour = 'topic' | 'project' | 'decision'
 
-const isLight = () => document.documentElement.dataset.theme === 'light'
 const short = (p: { author: string; year: number | null; title: string }) => [p.author, p.year].filter(Boolean).join(' ') || p.title.slice(0, 30)
 const verdict = (p: LibraryPaper) => (['include', 'screened', 'open'] as const).find((v) => p.in.some((i) => i.verdict === v)) ?? 'exclude'
 const disagrees = (p: LibraryPaper) => p.in.some((i) => i.verdict === 'exclude') && p.in.some((i) => i.verdict === 'include' || i.verdict === 'screened')
@@ -75,30 +72,21 @@ export function LibraryMap({ pid }: { pid?: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [from, setFrom] = useState<string | null>(null)
   const [note, setNote] = useState('')
-  const [adding, setAdding] = useState(false)
   const [reading, setReading] = useState<{ title: string; url: string } | null>(null)
-  const [light, setLight] = useState(isLight)
   const box = useRef<HTMLDivElement>(null)
   const stars = useRef<Stars | null>(null)
   const pick = useRef<(id: string | null) => void>(() => {})
   const load = useCallback(() => api.library(pid).then(setData, (e) => setError(message(e))), [pid])
   useEffect(() => { void load() }, [load])
-  useEffect(() => {
-    const o = new MutationObserver(() => setLight(isLight()))
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => o.disconnect()
-  }, [])
 
   const topics = useMemo(() => (data ? topicsOf(data) : { of: [], names: [] }), [data])
-  const palette = light ? DARKER : COLORS
-  const grey = GREY[light ? 1 : 0]
   const years = useMemo(() => { const y = data?.papers.map((p) => p.year ?? 0).filter((n) => n > 1900) ?? []; return y.length ? [y.reduce((a, b) => Math.min(a, b)), y.reduce((a, b) => Math.max(a, b))] : [0, 0] }, [data])
   const colourOf = useCallback((i: number) => {
     const p = data!.papers[i]
-    if (colour === 'decision') return { include: palette[3], screened: palette[0], open: palette[1], exclude: grey }[verdict(p)]
+    if (colour === 'decision') return { include: COLORS[3], screened: COLORS[0], open: COLORS[1], exclude: GREY }[verdict(p)]
     const k = colour === 'project' ? data!.projects.findIndex((x) => x.id === p.in[0].project) : topics.of[i]
-    return k < 0 ? grey : palette[k % palette.length]
-  }, [data, colour, topics, palette, grey])
+    return k < 0 ? GREY : COLORS[k % COLORS.length]
+  }, [data, colour, topics])
 
   const sky = useMemo(() => {
     if (!data) return { stars: [], lines: [], topics: [] as Topic[] }
@@ -115,11 +103,11 @@ export function LibraryMap({ pid }: { pid?: string }) {
     if (ghosts && only === 'all') for (const [n, m] of data.missed.entries()) {
       const by = m.by.filter((i) => show[i])
       if (!by.length || (year && (m.year ?? 0) > year)) continue
-      list.push({ id: m.id, index: n, name: short(m), topic: topics.of[by[0]], hollow: false, ghost: true, mark: false, size: 3 + Math.min(4, m.by.length / 3), color: grey })
+      list.push({ id: m.id, index: n, name: short(m), topic: topics.of[by[0]], hollow: false, ghost: true, mark: false, size: 3 + Math.min(4, m.by.length / 3), color: GREY })
       for (const i of by) lines.push({ source: data.papers[i].id, target: m.id, kind: 'cites', weight: 1 })
     }
-    return { stars: list, lines, topics: topics.names.map((name, k) => ({ name, color: colour === 'topic' ? palette[k] : grey })) }
-  }, [data, year, only, kinds, ghosts, topics, colourOf, colour, palette, grey])
+    return { stars: list, lines, topics: topics.names.map((name, k) => ({ name, color: colour === 'topic' ? COLORS[k] : GREY })) }
+  }, [data, year, only, kinds, ghosts, topics, colourOf, colour])
 
   const ready = !!data?.papers.length
   useEffect(() => {
@@ -186,16 +174,14 @@ export function LibraryMap({ pid }: { pid?: string }) {
             <select aria-label="Colour of the stars" value={colour} onChange={(e) => setColour(e.target.value as Colour)}><option value="topic">Colour: topic</option>{!pid && <option value="project">Colour: project</option>}<option value="decision">Colour: decision</option></select>
             <select aria-label="Papers to show" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">All papers ({data.papers.length})</option><option value="pdf">With a PDF ({data.papers.filter((p) => p.pdf).length})</option>{!pid && <option value="disagree">Decided differently ({split})</option>}</select>
             <button onClick={() => { choose(null); stars.current?.all() }}>Show everything</button>
-            <button className="primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>Add PDFs</button>
           </div>
-          {adding && <AddMany projects={data.projects} onAdded={load} onClose={() => setAdding(false)} />}
           <div className="sky">
             <div className="map" ref={box} role="img" aria-label={`Map of ${data.papers.length} papers. The search box finds the same papers as a list.`} />
             {(from || note) && <p className="map-note" role="status">{from ? `Now press the paper you want to connect with ${nameOf(from)}.` : note} <button className="link" onClick={() => choose(null)}>Close</button></p>}
             {text.length > 1 && !chosen && (
               <div className="map-list"><p className="muted">{matches.length} found</p><ul className="names">{matches.slice(0, 30).map((p) => <li key={p.id}><button className="link" onClick={() => choose(p.id)}>{p.title}</button> <span className="muted">{p.year}</span></li>)}</ul></div>
             )}
-            {(paper || ghost) && <Card key={chosen} data={data} paper={paper} ghost={ghost} stars={stars.current} links={stars.current?.neighbours(chosen!).size ?? 0} colour={paper ? colourOf(data.papers.indexOf(paper)) : grey}
+            {(paper || ghost) && <Card key={chosen} data={data} paper={paper} ghost={ghost} stars={stars.current} links={stars.current?.neighbours(chosen!).size ?? 0} colour={paper ? colourOf(data.papers.indexOf(paper)) : GREY}
               onClose={() => choose(null)} onRead={setReading} onConnect={() => { setFrom(chosen); setChosen(null) }} onChanged={() => void load()} />}
           </div>
           {years[1] > years[0] && (
@@ -204,7 +190,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
               <span>{years[0]}</span><input type="range" aria-label="Show papers up to this year" min={years[0]} max={years[1]} value={year ?? years[1]} onChange={(e) => { setPlaying(false); setYear(+e.target.value >= years[1] ? null : +e.target.value) }} /><span>{year ?? years[1]}</span>
             </div>
           )}
-          <p className="muted map-help">Filled: in your review or still open. Ring: excluded. {split > 0 && 'Second ring: included in one project, excluded in another. '}{data.missed.length > 0 && <>Dashed: <button className="link same" onClick={() => setGhosts(!ghosts)}>{ghosts ? 'hide' : 'show'} the papers you may have missed</button>.</>}</p>
+          <p className="muted map-help">Drag to turn the map, scroll to zoom, and hold Shift to move it. Bright: in your review or still open. Faint: excluded. {split > 0 && 'White ring: included in one project, excluded in another. '}{data.missed.length > 0 && <>Dashed: <button className="link same" onClick={() => setGhosts(!ghosts)}>{ghosts ? 'hide' : 'show'} the papers you may have missed</button>.</>}</p>
           <section className="missed">
             <h2>Papers you may have missed</h2>
             {!data.date && <p>DALIL can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
@@ -253,6 +239,7 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
   }, [it.id, stars, texts])
   const title = (id: string) => data.projects.find((p) => p.id === id)?.title ?? ''
   const at = paper?.in.length ? paper.in : []
+  const own = paper?.pdf && at.find((i) => i.project === paper.pdf!.project)
   const home = at.find((i) => i.verdict !== 'exclude') ?? at[0]
   const link = texts?.doi ? `https://doi.org/${encodeURI(texts.doi)}` : texts?.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(texts.pmid)}/` : null
   return (
@@ -265,6 +252,7 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
       <div className="abstract">{error ? <p className="error" role="alert">{error}</p> : !texts ? <p className="muted">Loading…</p> : texts.abstract ? <p><Marked text={texts.abstract} words={texts.keywords} /></p> : <p className="muted">There is no abstract.</p>}</div>
       <div className="row">
         {paper?.pdf && <button className="primary" onClick={() => onRead({ title: it.title, url: api.pdfUrl(paper.pdf!.project, paper.pdf!.key) })}>Read the PDF</button>}
+        {own && <Upload icon keep label="Change the PDF" pid={own.project} studyId={own.id} onDone={onChanged} />}
         {paper && !paper.pdf && <Upload primary keep label="Add the PDF" pid={home!.project} studyId={home!.id} onDone={onChanged} />}
         {links > 0 && <button onClick={onConnect}>Connect to…</button>}
         {link && <a className="button" href={link} target="_blank" rel="noreferrer">Website</a>}

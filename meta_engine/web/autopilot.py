@@ -10,13 +10,16 @@ under the reviewer's name.
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import json
 import logging
+import math
 import re
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -42,11 +45,12 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline import ocr
-from meta_engine.pipeline.checks import read_again
+from meta_engine.pipeline.checks import NUMERIC, read_again
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import (
     ONE_GROUP,
     ValueState,
+    _in_groups,
     build_extraction_backend,
     classify_value_state,
     extract_report_data,
@@ -153,6 +157,13 @@ class Job:
     total: int = 0
     error: str = ""
     failed: dict[str, str] = field(default_factory=dict)  # paper key -> why it could not be read
+    began: float = field(default_factory=time.monotonic)
+    paper: str = ""  # study id of the paper being read
+    paper_began: float = 0.0
+    asked: int = 0  # questions answered for this paper
+    expected: int = 0
+    asking: float = 0.0  # when the question that is open now was asked
+    share: float = 0.0  # how much of this paper is done, 0 to 1. It never goes back
     stop: threading.Event = field(default_factory=threading.Event)
     thread: threading.Thread | None = None
 
@@ -164,6 +175,71 @@ class Job:
         if self.stop.is_set():
             raise Stopped
         self.step, self.done, self.total = step, done, total
+
+    def open_paper(self, study_id: str, expected: int = 0) -> None:
+        self.paper, self.paper_began, self.asked, self.expected, self.share = study_id, time.monotonic(), 0, expected, 0.0
+
+    def advance(self, share: float) -> None:
+        self.share = max(self.share, min(share, 0.97))
+
+    def during(self, work: Callable[[], Any], cancel: Callable[[], None] | None = None) -> Any:
+        """Runs work that cannot be interrupted beside this thread, so that Stop does not have to wait for it."""
+        result: dict[str, Any] = {}
+        ended = threading.Event()
+
+        def run() -> None:
+            try:
+                result["value"] = work()
+            except BaseException as exc:  # raised again below, in the thread that waits
+                result["error"] = exc
+            ended.set()
+
+        if self.stop.is_set():
+            raise Stopped
+        threading.Thread(target=run, daemon=True).start()
+        while not ended.wait(0.2):
+            if self.stop.is_set():
+                if cancel:
+                    cancel()
+                raise Stopped
+        if "error" in result:
+            raise result["error"]
+        return result["value"]
+
+    def _after(self, answers: int) -> float:
+        return min(0.97, 0.15 + 0.85 * answers / max(self.expected, answers + 1))
+
+    def watch(self, backend: Any) -> Any:
+        """The same AI, but Stop works while it is still answering, which can take minutes, and its answers are counted."""
+        watched = copy.copy(backend)
+        ask = watched.generate_json
+
+        def generate_json(prompt: str, schema: type[BaseModel]) -> str:
+            self.asking = time.monotonic()
+            try:
+                answer = self.during(lambda: ask(prompt, schema), getattr(watched, "cancel", None))
+            finally:
+                self.asking = 0.0
+            self.asked += 1
+            self.advance(self._after(self.asked))
+            return str(answer)
+
+        watched.generate_json = generate_json
+        return watched
+
+    def view(self) -> dict[str, Any]:
+        now, left, share = time.monotonic(), None, self.share
+        if (asking := self.asking) and share:
+            # Nobody knows how long an answer takes, so the bar slows down before the next step, and never reaches it
+            share += 0.8 * max(0.0, self._after(self.asked + 1) - share) * (1 - math.exp(-(now - asking) / 90))
+        if self.kind in ("read", "read_new", "practice_read") and self.running and self.done:
+            pace = (self.paper_began - self.began) / self.done
+            left = max(0, round(pace * (self.total - self.done) - (now - self.paper_began)))
+        return {
+            "running": self.running, "kind": self.kind, "step": self.step, "done": self.done, "total": self.total, "error": self.error,
+            "paper": self.paper if self.running else "", "asked": self.asked, "share": round(share, 3),
+            "seconds": round(now - self.paper_began) if self.paper_began else 0, "left": left, "failed": len(self.failed),
+        }
 
     def wait(self, seconds: float) -> None:
         if self.stop.wait(seconds):
@@ -204,7 +280,17 @@ def stop(db: Database, request: Request, body: Any) -> Any:
     job = _jobs.get(_key(db, pid))
     if job:
         job.stop.set()
+        if job.thread:
+            job.thread.join(1.5)  # so that the page shows at once that it ended
     return get_state(db, request, None)
+
+
+def get_job(db: Database, request: Request, body: Any) -> Any:
+    """Only the progress. The page asks for it every second, so it stays small."""
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    job = _jobs.get(_key(db, pid))
+    return (job or Job("")).view()
 
 
 def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | None = None) -> None:
@@ -216,7 +302,7 @@ def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | No
     backend = build_screening_backend(settings, cloud_consent_granted=consent)
     try:
         screen_abstracts(
-            db, pid, backend=backend, settings=settings, only=only, cloud_consent_granted=consent,
+            db, pid, backend=job.watch(backend), settings=settings, only=only, cloud_consent_granted=consent,
             max_retries=4, backoff_seconds=6.0,
             sleep_fn=job.wait, progress_callback=lambda _b, _t, done: job.show("Reading the abstracts", done, left),
         )
@@ -257,6 +343,7 @@ def _get_pdfs(db: Database, job: Job, pid: str) -> None:
         for n, item in enumerate(todo):
             job.show("Looking for free PDFs", n, len(todo))
             study = item.study
+            job.open_paper(study.study_id)
             try:
                 found = next((c for c in client.pdfs(study.doi, study.pmid) if _usable(study.title, c)), None)
                 if found:
@@ -297,19 +384,29 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
         assert report is not None
         wanted = open_fields(report.report_id) if new else None
         done = False
+        fields = [f for f in db.list_extraction_fields(pid) if wanted is None or f.field_id in wanted]
+        # A long paper is asked about twice: as a whole, then more closely for what was not found
+        job.open_paper(item.study.study_id, 2 * len(_in_groups(fields)) + (len(_in_groups([f for f in fields if f.data_type in NUMERIC])) if twice else 0))
         for attempt in range(4):
             try:
                 doc = read_with_scans(str(resolve_pdf_path(db, report)), job)
                 if not any(p.markdown.strip() for p in doc.pages):
                     raise ValueError("This PDF is a scan and no text could be read from it. Fill in its values by hand.")
                 job.show("Reading the papers", n, len(todo))
+                job.advance(0.15)
                 if not done:
-                    extract_report_data(db, pid, report.report_id, doc, only=wanted, settings=settings, cloud_consent_granted=consent)
+                    backend = job.watch(build_extraction_backend(settings, cloud_consent_granted=consent))
+                    try:
+                        extract_report_data(db, pid, report.report_id, doc, only=wanted, backend=backend, settings=settings, cloud_consent_granted=consent)
+                    finally:
+                        backend.close()
                     done = True
                 if twice:
                     job.show("Checking the numbers a second time", n, len(todo))
-                    second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted)
+                    second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted, job=job)
                 break
+            except Stopped:
+                raise
             except Exception as exc:  # provider libraries raise many unrelated types
                 if _is_transient_error(exc) and attempt < 3 and not isinstance(exc, httpx.ConnectError):
                     job.wait(15.0 * (attempt + 1))  # free plans allow only some requests a minute
@@ -323,6 +420,12 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
         job.show("Reading the papers", n + 1, len(todo))
 
 
+def _show_scan(job: Job, page: int, pages: int) -> None:
+    """The count of papers stays, and the page is part of the step."""
+    job.show(f"Reading scanned page {page + 1} of {pages}", job.done, job.total)
+    job.advance(0.15 * page / pages)
+
+
 def read_with_scans(path: str, job: Job | None = None) -> ParsedDocument:
     """The text of a PDF, after its scanned pages have been read on this computer."""
     from meta_engine.web.server import _parse
@@ -330,15 +433,22 @@ def read_with_scans(path: str, job: Job | None = None) -> ParsedDocument:
     doc = _parse(path)
     if doc.ocr_needed_pages and ocr.installed():
         try:
-            ocr.read_scans(path, doc.ocr_needed_pages, (lambda n, total: job.show("Reading scanned pages", n, total)) if job else lambda n, total: None)
+            if job:
+                job.during(lambda: ocr.read_scans(path, doc.ocr_needed_pages, lambda n, total: _show_scan(job, n, total)))
+            else:
+                ocr.read_scans(path, doc.ocr_needed_pages)
+        except Stopped:
+            raise
         except Exception as exc:  # old computers and damaged pages raise many unrelated types; the other pages still count
             logging.getLogger(__name__).warning("Scanned pages could not be read: %s", exc)
         doc = _parse(path)
     return doc
 
 
-def second_reading(db: Database, pid: str, rid: str, doc: ParsedDocument, settings: Any, consent: bool, result: Result | None = None, only: set[str] | None = None) -> None:
+def second_reading(db: Database, pid: str, rid: str, doc: ParsedDocument, settings: Any, consent: bool, result: Result | None = None, only: set[str] | None = None, job: Job | None = None) -> None:
     backend = build_extraction_backend(settings, cloud_consent_granted=consent)
+    if job:
+        backend = job.watch(backend)
     try:
         read_again(db, pid, rid, doc, backend, result, only)
     finally:
@@ -362,6 +472,12 @@ def _has_pdf(db: Database, item: Any) -> bool:
 
 def _read(db: Database, pid: str) -> set[str]:
     return {r.report_id for r in db.list_extraction_runs(pid) if r.status == "completed" and r.report_id and not r.research_study_id}
+
+
+def reading(db: Database, pid: str) -> tuple[set[str], dict[str, str]]:
+    """Papers DALIL has read, and why it could not read others."""
+    job = _jobs.get(_key(db, pid))
+    return _read(db, pid), dict(job.failed) if job else {}
 
 
 def _unanswered(db: Database, pid: str) -> Any:
@@ -429,10 +545,7 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         "paper_practice": paper_practice,
         "known_missing": known.saved(db, pid)["missing"] if step in ("screen", "papers") and not running else [],
         "field_count": len(fields),
-        "job": {
-            "running": running, "kind": job.kind if job else "", "step": job.step if job else "",
-            "done": job.done if job else 0, "total": job.total if job else 0, "error": job.error if job else "",
-        },
+        "job": (job or Job("")).view() | {"running": running},
     }
 
 

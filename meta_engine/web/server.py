@@ -449,6 +449,7 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
+    read, failed = autopilot.reading(db, pid)
     return [
         _record_view(item.study, item.state)
         | {
@@ -456,6 +457,8 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
             "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
             "retrieval": item.retrieval.value,
             "retrieval_reason": item.report.retrieval_reason if item.report else None,
+            "read": bool(item.report and item.report.report_id in read),
+            "failed": failed.get(item.report.report_id) if item.report else None,
         }
         for item in list_fulltext_items(db, pid)
     ]
@@ -593,6 +596,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/citations", citations.get_counts),
             route(p + "/citations/{format}", citations.get_file),
             route(p + "/auto", autopilot.get_state),
+            route(p + "/auto/job", autopilot.get_job),
             route(p + "/auto/run", autopilot.run, "POST"),
             route(p + "/auto/stop", autopilot.stop, "POST"),
             route(p + "/auto/screening", autopilot.confirm_screening, "POST"),

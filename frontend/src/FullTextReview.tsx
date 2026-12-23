@@ -1,31 +1,44 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { api, message, type FullText } from './api'
-import { Why } from './Evidence'
-import { Citation, Decide, decisionText, nextOpen, RecordList } from './Records'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, message, type FullText, type Job } from './api'
+import { Marked, Why } from './Evidence'
+import { Expand } from './icons'
+import { Reader } from './Reader'
+import { Citation, Decide, decisionText, nextOpen } from './Records'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
 const PdfPane = lazy(() => import('./PdfPane').then((m) => ({ default: m.PdfPane })))
 
 const todo = (r: FullText) => r.decision === null && r.retrieval !== 'not_retrieved'
-const status = (r: FullText) =>
-  decisionText(r) || (r.retrieval === 'not_retrieved' ? 'Not retrieved' : r.retrieval === 'retrieved' ? 'To decide' : 'Needs PDF')
+const FILTERS: [string, string, (r: FullText) => boolean][] = [
+  ['all', 'All', () => true], ['todo', 'To decide', todo], ['include', 'Included', (r) => r.decision === 'include'], ['uncertain', 'Unsure', (r) => r.decision === 'uncertain'],
+  ['exclude', 'Excluded', (r) => r.decision === 'exclude'], ['nopdf', 'Needs PDF', (r) => !r.has_pdf && r.retrieval !== 'not_retrieved' && r.decision !== 'exclude'],
+]
+const VERDICT: Record<string, string> = { include: 'include', uncertain: 'screened', exclude: 'exclude' }
 
-export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel }: ViewProps) {
+interface Props extends ViewProps {
+  /** Shown above the paper: what DALIL is doing, and what it can do */
+  top?: React.ReactNode
+  job?: Job
+  onChanged?: () => Promise<unknown>
+}
+
+/** The papers on the left, the abstract and the decision in the middle, the PDF on the right. */
+export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision }: Props) {
   const [records, setRecords] = useState<FullText[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
-  const load = useCallback(async () => {
-    try {
-      const list = await api.fulltext(project.id)
-      setRecords(list)
-      return list
-    } catch (e) {
-      setError(message(e))
-      return null
-    }
-  }, [project.id])
-  useEffect(() => void load(), [load])
+  const [side, setSide] = useState<'pdf' | 'panel' | null>(reviewerId ? 'pdf' : 'panel')
+  const [full, setFull] = useState(false)
+  const [version, setVersion] = useState(0) // a changed PDF keeps its address
+  const load = useCallback(() => api.fulltext(project.id).then((list) => { setRecords(list); setError('') }, (e) => setError(message(e))), [project.id])
+  useEffect(() => void load(), [load, revision])
+  useEffect(() => {
+    if (!full) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setFull(false) }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [full])
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find((r) => todo(r) && r.has_pdf) ?? records.find(todo) ?? records[0])
   const current = record?.id
@@ -33,39 +46,52 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
 
-  const refresh = async () => {
-    void reload()
-    return load()
-  }
+  const after = async () => { await Promise.all([load(), reload(), onChanged?.()]) }
   const total = records?.length ?? 0
   const left = records?.filter(todo).length ?? 0
+  const url = record?.has_pdf && record.report ? `${api.pdfUrl(project.id, record.report)}${version ? `?v=${version}` : ''}` : null
   return (
-    <div className="columns with-list">
-      {records && total > 0 && <RecordList records={records} current={current ?? null} todo={todo} status={status} onOpen={open} />}
+    <div className="desk" data-side={side ?? undefined}>
+      {records && total > 0 && <PaperList records={records} current={current ?? null} job={job} onOpen={open} />}
       <main>
+        {top}
         {error && <p className="error" role="alert">{error}</p>}
+        {!records && !error && <p className="muted">Loading…</p>}
         {records && !total && <div className="blank"><h2>No papers to review yet</h2><p>Papers appear here when you include them in screening.</p></div>}
         {record && (
-          <div className="paper-review" key={record.id}>
+          <article className="paper-review" key={record.id}>
             <div>
               <h2>{record.title || 'Untitled'}</h2>
               <Citation record={record} />
             </div>
-            {record.decision && <Why record={record} rules={project.criteria.exclusion} words={project.keywords} ai />}
+            <div className="row">
+              {record.has_pdf ? <>
+                {side === 'panel' && <button onClick={() => setSide('pdf')}>Show the PDF</button>}
+                <Upload icon label="Change the PDF" pid={project.id} studyId={record.id} onDone={() => { setVersion(Date.now()); void after() }} />
+                <span className="muted">{record.read ? 'Read by DALIL' : ''}</span>
+              </> : record.retrieval === 'retrieved' && <Upload label="Add the PDF" primary pid={project.id} studyId={record.id} onDone={() => { setSide('pdf'); void after() }} />}
+            </div>
+            {record.failed && !record.read && <p className="warn">{record.failed} <a href={`#/p/${project.id}/extract/${record.report}`}>Fill in the values by hand</a></p>}
+            <section className="abstract-box" aria-label="Abstract">
+              {record.abstract ? <p><Marked text={record.abstract} words={project.keywords} /></p> : <p className="muted">There is no abstract.</p>}
+            </section>
             {record.retrieval === 'retrieved' ? (
               <Decide
                 record={record}
                 exclusion={project.criteria.exclusion}
                 needReason
-                blocked={reviewerId ? '' : 'Enter your name in the panel first, so your decisions are recorded under it.'}
+                blocked={reviewerId ? '' : 'Enter your name under Overview first, so your decisions are recorded under it.'}
                 onBack={trail.length ? () => { open(trail[trail.length - 1]); setTrail(trail.slice(0, -1)) } : null}
                 onDecide={async (decision, reason, note) => {
                   try {
-                    await api.decide(project.id, { study_id: record.id, stage: 'fulltext', decision, reason, note, reviewer_id: reviewerId })
-                    const updated = await refresh()
+                    const saved = await api.decide(project.id, { study_id: record.id, stage: 'fulltext', decision, reason, note, reviewer_id: reviewerId })
+                    const updated = records!.map((r) => (r.id === record.id ? { ...r, ...saved } : r))
+                    setRecords(updated)
                     setTrail([...trail, record.id])
-                    const next = updated && nextOpen(updated, record.id, todo)
+                    const next = nextOpen(updated, record.id, todo)
                     if (next) open(next.id)
+                    void reload()
+                    void onChanged?.()
                     return null
                   } catch (e) {
                     return message(e)
@@ -73,34 +99,75 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
                 }}
               />
             ) : (
-              <Retrieve pid={project.id} record={record} onDone={refresh} />
+              <Retrieve pid={project.id} record={record} onDone={async () => { setSide('pdf'); await after() }} />
             )}
-            {record.has_pdf && record.report ? (
-              <Suspense fallback={<section className="pdf" />}><Reader url={api.pdfUrl(project.id, record.report)} /></Suspense>
-            ) : (
-              record.retrieval === 'retrieved' && <Upload label="Add the PDF" pid={project.id} studyId={record.id} onDone={() => void refresh()} />
-            )}
-          </div>
+            <Why record={record} rules={project.criteria.exclusion} words={project.keywords} ai />
+            {!left && <div><a className="button next" href={`#/p/${project.id}/${top ? 'auto/values' : 'extract'}`}>Full-text review is done. Next: extract the values</a></div>}
+            {!top && records?.some((r) => todo(r) && !r.has_pdf) && <div><a className="button" href={`#/p/${project.id}/pdfs`}>Add many PDFs at once</a></div>}
+          </article>
         )}
       </main>
-      <aside aria-label="Project status">
-        {total > 0 && (
-          <section aria-live="polite">
-            <h2>{left ? `${total - left} of ${total} papers settled` : 'Full-text review is done'}</h2>
-            <progress max={total} value={total - left} aria-label="Papers settled" />
-            {!left && <a className="button next" href={`#/p/${project.id}/extract`}>Next: extract the values</a>}
-          </section>
-        )}
-        {records?.some((r) => todo(r) && !r.has_pdf) && <a className="button next" href={`#/p/${project.id}/pdfs`}>Add many PDFs at once</a>}
-        {panel}
-      </aside>
+      {side ? (
+        <aside aria-label={side === 'pdf' ? 'PDF' : 'Project status'} data-pdf={side === 'pdf' || undefined}>
+          <div className="side-bar">
+            <div className="seg" role="group" aria-label="Right side"><button aria-pressed={side === 'pdf'} onClick={() => setSide('pdf')}>PDF</button><button aria-pressed={side === 'panel'} onClick={() => setSide('panel')}>Overview</button></div>
+            <span className="grow" />
+            {side === 'pdf' && url && <button className="icon" title="Full screen" aria-label="Full screen" onClick={() => setFull(true)}><Expand /></button>}
+            <button onClick={() => setSide(null)}>Hide</button>
+          </div>
+          {side === 'panel' ? panel : url && !full ? <Suspense fallback={<progress aria-label="Opening the PDF" />}><Pages key={url} url={url} /></Suspense>
+            : !full && <div className="blank"><h2>No PDF yet</h2><p>The PDF opens here once you add it.</p></div>}
+        </aside>
+      ) : <button className="show-side" onClick={() => setSide('pdf')}>Show the PDF or the overview</button>}
+      {full && url && <Reader title={record!.title} url={url} back="Back to the papers" onClose={() => setFull(false)} />}
     </div>
   )
 }
 
-function Reader({ url }: { url: string }) {
+function Pages({ url }: { url: string }) {
   const [page, setPage] = useState(1)
   return <PdfPane url={url} page={page} onPage={setPage} quote={null} scanned={false} target={null} onUseQuote={() => {}} />
+}
+
+function PaperList({ records, current, job, onOpen }: { records: FullText[]; current: string | null; job?: Job; onOpen: (id: string) => void }) {
+  const [filter, setFilter] = useState('all')
+  const [search, setSearch] = useState('')
+  const list = useRef<HTMLUListElement>(null)
+  const fits = FILTERS.find(([id]) => id === filter)![2]
+  const shown = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+    return records.filter((r) => fits(r) && words.every((w) => `${r.title} ${r.authors.join(' ')} ${r.year} ${r.abstract}`.toLowerCase().includes(w)))
+  }, [records, fits, search])
+  useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current])
+  const settled = records.filter((r) => !todo(r)).length
+  const state = (r: FullText) => {
+    if (job?.running && job.kind.includes('read') && job.paper === r.id) return ['live', `Reading ${Math.round(job.share * 100)}%`]
+    if (r.retrieval === 'not_retrieved') return ['', 'Not available']
+    if (!r.has_pdf) return r.retrieval === 'retrieved' ? ['', 'On paper'] : ['need', 'Needs PDF']
+    return r.read ? ['', 'Read by DALIL'] : r.failed ? ['need', 'Could not be read'] : ['', 'PDF added']
+  }
+  return (
+    <section className="papers" aria-label="Papers">
+      <div aria-live="polite"><p className="muted">{settled} of {records.length} settled</p><progress max={records.length} value={settled} aria-label="Papers settled" /></div>
+      <input type="search" aria-label="Search papers" placeholder="Search papers" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="chips" role="group" aria-label="Show">{FILTERS.map(([id, name, of]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name} {records.filter(of).length}</button>)}</div>
+      <ul ref={list}>
+        {shown.map((r) => {
+          const [kind, text] = state(r)
+          return (
+            <li key={r.id}>
+              <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
+                <span className="who"><strong className="cut">{[r.authors[0]?.split(',')[0], r.year].filter(Boolean).join(' ') || 'Unknown author'}</strong>{r.decision && <span className="verdict" data-verdict={VERDICT[r.decision]}>{decisionText(r)}</span>}</span>
+                <span className="cut">{r.title || 'Untitled'}</span>
+                <span className="muted" data-kind={kind || undefined}>{text}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!shown.length && <p className="muted">No paper fits.</p>}
+    </section>
+  )
 }
 
 function Retrieve({ pid, record, onDone }: { pid: string; record: FullText; onDone: () => Promise<unknown> }) {

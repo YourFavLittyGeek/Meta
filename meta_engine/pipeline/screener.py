@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import time
 from dataclasses import dataclass, field
 from enum import Enum
@@ -175,6 +176,7 @@ class OllamaBackend:
         self.model = model or self.settings.ollama_screening_model
         self.base_url = self.settings.ollama_base_url.rstrip("/")
         self._owns_client = http_client is None
+        self._socket: Any = None
         # A model on this computer can need minutes for a long paper, and loads from disk first
         self.client = http_client or httpx.Client(
             timeout=max(self.settings.llm_timeout_seconds, 900.0), trust_env=not is_local_address(self.base_url)
@@ -207,10 +209,22 @@ class OllamaBackend:
             "think": False,
             "options": {"temperature": 0.0, "num_ctx": context, "num_predict": OLLAMA_ANSWER_TOKENS},
         }
-        resp = self.client.post(f"{self.base_url}/api/chat", json=payload)
+        resp = self.client.post(f"{self.base_url}/api/chat", json=payload, extensions={"trace": self._trace})
         resp.raise_for_status()
         data = resp.json()
         return str((data.get("message") or {}).get("content") or "")
+
+    def _trace(self, event: str, info: dict[str, Any]) -> None:
+        if event == "connection.connect_tcp.complete":
+            self._socket = info["return_value"].get_extra_info("socket")
+
+    def cancel(self) -> None:
+        """Hang up from another thread. Ollama then stops working on the answer instead of keeping the computer busy."""
+        if self._socket is not None:
+            try:
+                self._socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed
 
     def close(self) -> None:
         if self._owns_client:

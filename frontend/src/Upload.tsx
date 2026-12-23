@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { api, message } from './api'
+import { Swap } from './icons'
 
-export function Upload({ label, primary, pid, studyId, keep, onDone }: { label: string; primary?: boolean; /** Also for a paper that has not passed screening */ keep?: boolean; pid: string; studyId: string | null; onDone: (key: string) => void }) {
+export function Upload({ label, icon, primary, pid, studyId, keep, onDone }: { label: string; /** Show only a small icon, for a paper that already has its PDF */ icon?: boolean; primary?: boolean; /** Also for a paper that has not passed screening */ keep?: boolean; pid: string; studyId: string | null; onDone: (key: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
     <div className="upload">
-      <label className={`button ${primary ? 'primary' : ''}`}>
-        {busy ? 'Saving…' : label}
+      <label className={`button ${primary ? 'primary' : ''} ${icon ? 'icon' : ''}`} title={icon ? label : undefined} data-busy={busy || undefined}>
+        {icon ? <Swap /> : busy ? 'Saving…' : label}
         <input
-          type="file" accept="application/pdf,.pdf" disabled={busy}
+          type="file" aria-label={icon ? label : undefined} accept="application/pdf,.pdf" disabled={busy}
           onChange={async (e) => {
             const file = e.target.files?.[0]
             e.target.value = ''

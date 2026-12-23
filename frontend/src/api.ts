@@ -75,6 +75,26 @@ export interface FullText extends StudyRecord {
   has_pdf: boolean
   retrieval: 'not_sought' | 'sought' | 'retrieved' | 'not_retrieved'
   retrieval_reason: string | null
+  /** DALIL has read it, or why it could not */
+  read: boolean
+  failed: string | null
+}
+
+export interface Job {
+  running: boolean
+  kind: string
+  step: string
+  done: number
+  total: number
+  error: string
+  /** The paper being read, how much of it is done (0 to 1), and for how long */
+  paper: string
+  asked: number
+  share: number
+  seconds: number
+  /** Seconds, once the first paper is done */
+  left: number | null
+  failed: number
 }
 
 export interface Project {
@@ -386,7 +406,7 @@ export interface AutoState {
     papers: { key: string; title: string; verified: number; read: boolean }[]
     rows: { key: string; title: string; field_id: string; field: string; description: string; text: boolean; mine: string | null; ai: string | null; quote: string | null; page: number | null; same: boolean }[]
   }
-  job: { running: boolean; kind: string; step: string; done: number; total: number; error: string }
+  job: Job
 }
 
 /** `ready` says what confirming records: the value, that the paper lacks it, or nothing yet. */
@@ -430,6 +450,7 @@ export const api = {
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
+  autoJob: (pid: string) => request<Job>(`${project(pid)}/auto/job`),
   autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
   autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>

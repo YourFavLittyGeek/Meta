@@ -56,11 +56,14 @@ interface Props {
   scanned: boolean
   target: string | null
   onUseQuote: (text: string, page: number) => void
+  /** More buttons for the bar */
+  children?: React.ReactNode
 }
 
-export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote }: Props) {
+export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote, children }: Props) {
   const [doc, setDoc] = useState<pdfjs.PDFDocumentProxy | null>(null)
   const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(0)
   const [width, setWidth] = useState(0)
   const [zoom, setZoom] = useState(1)
   const [rendered, setRendered] = useState(0)
@@ -74,6 +77,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote 
   useEffect(() => {
     setDoc(null)
     setError('')
+    setLoaded(0)
     const task = pdfjs.getDocument({
       url,
       wasmUrl: '/pdfjs/wasm/',
@@ -81,6 +85,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote 
       standardFontDataUrl: '/pdfjs/standard_fonts/',
     })
     let live = true
+    task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => { if (live && total) setLoaded(Math.min(1, loaded / total)) }
     task.promise.then(
       (d) => live && setDoc(d),
       (e) => live && setError(message(e)),
@@ -180,8 +185,10 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote 
         <span className="grow" />
         <button aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}>−</button>
         <button aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}>+</button>
+        {children}
       </div>
       {scanned && <p className="hint">This page has little or no readable text, so it is probably a scan. Type the quote yourself.</p>}
+      {!doc && !error && <progress aria-label="Opening the PDF" max={1} value={loaded} />}
       {error && <p className="error" role="alert">The PDF could not be shown: {error}</p>}
       {/* Focusable so the page can be scrolled from the keyboard */}
       <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`}>

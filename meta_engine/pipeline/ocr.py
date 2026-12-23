@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Any, Callable
@@ -114,7 +115,12 @@ def _read(pdf: Path, page_number: int) -> str:
         if _engine is None:
             from rapidocr import RapidOCR
 
-            _engine = RapidOCR(params={"Global.log_level": "error"})
+            _engine = RapidOCR(params={
+                "Global.log_level": "error",
+                # Half of the processor: with all of it the whole computer stops responding for minutes
+                "EngineConfig.onnxruntime.intra_op_num_threads": max(1, (os.cpu_count() or 2) // 2),
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            })
         document = pypdfium2.PdfDocument(str(pdf))
         try:
             image = document[page_number - 1].render(scale=_DOTS_PER_INCH / 72).to_numpy()
