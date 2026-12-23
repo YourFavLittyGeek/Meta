@@ -9,6 +9,9 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 **New in this version**
 
 - **The AI on your computer reads a paper once, not again for every question.** After the first question about a paper, the next ones start much sooner. The list of references is left out, because its numbers belong to other papers.
+- **The AI writes less, so it answers sooner.** It leaves out spaces, line breaks and a score nobody used. The reasons and quotes are still there. It also explains a decision before it names the rule.
+- **Read the papers right away.** When you confirm the abstracts, you can let DALIL find the PDFs and read them in one go.
+- **A quote with only numbers gets a warning**, because it does not show what the numbers measure.
 - **Scanned pages on a Mac** are read with the text reader of macOS, which is much faster. Numbers can still be misread, so compare them with the picture.
 - **A new full-text screen.** All papers are on the left with filters (to decide, included, unsure, excluded, needs PDF). The abstract and your decision are in the middle, and the PDF opens on the right. You can hide it or make it full screen. It is the same screen with DALIL or by hand.
 - **You see how far the reading is.** The bar also moves inside a paper, and shows which paper it is, for how long, and about how many minutes are left once the first one is done.

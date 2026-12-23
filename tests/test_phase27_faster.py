@@ -92,3 +92,22 @@ def test_an_older_ollama_still_answers(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with httpx.Client(transport=httpx.MockTransport(answer)) as client:
         assert screener.OllamaBackend(http_client=client).generate_json("A long paper. " * 1000 + screener.PAPER_ENDS + "Age?", _Any) == "{}"
+
+
+def test_short_names_of_papers_stay_different() -> None:
+    names = screener._short_names(["abcdef11", "abcdef12", "999999xx"])
+    assert names == {"abcdef11": "abcdef11", "abcdef12": "abcdef12", "999999xx": "999999xx"}
+    assert screener._short_names(["1" * 32, "2" * 32]) == {"111111": "1" * 32, "222222": "2" * 32}
+
+
+def test_a_quote_with_only_numbers_shows_nothing() -> None:
+    from meta_engine.core.models import ExtractionField, FieldDataType
+    from meta_engine.pipeline.extractor import validate_extracted_cell
+    from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
+
+    text = "The mean difference was 1.223, 95% CI 0.321 to 2.125."
+    doc = ParsedDocument(source_path="x", parser_name="x", pages=[ParsedPage(page_number=1, markdown=text)])
+    field = ExtractionField(project_id="p", name="Lower limit", data_type=FieldDataType.FLOAT, description="")
+    check = lambda quote: validate_extracted_cell(field, raw_value="0.321", source_quote=quote, page_number=1, parsed_doc=doc)  # noqa: E731
+    assert check(text).validation_status.value == "valid"
+    assert check("0.321 to 2.125").validation_status.value == "invalid"

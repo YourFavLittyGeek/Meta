@@ -605,7 +605,7 @@ def run(db: Database, request: Request, body: Any) -> Any:
 
 
 def confirm_screening(db: Database, request: Request, body: Any) -> Any:
-    """Record the decisions the reviewer saw and confirmed, all or nothing, then look for the PDFs."""
+    """Record the decisions the reviewer saw and confirmed, all or nothing, then look for the PDFs and, if asked, read them."""
     pid, reviewer = request.path_params["pid"], str(body.get("reviewer_id") or "")
     project = require_project(db, pid)
     codes = {c.code for c in project.criteria.exclusion}
@@ -613,6 +613,10 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
     rows = body.get("decisions")
     if not isinstance(rows, list) or not rows:
         raise ValueError("There is nothing to confirm.")
+    ahead = body.get("read") is True
+    consent = body.get("consent") is True
+    if ahead:
+        _require_ai(consent)
     with db.transaction():
         for row in rows:
             study_id, decision = str(row.get("id")), ScreeningVerdict(row.get("decision"))
@@ -626,8 +630,13 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
                 db, pid, reviewer, ScreeningStage.ABSTRACT, decision, study_id, rule_code=reason,
                 rationale="Confirmed DALIL's suggestion" if same else "Changed from DALIL's suggestion" if ai else None,
             )
+    def work(own: Database, job: Job) -> None:
+        _get_pdfs(own, job, pid)
+        if ahead and own.list_extraction_fields(pid) and not practice.is_open(own, pid):
+            _read_papers(own, job, pid, consent)
+
     try:
-        _start(db, pid, "pdfs", lambda own, job: _get_pdfs(own, job, pid))
+        _start(db, pid, "pdfs", work)
     except ValueError:
         pass  # another step is running; the page offers this one again
     return get_state(db, request, None)

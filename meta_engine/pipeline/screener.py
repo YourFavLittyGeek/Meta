@@ -70,6 +70,8 @@ logger = logging.getLogger(__name__)
 OLLAMA_ANSWER_TOKENS = 4096
 OLLAMA_MAX_CONTEXT = 65_536
 PAPER_ENDS = "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"  # up to here, all questions about a paper are the same
+# Spaces and line breaks around the values are a quarter of an answer, and a model on this computer writes slowly
+ON_ONE_LINE = 'Write the JSON on one line, with no spaces or line breaks between its parts, like {"a":[{"b":"some text","c":1}]}.'
 _OLLAMA_STAYS = 240.0  # seconds; Ollama forgets a model that was not used for 5 minutes
 _in_memory: dict[tuple[str, str], tuple[int, float]] = {}  # (address, model): the context it was loaded with, and when it was last used
 
@@ -86,7 +88,7 @@ class ScreeningCheck(BaseModel):
 
 def _checks_required(schema: dict[str, Any]) -> None:
     # Models skip what is optional. An answer without them is still accepted.
-    schema["required"] = [*schema.get("required", []), "checks", "rule_code", "evidence_quote", "rationale"]
+    schema["required"] = [*schema.get("required", []), "checks", "evidence_quote", "rationale", "rule_code"]
 
 
 class ScreeningResultItem(BaseModel):
@@ -97,9 +99,9 @@ class ScreeningResultItem(BaseModel):
     study_id: str
     checks: list[ScreeningCheck] = Field(default_factory=list)  # before the decision, so that it follows from them
     decision: ScreeningVerdict
-    rule_code: str | None = None
     evidence_quote: str | None = None
     rationale: str = ""
+    rule_code: str | None = None  # last, so that it follows from the rationale
 
 
 class ScreeningBatchPayload(BaseModel):
@@ -191,7 +193,7 @@ class OllamaBackend:
 
     def generate_json(self, prompt: str, schema: type[BaseModel]) -> str:
         json_schema = schema.model_json_schema()
-        schema_json = json.dumps(json_schema)
+        schema_json = json.dumps(json_schema, separators=(",", ":"))
         # Ollama silently cuts off text beyond its context, which would hide part of a paper. Counts high on purpose.
         needed = (len(prompt) + len(schema_json)) // 3 + OLLAMA_ANSWER_TOKENS
         if needed > OLLAMA_MAX_CONTEXT:
@@ -208,7 +210,7 @@ class OllamaBackend:
             "messages": [
                 {"role": "system", "content": "You are a systematic review assistant. Respond ONLY with valid JSON."},
                 # The schema differs for each question, so it comes last. Ollama reads again everything after the first difference.
-                {"role": "user", "content": f"{prompt}\n\nThe JSON must match this schema: {schema_json}"},
+                {"role": "user", "content": f"{prompt}\n\nThe JSON must match this schema: {schema_json}\n{ON_ONE_LINE}"},
             ],
             "format": json_schema,
             "stream": False,
@@ -378,12 +380,14 @@ def validate_batch_response(
     *,
     valid_inclusion_codes: set[str] | None = None,
     valid_exclusion_codes: set[str] | None = None,
+    names: dict[str, str] | None = None,
 ) -> BatchValidationResult:
     """Strictly validate an LLM screening batch response without discarding defects.
 
     Detects: empty/malformed/truncated JSON, missing IDs, unexpected IDs,
     duplicate IDs, invalid decision values, unknown rule codes, and missing
     required rule_code/evidence_quote on exclusions.
+    `names`: the study ID for each short name that the AI was given.
     """
     result = BatchValidationResult()
     if not raw_json or not raw_json.strip():
@@ -422,6 +426,7 @@ def validate_batch_response(
         sid = entry.get("study_id")
         if isinstance(sid, str) and sid.strip():
             sid = sid.strip()
+            entry["study_id"] = sid = (names or {}).get(sid, sid)
             counts[sid] = counts.get(sid, 0) + 1
             if sid not in expected_study_ids:
                 if sid not in result.unexpected_ids:
@@ -993,6 +998,12 @@ def get_screening_history(
 # ------------------------------------------------------------------------------
 
 
+def _short_names(ids: list[str]) -> dict[str, str]:
+    """The study ID for the shortest start of it, from 6 characters, that no other paper in this request has."""
+    length = next((n for n in range(6, 32) if len({i[:n] for i in ids}) == len(ids)), 32)
+    return {i[:length]: i for i in ids}
+
+
 def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str:
     """Construct a high-recall, 3-state screening prompt for a batch of studies."""
     pico = project.pico
@@ -1028,7 +1039,7 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         "(who and how many, dose, comparator, length, design). Never add facts that are not in the text.\n"
         "6. In `checks`, 'no' means the abstract clearly shows something else. What it does not mention is 'unclear', never 'no'. "
         "A missing outcome alone is no reason to exclude, because abstracts often leave outcomes out.\n"
-        "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria.\n"
+        "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria. `rule_code` comes after it and names the same reason.\n"
         "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n\n"
         "PAPERS TO SCREEN:\n"
         + "\n".join(papers_block)
@@ -1282,6 +1293,8 @@ def screen_abstracts(
         for batch_idx in range(total_batches):
             batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
             remaining_ids = [s.study_id for s in batch]
+            # The AI writes the ID of each paper again, and all 32 characters only cost time
+            names = _short_names([s.study_id for s in batch])
             attempt = 0
             batch_ok = False
             wrong = ""
@@ -1290,6 +1303,8 @@ def screen_abstracts(
                 sub_batch = [study_by_id[sid] for sid in remaining_ids]
                 expected_ids = set(remaining_ids)
                 prompt = build_screening_prompt(project, sub_batch) + wrong
+                for name, sid in names.items():
+                    prompt = prompt.replace(f"### STUDY_ID: {sid}\n", f"### STUDY_ID: {name}\n")
                 raw_json = _call_with_retries(
                     llm,
                     prompt,
@@ -1303,6 +1318,7 @@ def screen_abstracts(
                     expected_ids,
                     valid_inclusion_codes=inc_codes or None,
                     valid_exclusion_codes=exc_codes or None,
+                    names=names,
                 )
 
                 # After one more try, a judgement without a listed reason goes to the reviewer and is not lost

@@ -453,8 +453,8 @@ export const api = {
   autoJob: (pid: string) => request<Job>(`${project(pid)}/auto/job`),
   autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
-  autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>
-    post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions }),
+  autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[], read: boolean, consent: boolean) =>
+    post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions, read, consent }),
   autoValues: (pid: string, key: string) => request<{ fields: AutoField[]; results: string[] }>(`${project(pid)}/auto/papers/${key}`),
   autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>, checked: string[]) =>
     post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen, checked }),

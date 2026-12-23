@@ -188,6 +188,7 @@ function ScreenStep(props: StepProps) {
 
 function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
   const [changes, setChanges] = useState<Record<string, Verdict>>({})
+  const [ahead, setAhead] = useState(false)
   const changed = Object.keys(changes).length > 0
   useEffect(() => {
     onUnsaved(changed)
@@ -196,6 +197,7 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
   const open = state.records.filter((r) => r.decision === null)
   const choice = (r: StudyRecord) => changes[r.id] ?? r.ai?.decision
   const ready = open.filter(choice)
+  const mayRead = agreed && project.ai.ready && state.field_count > 0
   const count = (v: Verdict) => ready.filter((r) => choice(r) === v).length
   if (!state.records.length) return <p>The search found nothing. <a href={`#/p/${project.id}/auto/search`}>Change the search</a> and try again.</p>
   if (!open.length) {
@@ -225,10 +227,11 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
       })}
       <div className="bar">
         <button className="primary" disabled={busy || !reviewerId || !ready.length} onClick={() => void act(async () => {
-          const next = await api.autoScreening(project.id, reviewerId, ready.map((r) => ({ id: r.id, decision: choice(r)! })))
+          const next = await api.autoScreening(project.id, reviewerId, ready.map((r) => ({ id: r.id, decision: choice(r)! })), ahead && mayRead, agreed)
           setChanges({})
           return next
         })}>Confirm {ready.length} and get the PDFs</button>
+        {mayRead && <label className="confirm"><input type="checkbox" checked={ahead} onChange={(e) => setAhead(e.target.checked)} /><span>Then read them right away<span className="muted"> · No waiting later, but it skips the practice papers</span></span></label>}
         <span className="muted">{count('include')} include, {count('uncertain')} unsure, {count('exclude')} exclude</span>
       </div>
     </>
