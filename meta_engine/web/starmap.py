@@ -18,7 +18,6 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
-from meta_engine.analysis.dataset import list_standalone_reports
 from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work, reconstruct_abstract
 from meta_engine.core.db import Database
 from meta_engine.core.models import CanonicalStudy, Report, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
@@ -323,36 +322,6 @@ def add_missed(db: Database, request: Request, body: Any) -> Any:
     deduplicate_project(db, pid, auto_merge_fuzzy=False)
     raw = {r.raw_id for r in db.list_raw_records(pid) if r.run_id == run.run_id}
     return {"id": next((e.canonical_study_id for e in db.list_dedup_log(pid) if e.raw_id in raw), None)}
-
-
-def get_references(db: Database, request: Request, body: Any) -> Any:
-    """Every paper of every project once, for the table of references, with the papers that were added as a PDF only."""
-    projects = db.list_projects()
-    ids = [p.project_id for p in projects]
-    papers, records = _papers(db, ids)
-    known = {k: i for i, s in reversed(list(enumerate(records))) for k in _keys(s)}
-    rows = [{k: p[k] for k in ("id", "title", "year", "in", "pdf")} for p in papers]
-    about: list[CanonicalStudy | Report] = list(records)
-    for pid in ids:
-        for r in list_standalone_reports(db, pid):
-            keys = _keys(r)
-            i = next((known[k] for k in keys if k in known), None)
-            if i is None:
-                i = len(rows)
-                rows.append({"id": r.report_id, "title": r.title or "Untitled", "year": r.year, "in": [], "pdf": None})
-                about.append(r)
-                known.update(dict.fromkeys(keys, i))
-            stored = resolve_pdf_path(db, r) is not None
-            rows[i]["in"].append({"project": pid, "id": None, "key": r.report_id, "verdict": "added"})
-            if stored and not rows[i]["pdf"]:
-                rows[i]["pdf"] = {"project": pid, "key": r.report_id}
-    return {
-        "projects": [{"id": p.project_id, "title": p.title} for p in projects],
-        "papers": [
-            {**row, "authors": s.authors, "journal": s.journal, "doi": normalize_doi(s.doi), "pmid": normalize_pmid(s.pmid)}
-            for row, s in zip(rows, about, strict=True)
-        ],
-    }
 
 
 def add_pdf(db: Database, request: Request, body: bytes) -> Any:

@@ -25,7 +25,7 @@ const saved = () => {
   }
 }
 
-/** On every page. Starts open on the start page and as icons inside a project, until someone chooses. */
+/** On every page. Starts open on the start page and as icons inside a project and beside the libraries, until someone chooses. */
 export function Sidebar({ area, inProject, onNew }: { area: string; inProject: boolean; onNew: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
   const [choice, setChoice] = useState(saved)

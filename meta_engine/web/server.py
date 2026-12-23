@@ -64,7 +64,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, export, keywords, known, licences, local_ai, planner, practice, preferences, setup, starmap, today,
+    analysis, appraisal, assistant, autopilot, citations, dropbox, export, keywords, known, libraries, licences, local_ai, planner, practice, preferences, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -586,7 +586,14 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/library/citations", starmap.find_citations, "POST"),
             route("/api/library/paper", starmap.get_paper),
             route("/api/library/add", starmap.add_missed, "POST"),
-            route("/api/references", starmap.get_references),
+            route("/api/references", libraries.get_references),
+            route("/api/references/paper", libraries.get_paper),
+            route("/api/references/paper", libraries.save_paper, "POST"),
+            route("/api/references/cite", libraries.cite, "POST"),
+            route("/api/references/export/{format}", libraries.get_file),
+            route("/api/libraries", libraries.change_library, "POST"),
+            route("/api/libraries/papers", libraries.change_papers, "POST"),
+            route("/api/libraries/import", libraries.import_file, "POST", "application/octet-stream"),
             route("/api/references/pdf", starmap.add_pdf, "POST", "application/pdf"),
             route(p, get_project),
             route(p + "/chat", planner.get),

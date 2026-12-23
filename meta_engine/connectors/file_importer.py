@@ -423,6 +423,24 @@ def _detect_method(filename: str) -> SearchMethod:
     )
 
 
+def read_records(path: Path, method: SearchMethod, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """The records of an export file, without saving anything."""
+    ids: dict[str, Any] = {"run_id": run_id, "project_id": project_id, "source_db": source_db}
+    if method == SearchMethod.RIS:
+        text = _read_text(path)
+        # Some programs write a heading before the first record
+        if not (m := re.search(r"^TY  - ", text, re.M)):
+            raise ValueError("Unsupported import format: this file has no RIS records.")
+        return parse_ris(text[m.start():], **ids)
+    if method == SearchMethod.NBIB:
+        return parse_nbib(_read_text(path), **ids)
+    if method == SearchMethod.BIB:
+        return parse_bibtex(_read_text(path), **ids)
+    if method == SearchMethod.ENDNOTE:
+        return parse_endnote_xml(path.read_bytes(), **ids) if path.suffix.lower() == ".xml" else parse_enw(_read_text(path), **ids)
+    return parse_dataframe(pd.read_csv(path, dtype=str) if method == SearchMethod.CSV else pd.read_excel(path, dtype=str), **ids)
+
+
 def import_records_from_path(
     db: Database,
     project_id: str,
@@ -445,29 +463,7 @@ def import_records_from_path(
         raw_hit_count=0,
     )
 
-    if method == SearchMethod.RIS:
-        text = _read_text(path)
-        # Some programs write a heading before the first record
-        if not (m := re.search(r"^TY  - ", text, re.M)):
-            raise ValueError("Unsupported import format: this file has no RIS records.")
-        text = text[m.start():]
-        records = parse_ris(text, run_id=run.run_id, project_id=project_id, source_db=source)
-    elif method == SearchMethod.NBIB:
-        text = _read_text(path)
-        records = parse_nbib(text, run_id=run.run_id, project_id=project_id, source_db=source)
-    elif method == SearchMethod.BIB:
-        records = parse_bibtex(_read_text(path), run_id=run.run_id, project_id=project_id, source_db=source)
-    elif method == SearchMethod.ENDNOTE and path.suffix.lower() == ".xml":
-        records = parse_endnote_xml(path.read_bytes(), run_id=run.run_id, project_id=project_id, source_db=source)
-    elif method == SearchMethod.ENDNOTE:
-        records = parse_enw(_read_text(path), run_id=run.run_id, project_id=project_id, source_db=source)
-    elif method == SearchMethod.CSV:
-        df = pd.read_csv(path, dtype=str)
-        records = parse_dataframe(df, run_id=run.run_id, project_id=project_id, source_db=source)
-    else:  # XLSX
-        df = pd.read_excel(path, dtype=str)
-        records = parse_dataframe(df, run_id=run.run_id, project_id=project_id, source_db=source)
-
+    records = read_records(path, method, run_id=run.run_id, project_id=project_id, source_db=source)
     run = run.model_copy(update={"raw_hit_count": len(records)})
     db.create_search_run(run)
     db.insert_raw_records(records)

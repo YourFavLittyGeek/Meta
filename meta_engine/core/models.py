@@ -48,6 +48,7 @@ class SearchMethod(str, Enum):
     BIB = "bib"
     ENDNOTE = "endnote"
     CITATIONS = "citations"  # one paper that many of the others cite
+    COPY = "copy"  # copied from another library in DALIL
 
 
 class StudyStatus(str, Enum):

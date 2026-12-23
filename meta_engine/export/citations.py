@@ -34,6 +34,7 @@ class Citation:
 
 # Editors and keywords are lists, joined with "; "
 DETAILS = ("volume", "number", "pages", "kind", "editors", "publisher", "place", "issn", "isbn", "keywords", "notes")
+NO_DETAILS = dict.fromkeys(DETAILS, "")
 
 # Kind of publication: its name in RIS, BibTeX, EndNote (name and number) and in the table
 KINDS = {

@@ -8,6 +8,15 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **Libraries.** Every project has its own library with the name of the project. You can also make libraries of your own: rename them, duplicate them, delete them, and copy or move papers between them. Papers of a project can be copied but not taken out, because PRISMA counts them.
+- **Import into a library** from Zotero, EndNote, Mendeley or Excel (RIS, BibTeX, EndNote, CSV, XLSX), without starting a project. Copy the papers into a project when you want to screen them.
+- **Tags and notes** on any paper. They never change a decision.
+- **References ready to paste** in Vancouver or APA style, for one paper or many. Check them before you submit, because they are only as complete as the record.
+- **Easier to read.** Larger text, clearer greys and borders, a softer dark background, and full titles in the lists.
+- **Imports and exports keep more:** the kind of publication (such as book chapter or thesis), editors, publisher, place, ISBN, ISSN, keywords and notes.
+
+**New in 1.7**
+
 - **The AI on your computer reads a paper once, not again for every question.** After the first question about a paper, the next ones start much sooner. The list of references is left out, because its numbers belong to other papers.
 - **Scanned pages on a Mac** are read with the text reader of macOS, which is much faster. Numbers can still be misread, so compare them with the picture.
 - **A new full-text screen.** All papers are on the left with filters (to decide, included, unsure, excluded, needs PDF). The abstract and your decision are in the middle, and the PDF opens on the right. You can hide it or make it full screen. It is the same screen with DALIL or by hand.

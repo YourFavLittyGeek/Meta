@@ -355,8 +355,11 @@ export interface Reference {
   /** `id` is empty for a paper that was added as a PDF, without a search */
   in: { project: string; id: string | null; key?: string; verdict: 'include' | 'screened' | 'open' | 'exclude' | 'added' }[]
   pdf: { project: string; key: string } | null
+  libraries: string[]; tags: string[]; note: string
 }
-export interface References { projects: { id: string; title: string }[]; papers: Reference[] }
+export interface References { projects: { id: string; title: string }[]; libraries: { id: string; name: string }[]; papers: Reference[] }
+export type CiteStyle = 'vancouver' | 'apa'
+export interface ReferenceText { abstract: string | null; keywords: Keywords; details: Record<string, string>; references: Record<CiteStyle, string> }
 
 export interface StarText { abstract: string | null; authors: string; journal: string | null; doi: string | null; pmid: string | null; keywords: Keywords }
 
@@ -468,6 +471,14 @@ export const api = {
   star: (which: Record<string, string>) => request<StarText>(`/api/library/paper?${new URLSearchParams(which)}`),
   addMissed: (pid: string, work: string) => post<{ id: string | null }>('/api/library/add', { project: pid, work }),
   references: () => request<References>('/api/references'),
+  reference: (id: string) => request<ReferenceText>(`/api/references/paper?${new URLSearchParams({ id })}`),
+  saveReference: (ids: string[], change: { note: string } | { tag: string; on: boolean }) => post<object>('/api/references/paper', { ids, ...change }),
+  cite: (ids: string[], style: CiteStyle) => post<{ text: string }>('/api/references/cite', { ids, style }),
+  referencesFile: (format: string, which: Record<string, string>) => `/api/references/export/${format}?${new URLSearchParams(which)}`,
+  changeLibrary: (body: { action: 'create' | 'rename' | 'duplicate' | 'delete'; id?: string; name?: string; project?: boolean }) => post<{ id: string }>('/api/libraries', body),
+  filePapers: (body: { action: 'copy' | 'move' | 'remove' | 'delete'; ids: string[]; from?: string; to?: string; to_project?: boolean }) => post<{ added: number; already: number }>('/api/libraries/papers', body),
+  importToLibrary: (library: string, file: File) =>
+    request<{ added: number; already: number }>(`/api/libraries/import?${new URLSearchParams({ library, name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   keepPdf: (pid: string, id: string, file: File) =>
     request<{ key: string }>(`/api/references/pdf?${new URLSearchParams({ project: pid, id })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
   missed: (pid: string) => request<{ count: number }>(`${project(pid)}/missed`),

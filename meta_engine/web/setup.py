@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -220,24 +221,29 @@ def run_search(db: Database, request: Request, body: Any) -> Any:
     return get_search(db, request, None)
 
 
-def import_file(db: Database, request: Request, body: bytes) -> Any:
-    project = require_project(db, request.path_params["pid"])
-    name = Path(request.query_params.get("name", "").replace("\\", "/")).name
-    source = SourceDB(request.query_params.get("source"))
+def read_upload(name: str, body: bytes, read: Callable[[Path], list[Any]]) -> list[Any]:
+    """Read an uploaded reference file with `read`, and say in plain words what is wrong with it."""
+    name = Path(name.replace("\\", "/")).name
     if Path(name).suffix.lower() not in (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw", ".csv", ".xlsx"):
         raise ValueError("Choose a RIS, BibTeX, EndNote, NBIB, CSV or Excel file.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / name
         path.write_bytes(body)
         try:
-            with db.transaction():  # a file without records must not be logged as a search
-                _, records = import_records_from_path(db, project.project_id, path, source)
-                if not records:
-                    raise ValueError("No records were found in this file.")
+            if not (records := read(path)):
+                raise ValueError("No records were found in this file.")
+            return records
         except ValueError:
             raise
         except Exception as exc:  # the readers raise many unrelated types on damaged files
             raise ValueError(f"This file could not be read: {exc}") from exc
+
+
+def import_file(db: Database, request: Request, body: bytes) -> Any:
+    project = require_project(db, request.path_params["pid"])
+    source = SourceDB(request.query_params.get("source"))
+    with db.transaction():  # a file without records must not be logged as a search
+        read_upload(request.query_params.get("name", ""), body, lambda path: import_records_from_path(db, project.project_id, path, source)[1])
     deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
     return get_search(db, request, None)
 

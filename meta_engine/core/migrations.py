@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 from uuid import uuid4
 
-LATEST_SCHEMA_VERSION = 1
+LATEST_SCHEMA_VERSION = 2
 
 
 class MigrationError(RuntimeError):
@@ -780,8 +780,49 @@ def _apply_v1_provenance_foundation(conn: sqlite3.Connection) -> None:
             )
 
 
+def _apply_v2_libraries(conn: sqlite3.Connection) -> None:
+    """The user's own libraries, tags and notes. They only add to what exists and never touch a project."""
+    for sql in (
+        "CREATE TABLE IF NOT EXISTS libraries (library_id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL)",
+        # A copy of what describes the paper, so it stays in a library whatever happens in the projects
+        """
+        CREATE TABLE IF NOT EXISTS saved_papers (
+            paper_id TEXT PRIMARY KEY,
+            doi TEXT,
+            pmid TEXT,
+            title TEXT NOT NULL DEFAULT '',
+            abstract TEXT,
+            authors_json TEXT NOT NULL DEFAULT '[]',
+            year INTEGER,
+            journal TEXT,
+            details_json TEXT NOT NULL DEFAULT '{}',
+            note TEXT NOT NULL DEFAULT '',
+            source_id TEXT,
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS library_papers (
+            library_id TEXT NOT NULL REFERENCES libraries(library_id) ON DELETE CASCADE,
+            paper_id TEXT NOT NULL REFERENCES saved_papers(paper_id) ON DELETE CASCADE,
+            PRIMARY KEY (library_id, paper_id)
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_library_papers_paper ON library_papers(paper_id)",
+        """
+        CREATE TABLE IF NOT EXISTS paper_tags (
+            paper_id TEXT NOT NULL REFERENCES saved_papers(paper_id) ON DELETE CASCADE,
+            tag TEXT NOT NULL COLLATE NOCASE,
+            PRIMARY KEY (paper_id, tag)
+        )
+        """,
+    ):
+        conn.execute(sql)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="phase1_provenance_foundation", apply=_apply_v1_provenance_foundation),
+    Migration(version=2, name="libraries", apply=_apply_v2_libraries),
 )
 
 

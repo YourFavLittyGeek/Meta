@@ -10,7 +10,7 @@ from starlette.responses import Response
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import ScreeningEvent, ScreeningStage, ScreeningVerdict
-from meta_engine.export.citations import DETAILS, FORMATS, WRITERS, Citation, details
+from meta_engine.export.citations import FORMATS, NO_DETAILS, WRITERS, Citation, details
 from meta_engine.pipeline.fulltext import list_fulltext_items
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web.common import require_project
@@ -47,6 +47,24 @@ def _choose(db: Database, pid: str) -> dict[str, list[tuple[Any, str, str]]]:
     return {"final": final, "screened": passed, "all": list(everything.values())}
 
 
+def study_details(db: Database, pid: str) -> dict[str, dict[str, str]]:
+    """Volume, pages, kind and the rest of every study of a project."""
+    raw = {r.raw_id: r.raw_payload for r in db.list_raw_records(pid)}
+    found: dict[str, dict[str, str]] = {}
+    for link in db.list_dedup_log(pid):  # the same study may come from several databases, and one of them knows the pages
+        known = found.setdefault(link.canonical_study_id, {})
+        for key, value in details(raw.get(link.raw_id) or {}).items():
+            if value and (key not in known or (key == "kind" and known[key] == "manuscript")):  # a preprint that was published since
+                known[key] = value
+    return found
+
+
+def file_response(name: str, rows: list[Citation], title: str) -> Response:
+    ending, kind = FORMATS[name]
+    title = re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-")[:80] or "papers"
+    return Response(WRITERS[name](rows), media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{title}.{ending}"'})
+
+
 def get_counts(db: Database, request: Request, body: Any) -> Any:
     return {name: len(rows) for name, rows in _choose(db, request.path_params["pid"]).items()}
 
@@ -56,15 +74,6 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
     if name not in WRITERS or chosen not in ("final", "screened", "all"):
         raise ValueError("Request refused.")
     project = require_project(db, pid)
-    raw = {r.raw_id: r.raw_payload for r in db.list_raw_records(pid)}
-    found: dict[str, dict[str, str]] = {}
-    for link in db.list_dedup_log(pid):  # the same study may come from several databases, and one of them knows the pages
-        for key, value in details(raw.get(link.raw_id) or {}).items():
-            known = found.setdefault(link.canonical_study_id, {})
-            if value and (key not in known or (key == "kind" and known[key] == "manuscript")):  # a preprint that was published since
-                known[key] = value
-    empty = dict.fromkeys(DETAILS, "")
-    rows = [Citation(s, empty | found.get(s.study_id, {}), decision, reason) for s, decision, reason in _choose(db, pid)[chosen]]
-    ending, kind = FORMATS[name]
-    title = re.sub(r"[^A-Za-z0-9]+", "-", project.title).strip("-")[:60] or "studies"
-    return Response(WRITERS[name](rows), media_type=f"{kind}; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{title}-{chosen}.{ending}"'})
+    found = study_details(db, pid)
+    rows = [Citation(s, NO_DETAILS | found.get(s.study_id, {}), decision, reason) for s, decision, reason in _choose(db, pid)[chosen]]
+    return file_response(name, rows, f"{project.title[:60] or 'studies'} {chosen}")
