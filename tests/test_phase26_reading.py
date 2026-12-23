@@ -1,15 +1,20 @@
 """Reading must never look frozen: small progress answers, and Stop also works while the AI is answering."""
 
+import json
+import os
 import socket
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 from pydantic import BaseModel
 from starlette.testclient import TestClient
 
 from meta_engine.core.config import Settings
+from meta_engine.pipeline import screener
 from meta_engine.pipeline.screener import OllamaBackend
 from meta_engine.web import autopilot
 from meta_engine.web.server import create_app
@@ -107,3 +112,30 @@ def test_stop_does_not_wait_for_a_scanned_page() -> None:
     with pytest.raises(autopilot.Stopped):
         job.during(lambda: time.sleep(20))
     assert time.monotonic() - began < 3
+
+
+def test_the_ai_on_this_computer_reads_a_paper_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ollama goes on from the text it knows, but only up to the first difference, and only while the context stays the same."""
+    class One(BaseModel):
+        age: str
+
+    class Two(BaseModel):
+        women: str
+
+    monkeypatch.setattr(screener, "_in_memory", {})
+    sent: list[dict[str, Any]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    paper = "A long paper. " * 4000
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        ai = screener.OllamaBackend(http_client=client)
+        ai.generate_json(paper + "Age?", One)
+        ai.generate_json("Only one page. Women?", Two)
+        ai.generate_json(paper + "Women?", Two)
+    texts = ["".join(m["content"] for m in body["messages"]) for body in sent]
+    assert len(os.path.commonprefix([texts[0], texts[2]])) > len(paper)
+    assert '"women"' in texts[2]
+    assert len({body["options"]["num_ctx"] for body in sent}) == 1

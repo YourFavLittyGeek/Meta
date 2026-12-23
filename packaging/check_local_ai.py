@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -13,6 +14,10 @@ MODEL = sys.argv[1] if len(sys.argv) > 1 else "qwen3.5:0.8b"
 class Answer(BaseModel):
     events: int
     total: int
+
+
+class Other(BaseModel):
+    women: int
 
 
 def main() -> None:
@@ -28,6 +33,15 @@ def main() -> None:
     with OllamaBackend(model=MODEL) as model:
         text = model.generate_json("Hypertension was present in 97 of 410 adults. Give the events and the total.", Answer)
     print("answer:", Answer.model_validate_json(text))
+    paper = "".join(f"On day {n}, {n * 7 % 90} people came to visit {n % 9} and {n * 3 % 40} of them were women.\n" for n in range(250))
+    with OllamaBackend(model=MODEL) as model:
+        model.generate_json("Hello", Answer)  # so that loading is not counted
+        seconds = []
+        for question, schema in (("How many events and how many in total?", Answer), ("How many women?", Other)):
+            began = time.monotonic()
+            model.generate_json(f"{paper}\n{question}", schema)
+            seconds.append(round(time.monotonic() - began, 1))
+    print("a long text, first and second question, seconds:", seconds)
     local_ai.stop_program()
     assert local_ai._models() is None, "Ollama is still running"
 

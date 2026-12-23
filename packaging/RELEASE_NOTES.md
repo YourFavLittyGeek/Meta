@@ -8,6 +8,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **The AI on your computer reads a paper once, not again for every question.** After the first question about a paper, the next ones start much sooner.
 - **A new full-text screen.** All papers are on the left with filters (to decide, included, unsure, excluded, needs PDF). The abstract and your decision are in the middle, and the PDF opens on the right. You can hide it or make it full screen. It is the same screen with DALIL or by hand.
 - **You see how far the reading is.** The bar also moves inside a paper, and shows which paper it is, for how long, and about how many minutes are left once the first one is done.
 - **Stop works at once**, also while the AI is still answering. Before, a single long paper could look frozen for minutes.

@@ -66,6 +66,8 @@ class PermanentLLMError(RuntimeError):
 
 OLLAMA_ANSWER_TOKENS = 4096
 OLLAMA_MAX_CONTEXT = 65_536
+_OLLAMA_STAYS = 240.0  # seconds; Ollama forgets a model that was not used for 5 minutes
+_in_memory: dict[tuple[str, str], tuple[int, float]] = {}  # (address, model): the context it was loaded with, and when it was last used
 
 
 class ScreeningCheck(BaseModel):
@@ -189,20 +191,19 @@ class OllamaBackend:
         needed = (len(prompt) + len(schema_json)) // 3 + OLLAMA_ANSWER_TOKENS
         if needed > OLLAMA_MAX_CONTEXT:
             raise PermanentLLMError("This text is too long for the AI model on this computer.")
-        context = 8192
+        # Another context makes Ollama load the model again and forget the paper it has just read
+        context, used = _in_memory.get((self.base_url, self.model), (0, 0.0))
+        if time.monotonic() - used > _OLLAMA_STAYS:
+            context = 0
+        context = max(context, 8192)
         while context < needed:
             context *= 2
         payload = {
             "model": self.model,
             "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a systematic review screening assistant. "
-                        f"Respond ONLY with valid JSON matching this schema: {schema_json}"
-                    ),
-                },
-                {"role": "user", "content": prompt},
+                {"role": "system", "content": "You are a systematic review assistant. Respond ONLY with valid JSON."},
+                # The schema differs for each question, so it comes last. Ollama reads again everything after the first difference.
+                {"role": "user", "content": f"{prompt}\n\nThe JSON must match this schema: {schema_json}"},
             ],
             "format": json_schema,
             "stream": False,
@@ -212,6 +213,7 @@ class OllamaBackend:
         resp = self.client.post(f"{self.base_url}/api/chat", json=payload, extensions={"trace": self._trace})
         resp.raise_for_status()
         data = resp.json()
+        _in_memory[self.base_url, self.model] = (context, time.monotonic())
         return str((data.get("message") or {}).get("content") or "")
 
     def _trace(self, event: str, info: dict[str, Any]) -> None:
