@@ -8,7 +8,9 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
-- **The AI on your computer reads a paper once, not again for every question.** After the first question about a paper, the next ones start much sooner.
+- **The AI on your computer reads a paper once, not again for every question.** After the first question about a paper, the next ones start much sooner. The list of references is left out, because its numbers belong to other papers.
+- **Scanned pages on a Mac** are read with the text reader of macOS, which is much faster. Numbers can still be misread, so compare them with the picture.
+- **Qwen 3.5 for Apple chips** is a new choice in Settings for Macs with 24 GB of memory or more. It is new and may be faster. If it is not, go back to the other one.
 - **A new full-text screen.** All papers are on the left with filters (to decide, included, unsure, excluded, needs PDF). The abstract and your decision are in the middle, and the PDF opens on the right. You can hide it or make it full screen. It is the same screen with DALIL or by hand.
 - **You see how far the reading is.** The bar also moves inside a paper, and shows which paper it is, for how long, and about how many minutes are left once the first one is done.
 - **Stop works at once**, also while the AI is still answering. Before, a single long paper could look frozen for minutes.

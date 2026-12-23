@@ -545,6 +545,35 @@ def _best_parts(doc: ParsedDocument, fields: list[ExtractionField]) -> ParsedDoc
     return doc.model_copy(update={"pages": pages})
 
 
+_REFERENCES = re.compile(r"^[^\w\n]{0,4}(?:\d{1,2}\.? )?(?:references|bibliography|literature cited)[^\w\n]{0,4}$", re.IGNORECASE | re.MULTILINE)
+_A_REFERENCE = re.compile(r"\b(?:19|20)\d\d\b.*?\b(?:19|20)\d\d\b", re.DOTALL)
+_AFTER_REFERENCES = re.compile(r"^[^\w\n]{0,4}(?:A(?:ppendix|PPENDIX)|S(?:upplement|UPPLEMENT|upporting [Ii]nformation)|(?:Figure|FIGURE|Table|TABLE)[sS]?\b|Fig\.)", re.MULTILINE)  # with a capital: a long title can go on in a new line with such a word
+
+
+def _without_references(doc: ParsedDocument) -> ParsedDocument:
+    """The paper without its list of references: about a sixth of the text, and its numbers belong to other papers.
+
+    Only what stands after the heading goes, up to an appendix, table or figure. Tables stay. When in doubt nothing is cut.
+    """
+    total, before, start = sum(len(p.markdown) for p in doc.pages), 0, None
+    for i, p in enumerate(doc.pages):
+        for m in _REFERENCES.finditer(p.markdown):
+            following = p.markdown[m.end():] + "\n" + (doc.pages[i + 1].markdown if i + 1 < len(doc.pages) else "")
+            if before + m.start() > 0.4 * total and _A_REFERENCE.search(following[:900]):
+                start = (i, m.start(), m.end())
+        before += len(p.markdown)
+    if start is None:
+        return doc
+    pages, cutting = list(doc.pages[: start[0]]), True
+    for i in range(start[0], len(doc.pages)):
+        page = doc.pages[i]
+        head, rest = (page.markdown[: start[1]], page.markdown[start[2]:]) if i == start[0] else ("", page.markdown)
+        if cutting and (end := _AFTER_REFERENCES.search(rest)):
+            cutting, rest = False, rest[end.start():]
+        pages.append(page.model_copy(update={"markdown": head + ("" if cutting else rest)}))
+    return doc.model_copy(update={"pages": pages})
+
+
 def ask_for_fields(
     llm: ScreeningBackend, project: Project, doc: ParsedDocument, fields: list[ExtractionField], *, focus: str | None = None
 ) -> dict[str, GroundedFieldValue]:
@@ -553,6 +582,7 @@ def ask_for_fields(
     A small AI overlooks numbers in a long paper. What it did not find is asked again with only the parts that fit.
     For the value of one group it starts with those parts: in the whole paper it often takes the number of all the people.
     """
+    doc = _without_references(doc)
     if len(doc.full_markdown()) <= 1.5 * _CLOSE_LOOK_CHARS:
         return _ask(llm, project, doc, fields, focus)
 

@@ -1,4 +1,5 @@
-"""Reads scanned pages on this computer with RapidOCR (Apache licence, models included). Nothing is sent out.
+"""Reads scanned pages on this computer: with the text reader of macOS on a Mac, else with RapidOCR (Apache licence,
+models included). Nothing is sent out.
 
 It takes seconds for each page, so it only runs as part of background work. The text is saved beside the PDF, and
 the normal PDF reader picks it up from there. Pages read this way stay marked as scans, because letters and
@@ -8,14 +9,18 @@ numbers can be misread.
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import logging
 import os
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable
 
 from meta_engine.pipeline.pdf_parser import OCRAdapter
 
+logger = logging.getLogger(__name__)
 _DOTS_PER_INCH = 220
 _engine: Any = None
 _lock = threading.Lock()  # one page at a time: two would fight over the processor
@@ -106,12 +111,45 @@ def _in_order(lines: list[tuple[float, float, float, float, str]], width: float)
     return "\n".join(out)
 
 
+def _apple(image: Any) -> list[tuple[float, float, float, float, str]]:
+    """The text reader of macOS. It uses the parts of the chip made for this, so it is much faster."""
+    import objc
+    import Vision
+
+    picture = io.BytesIO()
+    image.save(picture, "PNG")
+    with objc.autorelease_pool():
+        request = Vision.VNRecognizeTextRequest.alloc().init()
+        request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
+        request.setUsesLanguageCorrection_(False)  # it would turn numbers and abbreviations into words
+        done, error = Vision.VNImageRequestHandler.alloc().initWithData_options_(picture.getvalue(), None).performRequests_error_([request], None)
+        if not done:
+            raise RuntimeError(str(error))
+        lines = []
+        for found in request.results() or []:
+            box, text = found.boundingBox(), str(found.topCandidates_(1)[0].string()).strip()
+            if text:  # its boxes go from 0 to 1, and from the bottom up
+                x, y, w, h = box.origin.x, box.origin.y, box.size.width, box.size.height
+                lines.append((x * image.width, (1 - y - h) * image.height, (x + w) * image.width, (1 - y) * image.height, text))
+    return lines
+
+
 def _read(pdf: Path, page_number: int) -> str:
     global _engine
     import numpy as np
     import pypdfium2
 
     with _lock:
+        if sys.platform == "darwin":
+            document = pypdfium2.PdfDocument(str(pdf))
+            try:
+                picture = document[page_number - 1].render(scale=_DOTS_PER_INCH / 72).to_pil()
+            finally:
+                document.close()
+            try:
+                return _in_order(_apple(picture), picture.width)
+            except Exception as exc:  # an old macOS, for example: the other reader works everywhere
+                logger.warning("The text reader of macOS failed: %s", exc)
         if _engine is None:
             from rapidocr import RapidOCR
 

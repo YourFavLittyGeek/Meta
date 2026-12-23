@@ -25,6 +25,7 @@ dependencies = [
     "rapidocr>=3.10",
     "onnxruntime>=1.23",
     "pypdf>=5.0",
+    "pyobjc-framework-Vision>=11; sys_platform == 'darwin'",
     "fonttools>=4.50",
     "starlette",
     "streamlit",

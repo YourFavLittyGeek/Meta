@@ -24,7 +24,8 @@ jobs:
         with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.lock.txt }
       - run: pip install -r requirements.lock.txt && pip install --no-deps -e .
         shell: bash
-      - run: pytest -q
+      - run: pytest -q -rP -k "macos_reads" && pytest -q
+        shell: bash
         env: { PYTHONUTF8: "1" }
 
   local-ai:
@@ -42,6 +43,11 @@ jobs:
       - run: python packaging/check_network.py
         shell: bash
       - run: python packaging/check_local_ai.py
+      - name: The same model made for Apple chips (these test Macs have no full graphics chip, so it may fail)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python packaging/check_local_ai.py qwen3.5:0.8b-mlx
 
   build:
     strategy:

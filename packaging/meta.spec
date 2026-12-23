@@ -14,7 +14,7 @@ a = Analysis(
     ["launch.py"],
     pathex=[".."],
     datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), (str(licences), "meta_engine/web"), *copy_metadata("meta-engine"), *collect_data_files("rapidocr")],
-    hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), *collect_submodules("rapidocr"), "google.genai"],
+    hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), *collect_submodules("rapidocr"), "google.genai", *(["Vision", "objc"] if sys.platform == "darwin" else [])],
     excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
 )
 exe = EXE(

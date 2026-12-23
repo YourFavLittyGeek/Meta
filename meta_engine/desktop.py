@@ -91,7 +91,7 @@ def _reads_scans(folder: Path) -> bool:
     """For the build check: the packed app can read a picture, and the table reader is there too."""
     from PIL import Image, ImageDraw, ImageFont
 
-    from meta_engine.pipeline.ocr import read_scans, saved_pages
+    from meta_engine.pipeline.ocr import _apple, read_scans, saved_pages
     from meta_engine.pipeline.tables import tables_by_page
 
     page = Image.new("RGB", (1240, 1754), "white")
@@ -100,6 +100,8 @@ def _reads_scans(folder: Path) -> bool:
     page.save(scan, resolution=150)
     read_scans(scan, [1])
     tables_by_page(scan, [1])
+    if sys.platform == "darwin" and "27 of 128" not in " ".join(line[4] for line in _apple(page)):
+        return False  # reading would still work, but slowly
     return "27 of 128" in saved_pages(scan).get(1, "")
 
 
