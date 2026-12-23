@@ -836,6 +836,38 @@ def _apply_v2_document_intelligence(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_source_docs_unique_ver ON source_documents(project_id, COALESCE(report_id, ''), format, document_version)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_canonical_docs_source ON canonical_documents(source_document_id)")
 
+    for event in ("INSERT", "UPDATE"):
+        conn.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS trg_source_documents_project_check_{event[:3].lower()}
+            BEFORE {event} ON source_documents
+            BEGIN
+                SELECT CASE
+                    WHEN NEW.report_id IS NOT NULL AND (SELECT project_id FROM reports WHERE report_id = NEW.report_id) != NEW.project_id
+                    THEN RAISE(ABORT, 'Cross-project violation: report does not belong to project')
+                    WHEN NEW.parent_source_id IS NOT NULL AND (SELECT project_id FROM source_documents WHERE source_document_id = NEW.parent_source_id) != NEW.project_id
+                    THEN RAISE(ABORT, 'Cross-project violation: parent source does not belong to project')
+                END;
+            END
+            """
+        )
+
+    for event in ("INSERT", "UPDATE"):
+        conn.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS trg_canonical_documents_project_check_{event[:3].lower()}
+            BEFORE {event} ON canonical_documents
+            BEGIN
+                SELECT CASE
+                    WHEN (SELECT project_id FROM source_documents WHERE source_document_id = NEW.source_document_id) != NEW.project_id
+                    THEN RAISE(ABORT, 'Cross-project violation: source document does not belong to project')
+                    WHEN NEW.extraction_run_id IS NOT NULL AND (SELECT project_id FROM extraction_runs WHERE extraction_run_id = NEW.extraction_run_id) != NEW.project_id
+                    THEN RAISE(ABORT, 'Cross-project violation: extraction run does not belong to project')
+                END;
+            END
+            """
+        )
+
     _add_column_if_missing(conn, "extraction_runs", "source_document_id", "TEXT")
     _add_column_if_missing(conn, "extraction_runs", "parser_config_json", "TEXT")
     _add_column_if_missing(conn, "extraction_runs", "warnings_json", "TEXT")

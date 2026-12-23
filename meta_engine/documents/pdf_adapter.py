@@ -62,9 +62,11 @@ def pdf_to_canonical(
             page_number=pno,
             source_text=md[:500] if md else None,
         )
+        # The page anchor quotes the page text, so it must not vouch for a separately reconstructed table
+        table_anchor = anchor.model_copy(update={"source_text": None})
         blocks = [SectionBlock(block_type="paragraph", text=md, anchor=anchor)] if md else []
         for idx, tbl in enumerate(getattr(page, "tables", []) or [], start=1):
-            blocks.append(SectionBlock(block_type="table_ref", text=str(tbl), ref_id=f"page-{pno}-table-{idx}", anchor=anchor))
+            blocks.append(SectionBlock(block_type="table_ref", text=str(tbl), ref_id=f"page-{pno}-table-{idx}", anchor=table_anchor))
         sections.append(SectionNode(section_id=f"page-{pno}", title=f"Page {pno}", level=1, blocks=blocks, anchor=anchor))
 
     parse_status = ParseStatus.FAILED if (not sections and errors) else (ParseStatus.PARTIAL if is_partial else ParseStatus.SUCCESS)

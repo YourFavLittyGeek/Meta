@@ -15,9 +15,10 @@ Security & transaction contract:
     the confined storage root and re-verifies SHA-256 & byte size.
   * If corrupted (wrong hash/size or non-regular file): fails explicitly with
     `SourceIntegrityError` (never silently overwrites corrupted evidence or returns success).
-- Caller-owned transactions: `register_source_document()` NEVER calls `conn.commit()` or
-  bare `conn.rollback()`. It uses a unique SQLite `SAVEPOINT` so caller-owned pending work
-  is never prematurely committed or discarded on failure.
+- Caller-owned transactions: `register_source_document()` never commits. It uses a unique SQLite
+  `SAVEPOINT` so caller-owned pending work is never prematurely committed or discarded on failure.
+  Releasing an OUTERMOST savepoint commits in SQLite, so `begin_if_idle()` opens a transaction
+  first when the caller has none. Only such a self-opened, still empty one is ever rolled back.
 """
 
 from __future__ import annotations
@@ -58,6 +59,17 @@ class SourceIntegrityError(ValueError):
 
 def compute_sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def begin_if_idle(conn: sqlite3.Connection) -> bool:
+    """Open a write transaction for the caller to commit, unless one is already open.
+
+    IMMEDIATE (as in `Database.transaction()`) so version numbers and files of two writers cannot interleave.
+    """
+    if conn.in_transaction:
+        return False
+    conn.execute("BEGIN IMMEDIATE")
+    return True
 
 
 def storage_root_for(db_path: Path) -> Path:
@@ -315,13 +327,43 @@ def register_source_document(
 ) -> SourceDocument:
     """Persist immutable raw bytes and register in `source_documents` using a caller-owned transaction.
 
-    Uses a SQLite SAVEPOINT — NEVER calls `conn.commit()` or bare `conn.rollback()`.
+    Never commits: the caller does, even if no transaction was open before (see `begin_if_idle`).
     Verifies duplicate records' underlying files (restoring safely if missing, failing if corrupted).
+    The same bytes are the same record only for the same project, report, format and parent.
     """
     validate_storage_identifier(project_id, "project_id")
     if report_id is not None:
         validate_storage_identifier(report_id, "report_id")
 
+    opened = begin_if_idle(conn)
+    try:
+        return _register_in_transaction(
+            conn, db_path, project_id=project_id, report_id=report_id, content=content, fmt=fmt, mime_type=mime_type,
+            acquisition_method=acquisition_method, source_url=source_url, licence=licence, licence_version=licence_version,
+            source_version=source_version, parent_source_id=parent_source_id,
+        )
+    except Exception:
+        if opened and conn.in_transaction:
+            conn.rollback()
+        raise
+
+
+def _register_in_transaction(
+    conn: sqlite3.Connection,
+    db_path: Path,
+    *,
+    project_id: str,
+    report_id: str | None,
+    content: bytes,
+    fmt: DocumentFormat,
+    mime_type: str,
+    acquisition_method: str,
+    source_url: str | None,
+    licence: str | None,
+    licence_version: str | None,
+    source_version: str,
+    parent_source_id: str | None,
+) -> SourceDocument:
     sha = compute_sha256(content)
     existing = conn.execute(
         """
@@ -329,10 +371,12 @@ def register_source_document(
                acquisition_method, source_url, licence, licence_version, source_version,
                document_version, relative_path, sha256, byte_size, acquired_at
         FROM source_documents
-        WHERE project_id = ? AND COALESCE(report_id, '') = COALESCE(?, '') AND sha256 = ?
+        WHERE project_id = ? AND COALESCE(report_id, '') = COALESCE(?, '') AND sha256 = ? AND format = ?
+          AND (? IS NULL OR parent_source_id = ?)
+        ORDER BY document_version
         LIMIT 1
         """,
-        (project_id, report_id, sha),
+        (project_id, report_id, sha, fmt.value, parent_source_id, parent_source_id),
     ).fetchone()
     if existing:
         existing_doc = SourceDocument(

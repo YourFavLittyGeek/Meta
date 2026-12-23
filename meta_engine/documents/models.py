@@ -169,7 +169,7 @@ class SourceDocument(BaseModel):
 
 class Contributor(BaseModel):
     name: str
-    role: str  # author | editor | translator | corporate_author | other | unclassified
+    role: str  # author | editor | translator | corporate_author | collaborator | other | unclassified
     surname: str = ""
     given_names: str = ""
     is_corporate: bool = False
@@ -223,7 +223,7 @@ class EquationBlock(BaseModel):
 
 
 class SectionBlock(BaseModel):
-    block_type: str  # paragraph | list | table_ref | figure_ref | equation_ref
+    block_type: str  # paragraph | list | boxed_text | quote | definition_list | statement | ... | table_ref (PDF)
     text: str = ""
     items: list[str] = Field(default_factory=list)
     ref_id: str | None = None
@@ -234,6 +234,7 @@ class SectionNode(BaseModel):
     section_id: str
     title: str
     level: int = Field(ge=1)
+    kind: str = ""  # e.g. ack, app, notes, or the abstract type; empty for an ordinary section
     blocks: list[SectionBlock] = Field(default_factory=list)
     subsections: list[SectionNode] = Field(default_factory=list)
     anchor: EvidenceAnchor | None = None
@@ -253,6 +254,7 @@ class RetainedUnknownElement(BaseModel):
     tag: str
     xpath: str | None = None
     attrs: dict[str, str] = Field(default_factory=dict)
+    text: str = ""
     raw_fragment: str = ""
 
 
@@ -264,11 +266,11 @@ class DocumentRelationship(BaseModel):
 
 
 class CanonicalDocument(BaseModel):
-    """DALIL-owned canonical scientific document (schema v1.0)."""
+    """DALIL-owned canonical scientific document (schema v1.1)."""
 
     model_config = ConfigDict(extra="ignore")
 
-    schema_version: str = "1.0"
+    schema_version: str = "1.1"
     canonical_id: str = Field(default_factory=new_id)
     source_document_id: str | None = None
     extraction_run_id: str | None = None
@@ -308,6 +310,7 @@ class CanonicalDocument(BaseModel):
 
     abstract_sections: list[SectionNode] = Field(default_factory=list)
     sections: list[SectionNode] = Field(default_factory=list)
+    back_sections: list[SectionNode] = Field(default_factory=list)  # acknowledgements, declarations, appendices
     tables: list[TableBlock] = Field(default_factory=list)
     figures: list[FigureBlock] = Field(default_factory=list)
     equations: list[EquationBlock] = Field(default_factory=list)
@@ -321,6 +324,8 @@ class CanonicalDocument(BaseModel):
     unknown_elements: list[RetainedUnknownElement] = Field(default_factory=list)
     ocr_status: str | None = None
     ocr_needed_pages: list[int] = Field(default_factory=list)
+    # Searched for but not recognized. Never evidence that the publication lacks the item.
+    not_located: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
 
@@ -334,13 +339,20 @@ class CanonicalDocument(BaseModel):
             for b in sec.blocks:
                 if b.text:
                     parts.append(b.text)
-        for sec in self.sections:
-            parts.append(f"{'#' * min(sec.level + 1, 6)} {sec.title}")
+
+        def add(sec: SectionNode) -> None:
+            if sec.title:
+                parts.append(f"{'#' * min(sec.level + 1, 6)} {sec.title}")
             for b in sec.blocks:
                 if b.block_type == "list":
                     parts.extend(f"- {item}" for item in b.items)
                 elif b.text:
                     parts.append(b.text)
+            for sub in sec.subsections:
+                add(sub)
+
+        for sec in [*self.sections, *self.back_sections]:
+            add(sec)
         for tbl in self.tables:
             parts.append(f"[TABLE {tbl.table_id}] {tbl.label} {tbl.caption}".strip())
         return "\n\n".join(parts)

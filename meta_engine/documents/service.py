@@ -2,7 +2,7 @@
 
 Transaction ownership contract:
 - All service functions operate inside the CALLER'S transaction using uniquely named SQLite
-  `SAVEPOINT`s. They NEVER call `conn.commit()` or bare `conn.rollback()`.
+  `SAVEPOINT`s and never commit. If no transaction is open they open one, which the caller must commit.
 - Callers decide when to commit or roll back outer transactions, so unrelated pending writes
   are never prematurely committed or destroyed on failure.
 
@@ -11,6 +11,9 @@ Ingestion lifecycle (`extraction_runs.status`):
 - Every attempt gets a distinct `extraction_run_id`.
 - A failed parse or canonical insert marks the run `failed` without overwriting any prior
   successful `canonical_documents` row or duplicating `source_documents`.
+- An unexpected exception is recorded as `failed` and then raised again. The record is part of the
+  caller's transaction: catch the exception INSIDE `Database.transaction()` (or commit in the
+  handler), because letting it leave that block rolls back the `failed` run as well.
 - Error messages are truncated/sanitized so secrets or document text are not leaked.
 """
 
@@ -36,7 +39,7 @@ from meta_engine.documents.models import (
     new_id,
     utc_now_iso,
 )
-from meta_engine.documents.storage import read_source_bytes, register_source_document
+from meta_engine.documents.storage import begin_if_idle, read_source_bytes, register_source_document
 
 
 def _safe_error_summary(exc: Exception) -> str:
@@ -69,6 +72,7 @@ def ingest_jats_document(
     """
     run_id = new_id()
     started = utc_now_iso()
+    opened = begin_if_idle(conn)
     sp_reg = f"sp_ing_{uuid4().hex[:10]}"
     conn.execute(f"SAVEPOINT {sp_reg}")
     try:
@@ -96,6 +100,8 @@ def ingest_jats_document(
     except Exception:
         conn.execute(f"ROLLBACK TO SAVEPOINT {sp_reg}")
         conn.execute(f"RELEASE SAVEPOINT {sp_reg}")
+        if opened:
+            conn.rollback()
         raise
 
     # Parse & persist canonical output inside its own savepoint so failure leaves run='failed'
@@ -161,10 +167,11 @@ def ingest_jats_document(
         raise
 
 
-def get_canonical_document(conn: sqlite3.Connection, canonical_id: str) -> CanonicalDocument | None:
+def get_canonical_document(conn: sqlite3.Connection, canonical_id: str, *, project_id: str | None = None) -> CanonicalDocument | None:
+    """Load a canonical document. Callers acting for one project must pass `project_id`."""
     row = conn.execute(
-        "SELECT canonical_json, human_verification_status FROM canonical_documents WHERE canonical_id = ?",
-        (canonical_id,),
+        "SELECT canonical_json, human_verification_status FROM canonical_documents WHERE canonical_id = ? AND project_id = COALESCE(?, project_id)",
+        (canonical_id, project_id),
     ).fetchone()
     if not row:
         return None
@@ -209,6 +216,9 @@ def record_human_verification_status(
         raise ValueError("Reviewer not found in project.")
     if row[0] == 1:
         raise PermissionError("AI reviewer cannot verify a scientific document.")
+    if conn.execute("SELECT 1 FROM canonical_documents WHERE canonical_id = ? AND project_id = ?", (canonical_id, project_id)).fetchone() is None:
+        raise ValueError("Canonical document not found in project.")
+    begin_if_idle(conn)
     sp = f"sp_ver_{uuid4().hex[:10]}"
     conn.execute(f"SAVEPOINT {sp}")
     try:
