@@ -1,10 +1,12 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "meta-engine"
-version = "0.1.0"
+dynamic = ["version"]
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
 description = "100% free, local-first, PRISMA 2020-compliant meta-analysis software"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,13 +18,29 @@ dependencies = [
     "rapidfuzz",
     "rispy",
     "pandas",
+    "numpy>=1.26",
     "openpyxl",
+    "pdfplumber",
+    "pypdfium2>=5",
+    "rapidocr>=3.10",
+    "onnxruntime>=1.23",
+    "pypdf>=5.0",
+    "fonttools>=4.50",
+    "starlette",
     "streamlit",
+    "truststore",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "pillow>=10.0",
+]
+desktop = [
+    "pywebview>=6.2",
+    "pyinstaller>=6.22",
+    "pillow>=10.0",
 ]
 pdf = [
     "docling",
@@ -31,8 +49,14 @@ pdf = [
 [project.scripts]
 meta-engine = "meta_engine.cli:main"
 
+[tool.setuptools.dynamic]
+version = { attr = "meta_engine.__version__" }
+
 [tool.setuptools.packages.find]
 include = ["meta_engine*"]
+
+[tool.setuptools.package-data]
+meta_engine = ["web/static/**/*", "core/frameworks.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

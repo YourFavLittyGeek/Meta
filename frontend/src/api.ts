@@ -1,0 +1,514 @@
+export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified'
+
+export interface Field {
+  id: string
+  name: string
+  outcome: string
+  label: string
+  type: string
+  unit: string | null
+  description: string
+  options: string[] | null
+  value: string | null
+  quote: string | null
+  page: number | null
+  status: FieldStatus
+  note: string
+  /** What does not fit about the value: another answer in the second reading, or sums that are wrong */
+  checks: string[]
+  read_twice: boolean
+  /** The second reading did not find this number, which proves nothing either way */
+  read_once: boolean
+}
+
+export interface PaperResult {
+  id: string
+  name: string
+  separate: boolean
+}
+
+export interface PaperData {
+  pages: number
+  scanned_pages: number[]
+  /** The result shown. Null is the whole study */
+  result: string | null
+  results: PaperResult[]
+  fields: Field[]
+}
+
+export interface Paper {
+  key: string
+  study_id: string | null
+  title: string
+  year: number | null
+  retrieval: string
+  has_pdf: boolean
+  from_search: boolean
+  verified: number
+}
+
+export interface Criterion {
+  code: string
+  text: string
+}
+
+export type Verdict = 'include' | 'exclude' | 'uncertain'
+
+export interface StudyRecord {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  journal: string | null
+  doi: string | null
+  pmid: string | null
+  abstract: string | null
+  decision: Verdict | 'conflict' | null
+  reason: string | null
+  note: string | null
+  final: boolean
+  ai: { decision: Verdict; reason: string | null; quote: string | null; why: string | null } | null
+}
+
+export interface FullText extends StudyRecord {
+  report: string | null
+  has_pdf: boolean
+  retrieval: 'not_sought' | 'sought' | 'retrieved' | 'not_retrieved'
+  retrieval_reason: string | null
+}
+
+export interface Project {
+  id: string
+  title: string
+  criteria: { inclusion: Criterion[]; exclusion: Criterion[] }
+  framework: string
+  elements: { name: string; letter: string; value: string }[]
+  keywords: Keywords
+  has_records: boolean
+  automatic: boolean
+  /** The plan is still being talked about */
+  draft: boolean
+  planned: boolean
+  stages: { name: string; info: string; done: boolean }[]
+  papers: Paper[]
+  field_count: number
+  reviewers: { id: string; name: string }[]
+  outcome_types: { id: string; labels: string[] }[]
+  ai: { name: string; local: boolean; ready: boolean }
+}
+
+export interface Keywords {
+  include: string[]
+  exclude: string[]
+}
+
+export interface Plan {
+  goal: 'review' | 'extraction' | 'analysis'
+  framework: string
+  elements: Record<string, string>
+  said: Record<string, { text: string; terms: string }>
+  start_year: number | null
+  end_year: number | null
+  inclusion: { text: string }[]
+  exclusion: { text: string }[]
+  outcomes: { name: string; type: string }[]
+  variables: AutoVariable[]
+}
+
+export interface SentencePart {
+  text: string
+  field?: string
+  letter?: string
+  missing?: string
+}
+
+export interface ChatState {
+  title: string
+  draft: boolean
+  messages: { role: 'user' | 'assistant'; text: string; changes?: string[] }[]
+  questions: { about: string; ask: string; options: string[] }[]
+  plan: Plan | null
+  sentence: SentencePart[]
+  framework: string | null
+  parts: Record<string, string> | null
+  working: boolean
+  /** The last message has no answer and nothing is working on it */
+  stuck: boolean
+  error: string
+}
+
+export interface Setup {
+  framework: string
+  question: string
+  elements: Record<string, string>
+  start_year: string | number | null
+  end_year: string | number | null
+  inclusion: { code?: string; text: string }[]
+  exclusion: { code?: string; text: string }[]
+}
+
+export interface Protocol extends Setup {
+  versions: { number: number; date: string; note: string }[]
+}
+
+export interface RawRecord {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  journal: string | null
+  doi: string | null
+  source: string
+}
+
+export interface SearchData {
+  sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
+  place: string
+  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
+  records: number
+  studies: number
+  known: { text: string; missing: string[] }
+  duplicates: { total: number; pairs: { score: number; a: RawRecord; b: RawRecord }[] }
+}
+
+export interface AnalysisData {
+  outcomes: { name: string; type: string }[]
+  types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
+  standalone: number
+  history: { id: string; outcome: string; date: string; studies: number; estimate: string }[]
+}
+
+export interface Dataset {
+  rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
+  issues: string[]
+  papers: { id: string; label: string; results: PaperResult[] }[]
+}
+
+export interface KnownPaper {
+  text: string
+  status: 'found' | 'missed' | 'absent'
+  sources: Record<string, 'found' | 'missed' | 'absent'>
+  because: string[]
+}
+
+export interface Result {
+  id: string
+  outcome: string
+  measure: string
+  model: string
+  studies: number
+  main: string
+  fixed: string | null
+  p: number | null
+  prediction: string | null
+  i2: number
+  tau2: number | null
+  q_p: number
+  egger_p: number | null
+  hartung_knapp: boolean
+  bias_valid: boolean
+  trimmed: { added: number; side: string; estimate: string } | null
+  without_high_risk: { studies: number; estimate: string }[]
+  grade: GradeData
+  min_bias_studies: number
+  subgroups: { name: string; studies: number; estimate: string }[]
+  subgroup_p: number | null
+  excluded: { label: string; reason: string }[]
+  warnings: string[]
+}
+
+export interface GradeData {
+  saved: { start: string; certainty: string; ratings: Record<string, { levels: number; reason: string }> } | null
+  comparative: boolean
+  down: { id: string; name: string; hint: string }[]
+  up: { id: string; name: string; most: number }[]
+}
+
+export interface SummaryRow {
+  id: string
+  outcome: string
+  studies: number
+  people: number | null
+  measure: string
+  result: string
+  certainty: string
+  reasons: string[]
+}
+
+export interface RobPaper {
+  id: string
+  title: string
+  year: number | null
+  report: string | null
+  judgement: { tool: string; answers: string[]; overall: string; note: string } | null
+}
+
+export interface RobData {
+  tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  default_tool: string
+  figures: string[]
+  papers: RobPaper[]
+}
+
+export interface AssistantAction {
+  type: string
+  title: string
+  detail: string
+  button: string
+  view?: string
+  key?: string
+  source?: string
+  query?: string
+  from_protocol?: boolean
+}
+
+export interface ProjectSummary {
+  id: string
+  title: string
+  question: string
+}
+
+export interface Today {
+  id: string
+  title: string
+  changed: string
+  working: { step: string; done: number; total: number } | null
+  items: { text: string; view: string; problem: boolean }[]
+}
+
+export interface PdfMatch {
+  status: 'match' | 'guess' | 'none' | 'stored' | 'has_pdf' | 'excluded' | 'not_chosen'
+  study_id: string | null
+  title: string | null
+}
+
+export interface Preferences {
+  version: string
+  folder: string
+  ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string; ready: boolean; local: boolean }
+  proxy: { typed: string; in_use: string | null }
+  plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; has_key: boolean }[]
+}
+
+export interface Connection {
+  services: { id: string; name: string; problem: string; allow: string }[]
+  proxy: string | null
+}
+
+export interface LocalAi {
+  running: boolean
+  program: boolean
+  program_bytes: number | null
+  can_install: boolean
+  installed: string[]
+  in_use: string | null
+  models: { id: string; name: string; bytes: number; memory: number }[]
+  recommended: string
+  memory_gb: number | null
+  free_bytes: number
+  job: { running: boolean; step: string; done: number; total: number; error: string }
+}
+
+export interface LibraryPaper {
+  id: string; title: string; author: string; year: number | null
+  in: { project: string; id: string; verdict: 'include' | 'screened' | 'open' | 'exclude' }[]
+  pdf: { project: string; key: string } | null
+  terms: [string, number][]
+}
+
+export interface Library {
+  projects: { id: string; title: string }[]
+  papers: LibraryPaper[]
+  /** Pairs of places in `papers`, the last number is how strong the link is */
+  ideas: [number, number, number][]
+  cites: [number, number][]
+  authors: [number, number, number][]
+  missed: { id: string; title: string; author: string; year: number | null; doi: string | null; review: boolean; by: number[] }[]
+  date: string | null
+  new: number
+  unknown: number
+}
+
+export interface StarText { abstract: string | null; authors: string; journal: string | null; doi: string | null; pmid: string | null; keywords: Keywords }
+
+export interface AutoVariable {
+  name: string
+  type: string
+  description: string
+  unit: string
+  options: string
+  when?: string
+  who?: string
+}
+
+export interface AutoPaper {
+  id: string
+  key: string | null
+  title: string
+  year: number | null
+  doi: string | null
+  pmid: string | null
+  has_pdf: boolean
+  retrieval: FullText['retrieval']
+  read: boolean
+  new_fields: number
+  failed: string | null
+  verified: number
+  decision: Verdict | null
+}
+
+export interface AutoState {
+  step: 'search' | 'screen' | 'papers' | 'values' | 'table'
+  records: StudyRecord[]
+  waiting: number
+  duplicates: number
+  papers: AutoPaper[]
+  field_count: number
+  known_missing: string[]
+  practice: {
+    status: '' | 'offer' | 'decide' | 'waiting' | 'compare'
+    round: number
+    can_start: boolean
+    ai_left?: number
+    items: { id: string; mine: Verdict | null; ai: Verdict | null }[]
+  }
+  paper_practice: {
+    status: '' | 'offer' | 'fill' | 'ready' | 'compare'
+    papers: { key: string; title: string; verified: number; read: boolean }[]
+    rows: { key: string; title: string; field_id: string; field: string; description: string; text: boolean; mine: string | null; ai: string | null; quote: string | null; page: number | null; same: boolean }[]
+  }
+  job: { running: boolean; kind: string; step: string; done: number; total: number; error: string }
+}
+
+/** `ready` says what confirming records: the value, that the paper lacks it, or nothing yet. */
+export type AutoField = Field & { ready: 'value' | 'absent' | '' }
+
+export interface AutoTable {
+  fields: string[]
+  rows: { key: string; result: string | null; name: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(url, init)
+  } catch {
+    throw new Error('DALIL is not running. Start it again, then reload this page.')
+  }
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(data?.error ?? 'Something went wrong in DALIL. Look at its terminal window for details.')
+  return data
+}
+
+const post = <T,>(url: string, body: unknown) =>
+  request<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+const project = (pid: string) => `/api/projects/${pid}`
+const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
+
+const shown = (result: string | null) => (result ? `?result=${result}` : '')
+
+export const api = {
+  startChat: (text: string, consent: boolean) => post<{ id: string }>('/api/chats', { text, consent }),
+  chat: (pid: string) => request<ChatState>(`${project(pid)}/chat`),
+  sendChat: (pid: string, body: object) => post<ChatState>(`${project(pid)}/chat`, body),
+  confirmChat: (pid: string, plan: Plan, name: string) => post<{ view: string }>(`${project(pid)}/chat/confirm`, { plan, name }),
+  changeKeyword: (pid: string, side: keyof Keywords, word: string, on: boolean) => post<Keywords>(`${project(pid)}/keywords`, { side, word, on }),
+  citations: (pid: string) => request<Record<'final' | 'screened' | 'all', number>>(`${project(pid)}/citations`),
+  citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
+  ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
+  applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
+    post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
+  checkConnection: () => post<Connection>('/api/connection', {}),
+  auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
+  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
+  autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[]) =>
+    post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions }),
+  autoValues: (pid: string, key: string) => request<{ fields: AutoField[]; results: string[] }>(`${project(pid)}/auto/papers/${key}`),
+  autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>, checked: string[]) =>
+    post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen, checked }),
+  practice: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice`, body),
+  practicePapers: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice-papers`, body),
+  checkSearch: (pid: string, papers: string, searches: { source: string; query: string }[]) =>
+    post<{ papers: KnownPaper[] }>(`${project(pid)}/known-papers`, { papers, searches }),
+  autoTable: (pid: string) => request<AutoTable>(`${project(pid)}/auto/table`),
+  library: (pid?: string) => request<Library>(`/api/library${pid ? `?project=${encodeURIComponent(pid)}` : ''}`),
+  findCitations: (pid?: string) => post<Library>(`/api/library/citations${pid ? `?project=${encodeURIComponent(pid)}` : ''}`, {}),
+  star: (which: Record<string, string>) => request<StarText>(`/api/library/paper?${new URLSearchParams(which)}`),
+  addMissed: (pid: string, work: string) => post<object>('/api/library/add', { project: pid, work }),
+  missed: (pid: string) => request<{ count: number }>(`${project(pid)}/missed`),
+  extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
+  autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
+  addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
+  preferences: () => request<Preferences>('/api/settings'),
+  savePreferences: (body: object) => post<Preferences>('/api/settings', body),
+  localAi: () => request<LocalAi>('/api/local-ai'),
+  changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
+  protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
+  saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
+  search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
+  runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
+  importFile: (pid: string, source: string, file: File) =>
+    request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    }),
+  settlePair: (pid: string, a: string, b: string, same: boolean) => post<object>(`${project(pid)}/duplicates`, { a, b, same }),
+  analysis: (pid: string) => request<AnalysisData>(`${project(pid)}/analysis`),
+  dataset: (pid: string, outcome: string, type: string, standalone: boolean, choices: Record<string, string[]>) =>
+    request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
+  analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
+  result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
+  resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
+  grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
+  summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
+  summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
+  rob: (pid: string) => request<RobData>(`${project(pid)}/risk-of-bias`),
+  saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
+  suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
+  robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
+  prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
+  projects: () => request<ProjectSummary[]>('/api/projects'),
+  project: (pid: string) => request<Project>(project(pid)),
+  paper: (pid: string, key: string, result: string | null) => request<PaperData>(paper(pid, key) + shown(result)),
+  addResult: (pid: string, key: string, name: string, separate: boolean) => post<{ id: string }>(`${paper(pid, key)}/results`, { name, separate }),
+  removeResult: (pid: string, key: string, id: string) => post<object>(`${paper(pid, key)}/results`, { remove: id }),
+  findResults: (pid: string, key: string, consent: boolean) =>
+    post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
+  pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
+  verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
+  propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
+  screening: (pid: string) => request<StudyRecord[]>(`${project(pid)}/screening`),
+  fulltext: (pid: string) => request<FullText[]>(`${project(pid)}/fulltext`),
+  decide: (pid: string, body: object) => post<StudyRecord>(`${project(pid)}/decisions`, body),
+  retrieval: (pid: string, study_id: string, status: string, reason = '') =>
+    post<object>(`${project(pid)}/retrieval`, { study_id, status, reason }),
+  addFields: (pid: string, outcome: string, outcome_type: string) =>
+    post<{ created: number }>(`${project(pid)}/fields`, { outcome, outcome_type }),
+  addReviewer: (pid: string, name: string) => post<{ id: string; name: string }>(`${project(pid)}/reviewers`, { name }),
+  today: (pid: string) => request<Today>(`${project(pid)}/today`),
+  matchPdf: (pid: string, file: File) =>
+    request<PdfMatch>(`${project(pid)}/pdfs/match?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
+  upload: (pid: string, file: File, studyId: string | null) => {
+    const query = new URLSearchParams(studyId ? { study_id: studyId } : { title: file.name.replace(/\.pdf$/i, '') })
+    return request<{ key: string }>(`${project(pid)}/pdfs?${query}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: file,
+    })
+  },
+}
+
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
+
+export const TYPES: Record<string, string> = {
+  proportion: 'Proportion, one group',
+  single_mean: 'Mean, one group',
+  binary: 'Events, two groups',
+  continuous: 'Means, two groups',
+  time_to_event: 'Hazard ratio',
+}
+
+export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

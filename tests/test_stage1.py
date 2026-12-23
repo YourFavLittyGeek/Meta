@@ -19,7 +19,7 @@ from meta_engine.connectors.pubmed import PubMedClient, parse_efetch_xml
 from meta_engine.connectors.query_builder import build_all_queries, build_query
 from meta_engine.core.config import Settings
 from meta_engine.core.db import Database
-from meta_engine.core.models import PICO, Project, SearchMethod, SourceDB
+from meta_engine.core.models import DATABASES, PICO, Project, SearchMethod, SourceDB
 
 SAMPLE_EFETCH_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <PubmedArticleSet>
@@ -89,7 +89,7 @@ class TestQueryBuilder:
             end_year=2025,
         )
         queries = build_all_queries(pico)
-        assert set(queries.keys()) == set(SourceDB)
+        assert set(queries.keys()) == set(DATABASES)
 
         assert "[tiab]" in queries[SourceDB.PUBMED]
         assert "[Mesh]" in queries[SourceDB.PUBMED]

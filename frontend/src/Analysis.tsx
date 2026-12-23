@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
+import { Grade, Summary } from './Grade'
+import type { ViewProps } from './Workspace'
+
+export const MEASURES: Record<string, string> = {
+  PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
+  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio',
+}
+const TYPED = 'typed'
+const EMPTY = 4
+
+export function Analysis({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
+  const [data, setData] = useState<AnalysisData | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => api.analysis(project.id).then(setData, (e) => setError(message(e))), [project.id])
+  useEffect(() => void load(), [load, revision])
+  return (
+    <div className="columns">
+      <main>
+        {error && <p className="error" role="alert">{error}</p>}
+        {itemKey === 'summary' ? <Summary pid={project.id} /> : itemKey && itemKey !== 'new' ? (
+          <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
+        ) : (
+          data && <NewAnalysis pid={project.id} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
+        )}
+      </main>
+      <aside aria-label="Project status">
+        {data && data.history.length > 0 && (
+          <section>
+            <h2>Saved analyses</h2>
+            <ul className="saved">
+              {data.history.map((h) => (
+                <li key={h.id}><a href={`#/p/${project.id}/analysis/${h.id}`} aria-current={h.id === itemKey ? 'page' : undefined}><strong>{h.outcome}</strong><span className="muted">{h.estimate}, {h.studies} studies</span></a></li>
+              ))}
+            </ul>
+            {itemKey && itemKey !== 'new' && <a className="button" href={`#/p/${project.id}/analysis/new`}>New analysis</a>}
+            {itemKey !== 'summary' && <a href={`#/p/${project.id}/analysis/summary`}>Summary of findings</a>}
+          </section>
+        )}
+        {panel}
+      </aside>
+    </div>
+  )
+}
+
+type Row = Record<string, string>
+
+function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; onDone: (id: string) => void }) {
+  const [from, setFrom] = useState(data.outcomes.length ? '0' : TYPED)
+  const typed = from === TYPED
+  const [name, setName] = useState('')
+  const [typedType, setTypedType] = useState('proportion')
+  const outcome = typed ? { name, type: typedType } : data.outcomes[Number(from)]
+  const type = data.types.find((t) => t.id === outcome.type)!
+  const [measure, setMeasure] = useState('')
+  const [model, setModel] = useState('random')
+  const [interval, setInterval] = useState('hksj')
+  const [zero, setZero] = useState('exclude')
+  const [standalone, setStandalone] = useState(false)
+  const [choices, setChoices] = useState<Record<string, string[]>>({})
+  const [dataset, setDataset] = useState<Dataset | null>(null)
+  const [rows, setRows] = useTypedRows(pid)
+  const [checked, setChecked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const chosen = type.measures.includes(measure) ? measure : type.measures[0]
+
+  useEffect(() => {
+    if (typed) return setDataset(null)
+    setError('')
+    let live = true
+    api.dataset(pid, outcome.name, outcome.type, standalone, choices).then((d) => live && setDataset(d), (e) => live && setError(message(e)))
+    return () => {
+      live = false
+    }
+  }, [pid, typed, outcome.name, outcome.type, standalone, choices])
+
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
+      const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
+      const { id } = await api.analyse(pid, {
+        outcome: outcome.name, type: outcome.type, measure: chosen, model, ci_method: interval, zero_events: zero, standalone, choices, checked, rows: typed ? clean : null,
+      })
+      onDone(id)
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const columns = type.columns.filter((c) => typed || dataset?.rows.some((r) => r[c.id] !== null))
+  const verified = dataset?.rows.filter((r) => r.human_verified).length ?? 0
+  return (
+    <form className="setup wide" onSubmit={(e) => { e.preventDefault(); void run() }}>
+      <h2>New analysis</h2>
+      <div className="pair">
+        <label>Numbers
+          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+            {data.outcomes.map((o, i) => <option key={i} value={i}>{o.name} (extracted)</option>)}
+            <option value={TYPED}>Type or paste numbers</option>
+          </select>
+        </label>
+        {typed && <label>Outcome<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
+        {typed && <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>}
+        <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
+        <label>Model<select value={model} onChange={(e) => setModel(e.target.value)}><option value="random">Random effects</option><option value="fixed">Fixed effect</option></select></label>
+        {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
+        {outcome.type === 'binary' && <label>Studies with no events in a group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="exclude">Leave out</option><option value="continuity_0.5">Add 0.5 to each count</option></select></label>}
+      </div>
+
+      {typed ? (
+        <>
+          <p className="muted">Copy the cells from Excel and paste them into the first empty cell. Subgroup and risk of bias are optional.</p>
+          <Grid columns={[{ id: 'label', label: 'Study' }, ...columns]} rows={rows} onChange={setRows} />
+          <label className="confirm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked these numbers against the papers.</label>
+        </>
+      ) : dataset && (
+        <>
+          {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
+          {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
+          {dataset.rows.length ? (
+            <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
+              <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
+              <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td>{r.human_verified ? 'Yes' : 'No'}</td></tr>)}</tbody>
+            </table></div>
+          ) : <p>No included papers yet. Include them in full-text review{data.standalone ? ', or tick the box above' : ''}.</p>}
+          {dataset.issues.length > 0 && <ul className="warn issues">{dataset.issues.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {dataset.rows.length > verified && <p className="muted">Only the {verified} fully checked {verified === 1 ? 'study is' : 'studies are'} pooled.</p>}
+        </>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div><button className="primary" disabled={busy || (!typed && !verified)}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
+    </form>
+  )
+}
+
+/** Which result of a paper to use. Several at once only when no person is in two of them. */
+function Choose({ paper, chosen, onChange }: { paper: Dataset['papers'][number]; chosen: string[]; onChange: (ids: string[]) => void }) {
+  const groups = paper.results.filter((r) => r.separate)
+  const value = chosen.length > 1 ? 'groups' : (chosen[0] ?? '')
+  const flip = (id: string) => onChange(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
+  return (
+    <div className="row">
+      <label className="row">{paper.label} gives several results. Use
+        <select className="auto" value={value} onChange={(e) => onChange(e.target.value === 'groups' ? groups.map((g) => g.id) : e.target.value ? [e.target.value] : [])}>
+          <option value="">Whole study</option>
+          {paper.results.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {groups.length > 1 && <option value="groups">Several separate groups</option>}
+        </select>
+      </label>
+      {chosen.length > 1 && groups.map((g) => <label key={g.id} className="confirm"><input type="checkbox" checked={chosen.includes(g.id)} onChange={() => flip(g.id)} />{g.name}</label>)}
+    </div>
+  )
+}
+
+/** Typed numbers survive a reload, until they are replaced. */
+function useTypedRows(pid: string): [Row[], (rows: Row[]) => void] {
+  const key = `meta-rows-${pid}`
+  const [rows, setRows] = useState<Row[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? '[]')
+      if (Array.isArray(saved) && saved.length) return saved
+    } catch { /* unreadable: start empty */ }
+    return Array.from({ length: EMPTY }, () => ({}))
+  })
+  return [rows, (next) => {
+    setRows(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch { /* storage full or off: the table still works */ }
+  }]
+}
+
+function Grid({ columns, rows, onChange }: { columns: { id: string; label: string }[]; rows: Row[]; onChange: (rows: Row[]) => void }) {
+  const fill = (at: number, col: number, cells: string[][]) => {
+    const next = rows.map((r) => ({ ...r }))
+    cells.forEach((line, i) => {
+      next[at + i] ??= {}
+      line.forEach((cell, j) => {
+        const column = columns[col + j]
+        if (column) next[at + i][column.id] = cell.trim()
+      })
+    })
+    const last = next[next.length - 1]
+    if (Object.values(last).some((v) => v)) next.push({}) // always one empty row to type in
+    onChange(next)
+  }
+  return (
+    <div className="table" tabIndex={0} role="region" aria-label="Table"><table className="grid">
+      <thead><tr>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th /></tr></thead>
+      <tbody>
+        {rows.map((row, i) => (
+          <tr key={i}>
+            {columns.map((c, j) => (
+              <td key={c.id}>
+                <input
+                  aria-label={`${c.label}, row ${i + 1}`} value={row[c.id] ?? ''}
+                  onChange={(e) => fill(i, j, [[e.target.value]])}
+                  onPaste={(e) => {
+                    const text = e.clipboardData.getData('text/plain').replace(/\r/g, '').replace(/\n+$/, '')
+                    if (!/[\t\n]/.test(text)) return
+                    e.preventDefault()
+                    let lines = text.split('\n').map((l) => l.split('\t'))
+                    // Skip a header row: words where the first number should be
+                    if (j === 0 && lines.length > 1 && lines[0][1] && !/\d/.test(lines[0][1])) lines = lines.slice(1)
+                    fill(i, j, lines)
+                  }}
+                />
+              </td>
+            ))}
+            <td><button type="button" aria-label={`Remove row ${i + 1}`} disabled={rows.length === 1} onClick={() => onChange(rows.filter((_, n) => n !== i))}>×</button></td>
+          </tr>
+        ))}
+      </tbody>
+    </table></div>
+  )
+}
+
+const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
+
+function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewerId: string }) {
+  const [r, setResult] = useState<Result | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api.result(pid, id).then(setResult, (e) => setError(message(e)))
+  }, [pid, id])
+  if (error) return <p className="error" role="alert">{error}</p>
+  if (!r) return <p className="muted">Loading…</p>
+  const file = (name: string) => api.resultFile(pid, id, name)
+  return (
+    <article className="result">
+      <div>
+        <h2>{r.outcome}</h2>
+        <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
+      </div>
+      <p className="headline">{r.main}</p>
+      <dl>
+        {r.prediction && <div><dt>Expected in a new setting</dt><dd>{r.prediction} (95% prediction interval)</dd></div>}
+        <div><dt>Differences between studies</dt><dd>I² {r.i2.toFixed(0)}%{r.tau2 !== null && `, τ² ${r.tau2.toFixed(3)}`}, {pText(r.q_p)} (Q test)</dd></div>
+        {r.p !== null && <div><dt>Test of no effect</dt><dd>{pText(r.p)}</dd></div>}
+        {r.fixed && <div><dt>Fixed effect, for comparison</dt><dd>{r.fixed}</dd></div>}
+        {r.without_high_risk.map((s) => <div key={s.estimate}><dt>Without high-risk studies</dt><dd>{s.estimate}, {s.studies} studies</dd></div>)}
+        <div><dt>Small-study effects</dt><dd>{r.egger_p !== null ? `${pText(r.egger_p)} (Egger's test)` : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
+        {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
+      </dl>
+      {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
+      <div className="figure"><img src={file('forest.svg')} alt={`Forest plot. Pooled result: ${r.main}`} /></div>
+      <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
+      {r.subgroups.length > 0 && (
+        <section>
+          <h3>Subgroups</h3>
+          <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
+            <thead><tr><th>Subgroup</th><th>Studies</th><th>Result (95% CI)</th></tr></thead>
+            <tbody>{r.subgroups.map((g) => <tr key={g.name}><td>{g.name}</td><td>{g.studies}</td><td>{g.estimate}</td></tr>)}</tbody>
+          </table></div>
+          {r.subgroup_p !== null && <p className="muted">Difference between subgroups: {pText(r.subgroup_p)}</p>}
+        </section>
+      )}
+      <details><summary>Funnel plot</summary><div className="figure"><img src={file('funnel.svg')} alt="Funnel plot" /></div></details>
+      <div className="row">
+        <a className="button" href={file('forest.svg')} download="forest.svg">Download the forest plot</a>
+        <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Download as Excel</a>
+      </div>
+    </article>
+  )
+}

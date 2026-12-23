@@ -1,4 +1,4 @@
-"""Universal file importer (.ris, .nbib, .csv, .xlsx) -> RawRecord + SearchRun.
+"""Universal file importer (.ris, .nbib, .bib, EndNote .xml and .enw, .csv, .xlsx) -> RawRecord + SearchRun.
 
 Always ON for all 5 databases (PubMed, OpenAlex, Scopus, WoS, Embase)
 regardless of automated API connector gating flags.
@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +23,12 @@ _YEAR_RE = re.compile(r"\b(19|20)\d{2}\b")
 
 _COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "title": ("title", "ti", "article title", "document title", "primary_title"),
-    "abstract": ("abstract", "ab", "summary"),
+    "abstract": ("abstract", "ab", "summary", "abstract note"),
     "doi": ("doi", "di", "do"),
     "pmid": ("pmid", "pubmed id", "pubmed_id", "accession number"),
     "authors": ("authors", "author", "au", "author full names"),
     "year": ("year", "py", "publication year", "pub_year", "date"),
-    "journal": ("journal", "so", "source title", "source", "secondary_title", "journal title", "jt"),
+    "journal": ("journal", "so", "source title", "source", "secondary_title", "journal title", "jt", "publication title"),
     "external_id": ("external_id", "id", "eid", "ut", "accession"),
 }
 
@@ -212,6 +214,8 @@ def parse_dataframe(
         title = _clean_str(_get("title")) or ""
         abstract = _clean_str(_get("abstract"))
         authors = _split_authors(_get("authors"))
+        if col_map["abstract"] == "Abstract Note" and ";" not in str(_get("authors")):  # Zotero: "Last, First" is one author
+            authors = [a for a in [_clean_str(_get("authors"))] if a]
         year = _parse_year(_get("year"))
         journal = _clean_str(_get("journal"))
         external_id = _clean_str(_get("external_id")) or pmid or doi
@@ -240,9 +244,135 @@ def parse_dataframe(
     return records
 
 
+# Codes that BibTeX files use for accents: \"o, \'{e}, \~n
+_ACCENTS = {'"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "c": "\u0327", "v": "\u030c", "=": "\u0304", ".": "\u0307", "u": "\u0306", "H": "\u030b", "k": "\u0328", "r": "\u030a"}
+_LETTERS = {"ss": "ß", "o": "ø", "O": "Ø", "l": "ł", "L": "Ł", "ae": "æ", "AE": "Æ", "aa": "å", "AA": "Å", "i": "i"}
+
+
+def _untex(text: str) -> str:
+    text = re.sub(r"\\(ss|ae|AE|aa|AA|o|O|l|L|i)(?![A-Za-z])\s?(?:\{\})?", lambda m: _LETTERS[m[1]], text)
+    text = re.sub(
+        r"""\\(?:(["'`^~=.])\s*\{?|([cvuHkr])(?:\s+|\s*\{))([^\W\d_])\}?""",
+        lambda m: unicodedata.normalize("NFC", m[3] + _ACCENTS[m[1] or m[2]]), text,
+    )
+    text = re.sub(r"\\([&%$#_{}])", lambda m: {"{": "\x01", "}": "\x02"}.get(m[1], m[1]), text)
+    return " ".join(re.sub(r"[{}]", "", text).replace("\x01", "{").replace("\x02", "}").replace("~", " ").split())
+
+
+def _bib_entries(content: str) -> list[dict[str, str]]:
+    """The entries of a BibTeX file. Braces are counted, because values may contain them."""
+    entries = []
+    for head in re.finditer(r"@(\w+)\s*[{(]\s*([^,\s]*)\s*,", content):
+        if head[1].lower() in ("comment", "string", "preamble"):
+            continue
+        entry, at = {"id": head[2]}, head.end()
+        while name := re.compile(r"\s*,?\s*([\w-]+)\s*=\s*").match(content, at):
+            at = name.end()
+            begin, depth, quoted = at, 0, content[at : at + 1] == '"'
+            if quoted:
+                at += 1
+            while at < len(content):
+                ch = content[at]
+                if ch == "\\":
+                    at += 2
+                    continue
+                if quoted and ch == '"' and depth == 0:
+                    at += 1
+                    break
+                if not quoted and depth == 0 and ch in ",})":
+                    break
+                depth += (ch == "{") - (ch == "}")
+                at += 1
+                if not quoted and depth == 0 and ch == "}":
+                    break
+            raw = content[begin:at].strip()
+            entry[name[1].lower()] = raw[1:-1] if raw[:1] in ('"', "{") else raw
+        entries.append(entry)
+    return entries
+
+
+def _record(run_id: str, project_id: str, source_db: SourceDB, payload: dict[str, Any], **values: Any) -> RawRecord:
+    doi, pmid = _normalize_doi(values.pop("doi", None)), _clean_str(values.pop("pmid", None))
+    pmid = pmid if pmid and pmid.isdigit() else None
+    return RawRecord(
+        run_id=run_id, project_id=project_id, source_db=source_db, external_id=payload.get("id") or pmid or doi, doi=doi, pmid=pmid,
+        raw_payload=payload, **values,
+    )
+
+
+def parse_bibtex(content: str, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """Parse a BibTeX or BibLaTeX file, as exported by Zotero, Mendeley and EndNote."""
+    records = []
+    for e in _bib_entries(content):
+        records.append(_record(
+            run_id, project_id, source_db, e, doi=_untex(e.get("doi", "")), pmid=e.get("pmid"), title=_untex(e.get("title", "")),
+            abstract=_untex(e.get("abstract", "")) or None, year=_parse_year(e.get("year") or e.get("date")),
+            authors=[a for a in map(_untex, re.split(r"\s+and\s+(?![^{]*\})", e.get("author", ""))) if a],
+            journal=_untex(e.get("journal") or e.get("journaltitle") or e.get("booktitle") or "") or None,
+        ))
+    return records
+
+
+def parse_endnote_xml(content: bytes, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """Parse EndNote's XML export."""
+    if b"<!ENTITY" in content:
+        raise ValueError("This XML file contains definitions that are not allowed.")
+    records = []
+    for r in ET.fromstring(content).iter("record"):
+        def text(path: str, r: ET.Element = r) -> str:
+            found = r.find(path)
+            return " ".join("".join(found.itertext()).split()) if found is not None else ""
+
+        payload = {k: v for k, v in (("volume", text("volume")), ("number", text("number")), ("pages", text("pages"))) if v}
+        records.append(_record(
+            run_id, project_id, source_db, payload, doi=text("electronic-resource-num"), pmid=text("accession-num"), title=text("titles/title"),
+            abstract=text("abstract") or None, year=_parse_year(text("dates/year")),
+            authors=[t for a in r.findall("contributors/authors/author") if (t := " ".join("".join(a.itertext()).split()).rstrip(","))],
+            journal=text("titles/secondary-title") or text("periodical/full-title") or None,
+        ))
+    return records
+
+
+def parse_enw(content: str, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """Parse EndNote's tagged format (.enw)."""
+    records = []
+    for block in re.split(r"\n\s*\n(?=%0)", content.replace("\r\n", "\n").strip()):
+        fields: dict[str, list[str]] = {}
+        tag = ""
+        for line in block.split("\n"):
+            if m := re.match(r"%(\S)\s(.*)", line):
+                tag = m[1]
+                fields.setdefault(tag, []).append(m[2].strip())
+            elif tag and line.strip():
+                fields[tag][-1] += " " + line.strip()
+        if not fields:
+            continue
+        one = {t: v[0] for t, v in fields.items()}
+        payload = {k: one[t] for k, t in (("volume", "V"), ("number", "N"), ("pages", "P")) if t in one}
+        records.append(_record(
+            run_id, project_id, source_db, payload, doi=one.get("R"), pmid=one.get("M"), title=one.get("T", ""), abstract=one.get("X"),
+            year=_parse_year(one.get("D")), authors=[a.rstrip(",") for a in fields.get("A", [])], journal=one.get("J") or one.get("B"),
+        ))
+    return records
+
+
+def _read_text(path: Path) -> str:
+    data = path.read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _detect_method(filename: str) -> SearchMethod:
     ext = Path(filename).suffix.lower()
-    if ext == ".ris":
+    if ext == ".bib":
+        return SearchMethod.BIB
+    if ext in (".xml", ".enw"):
+        return SearchMethod.ENDNOTE
+    if ext in (".ris", ".txt"):  # EndNote saves its RIS export as .txt
         return SearchMethod.RIS
     if ext == ".nbib":
         return SearchMethod.NBIB
@@ -252,7 +382,7 @@ def _detect_method(filename: str) -> SearchMethod:
         return SearchMethod.XLSX
     raise ValueError(
         f"Unsupported import format '{ext}' for '{filename}'. "
-        "Supported formats: .ris, .nbib, .csv, .xlsx"
+        "Supported formats: .ris, .nbib, .bib, .xml, .enw, .csv, .xlsx"
     )
 
 
@@ -264,7 +394,7 @@ def import_records_from_path(
     *,
     query_string: str | None = None,
 ) -> tuple[SearchRun, list[RawRecord]]:
-    """Import a .ris, .nbib, .csv, or .xlsx export file into SQLite and log a SearchRun."""
+    """Import a .ris, .nbib, .bib, .xml, .enw, .csv, or .xlsx export file into SQLite and log a SearchRun."""
     path = Path(file_path)
     source = source_db if isinstance(source_db, SourceDB) else SourceDB(source_db.strip().lower())
     method = _detect_method(path.name)
@@ -279,11 +409,21 @@ def import_records_from_path(
     )
 
     if method == SearchMethod.RIS:
-        text = path.read_text(encoding="utf-8-sig")
+        text = _read_text(path)
+        # Some programs write a heading before the first record
+        if not (m := re.search(r"^TY  - ", text, re.M)):
+            raise ValueError("Unsupported import format: this file has no RIS records.")
+        text = text[m.start():]
         records = parse_ris(text, run_id=run.run_id, project_id=project_id, source_db=source)
     elif method == SearchMethod.NBIB:
-        text = path.read_text(encoding="utf-8-sig")
+        text = _read_text(path)
         records = parse_nbib(text, run_id=run.run_id, project_id=project_id, source_db=source)
+    elif method == SearchMethod.BIB:
+        records = parse_bibtex(_read_text(path), run_id=run.run_id, project_id=project_id, source_db=source)
+    elif method == SearchMethod.ENDNOTE and path.suffix.lower() == ".xml":
+        records = parse_endnote_xml(path.read_bytes(), run_id=run.run_id, project_id=project_id, source_db=source)
+    elif method == SearchMethod.ENDNOTE:
+        records = parse_enw(_read_text(path), run_id=run.run_id, project_id=project_id, source_db=source)
     elif method == SearchMethod.CSV:
         df = pd.read_csv(path, dtype=str)
         records = parse_dataframe(df, run_id=run.run_id, project_id=project_id, source_db=source)

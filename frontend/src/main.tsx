@@ -1,0 +1,38 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource/ibm-plex-sans/latin-400.css'
+import '@fontsource/ibm-plex-sans/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-600.css'
+import './style.css'
+import { Home } from './Home'
+import { Plugins } from './Plugins'
+import { Settings } from './Settings'
+import { Sidebar } from './Sidebar'
+import { Today } from './Today'
+import { Workspace } from './Workspace'
+
+const LibraryPage = lazy(() => import('./Library').then((m) => ({ default: m.LibraryPage })))
+
+function App() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    addEventListener('hashchange', update)
+    return () => removeEventListener('hashchange', update)
+  }, [])
+  const [, area, pid, view, item] = hash.split('/')
+  // Choosing New while already on the start page clears what is there
+  const [fresh, setFresh] = useState(0)
+  return (
+    <div className="shell">
+      <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={area === 'p' && !!view && view !== 'chat'} onNew={() => setFresh((n) => n + 1)} />
+      {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+    </div>
+  )
+}
+
+// A file dropped beside the drop box would otherwise replace the whole app
+for (const event of ['dragover', 'drop']) addEventListener(event, (e) => e.preventDefault())
+
+createRoot(document.getElementById('root')!).render(<App />)

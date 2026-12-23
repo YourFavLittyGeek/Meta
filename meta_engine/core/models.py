@@ -7,7 +7,9 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from meta_engine.core.frameworks import FRAMEWORKS
 
 
 def utc_now_iso() -> str:
@@ -28,6 +30,11 @@ class SourceDB(str, Enum):
     SCOPUS = "scopus"
     WOS = "wos"
     EMBASE = "embase"
+    LIBRARY = "library"  # a Zotero, EndNote or Mendeley library, which mixes databases
+
+
+# The ones that can be searched
+DATABASES = tuple(s for s in SourceDB if s != SourceDB.LIBRARY)
 
 
 class SearchMethod(str, Enum):
@@ -38,6 +45,9 @@ class SearchMethod(str, Enum):
     NBIB = "nbib"
     CSV = "csv"
     XLSX = "xlsx"
+    BIB = "bib"
+    ENDNOTE = "endnote"
+    CITATIONS = "citations"  # one paper that many of the others cite
 
 
 class StudyStatus(str, Enum):
@@ -49,6 +59,7 @@ class StudyStatus(str, Enum):
     EXCLUDED_FULLTEXT = "excluded_fulltext"
     INCLUDED = "included"
     UNCERTAIN = "uncertain"
+    MERGED_DUPLICATE = "merged_duplicate"  # kept for reversal; hidden from normal listings
 
 
 class ScreeningStage(str, Enum):
@@ -77,18 +88,92 @@ class FieldDataType(str, Enum):
     LIST = "list"
 
 
+class SearchRunStatus(str, Enum):
+    """Execution completion state of a search run."""
+
+    UNKNOWN = "unknown"  # Legacy v0 records whose completion state was never recorded
+    RUNNING = "running"
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class RetrievalStatus(str, Enum):
+    """Full-text retrieval status of a report."""
+
+    NOT_SOUGHT = "not_sought"
+    SOUGHT = "sought"
+    RETRIEVED = "retrieved"
+    NOT_RETRIEVED = "not_retrieved"
+
+
+class ReviewerRole(str, Enum):
+    """Role assigned to a reviewer identity."""
+
+    REVIEWER_A = "reviewer_a"
+    REVIEWER_B = "reviewer_b"
+    ADJUDICATOR = "adjudicator"
+    EXTRACTOR = "extractor"
+    AI_ASSISTANT = "ai_assistant"
+    ADMIN = "admin"
+
+
+class ScreeningEventSource(str, Enum):
+    """Origin of an immutable screening event."""
+
+    AI_PROPOSAL = "ai_proposal"
+    HUMAN_DECISION = "human_decision"
+    ADJUDICATION = "adjudication"
+
+
+class ReportStudyRelationship(str, Enum):
+    """Scientific relationship between a publication report and a study."""
+
+    PRIMARY = "primary"
+    SECONDARY = "secondary"
+    ERRATUM = "erratum"
+    PROTOCOL = "protocol"
+    SUPPLEMENT = "supplement"
+    SUB_ANALYSIS = "sub_analysis"
+
+
 class PICO(BaseModel):
-    """Structured PICO protocol definition."""
+    """Structured review question in one of the frameworks of `frameworks.py`, such as PICO, PICOT or CoCoPop."""
 
     model_config = ConfigDict(extra="ignore")
 
+    framework: str = "pico"
+    condition: str = ""
+    context: str = ""
     population: str = ""
     intervention: str = ""
     comparison: str = ""
     outcome: str = ""
+    time: str = ""
     study_design: str = ""
+    research_type: str = ""
     start_year: int | None = None
     end_year: int | None = None
+
+    @field_validator("framework")
+    @classmethod
+    def _known_framework(cls, value: str) -> str:
+        if value not in FRAMEWORKS:
+            raise ValueError(f"Unknown framework: {value}")
+        return value
+
+    @property
+    def framework_name(self) -> str:
+        return str(FRAMEWORKS[self.framework]["name"])
+
+    @property
+    def one_group(self) -> bool:
+        """The question is about one group, not a comparison."""
+        return bool(FRAMEWORKS[self.framework]["single"])
+
+    def elements(self) -> list[tuple[str, str]]:
+        """Labelled question elements for the chosen framework, in reading order."""
+        return [(e["label"], getattr(self, e["field"])) for e in FRAMEWORKS[self.framework]["elements"]]
 
 
 class Criterion(BaseModel):
@@ -136,6 +221,16 @@ class SearchRun(BaseModel):
     source_filename: str | None = None
     raw_hit_count: int = Field(default=0, ge=0)
     executed_at: str = Field(default_factory=utc_now_iso)
+    # Phase 1 expanded provenance fields (nullable/unknown for legacy v0 rows)
+    status: SearchRunStatus = SearchRunStatus.UNKNOWN
+    retrieved_count: int | None = Field(default=None, ge=0)
+    imported_count: int | None = Field(default=None, ge=0)
+    pagination_state: dict[str, Any] | None = None
+    error_details: str | None = None
+    is_partial: bool | None = None
+    protocol_version_id: str | None = None
+    started_at: str | None = None
+    completed_at: str | None = None
 
 
 class RawRecord(BaseModel):
@@ -239,7 +334,7 @@ class ExtractionField(BaseModel):
 
 
 class ExtractedValue(BaseModel):
-    """Quote-grounded extracted value for a single (study, field) cell."""
+    """Quote-grounded extracted value for a single (study, field) cell (legacy v0 model)."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -251,3 +346,186 @@ class ExtractedValue(BaseModel):
     page_number: int | None = Field(default=None, ge=1)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     verified_by_human: bool = False
+
+
+# ------------------------------------------------------------------------------
+# Phase 1: Separated Research Entities, Protocol Versioning & Audit Provenance
+# ------------------------------------------------------------------------------
+
+
+class Reviewer(BaseModel):
+    """Identity record for a human reviewer, adjudicator, extractor, or AI assistant."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    reviewer_id: str = Field(default_factory=new_id)
+    project_id: str
+    display_name: str = Field(..., min_length=1)
+    role: ReviewerRole = ReviewerRole.REVIEWER_A
+    email: str | None = None
+    is_ai: bool = False
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class ProtocolVersion(BaseModel):
+    """Immutable snapshot of a project's research protocol and rules."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    protocol_version_id: str = Field(default_factory=new_id)
+    project_id: str
+    version_number: int = Field(..., ge=1)
+    research_question: str = ""
+    pico: PICO = Field(default_factory=PICO)
+    criteria: Criteria = Field(default_factory=Criteria)
+    search_config: dict[str, Any] = Field(default_factory=dict)
+    author_reviewer_id: str | None = None
+    amendment_note: str = ""
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class Study(BaseModel):
+    """Underlying research investigation, cohort, or clinical trial."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    study_id: str = Field(default_factory=new_id)
+    project_id: str
+    label: str = ""
+    registration_id: str | None = None
+    primary_year: int | None = None
+    notes: str = ""
+    status: StudyStatus = StudyStatus.PENDING_SCREEN
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class Report(BaseModel):
+    """Individual publication, article, preprint, or document describing research."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    report_id: str = Field(default_factory=new_id)
+    project_id: str
+    doi: str | None = None
+    pmid: str | None = None
+    openalex_id: str | None = None
+    title: str = ""
+    abstract: str | None = None
+    authors: list[str] = Field(default_factory=list)
+    year: int | None = None
+    journal: str | None = None
+    report_type: str = "journal_article"
+    pdf_path: str | None = None
+    retrieval_status: RetrievalStatus = RetrievalStatus.NOT_SOUGHT
+    retrieval_reason: str | None = None
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class RecordReportLink(BaseModel):
+    """Explicit relationship linking a bibliographic raw record to a report."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    link_id: str = Field(default_factory=new_id)
+    project_id: str
+    raw_id: str
+    report_id: str
+    match_method: str = "primary"
+    similarity_score: float = Field(default=100.0, ge=0.0, le=100.0)
+    is_active: bool = True
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class ReportStudyLink(BaseModel):
+    """Explicit M:N relationship linking a publication report to an underlying study."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    link_id: str = Field(default_factory=new_id)
+    project_id: str
+    report_id: str
+    study_id: str
+    relationship: ReportStudyRelationship = ReportStudyRelationship.PRIMARY
+    is_active: bool = True
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class ScreeningEvent(BaseModel):
+    """Append-only screening decision or adjudication event (never overwrites history)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    event_id: str = Field(default_factory=new_id)
+    project_id: str
+    report_id: str | None = None
+    study_id: str | None = None  # legacy canonical_studies.study_id
+    research_study_id: str | None = None  # v1 studies.study_id
+    stage: ScreeningStage = ScreeningStage.ABSTRACT
+    source_type: ScreeningEventSource
+    reviewer_id: str | None = None
+    protocol_version_id: str | None = None
+    decision: ScreeningVerdict
+    rule_code: str | None = None
+    evidence_quote: str | None = None
+    rationale: str | None = None
+    supersedes_event_id: str | None = None
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class ExtractionRun(BaseModel):
+    """Provenance record for a versioned automated or manual extraction pass."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    extraction_run_id: str = Field(default_factory=new_id)
+    project_id: str
+    report_id: str | None = None
+    research_study_id: str | None = None
+    provider: str
+    model_name: str
+    model_version: str | None = None
+    parser_name: str
+    parser_version: str | None = None
+    protocol_version_id: str | None = None
+    status: str = "completed"
+    started_at: str = Field(default_factory=utc_now_iso)
+    completed_at: str | None = None
+
+
+class ExtractionValueVersion(BaseModel):
+    """Append-only versioned extracted value retaining full provenance and verification."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    version_id: str = Field(default_factory=new_id)
+    project_id: str
+    extraction_run_id: str | None = None
+    research_study_id: str | None = None
+    report_id: str | None = None
+    field_id: str
+    version_number: int = Field(..., ge=1)
+    raw_value: str | None = None
+    normalized_value: str | None = None
+    source_quote: str | None = None
+    page_number: int | None = Field(default=None, ge=1)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    is_human_verified: bool = False
+    verified_by_reviewer_id: str | None = None
+    verified_at: str | None = None
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class AuditEvent(BaseModel):
+    """Immutable append-only application/database audit event."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    event_id: int | None = None
+    project_id: str | None = None
+    actor_reviewer_id: str | None = None
+    entity_type: str
+    entity_id: str
+    action: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: str = Field(default_factory=utc_now_iso)
+

@@ -1,0 +1,233 @@
+"""API handlers for running and viewing analyses, and the PRISMA diagram."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+from starlette.requests import Request
+from starlette.responses import Response
+
+from meta_engine.analysis.dataset import (
+    OPTIONAL_ROLES,
+    OUTCOME_ROLES,
+    DatasetBuild,
+    build_study_inputs,
+    guess_field_map,
+    list_standalone_reports,
+)
+from meta_engine.analysis.engine import list_analysis_history, run_meta_analysis, save_analysis_result
+from meta_engine.analysis.export import export_meta_excel
+from meta_engine.analysis.models import (
+    CIMethod,
+    EffectMeasure,
+    Estimator,
+    MetaAnalysisConfig,
+    MetaAnalysisResult,
+    OutcomeType,
+    StudyInput,
+    ZeroEventMethod,
+)
+from meta_engine.analysis.plots import format_effect, render_forest_plot_svg, render_funnel_plot_svg
+from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
+from meta_engine.core.db import Database
+from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
+from meta_engine.web.common import NotFound, require_project
+
+MEASURES = {
+    OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
+    OutcomeType.SINGLE_MEAN: ["MEAN"],
+    OutcomeType.BINARY: ["RR", "OR", "RD"],
+    OutcomeType.CONTINUOUS: ["MD", "SMD", "HEDGES_G"],
+    OutcomeType.TIME_TO_EVENT: ["HR"],
+}
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _columns(kind: OutcomeType) -> list[dict[str, str]]:
+    return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}.items()]
+
+
+def get_analysis(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    fields = db.list_extraction_fields(pid)
+    names = {f.name for f in fields}
+    outcomes = []
+    for outcome in dict.fromkeys(f.name.rpartition(": ")[0] for f in fields if ": " in f.name):
+        for kind, roles in OUTCOME_ROLES.items():
+            if all(f"{outcome}: {label}" in names for label, _ in roles.values()):
+                outcomes.append({"name": outcome, "type": kind.value})
+    return {
+        "outcomes": outcomes,
+        "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES],
+        "standalone": len(list_standalone_reports(db, pid)),
+        "history": [
+            {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random")}
+            for r in reversed(list_analysis_history(db, pid))
+        ],
+    }
+
+
+def _build(db: Database, pid: str, outcome: str, kind: OutcomeType, standalone: bool, choices: Any = None) -> DatasetBuild:
+    mapping = guess_field_map(db.list_extraction_fields(pid), outcome, kind)
+    if not isinstance(choices, dict) or not all(isinstance(c, list) for c in choices.values()):
+        choices = {}
+    return build_study_inputs(db, pid, outcome, kind, mapping, include_standalone=standalone, choices=choices)
+
+
+def get_dataset(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    query = request.query_params
+    build = _build(
+        db, pid, query.get("outcome", ""), OutcomeType(query.get("type")), query.get("standalone") == "1", json.loads(query.get("choices") or "{}")
+    )
+    rows = [s.model_dump(include={"study_id", "label", "human_verified", *_ROLES}) for s in build.studies]
+    return {"rows": rows, "issues": build.issues, "papers": build.papers}
+
+
+_ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES)
+
+
+def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInput]:
+    """Rows a person typed or pasted. Any mistake refuses the whole table, so no study is lost quietly."""
+    allowed = {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}
+    studies, problems, labels = [], [], set()
+    for n, row in enumerate(rows, start=1):
+        label = str(row.get("label") or "").strip()
+        name = label or f"Row {n}"
+        values: dict[str, Any] = {r: str(row[r]).strip() for r in allowed if str(row.get(r) or "").strip()}
+        missing = [text for role, (text, _) in OUTCOME_ROLES[kind].items() if role not in values]
+        if not label:
+            problems.append(f"{name} has no study name.")
+        elif label.lower() in labels:
+            problems.append(f"{name} is listed twice.")
+        labels.add(label.lower())
+        if missing:
+            problems.append(f"{name} has no {', '.join(missing)}.")
+            continue
+        try:
+            studies.append(StudyInput(study_id=f"typed-{n}", label=name, human_verified=True, outcome_name=outcome, **values))
+        except ValidationError as exc:
+            error = exc.errors()[0]
+            where = allowed[error["loc"][0]][0] + ": " if error["loc"] and error["loc"][0] in allowed else ""
+            problems.append(f"{name}: {where}{error['msg'].removeprefix('Value error, ')}.")
+    if problems:
+        raise ValueError(" ".join(problems[:8]))
+    return studies
+
+
+def run_analysis(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    outcome, kind = str(body.get("outcome") or "").strip(), OutcomeType(body.get("type"))
+    if not outcome:
+        raise ValueError("Name the outcome.")
+    rows = body.get("rows")
+    if rows is not None:
+        if body.get("checked") is not True:
+            raise ValueError("Confirm that you checked these numbers against the papers.")
+        studies = _typed_studies(rows, outcome, kind)
+    else:
+        studies = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices")).studies
+    if not studies:
+        raise ValueError("There are no studies to analyse yet.")
+    settings: dict[str, Any] = {}
+    if body.get("model") == "fixed":
+        settings["estimator"] = Estimator.FE
+    elif body.get("measure") != "PLOGIT":  # proportions use the GLMM, which has no Hartung-Knapp form
+        settings["ci_method"] = CIMethod(body.get("ci_method") or "hksj")
+    config = MetaAnalysisConfig(
+        direction_description="",  # which direction is better depends on the outcome, and nobody was asked
+        outcome_name=outcome, outcome_type=kind, effect_measure=EffectMeasure(body.get("measure")),
+        zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
+    )
+    result = run_meta_analysis(studies, config, project_id=pid)
+    save_analysis_result(db, pid, result)
+    return {"id": result.analysis_id}
+
+
+def _find(db: Database, request: Request) -> MetaAnalysisResult:
+    for result in list_analysis_history(db, request.path_params["pid"]):
+        if result.analysis_id == request.path_params["aid"]:
+            return result
+    raise NotFound("This analysis is not in the project.")
+
+
+def _interval(result: MetaAnalysisResult, which: str) -> str:
+    pooled = result.pooled_random if which == "random" and result.config.estimator != Estimator.FE else result.pooled_fixed
+    show = lambda v: format_effect(result.config.effect_measure, v)  # noqa: E731
+    return f"{show(pooled.display_estimate)} (95% CI {show(pooled.display_ci_lower)} to {show(pooled.display_ci_upper)})"
+
+
+def get_result(db: Database, request: Request, body: Any) -> Any:
+    from meta_engine.web.appraisal import grade_view  # that module uses this one
+
+    result = _find(db, request)
+    measure, pooled = result.config.effect_measure, result.pooled_random
+    fixed = result.config.estimator == Estimator.FE
+    spread = pooled.heterogeneity
+    bias = result.publication_bias
+    prediction = trimmed = None
+    if bias.trim_and_fill_side and bias.trim_and_fill_adjusted_display is not None:  # not on results from before it was corrected
+        low, high = bias.trim_and_fill_display_ci_lower, bias.trim_and_fill_display_ci_upper
+        trimmed = {
+            "added": bias.trim_and_fill_k0, "side": bias.trim_and_fill_side,
+            "estimate": f"{format_effect(measure, bias.trim_and_fill_adjusted_display)} (95% CI {format_effect(measure, low)} to {format_effect(measure, high)})",
+        }
+    if not fixed and pooled.display_pi_lower is not None and pooled.display_pi_upper is not None:
+        prediction = f"{format_effect(measure, pooled.display_pi_lower)} to {format_effect(measure, pooled.display_pi_upper)}"
+    return {
+        "id": result.analysis_id, "outcome": result.config.outcome_name, "date": result.created_at,
+        "measure": measure.value, "model": "Fixed effect" if fixed else f"Random effects ({pooled.estimator.value})",
+        "studies": result.k_included, "main": _interval(result, "random"), "fixed": None if fixed else _interval(result, "fixed"),
+        "p": pooled.p_value if not fixed else result.pooled_fixed.p_value,
+        "prediction": prediction, "i2": spread.i2, "tau2": None if fixed else spread.tau2, "q_p": spread.q_pvalue,
+        "hartung_knapp": not fixed and pooled.ci_method == CIMethod.HKSJ, "trimmed": trimmed,
+        "bias_valid": measure not in SINGLE_ARM_MEASURES,
+        "without_high_risk": [
+            {"studies": s.k_studies, "estimate": f"{format_effect(measure, s.display_estimate)} (95% CI {format_effect(measure, s.display_ci_lower)} to {format_effect(measure, s.display_ci_upper)})"}
+            for s in result.sensitivity_rob
+        ] if not fixed else [],
+        "grade": grade_view(db, request.path_params["pid"], result),
+        "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
+        "subgroups": [
+            {"name": g.subgroup_name, "studies": g.k_studies, "estimate": _pooled_text(measure, g.pooled_fixed if fixed else g.pooled_random)}
+            for g in result.subgroups.subgroups
+        ] if result.subgroups else [],
+        "subgroup_p": result.subgroups.p_between if result.subgroups else None,
+        "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
+        "warnings": result.warnings,
+    }
+
+
+def _pooled_text(measure: EffectMeasure, p: Any) -> str:
+    return f"{format_effect(measure, p.display_estimate)} ({format_effect(measure, p.display_ci_lower)} to {format_effect(measure, p.display_ci_upper)})"
+
+
+def _download(content: bytes, media_type: str, name: str) -> Response:
+    # Shown as an image or saved as a file: never run as a page of this app
+    headers = {"Content-Disposition": f'inline; filename="{name}"', "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Cache-Control": "no-cache"}
+    return Response(content, media_type=media_type, headers=headers)
+
+
+def get_result_file(db: Database, request: Request, body: Any) -> Response:
+    result, name = _find(db, request), request.path_params["name"]
+    if name == "forest.svg":
+        return _download(render_forest_plot_svg(result).encode(), "image/svg+xml", name)
+    if name == "funnel.svg":
+        return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", name)
+    if name == "analysis.xlsx":
+        with tempfile.TemporaryDirectory() as folder:
+            return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, name)
+    raise NotFound("There is no such file.")
+
+
+def get_prisma(db: Database, request: Request, body: Any) -> Response:
+    project = require_project(db, request.path_params["pid"])
+    svg = render_prisma_svg(compute_prisma_counts(db, project.project_id), title=f"PRISMA 2020: {project.title}")
+    return _download(svg.encode(), "image/svg+xml", "prisma.svg")

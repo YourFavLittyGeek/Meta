@@ -15,8 +15,13 @@ venv/
 data/*.db
 data/*.db-wal
 data/*.db-shm
+data/backups/
 data/pdfs/
 data/exports/
+
+# Frontend dependencies (the built app in meta_engine/web/static is committed)
+node_modules/
+frontend/public/pdfjs/
 
 # Testing & tooling
 .pytest_cache/
@@ -27,3 +32,4 @@ htmlcov/
 .DS_Store
 .vscode/
 .idea/
+frontend/public/licences-web.txt

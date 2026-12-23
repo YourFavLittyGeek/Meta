@@ -19,6 +19,10 @@ class ConnectorDisabledError(RuntimeError):
     """Raised when a gated or disabled API connector is invoked without authorization."""
 
 
+class CloudLLMConsentError(PermissionError):
+    """Raised when a cloud LLM is invoked without explicit user authorization."""
+
+
 def _has_non_empty_key(value: str | None) -> bool:
     return bool(value and value.strip())
 
@@ -38,6 +42,10 @@ class Settings(BaseSettings):
 
     # --- LLM Configuration (100% Free Default: Gemini API Free Tier) ---
     llm_provider: Literal["gemini", "ollama"] = Field(default="gemini")
+    allow_cloud_llm: bool = Field(default=False)
+    llm_timeout_seconds: float = Field(default=60.0, ge=1.0)
+    llm_max_retries: int = Field(default=2, ge=0, le=10)
+    llm_retry_backoff_seconds: float = Field(default=1.0, ge=0.0)
     gemini_api_key: str | None = Field(default=None)
     gemini_screening_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_extraction_model: str = Field(default="gemini-4-hydrogen")
@@ -46,6 +54,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(default="http://localhost:11434")
     ollama_screening_model: str = Field(default="llama3.1")
     ollama_extraction_model: str = Field(default="llama3.1")
+
+    # --- Network ---
+    # Only for networks whose proxy the computer does not know itself, for example http://proxy.example.org:8080
+    proxy_url: str | None = Field(default=None)
 
     # --- Default-ON API Connectors ---
     pubmed_enabled: bool = Field(default=True)
@@ -115,6 +127,41 @@ class Settings(BaseSettings):
 
         raise ConnectorDisabledError(
             f"Automated API connector '{key}' is disabled ({key.upper()}_ENABLED=false)."
+        )
+
+    @property
+    def llm_stays_local(self) -> bool:
+        """True only when the model runs on this computer. Ollama can also be set to a remote address."""
+        from urllib.parse import urlparse
+
+        host = (urlparse(self.ollama_base_url).hostname or "").strip().lower()
+        return self.llm_provider == "ollama" and host in ("localhost", "127.0.0.1", "::1")
+
+    @property
+    def llm_ready(self) -> bool:
+        return self.llm_provider == "ollama" or _has_non_empty_key(self.gemini_api_key)
+
+    def require_cloud_llm_consent(
+        self,
+        provider: str | None = None,
+        *,
+        consent_granted: bool = False,
+    ) -> None:
+        """Enforce explicit user authorization before transmitting study text to an external LLM."""
+        from urllib.parse import urlparse
+
+        active_provider = (provider or self.llm_provider).strip().lower()
+        if active_provider == "ollama":
+            host = (urlparse(self.ollama_base_url).hostname or "").strip().lower()
+            if host in ("localhost", "127.0.0.1", "::1"):
+                return
+        if consent_granted or self.allow_cloud_llm:
+            return
+        raise CloudLLMConsentError(
+            f"External LLM provider '{active_provider}' requires explicit user authorization before "
+            "sending research abstracts or study text outside this local machine. "
+            "Pass explicit consent (UI checkbox / consent flag), set ALLOW_CLOUD_LLM=true, "
+            "or switch to a local loopback Ollama endpoint (LLM_PROVIDER=ollama)."
         )
 
     @property

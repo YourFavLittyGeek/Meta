@@ -24,8 +24,10 @@ def build_analysis_dataframe(
     if include_only_included:
         studies = [s for s in studies if s.status == StudyStatus.INCLUDED]
 
+    reports = db.map_study_reports(project_id)
     rows: list[dict[str, Any]] = []
     for study in studies:
+        report = reports.get(study.study_id)
         vals_by_field = {v.field_id: v for v in db.list_extracted_values(study.study_id)}
         row: dict[str, Any] = {
             "study_id": study.study_id,
@@ -42,6 +44,10 @@ def build_analysis_dataframe(
         for f in fields:
             val = vals_by_field.get(f.field_id)
             row[f.name] = val.raw_value if val else None
+            if report is not None:
+                eff = db.get_effective_extraction_value(project_id, f.field_id, report_id=report.report_id)
+                if eff is not None and eff.is_human_verified:
+                    row[f.name] = eff.normalized_value if eff.normalized_value is not None else eff.raw_value
         rows.append(row)
 
     base_cols = [

@@ -128,7 +128,11 @@ def parse_efetch_xml(
                 authors=authors,
                 year=year,
                 journal=journal,
-                raw_payload={"pmid": pmid, "doi": doi, "source": "pubmed_efetch"},
+                raw_payload={
+                    "pmid": pmid, "doi": doi, "source": "pubmed_efetch",
+                    "volume": _inner_text(article.find(".//JournalIssue/Volume")), "issue": _inner_text(article.find(".//JournalIssue/Issue")),
+                    "pages": _inner_text(article.find(".//Pagination/MedlinePgn")),
+                },
             )
         )
 
@@ -203,6 +207,18 @@ class PubMedClient:
         if self._sleep_enabled:
             self._limiter.wait()
 
+    def _get(self, url: str, params: dict[str, str]) -> httpx.Response:
+        """A paced request that waits and tries again when PubMed says it is too busy."""
+        for attempt in range(4):
+            self._pace()
+            resp = self.client.get(url, params=params)
+            if resp.status_code != 429 or attempt == 3:
+                break
+            if self._sleep_enabled:
+                time.sleep(1.5 * (attempt + 1))
+        resp.raise_for_status()
+        return resp
+
     def esearch(
         self,
         query: str,
@@ -215,7 +231,6 @@ class PubMedClient:
             raise ValueError(
                 f"NCBI ESearch rejects retstart > {PUBMED_MAX_RETSTART}; got {retstart}."
             )
-        self._pace()
         params = {
             **self._base_params(),
             "term": query,
@@ -223,8 +238,7 @@ class PubMedClient:
             "retstart": str(retstart),
             "retmax": str(retmax),
         }
-        resp = self.client.get(NCBI_ESEARCH_URL, params=params)
-        resp.raise_for_status()
+        resp = self._get(NCBI_ESEARCH_URL, params)
         data = resp.json()["esearchresult"]
         count = int(data.get("count", 0))
         idlist = [str(pid) for pid in data.get("idlist", [])]
@@ -311,15 +325,13 @@ class PubMedClient:
             chunk = pmids[i : i + batch_size]
             if not chunk:
                 continue
-            self._pace()
             params = {
                 **self._base_params(),
                 "id": ",".join(chunk),
                 "retmode": "xml",
                 "rettype": "abstract",
             }
-            resp = self.client.get(NCBI_EFETCH_URL, params=params)
-            resp.raise_for_status()
+            resp = self._get(NCBI_EFETCH_URL, params)
             records.extend(
                 parse_efetch_xml(resp.text, run_id=run_id, project_id=project_id)
             )

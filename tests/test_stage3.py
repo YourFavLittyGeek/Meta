@@ -145,10 +145,10 @@ class TestScreener:
         with Database(tmp_path / "resume.db") as db:
             project, _ = _seed_project_with_studies(db, 15)
 
-            # First run fails on batch 2 after batch 1 (10 papers) is committed
+            # First run fails on batch 2 after batch 1 (10 papers) is committed (retries exhausted)
             failing_backend = FakeBatchBackend(fail_on_call=2)
             with pytest.raises(RuntimeError, match="Simulated HTTP 429"):
-                screen_abstracts(db, project.project_id, backend=failing_backend, batch_size=10)
+                screen_abstracts(db, project.project_id, backend=failing_backend, batch_size=10, max_retries=0)
 
             checkpointed = db.list_screening_decisions(project.project_id, stage=ScreeningStage.ABSTRACT)
             assert len(checkpointed) == 10
@@ -201,7 +201,8 @@ class TestScreener:
     def test_ollama_backend_contract(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             body = json.loads(request.content.decode("utf-8"))
-            assert body["format"] == "json"
+            assert body["format"]["type"] == "object"  # the answer must follow the schema
+            assert body["options"]["num_ctx"] >= 8192  # otherwise long papers are cut off without a warning
             assert request.url.path == "/api/chat"
             return httpx.Response(
                 200,
