@@ -1,0 +1,614 @@
+
+<!DOCTYPE article
+  PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Archiving and Interchange DTD with MathML3 v1.4 20241031//EN" "JATS-archivearticle1-4-mathml3.dtd">
+<article xml:lang="en" article-type="research-article" dtd-version="1.4"><processing-meta base-tagset="archiving" mathml-version="3.0" table-model="xhtml" tagset-family="jats"><restricted-by>pmc</restricted-by></processing-meta><front><journal-meta><journal-id journal-id-type="nlm-ta">F1000Res</journal-id><journal-id journal-id-type="iso-abbrev">F1000Res</journal-id><journal-id journal-id-type="pmc-domain-id">2005</journal-id><journal-id journal-id-type="pmc-domain">f1000res</journal-id><journal-id journal-id-type="nlm-id">101594320</journal-id><journal-title-group><journal-title>F1000Research</journal-title></journal-title-group><issn pub-type="epub">2046-1402</issn><?publisher_abbrev medrep?><publisher><publisher-name>Faculty of 1000 Ltd</publisher-name></publisher></journal-meta><article-meta><article-id pub-id-type="pmcid">PMC11809628</article-id><article-id pub-id-type="pmcid-ver">PMC11809628.3</article-id><article-id pub-id-type="pmcaid">11809628</article-id><article-id pub-id-type="pmcaiid">11812952</article-id><article-id pub-id-type="pmid">39931320</article-id><article-id pub-id-type="doi">10.12688/f1000research.147840.3</article-id><article-version article-version-type="pmc-version">3</article-version><article-categories><subj-group subj-group-type="heading"><subject>Research Article</subject></subj-group><subj-group><subject>Articles</subject></subj-group></article-categories><title-group><article-title>Effect of Informative Cesarean Delivery Operative Steps Video on Maternal Anxiety Level: A Randomized Controlled Trial</article-title><fn-group content-type="pub-status"><fn><p>[version 3; peer review: 2 approved]</p></fn></fn-group></title-group><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>Phetprapasri</surname><given-names initials="P">Panicha</given-names></name><role content-type="http://credit.niso.org/">Conceptualization</role><role content-type="http://credit.niso.org/">Data Curation</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-3394-8397</contrib-id><xref rid="a1" ref-type="aff">1</xref></contrib><contrib contrib-type="author" corresp="yes"><name name-style="western"><surname>Chanthasenanont</surname><given-names initials="A">Athita</given-names></name><role content-type="http://credit.niso.org/">Supervision</role><role content-type="http://credit.niso.org/">Validation</role><xref rid="c1" ref-type="corresp">a</xref><xref rid="a1" ref-type="aff">1</xref></contrib><contrib contrib-type="author"><name name-style="western"><surname>Prasongvej</surname><given-names initials="P">Pichita</given-names></name><role content-type="http://credit.niso.org/">Formal Analysis</role><xref rid="a1" ref-type="aff">1</xref></contrib><contrib contrib-type="author"><name name-style="western"><surname>Nuallaong</surname><given-names initials="W">Winitra</given-names></name><role content-type="http://credit.niso.org/">Methodology</role><xref rid="a2" ref-type="aff">2</xref></contrib><contrib contrib-type="author"><name name-style="western"><surname>Chaitrakulthong</surname><given-names initials="S">Suphachai</given-names></name><role content-type="http://credit.niso.org/">Visualization</role><xref rid="a3" ref-type="aff">3</xref></contrib><contrib contrib-type="author"><name name-style="western"><surname>Pongrojpaw</surname><given-names initials="D">Densak</given-names></name><role content-type="http://credit.niso.org/">Writing – Review &amp; Editing</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-8315-0447</contrib-id><xref rid="a1" ref-type="aff">1</xref></contrib><aff id="a1">
+<label>1</label>Department of Obstetrics and Gynecology, Faculty of Medicine, Thammasat University, Khlong Luang, Pathum Thani, 12120, Thailand</aff><aff id="a2">
+<label>2</label>Department of Psychiatry, Faculty of Medicine, Thammasat University, Khlong Luang, Pathum Thani, 12120, Thailand</aff><aff id="a3">
+<label>3</label>Thammasat University Hospital, Thammasat University, Khlong Luang, Pathum Thani, 12120, Thailand</aff></contrib-group><author-notes><corresp id="c1">
+<label>a</label>
+<email xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="mailto:Cathita@tu.ac.th">Cathita@tu.ac.th</email>
+</corresp><fn fn-type="COI-statement"><p>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>23</day><month>12</month><year>2024</year></pub-date><pub-date pub-type="collection"><year>2024</year></pub-date><volume>13</volume><issue-id pub-id-type="pmc-issue-id">457151</issue-id><elocation-id>712</elocation-id><history><date date-type="accepted"><day>16</day><month>12</month><year>2024</year></date></history><pub-history><event event-type="pmc-release"><date><day>23</day><month>12</month><year>2024</year></date></event><event event-type="pmc-live"><date><day>10</day><month>02</month><year>2025</year></date></event><event event-type="pmc-last-change"><date iso-8601-date="2026-10-04 15:37:22.887"><day>04</day><month>10</month><year>2026</year></date></event><event event-type="original-publication" specific-use="live"><article-id pub-id-type="pmcaiid">11809628</article-id><article-id pub-id-type="doi">10.12688/f1000research.147840.1</article-id><article-version>1</article-version><pub-date><day>28</day><month>06</month><year>2024</year></pub-date></event><event event-type="pmc-published-version" specific-use="live"><article-id pub-id-type="pmcaiid">11809628</article-id><article-id pub-id-type="doi">10.12688/f1000research.147840.1</article-id><article-version>1</article-version><pub-date><day>28</day><month>06</month><year>2024</year></pub-date></event><event event-type="pmc-published-version" specific-use="live"><article-id pub-id-type="pmcaiid">11809642</article-id><article-id pub-id-type="doi">10.12688/f1000research.147840.2</article-id><article-version>2</article-version><pub-date><day>16</day><month>09</month><year>2024</year></pub-date></event><event event-type="pmc-published-version" specific-use="live"><article-id pub-id-type="pmcaiid">11812952</article-id><article-id pub-id-type="doi">10.12688/f1000research.147840.3</article-id><article-version>3</article-version><pub-date><day>23</day><month>12</month><year>2024</year></pub-date></event></pub-history><permissions><copyright-statement>Copyright: © 2024 Phetprapasri P et al.</copyright-statement><copyright-year>2024</copyright-year><license><ali:license_ref xmlns:ali="http://www.niso.org/schemas/ali/1.0/" specific-use="textmining" content-type="ccbylicense">https://creativecommons.org/licenses/by/4.0/</ali:license_ref><license-p>This is an open access article distributed under the terms of the Creative Commons Attribution Licence, which permits unrestricted use, distribution, and reproduction in any medium, provided the original work is properly cited.</license-p></license></permissions><self-uri xmlns:xlink="http://www.w3.org/1999/xlink" content-type="pmc-pdf" xlink:href="f1000research-13-176027.pdf"><?pdf-name f1000research-13-176027.pdf?><?pdf-size 2340711?><?pdf-md5 991d34a13e6b4ed9a0f262352505c0e6?><?pdf-image-server-status NEVER_LOAD?><?pdf-cloudpmc-urn urn:app:0c40/11812952/991d34a13e6b/f1000research-13-176027.pdf?></self-uri><self-uri xmlns:xlink="http://www.w3.org/1999/xlink" content-type="pdf" xlink:href="f1000research-13-176027.pdf"/><abstract><sec><title>Background</title><p>Cesarean section is the most common obstetric procedure performed. This can lead to maternal anxiety, which is a significant contributor to postpartum depression. This can adversely affect pregnant women both mentally and emotionally, negatively impacting their well-being and family bonding. The aim of this study was to evaluate the effect of the addition of an informative cesarean section operative steps video on the maternal anxiety score compared with standard pre-cesarean section care.</p></sec><sec><title>Methods</title><p>This randomized controlled trial was conducted at Thammasat University Hospital, Thailand, between April and September 2023. Pregnant women who underwent their first cesarean section were allocated to two groups: intervention and control groups. Participants in the intervention group were required to watch a 5-minute informative video that elaborately described the process from pre-operative steps until post-operative care on the day scheduled for cesarean delivery. All participants received the same routine pre-operative and post-operative care. The State-Trait Anxiety Inventory (STAI) was used to measure both populations on two occasions: the day of scheduled cesarean delivery and postpartum day 1.</p></sec><sec><title>Results</title><p>A total of 178 women were recruited. The demographic and obstetric characteristics were similar between the two groups. The pre-operative STAI scores of the intervention and control groups were 42.9 and 44.1 points, respectively, with no significant difference. However, the post-operative anxiety score showed a significant decline in the intervention group compared to that in the control group (p = 0.002). Moreover, most of the participants in the intervention group showed a low level of anxiety after the operation, while half of the control group remained at a moderate to high level score.</p></sec><sec><title>Conclusions</title><p>The provision of an informative educational video before cesarean delivery is a powerful tool that significantly reduces cesarean operative anxiety and improves health outcomes.</p><p>Thai Clinical Trials Registry on the 28 March 2023 (
+<uri xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://www.thaiclinicaltrials.org/show/TCTR20230328001">TCTR20230328001</uri>).</p></sec></abstract><kwd-group kwd-group-type="author"><kwd>Cesarean section</kwd><kwd>Anxiety</kwd><kwd>Informative video.</kwd></kwd-group><funding-group><award-group id="fund-1"><funding-source>Research Fund of Thammasat University, Pathum Thani, Thailand</funding-source></award-group><funding-statement> This trial was funded by the Research Fund of Thammasat University, Pathum Thani, Thailand in 2023.</funding-statement><funding-statement>
+<italic toggle="yes">The funders had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.</italic>
+</funding-statement></funding-group><custom-meta-group><custom-meta><meta-name>pmc-status-qastatus</meta-name><meta-value>0</meta-value></custom-meta><custom-meta><meta-name>pmc-status-live</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-status-embargo</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-status-released</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-open-access</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-olf</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-manuscript</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-legally-suppressed</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-has-pdf</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-has-supplement</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-pdf-only</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-suppress-copyright</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-is-real-version</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-is-scanned-article</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-preprint</meta-name><meta-value>no</meta-value></custom-meta><custom-meta><meta-name>pmc-prop-in-epmc</meta-name><meta-value>yes</meta-value></custom-meta><custom-meta><meta-name>pmc-license-ref</meta-name><meta-value>CC BY</meta-value></custom-meta></custom-meta-group></article-meta><notes notes-type="version-changes"><sec sec-type="version-changes"><label>Revised</label><title>Amendments from Version 2</title><p>This revised manuscript clarifies participant allocation to intervention and control groups.  Baseline assessment involved completion of a demographic questionnaire and the State-Trait Anxiety Inventory (STAI form Y-1) prior to assignment.  Furthermore, we acknowledge the limitation of not evaluating the impact of the video intervention administered one week prior to cesarean delivery.  These modifications enhance methodological transparency and suggest avenues for future research.</p></sec></notes></front><body><sec sec-type="intro" id="sec5"><title>Introduction</title><p>Cesarean section is the most common obstetric surgical procedure. The rate of cesarean deliveries increased globally by 19.4 percent in 2018. By 2030, the global cesarean section rate is projected to increase by 30 percent. This is equivalent to 38 million cesarean deliveries according to accumulated data.
+<sup>
+<xref rid="ref1" ref-type="bibr">1</xref>
+</sup>
+</p><p>In Thailand, the rate of cesarean delivery has shown a continuous upward trend, increasing from 25 percent to 30 percent over the last 15 years, and reaching 30 percent to 50 percent in 2023.
+<sup>
+<xref rid="ref2" ref-type="bibr">2</xref>
+</sup>
+<sup>–</sup>
+<sup>
+<xref rid="ref4" ref-type="bibr">4</xref>
+</sup> Cesarean sections have been associated with increased anxiety, heightened postpartum traumatic stress symptoms, and reduced well-being during pregnancy compared to vaginal delivery,
+<sup>
+<xref rid="ref5" ref-type="bibr">5</xref>
+</sup> partically among women who did not initially planned for the procedure.
+<sup>
+<xref rid="ref6" ref-type="bibr">6</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref7" ref-type="bibr">7</xref>
+</sup> Maternal anxiety significantly contributes to postpartum depression. It is a common and serious issue that affects pregnant women, both mentally and emotionally. This can adversely affect one’s well-being and family bonding. Furthermore, cesarean delivery significantly increases the risk of postpartum depression.
+<sup>
+<xref rid="ref8" ref-type="bibr">8</xref>
+</sup> Postpartum depression and anxiety can be influenced by various factors, such as maternal stress, anxiety during pregnancy, stressful events during or after childbirth, traumatic birth experiences, preterm birth, neonatal intensive care, low level of social support, previous history of depression, and breastfeeding problems. Screening for postpartum depression and anxiety during pregnancy using standardized assessment tools is recommended to efficiently identify and support at-risk women.
+<sup>
+<xref rid="ref9" ref-type="bibr">9</xref>
+</sup>
+</p><p>Previous research has indicated that anesthesia-specific informational videos can reduce anxiety levels and improve patient satisfaction during cesarean section procedures.
+<sup>
+<xref rid="ref10" ref-type="bibr">10</xref>
+</sup> However, two separate reports have yielded contradictory findings.
+<sup>
+<xref rid="ref11" ref-type="bibr">11</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref12" ref-type="bibr">12</xref>
+</sup>
+</p><p>The inconsistency in these results may be due to the fact that the videos in question focused solely on anesthesia-related information, without encompassing the comprehensive steps of pre-operative and post-operative care or the cesarean section procedure itself.</p><p>A study demonstrated that an informative video covering the entire cesarean process, from pre-operative preparations to post-operative recovery, was effective in reducing maternal anxiety both before and after surgery.
+<sup>
+<xref rid="ref13" ref-type="bibr">13</xref>
+</sup> This finding suggests that a more holistic and well-structured video presentation may be more effective in alleviating anxiety.</p><p>Nonetheless, no research has been conducted to date in Southeast Asia including Thailand on the use of educational videos to reduce maternal anxiety in mothers preparing for cesarean sections. Such studies would ideally encompass detailed explanations of pre-operative and post-operative care, as well as the procedures that take place within the operating room.</p><p>The aim of this study was to investigate whether providing an informative cesarean section video before surgery would reduce maternal anxiety. Additionally, it aimed to assess the prevalence of anxiety in pregnant women undergoing cesarean delivery and evaluate the satisfaction level with the informative educational video.</p></sec><sec sec-type="methods" id="sec6"><title>Methods</title><p>This randomized controlled trial was approved by the Human Ethics Committee of Thammasat University on the 21 March 2023 (MTU-EC-OB-1-010/66) and Thai Clinical Trials Registry on the 28 March 2023 (
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://www.thaiclinicaltrials.org/show/TCTR20230328001" ext-link-type="uri">TCTR20230328001</ext-link>). The study was conducted at the antenatal care clinic and postpartum wards at Thammasat University Hospital, Pathum Thani, Thailand. The participants were Thai singleton pregnant women aged between 18 and 45 years who were scheduled for cesarean delivery between April and September 2023. The exclusion criteria included previous cesarean delivery, pre-existing chronic illnesses before pregnancy, fetal complications during pregnancy, fetal congenital anomalies, severe early neonatal illnesses, pregnancy-related complications that could not be managed by medications, emergency surgery conditions, refusal to participate in this study, and pre-pregnancy mental disorders, such as a history of depression or anxiety, which have been shown to influence the risk of postnatal depression. Therefore, this study aims to minimize confounding factors associated with these conditions.
+<sup>
+<xref rid="ref7" ref-type="bibr">7</xref>
+</sup>
+</p><p>Patients who met the selection criteria underwent a thorough review before providing written informed consent, as approved by the ethic review committee, to participate in the study. All participants received standard prenatal care and delivery management, regardless of their involvement in the research. On the scheduled day for cesarean delivery, typically 1-2 weeks before the procedure, the research team provided comprehensive explanations about the study, including the randomization process. Participants were then randomly assigned to either the control or intervention group using block randomization. All participants received routine pre- and post-cesarean care, including an explanation of the surgical procedure and potential complications.</p><p>Participants in the intervention group were required to watch a 5-minute informative video, created specifically for this study, on the day of their scheduled cesarean delivery. The video contained no imagery or content that could induce anxiety and provided a detailed explanation of the pre-operative procedures, anesthesia, the cesarean delivery process, and post-operative care.</p><p>Before being implemented in the study, the video underwent a rigorous review by obstetricians at Thammasat University and was tested with patients to ensure clarity and accessibility.</p><p>Before randomization, the study included 178 participants. Sample size calculations, based on pilot data showing 20% post-cesarean anxiety, determined that 77 participants per group were needed to detect a reduction to 5% with the use of an informational video. An additional 10% was added to account for potential data loss, resulting in a total of 170 participants. Before assigning participants to either the intervention or control group, each participant completed a demographic questionnaire and the State-Trait Anxiety Inventory (STAI form Y-1). The reliability of the STAI was assessed over intervals ranging from one hour to 104 days, with the Trait-Anxiety scale showing reliability coefficients between 0.65 to 0.86.
+<sup>
+<xref rid="ref14" ref-type="bibr">14</xref>
+</sup> The STAI form Y-1 questionnaire is on state anxiety and consists of 20 items evaluating four levels of intensity: not at all, sometimes, moderately, and very much. The questionnaire comprised 10 positively framed statements (Items 3, 4, 6, 7, 9, 12, 13, 14, 17, and 18), with scores ranging from 1 to 4. It also contained 10 negatively framed statements (Items 1, 2, 5, 8, 10, 11, 15, 16, 19, and 20) with scores ranging from 4 to 1. The total score ranged from 20 to 80 points, with a higher total score indicating a higher level of anxiety. The score interpretation was divided into three ranges of 20-39, 40-59 and 60-80 which can be interpreted as low, moderate, and high levels of anxiety, respectively. On postpartum day 1, all participants were reevaluated using the STAI from Y-1. If a research participant experiences a high level of anxiety before or after cesarean delivery, advice on meeting up with individual psychotherapy will be recommended, or a counseling team will offer assistance to help ease the participant’s anxiety. The intervention group was evaluated to measure the level of patient satisfaction with the informative videos on postpartum day 1. Statistical analysis was performed using Statistical Package for the Social Sciences version 26 (SPSS Inc., Chicago, USA). Continuous data were computed using an unpaired t-test and are presented as means with standard deviation. Categorical data were evaluated using the chi-square test and represented as numbers. Statistical significance was set than 0.05.</p></sec><sec sec-type="results" id="sec7"><title>Results</title><p>One hundred and seventy-eight participants scheduled for first-time cesarean delivery were recruited and equally randomized into two groups, with eight cases that dropped out, as shown in
+<xref rid="f1" ref-type="fig">
+Figure 1</xref>. Maternal demographic and obstetric data between the two groups were statistically indistinguishable, as seen in
+<xref rid="T1" ref-type="table">
+Table 1</xref>. Most of the participants were primigravida, had an educational level of at least a bachelor’s degree, and did not have any underlying disease or previous abdominal surgery. No differences were found in the indications for cesarean section and incidence of postpartum hemorrhage in either group. There were no cases of serious post-operative complications such as re-exploration or neonatal intensive care unit admission. The information sources of cesarean delivery in both groups were similar, and most of the participants received information about cesarean delivery from the Internet and friends before joining the research, as shown in
+<xref rid="f2" ref-type="fig">
+Figure 2</xref>.</p><fig position="float" fig-type="figure" id="f1" orientation="portrait"><label>
+Figure 1. </label><caption><title>Flow chart of study.</title><p>Control: standard pre-cesarean section operative care; Video: informative cesarean section operative steps video before cesarean section operation; STAI: State-Trait Anxiety Inventory.</p><p>QR code for informative cesarean section operative steps video.</p></caption><graphic xmlns:xlink="http://www.w3.org/1999/xlink" id="gr1" position="float" orientation="portrait" xlink:href="f1000research-13-176027-g0000.jpg"><?image-name f1000research-13-176027-g0000.jpg?><?image-size 69009?><?image-md5 f3c0f598050fafce93f5a412a2afc5f3?><?image-image-server-status LOAD_COMPLETED?><?image-original-height 1728?><?image-original-width 1654?><?image-scaled-height 691?><?image-scaled-width 661?><?image-cloudpmc-urn urn:cdn:blobs/0c40/11812952/f3c0f598050f/f1000research-13-176027-g0000.jpg?><?thumb-name f1000research-13-176027-g0000.gif?><?thumb-size 9691?><?thumb-md5 38430e4612363d9e3c7372eb83ea945c?><?thumb-image-server-status NEVER_LOAD?><?thumb-scaled-height 104?><?thumb-scaled-width 100?><?thumb-cloudpmc-urn urn:cdn:blobs/0c40/11812952/38430e461236/f1000research-13-176027-g0000.gif?></graphic></fig><table-wrap position="float" id="T1" orientation="portrait"><label>
+Table 1. </label><caption><title>Demographic and obstetric characters of pregnant women who underwent first time cesarean section (n=85 cases per group).</title></caption><table frame="hsides" rules="groups" content-type="article-table"><thead><tr><th align="left" colspan="1" rowspan="1" valign="top"/><th align="left" colspan="1" rowspan="1" valign="top">Control</th><th align="left" colspan="1" rowspan="1" valign="top">Video</th><th align="left" colspan="1" rowspan="1" valign="top">
+p-value
+</th></tr></thead><tbody><tr><td align="left" colspan="1" rowspan="1" valign="top">Age (years)
+<xref rid="tfn1" ref-type="table-fn">*</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">32.07 ± 4.8</td><td align="left" colspan="1" rowspan="1" valign="top">30.79 ± 5.3</td><td align="left" colspan="1" rowspan="1" valign="top">0.100</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">BMI (kg/m
+<sup>2</sup>)
+<xref rid="tfn1" ref-type="table-fn">*</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">22.80 ± 4.5</td><td align="left" colspan="1" rowspan="1" valign="top">23.56 ± 5.2</td><td align="left" colspan="1" rowspan="1" valign="top">0.305</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Nulliparity
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">60 (70.6)</td><td align="left" colspan="1" rowspan="1" valign="top">63 (74.1)</td><td align="left" colspan="1" rowspan="1" valign="top">0.607</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Education level
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/><td align="left" colspan="1" rowspan="1" valign="top">0.123</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> 
+<inline-formula>
+<mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML" id="M1" display="inline" overflow="scroll"><mml:mo>≤</mml:mo></mml:math>
+</inline-formula> Secondary</td><td align="left" colspan="1" rowspan="1" valign="top">19 (22.4)</td><td align="left" colspan="1" rowspan="1" valign="top">28 (32.9)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> 
+<inline-formula>
+<mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML" id="M2" display="inline" overflow="scroll"><mml:mo>≥</mml:mo></mml:math>
+</inline-formula> Bachelor</td><td align="left" colspan="1" rowspan="1" valign="top">66 (77.6)</td><td align="left" colspan="1" rowspan="1" valign="top">57 (67.1)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">No underlying disease
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">75 (88.2)</td><td align="left" colspan="1" rowspan="1" valign="top">79 (92.9)</td><td align="left" colspan="1" rowspan="1" valign="top">0.607</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">No history of abortion
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">67 (78.8)</td><td align="left" colspan="1" rowspan="1" valign="top">74 (87.1)</td><td align="left" colspan="1" rowspan="1" valign="top">0.153</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">No history of abdominal surgery
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">75 (88.2)</td><td align="left" colspan="1" rowspan="1" valign="top">76 (89.4)</td><td align="left" colspan="1" rowspan="1" valign="top">0.808</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Indication
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/><td align="left" colspan="1" rowspan="1" valign="top">0.583</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Maternal request</td><td align="left" colspan="1" rowspan="1" valign="top">52 (61.2)</td><td align="left" colspan="1" rowspan="1" valign="top">60 (70.6)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Malpresentation</td><td align="left" colspan="1" rowspan="1" valign="top">14 (16.5)</td><td align="left" colspan="1" rowspan="1" valign="top">14 (16.5)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Obstructed labor</td><td align="left" colspan="1" rowspan="1" valign="top">11 (12.9)</td><td align="left" colspan="1" rowspan="1" valign="top">6 (7.1)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Fetal macrosomia</td><td align="left" colspan="1" rowspan="1" valign="top">4 (4.7)</td><td align="left" colspan="1" rowspan="1" valign="top">2 (2.4)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Placenta previa</td><td align="left" colspan="1" rowspan="1" valign="top">4 (4.7)</td><td align="left" colspan="1" rowspan="1" valign="top">3 (3.5)</td><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">TR
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">5 (5.9)</td><td align="left" colspan="1" rowspan="1" valign="top">7 (8.2)</td><td align="left" colspan="1" rowspan="1" valign="top">0.549</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Weight of newborn
+<xref rid="tfn1" ref-type="table-fn">*</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">3172.0 ± 406.6</td><td align="left" colspan="1" rowspan="1" valign="top">3098.0 ± 478.0</td><td align="left" colspan="1" rowspan="1" valign="top">0.278</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Postpartum hemorrhage
+<xref rid="tfn2" ref-type="table-fn">**</xref>
+</td><td align="left" colspan="1" rowspan="1" valign="top">4 (4.7)</td><td align="left" colspan="1" rowspan="1" valign="top">2 (2.4)</td><td align="left" colspan="1" rowspan="1" valign="top">0.406</td></tr></tbody></table><table-wrap-foot><fn id="tfn1"><label>
+<sup>*</sup>
+</label><p>: mean ± standard deviation (SD).</p></fn><fn id="tfn2"><label>
+<sup>**</sup>
+</label><p>: n (%); Control: standard pre-cesarean operation care; Video: informative cesarean section steps video before operation; BMI: body mass index; TR: Tubal sterilization operation.</p></fn></table-wrap-foot></table-wrap><fig position="float" fig-type="figure" id="f2" orientation="portrait"><label>
+Figure 2. </label><caption><title>Information source of cesarean delivery before operation (not include intervention) (n=85 cases per group).</title><p>Control: standard pre-cesarean operation care; Video: informative cesarean section steps video before operation; Book: The book that provides information on preparing for cesarean delivery; Family: A group of people who are related by blood, marriage or adoption such as parents; Medical professionals: person individuals trained and qualified to provide medical care such as doctors, nurses and other healthcare providers; Friends: person whom one has a bound of mutual affection who not a member of family; Internet: internet information providing guidance on preparing for cesarean delivery.</p></caption><graphic xmlns:xlink="http://www.w3.org/1999/xlink" id="gr2" position="float" orientation="portrait" xlink:href="f1000research-13-176027-g0001.jpg"><?image-name f1000research-13-176027-g0001.jpg?><?image-size 82172?><?image-md5 42c843f43509f13d0336c8c24f8718f9?><?image-image-server-status LOAD_COMPLETED?><?image-original-height 1094?><?image-original-width 1654?><?image-scaled-height 437?><?image-scaled-width 661?><?image-cloudpmc-urn urn:cdn:blobs/0c40/11812952/42c843f43509/f1000research-13-176027-g0001.jpg?><?thumb-name f1000research-13-176027-g0001.gif?><?thumb-size 8625?><?thumb-md5 9ccb21de809eec03301f667fbf0b5998?><?thumb-image-server-status NEVER_LOAD?><?thumb-scaled-height 79?><?thumb-scaled-width 120?><?thumb-cloudpmc-urn urn:cdn:blobs/0c40/11812952/9ccb21de809e/f1000research-13-176027-g0001.gif?></graphic></fig><p>Before cesarean delivery, the STAI scores of the intervention and control groups did not differ significantly. The prevalence of participants who had moderate to high levels of anxiety in this study was 71 percent, eight of whom had high STAI scores.</p><p>Post-operatively, the STAI score was statistically significant in both groups. However, upon juxtaposing the post-operative scores between the two groups, it became evident that the cohort exposed to the intervention group had a statistically noteworthy decrease in scores compared to the control group (decreasing mean STAI score were 7.0 and 4.4 in the intervention and control groups, respectively, p=0.002), as shown in
+<xref rid="f3" ref-type="fig">
+Figure 3</xref>.
+<xref rid="T2" ref-type="table">
+Table 2</xref> shows that the control group exhibited a pre-operative moderate-to-high anxiety level of 77 percent, which was reduced to 53 percent post-operatively. The intervention group showed that the proportion of patients with moderate-to-high anxiety levels decreased from 65 percent in the pre-operative period to 18% in the post-operative period.</p><fig position="float" fig-type="figure" id="f3" orientation="portrait"><label>
+Figure 3. </label><caption><title>Comparison STAI score of pregnant women who underwent first time cesarean section (n=85 cases per group).</title><p>STAI: The State-Trait Anxiety Inventory; Control: standard pre-cesarean operation care; Video: informative cesarean section steps video before operation; Before: anxiety score before cesarean section; After: anxiety score after cesarean section.</p></caption><graphic xmlns:xlink="http://www.w3.org/1999/xlink" id="gr3" position="float" orientation="portrait" xlink:href="f1000research-13-176027-g0002.jpg"><?image-name f1000research-13-176027-g0002.jpg?><?image-size 52563?><?image-md5 bb5365bc33cda7e9bca0075f30e7e911?><?image-image-server-status LOAD_COMPLETED?><?image-original-height 960?><?image-original-width 1654?><?image-scaled-height 384?><?image-scaled-width 661?><?image-cloudpmc-urn urn:cdn:blobs/0c40/11812952/bb5365bc33cd/f1000research-13-176027-g0002.jpg?><?thumb-name f1000research-13-176027-g0002.gif?><?thumb-size 8744?><?thumb-md5 46c28dc0911e4e64354c691b01d5c71f?><?thumb-image-server-status NEVER_LOAD?><?thumb-scaled-height 80?><?thumb-scaled-width 137?><?thumb-cloudpmc-urn urn:cdn:blobs/0c40/11812952/46c28dc0911e/f1000research-13-176027-g0002.gif?></graphic></fig><table-wrap position="float" id="T2" orientation="portrait"><label>
+Table 2. </label><caption><title>Comparison STAI score of pregnant women who underwent first time cesarean section (n=85 cases per group).</title></caption><table frame="hsides" rules="groups" content-type="article-table"><thead><tr><th align="left" colspan="1" rowspan="2" valign="top">STAI levels</th><th align="left" colspan="3" rowspan="1" valign="top">Control</th><th align="left" colspan="3" rowspan="1" valign="top">Video</th></tr><tr><th align="left" colspan="1" rowspan="1" valign="top">Before</th><th align="left" colspan="1" rowspan="1" valign="top">After</th><th align="left" colspan="1" rowspan="1" valign="top">p-value
+</th><th align="left" colspan="1" rowspan="1" valign="top">Before</th><th align="left" colspan="1" rowspan="1" valign="top">After</th><th align="left" colspan="1" rowspan="1" valign="top">p-value
+</th></tr></thead><tbody><tr><td align="left" colspan="1" rowspan="1" valign="top"> Low</td><td align="left" colspan="1" rowspan="1" valign="top">19</td><td align="left" colspan="1" rowspan="1" valign="top">40</td><td align="left" colspan="1" rowspan="1" valign="top">&lt;0.001</td><td align="left" colspan="1" rowspan="1" valign="top">30</td><td align="left" colspan="1" rowspan="1" valign="top">70</td><td align="left" colspan="1" rowspan="1" valign="top">&lt;0.001</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Moderate–High</td><td align="left" colspan="1" rowspan="1" valign="top">66</td><td align="left" colspan="1" rowspan="1" valign="top">45</td><td colspan="1" rowspan="1"/><td align="left" colspan="1" rowspan="1" valign="top">55</td><td align="left" colspan="1" rowspan="1" valign="top">15</td><td colspan="1" rowspan="1"/></tr></tbody></table><table-wrap-foot><p>STAI: State-Trait Anxiety Inventory (range 20-80); Control: standard pre-cesarean operation care; Video: informative cesarean section steps video before operation; before: anxiety score before cesarean section; after: anxiety score after cesarean section; Low: low level of anxiety (score 20-39); Moderate: moderate level of anxiety (score 40-59); High: high level of anxiety (score 60-80).</p></table-wrap-foot></table-wrap><p>Seventy-eight percent of intervention patients transitioned from moderate to high anxiety pre-operatively to low anxiety post-operatively, doubling the control group's 34 percent improvement. Furthermore, two patients in the control group showed escalation from moderate to high anxiety levels, whereas in the intervention group, patients with high anxiety levels pre-operatively had reduced anxiety levels. Notably, all patients with pre- and post-operative high anxiety received psychological counseling. In the intervention group, almost all individuals reported the highest satisfaction scores for the informative cesarean section operative steps video, reaching approximately 87 percent.</p><p>According to the evaluation of factors affecting pre- and post-operative anxiety scores, pre-operative cesarean section anxiety was not affected. While two factors, watching the informative operative steps video and pre-operative anxiety scores, had a statistically significant impact on the post-operative anxiety score, the odds ratios were 0.17 and 8.23, respectively, as shown in
+<xref rid="T3" ref-type="table">
+Table 3</xref>. Watching the informative video had potentially reduced stress by 83%, and experiencing anxiety before surgery increased the risk of post-operative anxiety stress by 8.23 times.</p><table-wrap position="float" id="T3" orientation="portrait"><label>
+Table 3. </label><caption><title>Logistic regression analysis to determine independents associated factors for pre- and post-operative STAI score.</title></caption><table frame="hsides" rules="groups" content-type="article-table"><thead><tr><th align="left" colspan="1" rowspan="1" valign="top"/><th align="left" colspan="1" rowspan="1" valign="top">Adjusted OR</th><th align="left" colspan="1" rowspan="1" valign="top">95 % CI</th><th align="left" colspan="1" rowspan="1" valign="top">
+p-value
+</th></tr></thead><tbody><tr><td align="left" colspan="1" rowspan="1" valign="top">Pre-operative STAI score</td><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> AMA</td><td align="left" colspan="1" rowspan="1" valign="top">0.78</td><td align="left" colspan="1" rowspan="1" valign="top">0.36–1.72</td><td align="left" colspan="1" rowspan="1" valign="top">0.537</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Nulliparity</td><td align="left" colspan="1" rowspan="1" valign="top">1.34</td><td align="left" colspan="1" rowspan="1" valign="top">0.44–4.10</td><td align="left" colspan="1" rowspan="1" valign="top">0.614</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Education level
+<inline-formula>
+<mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML" id="M3" display="inline" overflow="scroll"><mml:mo>≤</mml:mo></mml:math>
+</inline-formula> Secondary</td><td align="left" colspan="1" rowspan="1" valign="top">1.62</td><td align="left" colspan="1" rowspan="1" valign="top">0.67–3.94</td><td align="left" colspan="1" rowspan="1" valign="top">0.289</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Indication: maternal request</td><td align="left" colspan="1" rowspan="1" valign="top">0.82</td><td align="left" colspan="1" rowspan="1" valign="top">0.38–1.76</td><td align="left" colspan="1" rowspan="1" valign="top">0.603</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top">Post-operative STAI score</td><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/><td colspan="1" rowspan="1"/></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> AMA</td><td align="left" colspan="1" rowspan="1" valign="top">0.60</td><td align="left" colspan="1" rowspan="1" valign="top">0.24–1.49</td><td align="left" colspan="1" rowspan="1" valign="top">0.269</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Nulliparity</td><td align="left" colspan="1" rowspan="1" valign="top">0.79</td><td align="left" colspan="1" rowspan="1" valign="top">0.24–2.63</td><td align="left" colspan="1" rowspan="1" valign="top">0.706</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Education level
+<inline-formula>
+<mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML" id="M4" display="inline" overflow="scroll"><mml:mo>≤</mml:mo></mml:math>
+</inline-formula> Secondary</td><td align="left" colspan="1" rowspan="1" valign="top">1.72</td><td align="left" colspan="1" rowspan="1" valign="top">0.67–4.47</td><td align="left" colspan="1" rowspan="1" valign="top">0.263</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Indication: maternal request</td><td align="left" colspan="1" rowspan="1" valign="top">1.85</td><td align="left" colspan="1" rowspan="1" valign="top">0.79–4.34</td><td align="left" colspan="1" rowspan="1" valign="top">0.157</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Postpartum hemorrhage</td><td align="left" colspan="1" rowspan="1" valign="top">4.01</td><td align="left" colspan="1" rowspan="1" valign="top">0.49–32.91</td><td align="left" colspan="1" rowspan="1" valign="top">0.196</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Video</td><td align="left" colspan="1" rowspan="1" valign="top">0.17</td><td align="left" colspan="1" rowspan="1" valign="top">0.07–0.38</td><td align="left" colspan="1" rowspan="1" valign="top">&lt;0.001</td></tr><tr><td align="left" colspan="1" rowspan="1" valign="top"> Pre-operative anxiety scores</td><td align="left" colspan="1" rowspan="1" valign="top">8.23</td><td align="left" colspan="1" rowspan="1" valign="top">2.70–25.02</td><td align="left" colspan="1" rowspan="1" valign="top">&lt;0.001</td></tr></tbody></table><table-wrap-foot><p>STAI: State-Trait Anxiety Inventory; AMA: Advance maternal age
+<inline-formula>
+<mml:math xmlns:mml="http://www.w3.org/1998/Math/MathML" id="M5" display="inline" overflow="scroll"><mml:mo>≥</mml:mo></mml:math>
+</inline-formula> 35 years; Video: Watching the informative operation steps video.</p></table-wrap-foot></table-wrap></sec><sec sec-type="discussion" id="sec8"><title>Discussion</title><p>Maternal anxiety is prevalent throughout pregnancy, childbirth, and postpartum, with reported rates ranging from 15 percent to 36 percent.
+<sup>
+<xref rid="ref15" ref-type="bibr">15</xref>
+</sup>
+<sup>–</sup>
+<sup>
+<xref rid="ref18" ref-type="bibr">18</xref>
+</sup> Some studies suggest an increase in self-reported anxiety symptoms with advancing gestational age, peaking in the third trimester, and even exceeding postpartum levels.
+<sup>
+<xref rid="ref18" ref-type="bibr">18</xref>
+</sup> Interestingly, our study found that in planned cesarean section, patients exhibited significantly higher anxiety levels (71 percent) compared to their counterparts without planned birth interventions during the third trimester.
+<sup>
+<xref rid="ref18" ref-type="bibr">18</xref>
+</sup> This suggests a potential correlation between cesarean anticipation and heightened anxiety.</p><p>Cesarean section is the most common procedure in obstetrics and has been proven to save numerous lives of both mothers and infants during pregnancy complications. In some cases, parents may request this delivery method. There are various ways to access information regarding cesarean deliveries. However, despite its prevalence and readily available information, patients undergoing planned cesarean delivery still exhibit higher anxiety levels. Therefore, the ACOG strongly recommends assessing anxiety risks and conditions in pregnant and postpartum women for early detection and intervention.
+<sup>
+<xref rid="ref9" ref-type="bibr">9</xref>
+</sup> Interventions for patients with anxiety can include both pharmacological and non-pharmacological methods, such as individual or group psychotherapy, music therapy, massage, meditation and hypnotherapy.
+<sup>
+<xref rid="ref19" ref-type="bibr">19</xref>
+</sup>
+<sup>–</sup>
+<sup>
+<xref rid="ref21" ref-type="bibr">21</xref>
+</sup>
+</p><p>Current recommendations suggest implementing interventions to reduce anxiety before or near the time of cesarean section.
+<sup>
+<xref rid="ref22" ref-type="bibr">22</xref>
+</sup> While some studies using informative videos about spinal block have not shown significant anxiety reduction,
+<sup>
+<xref rid="ref10" ref-type="bibr">10</xref>
+</sup>
+<sup>–</sup>
+<sup>
+<xref rid="ref12" ref-type="bibr">12</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref23" ref-type="bibr">23</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref24" ref-type="bibr">24</xref>
+</sup> research utilizing videos specifically about the cesarean operation process itself demonstrated a noteworthy decrease.
+<sup>
+<xref rid="ref13" ref-type="bibr">13</xref>
+</sup> This aligns with our study's finding of reduced post-operative anxiety levels. Interestingly, both the intervention and control groups showed lower anxiety levels post-operatively. This may be attributed to the successful completion of surgery and the absence of complications, leading to a reduction in natural anxiety in both groups. However, a noteworthy detail emerged: the intervention group displayed a higher reduction in the STAI score post-operatively compared to the control group. Furthermore, the results revealed a shift within the intervention group, with 78 percent of patients initially experiencing moderate-to-high anxiety transitioning to a low anxiety level post-operatively, compared to only 34 percent in the control group. This substantial improvement reflects a greater efficacy of the intervention in mitigating presurgical anxiety compared to the control group. Notably, the overall prevalence of moderate anxiety in the intervention group post-operatively was 15 percent, which is consistent with the study of cesarean operative anxiety levels observed in Cindy-Lee's study involving unplanned cesarean operations and natural births. In stark contrast, the control group exhibited a significantly higher prevalence of moderate-to-high anxiety post-operatively, reaching 68 percent.
+<sup>
+<xref rid="ref18" ref-type="bibr">18</xref>
+</sup> All pre-operative intervention patients who received psychological counseling showed no remaining cases of high anxiety level post-surgery, suggesting the effectiveness of counseling in reducing anxiety. However, both groups saw 10 percent (five cases) in the low anxiety group to moderate anxiety. Unfortunately, due to the limited sample size, a definitive analysis of the causes of this shift was not performed.</p><p>Previous research has identified several factors that significantly influence antenatal anxiety levels, including low to middle income, low educational attainment, a history of abortions, and the responsibility of caring for other children. Additionally, postnatal concerns, such as breastfeeding difficulties, wound pain, and infant care have been linked to post-operative anxiety.
+<sup>
+<xref rid="ref9" ref-type="bibr">9</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref16" ref-type="bibr">16</xref>
+</sup> Interestingly, our study found that none of the previously identified factors, even a history of abortions, significantly impacted pre-operative anxiety. Instead, watching informative videos before surgery demonstrably reduced anxiety levels post-operatively, consistent with findings from many studies.
+<sup>
+<xref rid="ref10" ref-type="bibr">10</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref13" ref-type="bibr">13</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref25" ref-type="bibr">25</xref>
+</sup>
+</p><p>However, a limitation of our study is that it solely assessed anxiety on postpartum day 1 by using the STAI.
+<sup>
+<xref rid="ref14" ref-type="bibr">14</xref>
+</sup> Consequently, factors such as breastfeeding difficulties, wound pain, and infant care challenges, which often arise later in the postnatal period, were not addressed. Previous studies have indicated that postnatal depression can persist for up to 2-3 years.
+<sup>
+<xref rid="ref6" ref-type="bibr">6</xref>
+</sup>
+<sup>,</sup>
+<sup>
+<xref rid="ref7" ref-type="bibr">7</xref>
+</sup> Therefore, further research to develop more effective intervention methods and tools aimed at reducing anxiety during pregnancy and motherhood should be considered. Furthermore, our research did not assess the effects of implementing the video intervention 1 week prior to Cesarean delivery; this presents a promising avenue for future investigation.</p><p>The findings from this research show that pre-operative video education has emerged as a powerful tool for reducing cesarean operative anxiety, offering promise as a safe, cost-effective, and widely accessible intervention. These findings suggest that informative videos can be disseminated beyond hospital walls, offering benefits to patients who might not otherwise have access to accurate and reliable information. The ability to disseminate and empower patients with clear and accurate pre-operative information regardless of their source of prior knowledge is crucial. In particular, when considering the varied sources from which patients could acquire information pre-operatively, including personal experiences, hearsay, and academic resources. This study highlights the need for comprehensive and reliable pre-operative information to ensure that patients feel empowered throughout their surgical journey.</p><p>Furthermore, leveraging technology and digital platforms could expand the reach of educational resources, ensuring that accurate and comprehensive information is easily accessible to a wider audience, creating easily digestible and reliable content that can empower pregnant patients and enable them to make informed decisions and better prepare for surgical procedures. This patient-centered approach not only enhances care and satisfaction but also contributes to improved health outcomes.</p></sec><sec sec-type="conclusion" id="sec9"><title>Conclusion</title><p>Pre-operative educational videos have emerged as a powerful tool that significantly reduces cesarean operative anxiety and holds promise for improved health outcomes. This readily implementable intervention empowers women with clear and reliable information, transcends hospital walls, and promotes informed decision making. Further research should explore its long-term impact and applicability to other surgical contexts to implement positive surgical experiences. Investing in this approach will not only equip mothers with confidence but also lay the groundwork for a healthier future for mothers and their families.</p></sec><sec id="sec11"><title>Ethics and consent</title><p>This randomized controlled trial was approved by the Human Ethics Committee of Thammasat University on the 21 March 2023 (MTU-EC-OB-1-010/66) and Thai Clinical Trials Registry on the 28 March 2023 (TCTR20230328001). Patients who met the selection criteria were reviewed before they were asked to provide written informed consent approved by the ethical approval committee to participate in the project.</p></sec></body><back><ack><title>Acknowledgement</title><p>The authors thank the Clin. Prof. Dittakarn Boriboonhirunsarn kindly helped with the statistical analysis.</p></ack><sec sec-type="data-availability" id="sec14"><title>Data availability</title><sec id="sec15"><title>Underlying data</title><p>Zenodo: Effect of informative cesarean delivery operative steps video to maternal anxiety level: a randomized controlled trial,
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557" ext-link-type="uri">https://zenodo.org/records/11372557</ext-link>.
+<sup>
+<xref rid="ref26" ref-type="bibr">26</xref>
+</sup>
+</p><p>This project contains following datasets:
+<list list-type="simple"><list-item><label>1.</label><p>
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557/files/Effect%20of%20Informative%20Cesarean%20Delivery%20Operative%20Steps%20Video%20to%20Maternal%20Anxiety%20Level.xlsx?download=1" ext-link-type="uri">Effect of Informative Cesarean Delivery Operative Steps Video to Maternal Anxiety Level.xlsx</ext-link>
+</p></list-item><list-item><label>2.</label><p>
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557/files/information%20cesarean%20section%20(english%20sub).mp4?download=1" ext-link-type="uri">information cesarean section (english sub).mp4</ext-link>
+</p></list-item><list-item><label>3.</label><p>
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557/files/Questionnaire.docx?download=1" ext-link-type="uri">Questionnaire.docx</ext-link>
+</p></list-item></list>
+</p><p>Data are available under the terms of the
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://creativecommons.org/licenses/by/4.0/" ext-link-type="uri">Creative Commons Attribution 4.0 International license</ext-link> (CC-BY 4.0).</p></sec><sec id="sec16"><title>Extended data</title><p>Zenodo: Effect of informative cesarean delivery operative steps video to maternal anxiety level: a randomized controlled trial,
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557" ext-link-type="uri">https://zenodo.org/records/11372557</ext-link>.
+<sup>
+<xref rid="ref26" ref-type="bibr">26</xref>
+</sup>
+</p><p>This project contains following datasets:
+<list list-type="simple"><list-item><label>1.</label><p>
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557/files/CONSORT-2010-Checklist.doc?download=1" ext-link-type="uri">CONSORT-2010-Checklist.doc</ext-link>
+</p></list-item><list-item><label>2.</label><p>
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557/files/Consent%20Form.docx?download=1" ext-link-type="uri">Consent Form.docx</ext-link>
+</p></list-item></list>
+</p><p>Data are available under the terms of the
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://creativecommons.org/licenses/by/4.0/" ext-link-type="uri">Creative Commons Attribution 4.0 International license</ext-link> (CC-BY 4.0).</p></sec></sec><sec id="sec10"><title>Reporting guidelines</title><p>Zenodo: CONSORT checklist for ‘Effect of informative cesarean delivery operative steps video to maternal anxiety level: a randomized controlled trial’,
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://zenodo.org/records/11372557" ext-link-type="uri">https://zenodo.org/records/11372557</ext-link>.</p><p>Data are available under the terms of the
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://creativecommons.org/licenses/by/4.0/" ext-link-type="uri">Creative Commons Attribution 4.0 International license</ext-link> (CC-BY 4.0).</p></sec><ref-list><title>References</title><ref id="ref1"><label>1</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Betran</surname><given-names>AP</given-names></name>
+<name name-style="western"><surname>Ye</surname><given-names>J</given-names></name>
+<name name-style="western"><surname>Moller</surname><given-names>AB</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Trends and projections of caesarean section rates: global and regional estimates.</article-title>
+<source>
+<italic toggle="yes">BMJ Glob. Health.</italic>
+</source>
+<year>2021</year>;<volume>6</volume>:<fpage>e005671</fpage>.
+<pub-id pub-id-type="doi">10.1136/bmjgh-2021-005671</pub-id>
+
+<pub-id pub-id-type="pmid">34130991</pub-id>
+<pub-id pub-id-type="pmcid">PMC8208001</pub-id></mixed-citation></ref><ref id="ref2"><label>2</label><mixed-citation publication-type="other">
+<collab>Royal Thai College of Obstetricians and Gynaecologists</collab>:
+<article-title>Position statement for cesarean section (Revised version 2023).</article-title>
+<year>2023 [cited 2022 NOV 15]</year>.
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://www.rtcog.or.th/news/view/54" ext-link-type="uri">Reference Source</ext-link>
+</mixed-citation></ref><ref id="ref3"><label>3</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Phadungkiatwattana</surname><given-names>P</given-names></name>
+<name name-style="western"><surname>Tongsakul</surname><given-names>N</given-names></name>
+</person-group>:
+<article-title>Analyzing the impact of private service on the cesarean section rate in public hospital Thailand.</article-title>
+<source>
+<italic toggle="yes">Arch. Gynecol. Obstet.</italic>
+</source>
+<year>2011</year>;<volume>284</volume>:<fpage>1375</fpage>–<lpage>1379</lpage>.
+<pub-id pub-id-type="doi">10.1007/s00404-011-1867-0</pub-id>
+<pub-id pub-id-type="pmid">21359844</pub-id>
+</mixed-citation></ref><ref id="ref4"><label>4</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Chanthasenanont</surname><given-names>A</given-names></name>
+<name name-style="western"><surname>Pongrojpaw</surname><given-names>D</given-names></name>
+<name name-style="western"><surname>Nanthakomon</surname><given-names>T</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Indications for cesarean section at Thammasat University Hospital.</article-title>
+<source>
+<italic toggle="yes">J. Med. Assoc. Thail.</italic>
+</source>
+<year>2007</year>;<volume>90</volume>:<fpage>1733</fpage>–<lpage>1737</lpage>.
+<pub-id pub-id-type="pmid">17957912</pub-id>
+</mixed-citation></ref><ref id="ref5"><label>5</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Oddo-Sommerfeld</surname><given-names>S</given-names></name>
+<name name-style="western"><surname>Schermelleh-Engel</surname><given-names>K</given-names></name>
+<name name-style="western"><surname>Konopka</surname><given-names>M</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Giving birth alone due to COVID-19-related hospital restrictions compared to accompanied birth: Psychological distress in women with caesarean section or vaginal birth - a cross-sectional study.</article-title>
+<source>
+<italic toggle="yes">J. Perinat. Med.</italic>
+</source>
+<year>2022</year>;<volume>50</volume>(<issue>5</issue>):<fpage>539</fpage>–<lpage>548</lpage>.
+<pub-id pub-id-type="doi">10.1515/jpm-2021-0368</pub-id>
+<pub-id pub-id-type="pmid">35357796</pub-id>
+</mixed-citation></ref><ref id="ref6"><label>6</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Sommerlad</surname><given-names>S</given-names></name>
+<name name-style="western"><surname>Schermelleh-Engel</surname><given-names>K</given-names></name>
+<name name-style="western"><surname>La Rosa</surname><given-names>VL</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Trait anxiety and unplanned delivery mode enhance the risk for childbirth-related post-traumatic stress disorder symptoms in women with and without risk of preterm birth: A multi-sample path analysis.</article-title>
+<source>
+<italic toggle="yes">PLoS One.</italic>
+</source>
+<year>2021</year>;<volume>16</volume>(<issue>8</issue>): e0256681.
+<pub-id pub-id-type="doi">10.1371/journal.pone.0256681</pub-id>
+
+<pub-id pub-id-type="pmid">34464408</pub-id>
+<pub-id pub-id-type="pmcid">PMC8407573</pub-id></mixed-citation></ref><ref id="ref7"><label>7</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Henderson</surname><given-names>I</given-names></name>
+<name name-style="western"><surname>Quenby</surname><given-names>S</given-names></name>
+</person-group>:
+<article-title>The association between caesarean and postnatal psychological distress: Effect modification by mental health history.</article-title>
+<source>
+<italic toggle="yes">Paediatr. Perinat. Epidemiol.</italic>
+</source>
+<year>2021</year>;<volume>35</volume>(<issue>6</issue>):<fpage>635</fpage>–<lpage>644</lpage>.
+<pub-id pub-id-type="doi">10.1111/ppe.12791</pub-id>
+<pub-id pub-id-type="pmid">34255373</pub-id>
+</mixed-citation></ref><ref id="ref8"><label>8</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Xu</surname><given-names>H</given-names></name>
+<name name-style="western"><surname>Ding</surname><given-names>Y</given-names></name>
+<name name-style="western"><surname>Ma</surname><given-names>Y</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Cesarean section and risk of postpartum depression: A meta-analysis.</article-title>
+<source>
+<italic toggle="yes">J. Psychosom. Res.</italic>
+</source>
+<year>2017</year>;<volume>97</volume>:<fpage>118</fpage>–<lpage>126</lpage>.
+<pub-id pub-id-type="doi">10.1016/j.jpsychores.2017.04.016</pub-id>
+<pub-id pub-id-type="pmid">28606491</pub-id>
+</mixed-citation></ref><ref id="ref9"><label>9</label><mixed-citation publication-type="journal">
+<article-title>ACOG Committee Opinion No. 757: Screening for Perinatal Depression.</article-title>
+<source>
+<italic toggle="yes">Obstet. Gynecol.</italic>
+</source>
+<year>2018</year>;<volume>132</volume>:<fpage>e208</fpage>–<lpage>e212</lpage>.
+<pub-id pub-id-type="doi">10.1097/AOG.0000000000002927</pub-id>
+<pub-id pub-id-type="pmid">30629567</pub-id>
+</mixed-citation></ref><ref id="ref10"><label>10</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Che</surname><given-names>YJ</given-names></name>
+<name name-style="western"><surname>Gao</surname><given-names>YL</given-names></name>
+<name name-style="western"><surname>Jing</surname><given-names>J</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Effects of an Informational Video About Anesthesia on Pre- and Post-Elective Cesarean Section Anxiety and Recovery: A Randomized Controlled Trial.</article-title>
+<source>
+<italic toggle="yes">Med. Sci. Monit.</italic>
+</source>
+<year>2020</year>;<volume>26</volume>:<fpage>e920428</fpage>.
+<pub-id pub-id-type="doi">10.12659/MSM.920428</pub-id>
+<pub-id pub-id-type="pmid">32265432</pub-id>
+<pub-id pub-id-type="pmcid">PMC7165245</pub-id></mixed-citation></ref><ref id="ref11"><label>11</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Eley</surname><given-names>VA</given-names></name>
+<name name-style="western"><surname>Searles</surname><given-names>T</given-names></name>
+<name name-style="western"><surname>Donovan</surname><given-names>K</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Effect of an anaesthesia information video on preoperative maternal anxiety and postoperative satisfaction in elective caesarean section: a prospective randomised trial.</article-title>
+<source>
+<italic toggle="yes">Anaesth. Intensive Care.</italic>
+</source>
+<year>2013</year>;<volume>41</volume>:<fpage>774</fpage>–<lpage>781</lpage>.
+<pub-id pub-id-type="doi">10.1177/0310057X1304100613</pub-id>
+<pub-id pub-id-type="pmid">24180719</pub-id>
+</mixed-citation></ref><ref id="ref12"><label>12</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Kanyeki</surname><given-names>T</given-names></name>
+<name name-style="western"><surname>Mung’ayi</surname><given-names>V</given-names></name>
+<name name-style="western"><surname>Bal</surname><given-names>R</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Effect of video-based information on preoperative State trait anxiety inventory scores in adult patients presenting for elective caesarean section: a randomized controlled trial.</article-title>
+<source>
+<italic toggle="yes">Afr. Health Sci.</italic>
+</source>
+<year>2022</year>;<volume>22</volume>:<fpage>117</fpage>–<lpage>124</lpage>.
+<pub-id pub-id-type="doi">10.4314/ahs.v22i3.14</pub-id>
+
+<pub-id pub-id-type="pmid">36910414</pub-id>
+<pub-id pub-id-type="pmcid">PMC9993282</pub-id></mixed-citation></ref><ref id="ref13"><label>13</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Miremberg</surname><given-names>H</given-names></name>
+<name name-style="western"><surname>Yirmiya</surname><given-names>K</given-names></name>
+<name name-style="western"><surname>Vinter</surname><given-names>D</given-names></name>
+<etal/>
+</person-group>:
+<article-title>An informative video before planned cesarean delivery and maternal anxiety—a multicenter randomized controlled trial.</article-title>
+<source>
+<italic toggle="yes">Am. J. Obstet. Gynecol. MFM.</italic>
+</source>
+<year>2022</year>;<volume>4</volume>:<fpage>100604</fpage>.
+<pub-id pub-id-type="doi">10.1016/j.ajogmf.2022.100604</pub-id>
+<pub-id pub-id-type="pmid">35240345</pub-id>
+</mixed-citation></ref><ref id="ref14"><label>14</label><mixed-citation publication-type="other">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Spielberger</surname><given-names>CD</given-names></name>
+<name name-style="western"><surname>Gorsuch</surname><given-names>RL</given-names></name>
+<name name-style="western"><surname>Lushene</surname><given-names>RE</given-names></name>
+</person-group>:
+<article-title>State-Trait Anxiety Inventory.</article-title>
+<year>[cited 2022 NOV 15]</year>.
+<ext-link xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://www-advancedassessments-co-uk.webpkgcache.com/doc/-/s/www.advancedassessments.co.uk/resources/Mental-Health-Test.pdf" ext-link-type="uri">Reference Source</ext-link>
+</mixed-citation></ref><ref id="ref15"><label>15</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Van der Zee-van den Berg</surname><given-names>AI</given-names></name>
+<name name-style="western"><surname>Boere-Boonekamp</surname><given-names>MM</given-names></name>
+<name name-style="western"><surname>Groothuis-Oudshoorn</surname><given-names>CGM</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Postpartum depression and anxiety: a community-based study on risk factors before, during and after pregnancy.</article-title>
+<source>
+<italic toggle="yes">J. Affect. Disord.</italic>
+</source>
+<year>2021</year>;<volume>286</volume>:<fpage>158</fpage>–<lpage>165</lpage>.
+<pub-id pub-id-type="doi">10.1016/j.jad.2021.02.062</pub-id>
+<pub-id pub-id-type="pmid">33725615</pub-id>
+</mixed-citation></ref><ref id="ref16"><label>16</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Cena</surname><given-names>L</given-names></name>
+<name name-style="western"><surname>Mirabella</surname><given-names>F</given-names></name>
+<name name-style="western"><surname>Palumbo</surname><given-names>G</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Prevalence of maternal antenatal anxiety and its association with demographic and socioeconomic factors: A multicentre study in Italy.</article-title>
+<source>
+<italic toggle="yes">Eur. Psychiatry.</italic>
+</source>
+<year>2020</year>;<volume>63</volume>:<fpage>e84</fpage>.
+<pub-id pub-id-type="doi">10.1192/j.eurpsy.2020.82</pub-id>
+
+<pub-id pub-id-type="pmid">32892763</pub-id>
+<pub-id pub-id-type="pmcid">PMC7576533</pub-id></mixed-citation></ref><ref id="ref17"><label>17</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Val</surname><given-names>A</given-names></name>
+<name name-style="western"><surname>Míguez</surname><given-names>MC</given-names></name>
+</person-group>:
+<article-title>Prevalence of Antenatal Anxiety in European Women: A Literature Review.</article-title>
+<source>
+<italic toggle="yes">Int. J. Environ. Res. Public Health.</italic>
+</source>
+<year>2023</year>;<volume>20</volume>:<fpage>1098</fpage>.
+<pub-id pub-id-type="doi">10.3390/ijerph20021098</pub-id>
+
+<pub-id pub-id-type="pmid">36673854</pub-id>
+<pub-id pub-id-type="pmcid">PMC9858852</pub-id></mixed-citation></ref><ref id="ref18"><label>18</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Dennis</surname><given-names>CL</given-names></name>
+<name name-style="western"><surname>Falah-Hassani</surname><given-names>K</given-names></name>
+<name name-style="western"><surname>Shiri</surname><given-names>R</given-names></name>
+</person-group>:
+<article-title>Prevalence of antenatal and postnatal anxiety: systematic review and meta-analysis.</article-title>
+<source>
+<italic toggle="yes">Br. J. Psychiatry.</italic>
+</source>
+<year>2017</year>;<volume>210</volume>:<fpage>315</fpage>–<lpage>323</lpage>.
+<pub-id pub-id-type="doi">10.1192/bjp.bp.116.187179</pub-id>
+<pub-id pub-id-type="pmid">28302701</pub-id>
+</mixed-citation></ref><ref id="ref19"><label>19</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Weingarten</surname><given-names>SJ</given-names></name>
+<name name-style="western"><surname>Levy</surname><given-names>AT</given-names></name>
+<name name-style="western"><surname>Berghella</surname><given-names>V</given-names></name>
+</person-group>:
+<article-title>The effect of music on anxiety in women undergoing cesarean delivery: a systematic review and meta-analysis.</article-title>
+<source>
+<italic toggle="yes">Am. J. Obstet. Gynecol. MFM.</italic>
+</source>
+<year>2021</year>;<volume>3</volume>:<fpage>100435</fpage>.
+<pub-id pub-id-type="doi">10.1016/j.ajogmf.2021.100435</pub-id>
+<pub-id pub-id-type="pmid">34214717</pub-id>
+</mixed-citation></ref><ref id="ref20"><label>20</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Navaee</surname><given-names>M</given-names></name>
+<name name-style="western"><surname>Khayat</surname><given-names>S</given-names></name>
+<name name-style="western"><surname>Abed</surname><given-names>ZG</given-names></name>
+</person-group>:
+<article-title>Effect of pre-cesarean foot reflexology massage on anxiety of primiparous women.</article-title>
+<source>
+<italic toggle="yes">J. Complement. Integr. Med.</italic>
+</source>
+<year>2020</year>;<volume>17</volume>:<fpage>17</fpage>.
+<pub-id pub-id-type="doi">10.1515/jcim-2019-0229</pub-id>
+<pub-id pub-id-type="pmid">32284448</pub-id></mixed-citation></ref><ref id="ref21"><label>21</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Marc</surname><given-names>I</given-names></name>
+<name name-style="western"><surname>Toureche</surname><given-names>N</given-names></name>
+<name name-style="western"><surname>Ernst</surname><given-names>E</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Mind-body interventions during pregnancy for preventing or treating women’s anxiety.</article-title>
+<source>
+<italic toggle="yes">Cochrane Database Syst. Rev.</italic>
+</source>
+<year>2011</year>;<volume>2011</volume>:<fpage>CD007559</fpage>.
+<pub-id pub-id-type="doi">10.1002/14651858.CD007559.pub2</pub-id>
+<pub-id pub-id-type="pmid">21735413</pub-id>
+<pub-id pub-id-type="pmcid">PMC8935896</pub-id></mixed-citation></ref><ref id="ref22"><label>22</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Hepp</surname><given-names>P</given-names></name>
+<name name-style="western"><surname>Hagenbeck</surname><given-names>C</given-names></name>
+<name name-style="western"><surname>Burghardt</surname><given-names>B</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Measuring the course of anxiety in women giving birth by caesarean section: a prospective study.</article-title>
+<source>
+<italic toggle="yes">BMC Pregnancy Childbirth.</italic>
+</source>
+<year>2016</year>;<volume>16</volume>:<fpage>113</fpage>.
+<pub-id pub-id-type="doi">10.1186/s12884-016-0906-z</pub-id>
+
+<pub-id pub-id-type="pmid">27188222</pub-id>
+<pub-id pub-id-type="pmcid">PMC4870728</pub-id></mixed-citation></ref><ref id="ref23"><label>23</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Maghalian</surname><given-names>M</given-names></name>
+<name name-style="western"><surname>Mohammad-Alizadeh-Charandabi</surname><given-names>S</given-names></name>
+<name name-style="western"><surname>Ranjbar</surname><given-names>M</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Informational video on preoperative anxiety and postoperative satisfaction prior to elective cesarean delivery: A systematic review and meta-analysis.</article-title>
+<source>
+<italic toggle="yes">BMC. Psychol.</italic>
+</source>
+<year>2024</year>;<volume>12</volume>:<fpage>6</fpage>.
+<pub-id pub-id-type="doi">10.1186/s40359-023-01499-3</pub-id>
+<pub-id pub-id-type="pmid">38167236</pub-id>
+<pub-id pub-id-type="pmcid">PMC10759807</pub-id></mixed-citation></ref><ref id="ref24"><label>24</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Yılmaz</surname><given-names>G</given-names></name>
+<name name-style="western"><surname>Akça</surname><given-names>A</given-names></name>
+<name name-style="western"><surname>Esen</surname><given-names>O</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Multimedia education on the day of elective cesarean section increases anxiety scores.</article-title>
+<source>
+<italic toggle="yes">Perinat J.</italic>
+</source>
+<year>2019</year>;<volume>27</volume>:<fpage>38</fpage>–<lpage>42</lpage>.
+<pub-id pub-id-type="doi">10.2399/prn.19.0271006</pub-id>
+</mixed-citation></ref><ref id="ref25"><label>25</label><mixed-citation publication-type="journal">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Baradwan</surname><given-names>S</given-names></name>
+<name name-style="western"><surname>Gari</surname><given-names>A</given-names></name>
+<name name-style="western"><surname>Alnoury</surname><given-names>A</given-names></name>
+<etal/>
+</person-group>:
+<article-title>Informational video impact before caesarean delivery on anxiety and satisfaction: a systematic review and meta-analysis.</article-title>
+<source>
+<italic toggle="yes">J. Reprod. Infant Psychol.</italic>
+</source>
+<year>2023</year>;<fpage>1</fpage>–<lpage>15</lpage>.
+<pub-id pub-id-type="doi">10.1080/02646838.2023.2241062</pub-id>
+<pub-id pub-id-type="pmid">37516902</pub-id>
+</mixed-citation></ref><ref id="ref26"><label>26</label><mixed-citation publication-type="data">
+<person-group person-group-type="author">
+<name name-style="western"><surname>Phetprapasri</surname><given-names>P</given-names></name>
+</person-group>:
+<data-title>Effect of Informative Cesarean Delivery Operative Steps Video to Maternal Anxiety Level: a Randomized Controlled Trial.</data-title>[Data set].
+<source>
+<italic toggle="yes">Zenodo.</italic>
+</source>
+<year>2024</year>.
+<pub-id pub-id-type="doi">10.5281/zenodo.11372557</pub-id>
+<pub-id pub-id-type="pmcid">PMC11809628</pub-id><pub-id pub-id-type="pmid">39931320</pub-id></mixed-citation></ref></ref-list></back><sub-article article-type="reviewer-report" id="report351975"><front-stub><article-id pub-id-type="doi">10.5256/f1000research.176027.r351975</article-id><title-group><article-title>Reviewer response for version 3</article-title></title-group><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>Inthasorn</surname><given-names initials="P">Perapong</given-names></name><xref rid="r351975a1" ref-type="aff">1</xref><role>Referee</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-6617-0307</contrib-id></contrib><aff id="r351975a1">
+<label>1</label>Faculty of Medicine Siriraj Hospital, Department of Obstetrics &amp; Gynecology, Mahidol University, Bangkok, Thailand</aff></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>6</day><month>1</month><year>2025</year></pub-date><permissions><copyright-statement>Copyright: © 2025 Inthasorn P</copyright-statement><copyright-year>2025</copyright-year><license><ali:license_ref xmlns:ali="http://www.niso.org/schemas/ali/1.0/" specific-use="textmining" content-type="ccbylicense">https://creativecommons.org/licenses/by/4.0/</ali:license_ref><license-p>This is an open access peer review report distributed under the terms of the Creative Commons Attribution Licence, which permits unrestricted use, distribution, and reproduction in any medium, provided the original work is properly cited.</license-p></license></permissions><related-article xmlns:xlink="http://www.w3.org/1999/xlink" related-article-type="peer-reviewed-article" ext-link-type="doi" id="relatedArticleReport351975" xlink:href="10.12688/f1000research.147840.3">Version 3</related-article><custom-meta-group><custom-meta><meta-name>recommendation</meta-name><meta-value>approve</meta-value></custom-meta></custom-meta-group></front-stub><body><p>I accept the revision.</p><p>Is the work clearly and accurately presented and does it cite the current literature?</p><p>Yes</p><p>If applicable, is the statistical analysis and its interpretation appropriate?</p><p>I cannot comment. A qualified statistician is required.</p><p>Are all the source data underlying the results available to ensure full reproducibility?</p><p>Yes</p><p>Is the study design appropriate and is the work technically sound?</p><p>Yes</p><p>Are the conclusions drawn adequately supported by the results?</p><p>Yes</p><p>Are sufficient details of methods and analysis provided to allow replication by others?</p><p>Yes</p><p>Reviewer Expertise:</p><p>NA</p><p>I confirm that I have read this submission and believe that I have an appropriate level of expertise to confirm that it is of an acceptable scientific standard.</p></body></sub-article><sub-article article-type="reviewer-report" id="report324077"><front-stub><article-id pub-id-type="doi">10.5256/f1000research.171685.r324077</article-id><title-group><article-title>Reviewer response for version 2</article-title></title-group><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>La Rosa</surname><given-names initials="VL">Valentina Lucia</given-names></name><xref rid="r324077a1" ref-type="aff">1</xref><role>Referee</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-6619-6777</contrib-id></contrib><aff id="r324077a1">
+<label>1</label>Department of Educational Sciences, University of Catania, Catania, Italy</aff></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>24</day><month>9</month><year>2024</year></pub-date><permissions><copyright-statement>Copyright: © 2024 La Rosa VL</copyright-statement><copyright-year>2024</copyright-year><license><ali:license_ref xmlns:ali="http://www.niso.org/schemas/ali/1.0/" specific-use="textmining" content-type="ccbylicense">https://creativecommons.org/licenses/by/4.0/</ali:license_ref><license-p>This is an open access peer review report distributed under the terms of the Creative Commons Attribution Licence, which permits unrestricted use, distribution, and reproduction in any medium, provided the original work is properly cited.</license-p></license></permissions><related-article xmlns:xlink="http://www.w3.org/1999/xlink" related-article-type="peer-reviewed-article" ext-link-type="doi" id="relatedArticleReport324077" xlink:href="10.12688/f1000research.147840.2">Version 2</related-article><custom-meta-group><custom-meta><meta-name>recommendation</meta-name><meta-value>approve</meta-value></custom-meta></custom-meta-group></front-stub><body><p>I have reviewed the revision of the manuscript entitled "Effect of Informative Cesarean Delivery Operative Steps Video on Maternal Anxiety Level: A Randomized Controlled Trial". The authors have satisfactorily addressed all critical issues and concerns raised in the first revision. The revisions have significantly improved the clarity and quality of the manuscript. The methodology is now well articulated, and the results are more fully presented.</p><p> I believe the manuscript now meets the journal's standards and makes a valuable contribution to the field. I therefore recommend that it be accepted for indexing.</p><p>Is the work clearly and accurately presented and does it cite the current literature?</p><p>Partly</p><p>If applicable, is the statistical analysis and its interpretation appropriate?</p><p>Yes</p><p>Are all the source data underlying the results available to ensure full reproducibility?</p><p>Partly</p><p>Is the study design appropriate and is the work technically sound?</p><p>Yes</p><p>Are the conclusions drawn adequately supported by the results?</p><p>Partly</p><p>Are sufficient details of methods and analysis provided to allow replication by others?</p><p>Partly</p><p>Reviewer Expertise:</p><p>Developmental and perinatal psychology</p><p>I confirm that I have read this submission and believe that I have an appropriate level of expertise to confirm that it is of an acceptable scientific standard.</p></body></sub-article><sub-article article-type="reviewer-report" id="report297337"><front-stub><article-id pub-id-type="doi">10.5256/f1000research.162078.r297337</article-id><title-group><article-title>Reviewer response for version 1</article-title></title-group><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>Inthasorn</surname><given-names initials="P">Perapong</given-names></name><xref rid="r297337a1" ref-type="aff">1</xref><role>Referee</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-6617-0307</contrib-id></contrib><aff id="r297337a1">
+<label>1</label>Faculty of Medicine Siriraj Hospital, Department of Obstetrics &amp; Gynecology, Mahidol University, Bangkok, Thailand</aff></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>13</day><month>12</month><year>2024</year></pub-date><permissions><copyright-statement>Copyright: © 2024 Inthasorn P</copyright-statement><copyright-year>2024</copyright-year><license><ali:license_ref xmlns:ali="http://www.niso.org/schemas/ali/1.0/" specific-use="textmining" content-type="ccbylicense">https://creativecommons.org/licenses/by/4.0/</ali:license_ref><license-p>This is an open access peer review report distributed under the terms of the Creative Commons Attribution Licence, which permits unrestricted use, distribution, and reproduction in any medium, provided the original work is properly cited.</license-p></license></permissions><related-article xmlns:xlink="http://www.w3.org/1999/xlink" related-article-type="peer-reviewed-article" ext-link-type="doi" id="relatedArticleReport297337" xlink:href="10.12688/f1000research.147840.1">Version 1</related-article><custom-meta-group><custom-meta><meta-name>recommendation</meta-name><meta-value>approve-with-reservations</meta-value></custom-meta></custom-meta-group></front-stub><body><p>This is randomized controlled trial compared anxiety level in planned cesarean pregnant women between intervention group(informative VDO watching ) and control group. The study showed that STAI score of the intervention and control groups did not differ significantly before cesarean delivery. However the postoperative score had significantly decrease in intervention group compared to control group.</p><p> I would like the authors to discuss about this topics.</p><p> 1. Why anxiety did not decrease preoperatively?</p><p> 2.In intervention group, could the anxiety decrease preoperatively, If the subjects in intervention group watched VDO 1 week before cesarean section ?</p><p>Is the work clearly and accurately presented and does it cite the current literature?</p><p>Yes</p><p>If applicable, is the statistical analysis and its interpretation appropriate?</p><p>I cannot comment. A qualified statistician is required.</p><p>Are all the source data underlying the results available to ensure full reproducibility?</p><p>Yes</p><p>Is the study design appropriate and is the work technically sound?</p><p>Yes</p><p>Are the conclusions drawn adequately supported by the results?</p><p>Yes</p><p>Are sufficient details of methods and analysis provided to allow replication by others?</p><p>Yes</p><p>Reviewer Expertise:</p><p>I am obstetrician and gynaecologist specialized in gynaecologic oncologist.</p><p>I confirm that I have read this submission and believe that I have an appropriate level of expertise to confirm that it is of an acceptable scientific standard, however I have significant reservations, as outlined above.</p></body><sub-article article-type="response" id="comment12969-297337"><front-stub><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>Phetprapasri</surname><given-names initials="P">Panicha</given-names></name><aff>Obstetrics and Gynecology, Thammasat University, -, Pathum Thani, Thailand</aff></contrib></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>15</day><month>12</month><year>2024</year></pub-date></front-stub><body><p>I have carefully reviewed the feedback and have made the required revisions in the "Submit Version 3" section of F1000 Research. Thank you for your guidance and consideration.</p></body></sub-article></sub-article><sub-article article-type="reviewer-report" id="report311443"><front-stub><article-id pub-id-type="doi">10.5256/f1000research.162078.r311443</article-id><title-group><article-title>Reviewer response for version 1</article-title></title-group><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>La Rosa</surname><given-names initials="VL">Valentina Lucia</given-names></name><xref rid="r311443a1" ref-type="aff">1</xref><role>Referee</role><contrib-id contrib-id-type="orcid" authenticated="false">https://orcid.org/0000-0002-6619-6777</contrib-id></contrib><aff id="r311443a1">
+<label>1</label>Department of Educational Sciences, University of Catania, Catania, Italy</aff></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>21</day><month>8</month><year>2024</year></pub-date><permissions><copyright-statement>Copyright: © 2024 La Rosa VL</copyright-statement><copyright-year>2024</copyright-year><license><ali:license_ref xmlns:ali="http://www.niso.org/schemas/ali/1.0/" specific-use="textmining" content-type="ccbylicense">https://creativecommons.org/licenses/by/4.0/</ali:license_ref><license-p>This is an open access peer review report distributed under the terms of the Creative Commons Attribution Licence, which permits unrestricted use, distribution, and reproduction in any medium, provided the original work is properly cited.</license-p></license></permissions><related-article xmlns:xlink="http://www.w3.org/1999/xlink" related-article-type="peer-reviewed-article" ext-link-type="doi" id="relatedArticleReport311443" xlink:href="10.12688/f1000research.147840.1">Version 1</related-article><custom-meta-group><custom-meta><meta-name>recommendation</meta-name><meta-value>approve-with-reservations</meta-value></custom-meta></custom-meta-group></front-stub><body><p>The manuscript “Effect of Informative Cesarean Delivery Operative Steps Video on Maternal Anxiety Level: A Randomized Controlled Trial” provides valuable insights into a practical intervention aimed at reducing maternal anxiety during cesarean delivery. The study is well conducted and presents its findings clearly, but there are several areas where additional detail and discussion are needed to fully contextualize the findings. Below are some comments and suggestions for improving the manuscript:</p><p>
+<bold>Major Revisions</bold>
+<list list-type="order"><list-item><p>In the Introduction, I recommend expanding the discussion of the effects of cesarean delivery on maternal mental health, particularly highlighting the differences between planned (elective) cesarean sections and emergency cesarean sections. The psychological effects, including anxiety and postpartum depression, may differ significantly between these two types of procedures and should be further explored. Including a more detailed review of relevant studies [ref 1,2 and 3] would strengthen the background of your study.</p></list-item><list-item><p>The study exclusion criteria appear to be comprehensive, but may potentially limit generalizability. In particular, the exclusion of women with pre-pregnancy mental disorders may introduce selection bias. These women may represent a significant proportion of those who experience anxiety prior to cesarean section. I recommend expanding the discussion of how this limitation affects the generalizability of the study findings.</p></list-item><list-item><p>The STAI was only used to assess anxiety up to postpartum day 1. Anxiety may manifest or change in the later postpartum period due to additional factors such as breastfeeding difficulties or infant care. Consider discussing the rationale for this limited follow-up period and recognize the need for longer-term assessment of maternal anxiety in future research.</p></list-item><list-item><p>The authors should provide more detailed information on the psychometric properties of the State-Trait Anxiety Inventory. Specifically, it would be beneficial to include data on its reliability (e.g., Cronbach's alpha) and validity within the study sample.</p></list-item><list-item><p>Although the manuscript provides a detailed description of the video, more information is needed about its content development. Was the video content tested for comprehension and appropriateness before being used in this study? It would be helpful to include details on how the video was validated or pre-tested for clarity and accuracy.</p></list-item><list-item><p>Although the study enrolled 178 participants, a sample size calculation or power analysis to justify the number of participants is not clearly provided in the text. Please clarify if this was done and include it in the methods section.</p></list-item><list-item><p>The discussion is thorough, but lacks a deeper exploration of how the findings are consistent with or contradict existing literature. The authors should expand on how their findings compare to other studies that have examined similar interventions, particularly those with different outcomes. Discussion of possible mechanisms for the observed reductions in anxiety would strengthen the paper's contribution to the field.</p></list-item><list-item><p>The manuscript mentions ethical approval, but it would benefit from a more detailed discussion of how informed consent was obtained, particularly with regard to how participants were informed about the randomization process and the potential benefits/risks of watching the video.</p></list-item></list>
+</p><p>
+<bold>Minor Revisions</bold>
+<list list-type="order"><list-item><p>The manuscript is generally clear, but there are a few areas where language could be improved for clarity. For instance, some sentences in the discussion section are overly complex. Consider simplifying them to improve readability.</p></list-item></list>
+</p><p>Is the work clearly and accurately presented and does it cite the current literature?</p><p>Partly</p><p>If applicable, is the statistical analysis and its interpretation appropriate?</p><p>Yes</p><p>Are all the source data underlying the results available to ensure full reproducibility?</p><p>Partly</p><p>Is the study design appropriate and is the work technically sound?</p><p>Yes</p><p>Are the conclusions drawn adequately supported by the results?</p><p>Partly</p><p>Are sufficient details of methods and analysis provided to allow replication by others?</p><p>Partly</p><p>Reviewer Expertise:</p><p>Developmental and perinatal psychology</p><p>I confirm that I have read this submission and believe that I have an appropriate level of expertise to confirm that it is of an acceptable scientific standard, however I have significant reservations, as outlined above.</p></body><back><ref-list><title>References</title><ref id="rep-ref-311443-1"><label>1</label><mixed-citation publication-type="journal">
+:
+<article-title>Trait anxiety and unplanned delivery mode enhance the risk for childbirth-related post-traumatic stress disorder symptoms in women with and without risk of preterm birth: A multi sample path analysis.</article-title>
+<source>
+<italic toggle="yes">PLoS One</italic>
+</source>.<year>2021</year>;<volume>16</volume>(<issue>8</issue>) :
+<elocation-id>10.1371/journal.pone.0256681</elocation-id>
+<fpage>e0256681</fpage>
+<pub-id pub-id-type="doi">10.1371/journal.pone.0256681</pub-id>
+<pub-id pub-id-type="pmid">34464408</pub-id>
+<pub-id pub-id-type="pmcid">PMC8407573</pub-id></mixed-citation></ref><ref id="rep-ref-311443-2"><label>2</label><mixed-citation publication-type="journal">
+:
+<article-title>Giving birth alone due to COVID-19-related hospital restrictions compared to accompanied birth: psychological distress in women with caesarean section or vaginal birth - a cross-sectional study.</article-title>
+<source>
+<italic toggle="yes">J Perinat Med</italic>
+</source>.<year>2022</year>;<volume>50</volume>(<issue>5</issue>) :
+<elocation-id>10.1515/jpm-2021-0368</elocation-id>
+<fpage>539</fpage>-<lpage>548</lpage>
+<pub-id pub-id-type="doi">10.1515/jpm-2021-0368</pub-id>
+<pub-id pub-id-type="pmid">35357796</pub-id>
+</mixed-citation></ref><ref id="rep-ref-311443-3"><label>3</label><mixed-citation publication-type="journal">
+:
+<article-title>The association between caesarean and postnatal psychological distress: Effect modification by mental health history.</article-title>
+<source>
+<italic toggle="yes">Paediatr Perinat Epidemiol</italic>
+</source>.<year>2021</year>;<volume>35</volume>(<issue>6</issue>) :
+<elocation-id>10.1111/ppe.12791</elocation-id>
+<fpage>635</fpage>-<lpage>644</lpage>
+<pub-id pub-id-type="doi">10.1111/ppe.12791</pub-id>
+<pub-id pub-id-type="pmid">34255373</pub-id>
+</mixed-citation></ref></ref-list></back><sub-article article-type="response" id="comment12396-311443"><front-stub><contrib-group><contrib contrib-type="author"><name name-style="western"><surname>Phetprapasri</surname><given-names initials="P">Panicha</given-names></name><aff>Obstetrics and Gynecology, Thammasat University, -, Pathum Thani, Thailand</aff></contrib></contrib-group><author-notes><fn fn-type="COI-statement"><p>
+<bold>Competing interests: </bold>No competing interests were disclosed.</p></fn></author-notes><pub-date pub-type="epub"><day>9</day><month>9</month><year>2024</year></pub-date></front-stub><body><p>I have carefully reviewed the feedback and have made the required revisions in the "Submit New Version" section of F1000 Research. Thank you for your guidance and consideration.</p></body></sub-article></sub-article></article>

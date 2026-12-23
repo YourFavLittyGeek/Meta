@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# Excluded from git redistribution: CC BY-NC / CC BY-NC-ND licences (see corpus/LICENCE_AUDIT.md)
+corpus/jats/PMC11608469.xml
+corpus/jats/PMC11625435.xml
+corpus/jats/PMC13770952.xml
+corpus/jats/PMC13855339.xml
+corpus/jats/PMC13871218.xml
+corpus/jats/PMC13876743.xml
