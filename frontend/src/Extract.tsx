@@ -144,7 +144,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 url={api.pdfUrl(pid, key)}
                 page={page}
                 onPage={setPage}
-                quote={draft && draft.page === page ? draft.quote : null}
+                quote={draft?.quote || null}
+                quotePage={draft?.page ?? null}
                 scanned={!!data?.scanned_pages.includes(page)}
                 target={open?.label ?? null}
                 onUseQuote={(quote, p) => {

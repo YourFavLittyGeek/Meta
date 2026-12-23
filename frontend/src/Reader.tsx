@@ -10,7 +10,7 @@ export function Reader({ title, url, back: name, onClose }: { title: string; url
   return (
     <div className="reader" role="dialog" aria-modal="true" aria-label={title}>
       <header><strong>{title}</strong><button ref={back} onClick={onClose}>{name}</button></header>
-      <Suspense fallback={<p className="muted">Opening the PDF…</p>}><PdfPane url={url} page={page} onPage={setPage} quote={null} scanned={false} target={null} onUseQuote={() => {}} /></Suspense>
+      <Suspense fallback={<p className="muted">Opening the PDF…</p>}><PdfPane url={url} page={page} onPage={setPage} quote={null} quotePage={null} scanned={false} target={null} onUseQuote={() => {}} /></Suspense>
     </div>
   )
 }

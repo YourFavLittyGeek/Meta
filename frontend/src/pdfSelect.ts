@@ -10,7 +10,7 @@ export function textBoxes(layer: HTMLElement, range: Range): Box[] {
   const base = layer.getBoundingClientRect()
   const boxes: Box[] = []
   const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
-  if (range.startContainer.nodeType === Node.TEXT_NODE) walker.currentNode = range.startContainer
+  if (range.startContainer.nodeType === Node.TEXT_NODE && layer.contains(range.startContainer)) walker.currentNode = range.startContainer
   else walker.nextNode()
   for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
     if (node.nodeType !== Node.TEXT_NODE || !range.intersectsNode(node)) {
@@ -84,7 +84,7 @@ function snap(words: Word[], x: number, y: number, from?: { word: Word; x: numbe
  * selected as a row, and what is selected is what the server finds in the paper. Double clicks, keys and touch stay
  * with the browser.
  */
-export function selectByMouse(scroller: HTMLElement, layer: HTMLElement): () => void {
+export function selectByMouse(scroller: HTMLElement, pages: HTMLElement): () => void {
   const stop = new AbortController()
   const { signal } = stop
   let from: { node: Text; x: number } | null = null
@@ -94,14 +94,22 @@ export function selectByMouse(scroller: HTMLElement, layer: HTMLElement): () => 
   let frame = 0
 
   const measure = () => {
-    const { left, top, width } = layer.getBoundingClientRect()
-    const at = `${left},${top},${width}`
+    const { left, top, width } = pages.getBoundingClientRect()
+    const box = scroller.getBoundingClientRect()
+    // Only pages in view can be pointed at. The one where the drag began is needed for its column.
+    const layers = [...pages.querySelectorAll<HTMLElement>('.textLayer')].filter((layer) => {
+      const r = layer.getBoundingClientRect()
+      return (r.bottom > box.top && r.top < box.bottom) || (from && layer.contains(from.node))
+    })
+    const at = [left, top, width, ...layers.map((l) => `${l.parentElement?.dataset.page}:${l.childElementCount}`)].join()
     if (words.length && at === measuredAt) return
     measuredAt = at
     words = []
-    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-      if (node.data.trim() && node.parentElement) words.push({ node, rect: node.parentElement.getBoundingClientRect() })
+    for (const layer of layers) {
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+        if (node.data.trim() && node.parentElement) words.push({ node, rect: node.parentElement.getBoundingClientRect() })
+      }
     }
   }
   const locate = (target: Element | null) => {
@@ -121,7 +129,7 @@ export function selectByMouse(scroller: HTMLElement, layer: HTMLElement): () => 
   const step = () => {
     frame = 0
     if (!from) return
-    if (!from.node.isConnected) return finish() // another page came
+    if (!from.node.isConnected) return finish() // another paper came
     const box = scroller.getBoundingClientRect()
     const beyond = (at: number, low: number, high: number) => (at < low ? at - low : at > high ? at - high : 0)
     const dy = beyond(point.y, box.top, box.top + scroller.clientHeight)
