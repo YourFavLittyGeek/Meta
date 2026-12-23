@@ -1,11 +1,20 @@
 """Immutable, path-confined content-addressed source document storage.
 
 Security & transaction contract:
-- Centralized path confinement (`validate_storage_identifier`, `resolve_confined_path`).
+- Validates the storage root itself BEFORE resolving or trusting it: rejects symlinked,
+  dangling-symlink, non-directory, or escaping storage roots (fail closed).
+- Centralized path confinement (`validate_storage_identifier`, `validate_storage_root`,
+  `resolve_confined_path`).
 - Rejects traversal (`..`), absolute Unix/Windows/UNC paths, null bytes, separators,
-  URL-encoded separators/traversal, empty IDs, and symlink escapes (fail closed).
+  URL-encoded separators/traversal, empty IDs, and symlink escapes on reads AND writes.
 - Uses `O_NOFOLLOW` on leaf opens where supported by the OS (reduces leaf symlink TOCTOU
   races; does not claim full OS-level immunity against concurrent parent-directory swaps).
+- Duplicate registration policy: verifies the existing stored file's confinement, existence,
+  regular-file type, byte size, and SHA-256 against both the DB record and incoming bytes.
+  * If missing (and incoming bytes match DB hash/size): safely restores atomically inside
+    the confined storage root and re-verifies SHA-256 & byte size.
+  * If corrupted (wrong hash/size or non-regular file): fails explicitly with
+    `SourceIntegrityError` (never silently overwrites corrupted evidence or returns success).
 - Caller-owned transactions: `register_source_document()` NEVER calls `conn.commit()` or
   bare `conn.rollback()`. It uses a unique SQLite `SAVEPOINT` so caller-owned pending work
   is never prematurely committed or discarded on failure.
@@ -40,7 +49,11 @@ _O_BINARY = getattr(os, "O_BINARY", 0)
 
 
 class PathConfinementError(ValueError):
-    """Raised when an identifier or storage path violates containment rules."""
+    """Raised when an identifier, storage root, or storage path violates containment rules."""
+
+
+class SourceIntegrityError(ValueError):
+    """Raised when a stored source document fails existence, size, type, or SHA-256 checks."""
 
 
 def compute_sha256(content: bytes) -> str:
@@ -49,6 +62,53 @@ def compute_sha256(content: bytes) -> str:
 
 def storage_root_for(db_path: Path) -> Path:
     return db_path.resolve().parent / "sources"
+
+
+def validate_storage_root(
+    storage_root: Path,
+    *,
+    expected_parent: Path | None = None,
+    create: bool = False,
+) -> Path:
+    """Validate `storage_root` BEFORE resolving or trusting it.
+
+    Rejects:
+    - A symlink or dangling symlink storage root.
+    - An existing non-directory path.
+    - A path whose resolved location escapes `expected_parent` (or equals it).
+    """
+    if storage_root.is_symlink():
+        raise PathConfinementError(f"Storage root must not be a symlink: {storage_root}")
+
+    if os.path.lexists(str(storage_root)) and not storage_root.is_dir():
+        raise PathConfinementError(f"Storage root exists but is not a directory: {storage_root}")
+
+    if expected_parent is not None:
+        if expected_parent.is_symlink():
+            raise PathConfinementError(f"Expected storage parent must not be a symlink: {expected_parent}")
+        parent_resolved = expected_parent.resolve()
+        # Resolve without trusting a symlinked root (already checked above)
+        root_resolved = storage_root.resolve()
+        if not root_resolved.is_relative_to(parent_resolved) or root_resolved == parent_resolved:
+            raise PathConfinementError(
+                f"Storage root escapes expected parent directory: {storage_root}"
+            )
+    else:
+        root_resolved = storage_root.resolve()
+
+    if create and not os.path.lexists(str(storage_root)):
+        storage_root.mkdir(parents=True, exist_ok=True)
+        # Re-validate immediately after creation
+        if storage_root.is_symlink() or not storage_root.is_dir():
+            raise PathConfinementError(f"Storage root failed post-creation validation: {storage_root}")
+        root_resolved = storage_root.resolve()
+        if expected_parent is not None:
+            parent_resolved = expected_parent.resolve()
+            if not root_resolved.is_relative_to(parent_resolved) or root_resolved == parent_resolved:
+                raise PathConfinementError(
+                    f"Storage root escaped expected parent after creation: {storage_root}"
+                )
+    return root_resolved
 
 
 def validate_storage_identifier(value: str | None, field_name: str) -> str:
@@ -72,8 +132,15 @@ def validate_storage_identifier(value: str | None, field_name: str) -> str:
     return value
 
 
-def resolve_confined_path(storage_root: Path, relative_path: str | Path) -> Path:
-    """Resolve `relative_path` strictly inside `storage_root`, rejecting symlinks and escapes."""
+def resolve_confined_path(
+    storage_root: Path,
+    relative_path: str | Path,
+    *,
+    expected_parent: Path | None = None,
+) -> Path:
+    """Validate `storage_root` first, then resolve `relative_path` strictly inside it."""
+    root_resolved = validate_storage_root(storage_root, expected_parent=expected_parent, create=False)
+
     raw = str(relative_path)
     if not raw or "\x00" in raw:
         raise PathConfinementError("Storage path is empty or contains null byte.")
@@ -86,7 +153,6 @@ def resolve_confined_path(storage_root: Path, relative_path: str | Path) -> Path
     if any(p in ("", ".", "..") for p in parts):
         raise PathConfinementError(f"Disallowed path segment in storage path: {raw!r}")
 
-    root_resolved = storage_root.resolve()
     # Walk each component checking for symlinks before resolving
     cur = root_resolved
     for part in parts:
@@ -115,11 +181,8 @@ def _relative_storage_path(
 def _safe_read_file(target: Path) -> bytes:
     flags = os.O_RDONLY | _O_NOFOLLOW | _O_BINARY
     fd = os.open(str(target), flags)
-    try:
-        with os.fdopen(fd, "rb") as fh:
-            return fh.read()
-    except Exception:
-        raise
+    with os.fdopen(fd, "rb") as fh:
+        return fh.read()
 
 
 def _safe_write_atomic(target: Path, content: bytes, sha: str) -> None:
@@ -145,30 +208,93 @@ def write_immutable_source(
     content: bytes,
     fmt: DocumentFormat,
 ) -> tuple[Path, Path, str, bool]:
-    """Atomically write bytes inside `sources/` root without overwriting existing files.
+    """Atomically write bytes inside validated `sources/` root without overwriting existing files.
 
     Returns `(absolute_path, db_relative_path_under_db_dir, sha256, created_new)`.
     """
     sha = compute_sha256(content)
-    root = storage_root_for(db_path)
+    db_parent = db_path.resolve().parent
+    root = db_parent / "sources"
     inner_rel = _relative_storage_path(project_id, report_id, sha, fmt)
-    target = resolve_confined_path(root, inner_rel)
+    # Validate root before creating or writing anything
+    validate_storage_root(root, expected_parent=db_parent, create=True)
+    target = resolve_confined_path(root, inner_rel, expected_parent=db_parent)
     db_rel = Path("sources") / inner_rel
 
-    if target.exists():
-        existing_sha = compute_sha256(_safe_read_file(target))
+    if os.path.lexists(str(target)):
+        if target.is_symlink() or not target.is_file():
+            raise PathConfinementError(f"Destination exists but is not a regular file: {inner_rel}")
+        existing_data = _safe_read_file(target)
+        existing_sha = compute_sha256(existing_data)
         if existing_sha != sha:
-            raise RuntimeError(f"Content hash collision/corruption detected at {inner_rel}")
+            raise SourceIntegrityError(f"Content hash collision/corruption detected at {inner_rel}")
         return target, db_rel, sha, False
 
-    root.mkdir(parents=True, exist_ok=True)
     if target.parent.is_symlink():
         raise PathConfinementError("Symlink directory rejected inside storage root.")
     target.parent.mkdir(parents=True, exist_ok=True)
-    # Re-verify confinement after directory creation
-    target = resolve_confined_path(root, inner_rel)
+    # Re-verify root and confinement after directory creation
+    validate_storage_root(root, expected_parent=db_parent, create=False)
+    target = resolve_confined_path(root, inner_rel, expected_parent=db_parent)
     _safe_write_atomic(target, content, sha)
     return target, db_rel, sha, True
+
+
+def _verify_or_restore_existing(
+    db_path: Path,
+    doc: SourceDocument,
+    incoming_content: bytes,
+    incoming_sha: str,
+) -> None:
+    """Verify an existing duplicate DB record's underlying file; safely restore if missing."""
+    if doc.sha256 != incoming_sha:
+        raise SourceIntegrityError(
+            f"Duplicate record SHA-256 mismatch for {doc.source_document_id}: "
+            f"db={doc.sha256[:12]} incoming={incoming_sha[:12]}"
+        )
+    if doc.byte_size != len(incoming_content):
+        raise SourceIntegrityError(
+            f"Duplicate record byte_size mismatch for {doc.source_document_id}: "
+            f"db={doc.byte_size} incoming={len(incoming_content)}"
+        )
+
+    rel = doc.relative_path
+    if not rel or not rel.startswith("sources/"):
+        raise PathConfinementError(f"Stored relative_path must start with 'sources/': {rel!r}")
+    inner = rel[len("sources/"):]
+    db_parent = db_path.resolve().parent
+    root = db_parent / "sources"
+    # Validate root and path BEFORE touching the filesystem
+    validate_storage_root(root, expected_parent=db_parent, create=True)
+    full = resolve_confined_path(root, inner, expected_parent=db_parent)
+
+    if os.path.lexists(str(full)):
+        if full.is_symlink() or not full.is_file():
+            raise PathConfinementError(f"Stored source is not a regular file: {inner}")
+        disk_bytes = _safe_read_file(full)
+        if len(disk_bytes) != doc.byte_size:
+            raise SourceIntegrityError(
+                f"Stored source byte_size mismatch for {doc.source_document_id}: "
+                f"expected={doc.byte_size} actual={len(disk_bytes)}"
+            )
+        disk_sha = compute_sha256(disk_bytes)
+        if disk_sha != doc.sha256:
+            raise SourceIntegrityError(
+                f"Stored source SHA-256 mismatch for {doc.source_document_id}: "
+                f"expected={doc.sha256[:12]} actual={disk_sha[:12]}"
+            )
+        return
+
+    # File is missing on disk: safely restore atomically from verified incoming bytes
+    if full.parent.is_symlink():
+        raise PathConfinementError("Symlink directory rejected inside storage root.")
+    full.parent.mkdir(parents=True, exist_ok=True)
+    validate_storage_root(root, expected_parent=db_parent, create=False)
+    full = resolve_confined_path(root, inner, expected_parent=db_parent)
+    _safe_write_atomic(full, incoming_content, incoming_sha)
+    restored = _safe_read_file(full)
+    if len(restored) != doc.byte_size or compute_sha256(restored) != doc.sha256:
+        raise SourceIntegrityError(f"Restored source failed verification for {doc.source_document_id}")
 
 
 def register_source_document(
@@ -190,7 +316,7 @@ def register_source_document(
     """Persist immutable raw bytes and register in `source_documents` using a caller-owned transaction.
 
     Uses a SQLite SAVEPOINT — NEVER calls `conn.commit()` or bare `conn.rollback()`.
-    Cleans up newly written files if the savepoint rolls back due to DB error.
+    Verifies duplicate records' underlying files (restoring safely if missing, failing if corrupted).
     """
     validate_storage_identifier(project_id, "project_id")
     if report_id is not None:
@@ -209,13 +335,15 @@ def register_source_document(
         (project_id, report_id, sha),
     ).fetchone()
     if existing:
-        return SourceDocument(
+        existing_doc = SourceDocument(
             source_document_id=existing[0], project_id=existing[1], report_id=existing[2],
             parent_source_id=existing[3], format=DocumentFormat(existing[4]), mime_type=existing[5] or "",
             acquisition_method=existing[6], source_url=existing[7], licence=existing[8],
             licence_version=existing[9], source_version=existing[10] or "", document_version=existing[11],
             relative_path=existing[12], sha256=existing[13], byte_size=existing[14], acquired_at=existing[15],
         )
+        _verify_or_restore_existing(db_path, existing_doc, content, sha)
+        return existing_doc
 
     abs_path, db_rel_path, sha, created_new = write_immutable_source(
         db_path, project_id=project_id, report_id=report_id, content=content, fmt=fmt,
@@ -285,16 +413,27 @@ def register_source_document(
 
 
 def read_source_bytes(db_path: Path, source: SourceDocument) -> bytes:
-    """Read raw source bytes strictly confined inside `sources/` and verify SHA-256."""
+    """Read raw source bytes strictly confined inside validated `sources/` and verify SHA-256."""
     rel = source.relative_path
     if not rel or not rel.startswith("sources/"):
         raise PathConfinementError(f"Stored relative_path must start with 'sources/': {rel!r}")
     inner = rel[len("sources/"):]
-    root = storage_root_for(db_path)
-    full = resolve_confined_path(root, inner)
-    if not full.is_file():
+    db_parent = db_path.resolve().parent
+    root = db_parent / "sources"
+    # Validate root explicitly before resolving or reading
+    validate_storage_root(root, expected_parent=db_parent, create=False)
+    full = resolve_confined_path(root, inner, expected_parent=db_parent)
+    if not os.path.lexists(str(full)):
         raise FileNotFoundError(f"Source file missing: {inner}")
+    if full.is_symlink() or not full.is_file():
+        raise PathConfinementError(f"Stored source is not a regular file: {inner}")
     data = _safe_read_file(full)
+    if len(data) != source.byte_size:
+        raise SourceIntegrityError(
+            f"Source integrity failure: byte_size mismatch for {source.source_document_id}"
+        )
     if compute_sha256(data) != source.sha256:
-        raise ValueError(f"Source integrity failure: SHA-256 mismatch for {source.source_document_id}")
+        raise SourceIntegrityError(
+            f"Source integrity failure: SHA-256 mismatch for {source.source_document_id}"
+        )
     return data

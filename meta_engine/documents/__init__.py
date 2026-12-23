@@ -45,11 +45,13 @@ from meta_engine.documents.service import (
 )
 from meta_engine.documents.storage import (
     PathConfinementError,
+    SourceIntegrityError,
     compute_sha256,
     read_source_bytes,
     register_source_document,
     resolve_confined_path,
     validate_storage_identifier,
+    validate_storage_root,
 )
 
 __all__ = [
@@ -75,6 +77,7 @@ __all__ = [
     "SectionBlock",
     "SectionNode",
     "SourceDocument",
+    "SourceIntegrityError",
     "StructuralCompleteness",
     "SupplementLink",
     "TableBlock",
@@ -96,5 +99,6 @@ __all__ = [
     "safe_fetch_bytes",
     "safe_parse_xml",
     "validate_storage_identifier",
+    "validate_storage_root",
     "verify_stored_anchor",
 ]
