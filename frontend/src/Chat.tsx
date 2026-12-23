@@ -133,6 +133,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
         {closed ? <a className="button" href={`#/p/${pid}/protocol`}>Open the protocol</a> : <Remove onRemove={() => void api.sendChat(pid, { remove: true }).then(() => { projectsChanged(); location.hash = '#/' }, (e) => setError(message(e)))} />}
       </div>
       <div className="chat-col" aria-live="polite">
+        {closed && !chat.messages.length && <div className="blank"><h2>No conversation here</h2><p>This project was planned by hand. Its question and rules are in the protocol.</p></div>}
         {chat.messages.map((m, i) => m.role === 'user' ? <p className="me" key={i} data-last={i === last || undefined}>{m.text}</p> : (
           <div className="ai" key={i} data-last={i === last || undefined}>
             <Icon />

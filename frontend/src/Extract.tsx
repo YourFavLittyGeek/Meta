@@ -144,7 +144,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 url={api.pdfUrl(pid, key)}
                 page={page}
                 onPage={setPage}
-                quote={draft && draft.page === page ? draft.quote : null}
+                quote={draft?.quote || null}
+                quotePage={draft?.page ?? null}
                 scanned={!!data?.scanned_pages.includes(page)}
                 target={open?.label ?? null}
                 onUseQuote={(quote, p) => {
@@ -157,32 +158,32 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             </Suspense>
             {data && !fields.length && <div className="blank"><h2>Nothing to extract yet</h2><p>Add an outcome or your own variables in the panel. They appear here for every paper.</p></div>}
             {data && fields.length > 0 && (
-              <Fields
-                fields={fields} openId={openId} drafts={drafts} scanned={data.scanned_pages} canVerify={!!reviewerId} lastQuote={lastQuote}
-                onOpen={(id) => { const f = fields.find((x) => x.id === id); show(f, f && drafts[f.id]) }}
-                onDraft={(f, d) => setDrafts((all) => ({ ...all, [f.id]: d }))}
-                onShow={setPage}
-                onVerify={verify}
-              />
+              <div className="values">
+                <section className="progress" aria-live="polite">
+                  <h2>{done === fields.length ? (result ? 'This result is done' : 'This paper is done') : `${done} of ${fields.length} values verified`}</h2>
+                  <progress max={fields.length} value={done} aria-label="Values verified" />
+                  {next ? (
+                    <button className="next" onClick={() => show(next, drafts[next.id])}>Next: {next.value ? 'check' : 'find'} {next.name}</button>
+                  ) : nextPaper ? (
+                    <button className="next" onClick={() => leave(nextPaper)}>Next: open {project.papers.find((p) => p.key === nextPaper)?.title}</button>
+                  ) : (
+                    <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
+                  )}
+                  {next && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
+                </section>
+                <Fields
+                  fields={fields} openId={openId} drafts={drafts} scanned={data.scanned_pages} canVerify={!!reviewerId} lastQuote={lastQuote}
+                  onOpen={(id) => { const f = fields.find((x) => x.id === id); show(f, f && drafts[f.id]) }}
+                  onDraft={(f, d) => setDrafts((all) => ({ ...all, [f.id]: d }))}
+                  onShow={setPage}
+                  onVerify={verify}
+                />
+              </div>
             )}
           </div>
         )}
       </main>
       <aside aria-label="Project status">
-        {data && fields.length > 0 && key && (
-          <section aria-live="polite">
-            <h2>{done === fields.length ? (result ? 'This result is done' : 'This paper is done') : `${done} of ${fields.length} values verified`}</h2>
-            <progress max={fields.length} value={done} aria-label="Values verified" />
-            {next ? (
-              <button className="next" onClick={() => show(next, drafts[next.id])}>Next: {next.value ? 'check' : 'find'} {next.name}</button>
-            ) : nextPaper ? (
-              <button className="next" onClick={() => leave(nextPaper)}>Next: open {project.papers.find((p) => p.key === nextPaper)?.title}</button>
-            ) : (
-              <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
-            )}
-            {next && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
-          </section>
-        )}
         {panel}
         <AddFields project={project} reload={reload} />
         <AddVariables project={project} reload={reload} />

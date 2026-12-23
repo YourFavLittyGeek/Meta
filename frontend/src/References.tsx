@@ -226,6 +226,12 @@ function Head({ scope, title, total, adding, onAdd, run, go }: { scope: Scope; t
     <>
       <div className="row">
         <div className="grow"><h1>{title}</h1><p className="muted">{count(total)}{project && ' · The library of this project. Its papers can be copied, but stay here because PRISMA counts them.'}</p></div>
+        <div className="act">
+          {project && <a className="button" href={`#/p/${id}`}>Open the project</a>}
+          {scope.kind !== 'all' && <><button aria-expanded={doing === 'rename'} onClick={() => start('rename')}>Rename</button><button aria-expanded={doing === 'duplicate'} onClick={() => start('duplicate')}>Duplicate</button></>}
+          {total > 0 && <button aria-expanded={doing === 'export'} onClick={() => start('export')}>Export</button>}
+          {own && <button aria-expanded={doing === 'delete'} onClick={() => start('delete')}>Delete</button>}
+        </div>
         {own && (
           <div className="upload"><label className="button primary" data-busy={busy || undefined}>{busy ? 'Reading…' : 'Import a file'}
             <input type="file" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" disabled={busy} onChange={async (e) => {
@@ -239,12 +245,6 @@ function Head({ scope, title, total, adding, onAdd, run, go }: { scope: Scope; t
           </label></div>
         )}
         {!own && onAdd && <button className="primary" aria-expanded={adding} onClick={onAdd}>Add PDFs</button>}
-      </div>
-      <div className="act">
-        {project && <a className="button" href={`#/p/${id}`}>Open the project</a>}
-        {scope.kind !== 'all' && <><button aria-expanded={doing === 'rename'} onClick={() => start('rename')}>Rename</button><button aria-expanded={doing === 'duplicate'} onClick={() => start('duplicate')}>Duplicate</button></>}
-        {total > 0 && <button aria-expanded={doing === 'export'} onClick={() => start('export')}>Export</button>}
-        {own && <button aria-expanded={doing === 'delete'} onClick={() => start('delete')}>Delete</button>}
       </div>
       {(doing === 'rename' || doing === 'duplicate') && (
         <form className="box" onSubmit={(e) => { e.preventDefault(); void save() }}>

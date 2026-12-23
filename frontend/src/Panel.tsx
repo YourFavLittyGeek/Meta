@@ -24,7 +24,7 @@ export function Overview({ project, view, item, reviewerId, onReviewer, reload }
     <>
       <Reviewer project={project} id={reviewerId} onPick={onReviewer} reload={reload} />
       <Now project={project} view={view} item={item} />
-      <details className="fold" open>
+      <details className="fold" open={screening}>
         <summary>Question <span className="tag">{project.framework}</span></summary>
         <dl className="letters">{project.elements.map((e, i) => <div key={i}><dt><b aria-hidden="true">{e.letter}</b><span>{e.name}</span></dt><dd>{e.value || <span className="muted">Not set</span>}</dd></div>)}</dl>
         <p className="links"><a href={`#/p/${pid}/protocol`}>Change it</a>{project.planned && <a href={`#/p/${pid}/chat`}>How it was planned</a>}</p>
@@ -38,6 +38,7 @@ export function Overview({ project, view, item, reviewerId, onReviewer, reload }
       )}
       {screening && <details className="fold"><summary>Coloured words</summary><Words pid={pid} words={project.keywords} reload={reload} /></details>}
       {project.has_records && <Fold title="Export citations"><ExportCitations pid={pid} revision={project} /></Fold>}
+      <p className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</p>
     </>
   )
 }

@@ -32,6 +32,30 @@ export interface ViewProps {
   onUnsaved: (unsaved: boolean) => void
 }
 
+/** The panel on the right can be put away. Extraction needs its room for the PDF, so there it starts closed on smaller screens. */
+function usePanel(project: Project | null, view: string | undefined) {
+  const key = view === 'extract' ? 'panel-extract' : 'panel'
+  const [choices, setChoices] = useState<Record<string, string | null>>(() => {
+    try {
+      return { panel: localStorage.getItem('panel'), 'panel-extract': localStorage.getItem('panel-extract') }
+    } catch {
+      return { panel: null, 'panel-extract': null }
+    }
+  })
+  // The fields to extract are added in the panel, so it stays until there are some
+  const shown = choices[key] ? choices[key] === 'open' : !(view === 'extract' && !!project?.field_count && matchMedia('(min-width: 1181px) and (max-width: 1599px)').matches)
+  const toggle = () => {
+    const next = shown ? 'closed' : 'open'
+    setChoices((all) => ({ ...all, [key]: next }))
+    try {
+      localStorage.setItem(key, next)
+    } catch {
+      // Storage is blocked: the choice lasts until the page is closed
+    }
+  }
+  return [shown, toggle] as const
+}
+
 const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map'] as const
 
 function startView(project: Project): string {
@@ -50,6 +74,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [unsaved, setUnsaved] = useState(false)
   const [tab, setTab] = useState<'overview' | 'ask'>('overview')
   const latest = useRef(0)
+  const [side, toggleSide] = usePanel(project, VIEWS.find((v) => v === view))
   const reload = useCallback(async () => {
     const call = ++latest.current
     try {
@@ -104,13 +129,15 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     </>
   )
   return (
-    <div className="workspace">
+    <div className="workspace" data-panel={side ? undefined : 'closed'}>
       <header>
-        <h1>{project.title}</h1>
-        <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
+        <h1 title={project.title}>{project.title}</h1>
+        <Journey project={project} view={known} item={itemKey} />
+        <button type="button" className="icon panel-toggle" aria-pressed={side} aria-label="Panel" title={side ? 'Hide the panel' : 'Show the panel'} onClick={toggleSide}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>
+        </button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
-      <Journey project={project} view={known} item={itemKey} />
       {locked ? <div className="columns"><Locked project={project} stage={locked} view={known} /><aside aria-label="Project status">{panel}</aside></div> : (
       <Current
         project={project}

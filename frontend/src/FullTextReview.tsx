@@ -126,7 +126,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
 
 function Pages({ url }: { url: string }) {
   const [page, setPage] = useState(1)
-  return <PdfPane url={url} page={page} onPage={setPage} quote={null} scanned={false} target={null} onUseQuote={() => {}} />
+  return <PdfPane url={url} page={page} onPage={setPage} quote={null} quotePage={null} scanned={false} target={null} onUseQuote={() => {}} />
 }
 
 function PaperList({ records, current, job, onOpen }: { records: FullText[]; current: string | null; job?: Job; onOpen: (id: string) => void }) {

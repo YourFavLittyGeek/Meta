@@ -8,6 +8,16 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **More room for your work.** The title and the eight stages now share one bar, and the button at its right end hides the panel. DALIL remembers your choice.
+- **Extraction keeps things together.** Progress and the next step are beside the values, and the PDF is larger. On smaller screens the panel starts hidden there. Open it to add outcomes and variables, or to export.
+- **The quote button is next to the text you select**, not at the bottom of the window.
+- **Larger text.** Choose one of four sizes in Settings, under Appearance.
+- **Scroll through the whole PDF** instead of one page at a time.
+- **Find words in a PDF** with the Find button, or Ctrl+F (⌘F on a Mac). It also finds words that are split at the end of a line. Scanned pages can't be searched.
+- **Selecting text in a PDF stays where you point.** Beside a short line, in a margin or in the gap of a table, it no longer jumps to another part of the page.
+
+**New in 1.8**
+
 - **Libraries.** Every project has its own library with the name of the project. You can also make libraries of your own: rename them, duplicate them, delete them, and copy or move papers between them. Papers of a project can be copied but not taken out, because PRISMA counts them.
 - **Import into a library** from Zotero, EndNote, Mendeley or Excel (RIS, BibTeX, EndNote, CSV, XLSX), without starting a project. Copy the papers into a project when you want to screen them.
 - **Tags and notes** on any paper. They never change a decision.
