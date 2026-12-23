@@ -1,32 +1,29 @@
 name: Intel crash
-# Temporary: opens the packed Intel app many times, to find why it sometimes stops with an illegal instruction
+# Temporary: reads a scan and quits, many times, with the code before and after the fix
 on:
   push:
     branches: ["claude/**"]
     paths: [".github/workflows/intel-crash.yml"]
-permissions: { contents: read, actions: read }
+permissions: { contents: read }
 jobs:
   loop:
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
     runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
-      - uses: actions/download-artifact@v4
-        with: { name: DALIL-Mac-Intel, run-id: 51271907904, github-token: "${{ github.token }}" }
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements.lock.txt }
       - run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sysctl -n machdep.cpu.features machdep.cpu.leaf7_features
-          hdiutil attach -quiet -nobrowse -mountpoint /tmp/meta DALIL-*.dmg; cp -R /tmp/meta/DALIL.app "$RUNNER_TEMP/"
-          for n in $(seq 10); do
-            code=0; META_DATA_DIR="$RUNNER_TEMP/d$n" "$RUNNER_TEMP/DALIL.app/Contents/MacOS/DALIL" --check > out.txt 2>&1 || code=$?
-            echo "run $n: exit $code"; [ $code = 0 ] || tail -5 out.txt
-          done
-          sleep 15
-          for f in $(ls ~/Library/Logs/DiagnosticReports/*DALIL* 2>/dev/null | head -2); do echo "== $f"; python3 - "$f" <<'P'
-          import json, sys
-          d = json.loads(open(sys.argv[1]).read().split("\n", 1)[1]); im = d["usedImages"]
-          print(d.get("exception"), d.get("termination"), d.get("asi"))
-          for t in d["threads"]:
-              if t.get("triggered"):
-                  for f in t["frames"][:30]: print(im[f["imageIndex"]].get("name"), f.get("symbol"), f.get("imageOffset"))
+          pip install -q -r requirements.lock.txt && pip install -q --no-deps -e . && pip install -q pyobjc-framework-Vision==13.1
+          mkdir -p "$RUNNER_TEMP/t"; git show e525b09:meta_engine/pipeline/ocr.py > "$RUNNER_TEMP/t/before.py"; cp meta_engine/pipeline/ocr.py "$RUNNER_TEMP/t/after.py"
+          cat > "$RUNNER_TEMP/t/one.py" <<'P'
+          import importlib, sys
+          from PIL import Image, ImageDraw, ImageFont
+          page = Image.new("RGB", (1240, 1754), "white")
+          ImageDraw.Draw(page).text((120, 200), "Live birth 27 of 128 women", fill="black", font=ImageFont.load_default(48))
+          assert "27 of 128" in " ".join(x[4] for x in importlib.import_module(sys.argv[1])._apple(page))
           P
-          done
+          cd "$RUNNER_TEMP/t"
+          for v in before after; do bad=0; for n in $(seq 100); do python one.py $v 2>err.txt || { bad=$((bad+1)); tail -1 err.txt; }; done; echo "RESULT $v: $bad of 100 failed"; done

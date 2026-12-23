@@ -113,16 +113,19 @@ def _in_order(lines: list[tuple[float, float, float, float, str]], width: float)
 
 def _apple(image: Any) -> list[tuple[float, float, float, float, str]]:
     """The text reader of macOS. It uses the parts of the chip made for this, so it is much faster."""
+    import Foundation
     import objc
     import Vision
 
     picture = io.BytesIO()
     image.save(picture, "PNG")
     with objc.autorelease_pool():
+        # A copy that belongs to macOS. It may free the picture after Python has ended, and with Python's own bytes the app then crashes on quitting
+        data = Foundation.NSData.dataWithBytes_length_(picture.getvalue(), len(picture.getvalue()))
         request = Vision.VNRecognizeTextRequest.alloc().init()
         request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
         request.setUsesLanguageCorrection_(False)  # it would turn numbers and abbreviations into words
-        done, error = Vision.VNImageRequestHandler.alloc().initWithData_options_(picture.getvalue(), None).performRequests_error_([request], None)
+        done, error = Vision.VNImageRequestHandler.alloc().initWithData_options_(data, None).performRequests_error_([request], None)
         if not done:
             raise RuntimeError(str(error))
         lines = []

@@ -14,6 +14,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **References ready to paste** in Vancouver or APA style, for one paper or many. Check them before you submit, because they are only as complete as the record.
 - **Easier to read.** Larger text, clearer greys and borders, a softer dark background, and full titles in the lists.
 - **Imports and exports keep more:** the kind of publication (such as book chapter or thesis), editors, publisher, place, ISBN, ISSN, keywords and notes.
+- **A crash on quitting is fixed.** On a Mac, DALIL could stop with an error if you closed it soon after it read a scanned page.
 
 **New in 1.7**
 
