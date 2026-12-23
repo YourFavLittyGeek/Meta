@@ -84,6 +84,16 @@ class DocumentStatus(str, Enum):
     VERIFICATION_FAILED = "verification_failed"
 
 
+class IngestionLifecycleState(str, Enum):
+    """Explicit recoverable lifecycle state for an ingestion run."""
+
+    REGISTERED = "registered"
+    PROCESSING = "processing"
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
 class AnchorKind(str, Enum):
     XML_XPATH = "xml_xpath"
     HTML_DOM = "html_dom"

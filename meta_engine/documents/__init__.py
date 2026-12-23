@@ -16,6 +16,7 @@ from meta_engine.documents.models import (
     ExtractionCompleteness,
     FigureBlock,
     HumanVerificationStatus,
+    IngestionLifecycleState,
     ParseStatus,
     PublicationType,
     RetainedUnknownElement,
@@ -37,14 +38,18 @@ from meta_engine.documents.security import (
 )
 from meta_engine.documents.service import (
     get_canonical_document,
+    get_latest_run_status,
     ingest_jats_document,
     record_human_verification_status,
     verify_stored_anchor,
 )
 from meta_engine.documents.storage import (
+    PathConfinementError,
     compute_sha256,
     read_source_bytes,
     register_source_document,
+    resolve_confined_path,
+    validate_storage_identifier,
 )
 
 __all__ = [
@@ -62,7 +67,9 @@ __all__ = [
     "ExtractionCompleteness",
     "FigureBlock",
     "HumanVerificationStatus",
+    "IngestionLifecycleState",
     "ParseStatus",
+    "PathConfinementError",
     "PublicationType",
     "RetainedUnknownElement",
     "SectionBlock",
@@ -75,6 +82,7 @@ __all__ = [
     "UnsafeURLError",
     "compute_sha256",
     "get_canonical_document",
+    "get_latest_run_status",
     "ingest_jats_document",
     "is_public_ip",
     "parse_jats_xml",
@@ -84,7 +92,9 @@ __all__ = [
     "register_source_document",
     "resolve_anchor",
     "resolve_and_validate_host",
+    "resolve_confined_path",
     "safe_fetch_bytes",
     "safe_parse_xml",
+    "validate_storage_identifier",
     "verify_stored_anchor",
 ]
