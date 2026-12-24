@@ -50,6 +50,7 @@ class TestConnectorGating:
         assert active == {
             "pubmed": True,
             "openalex": True,
+            "europepmc": True,
             "scopus": False,
             "wos": False,
             "embase": False,

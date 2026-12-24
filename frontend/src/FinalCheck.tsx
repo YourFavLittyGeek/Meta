@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react'
+import { api, message, type FinalCheckData } from './api'
+import type { ViewProps } from './Workspace'
+
+/** The weak points of the review, found by fixed rules, so they can be fixed or reported before anyone else finds them. */
+export function FinalCheck({ project, panel, revision, reload }: ViewProps) {
+  const pid = project.id
+  const [data, setData] = useState<FinalCheckData | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => void api.finalCheck(pid).then(setData, (e) => setError(message(e))), [pid, revision])
+  const look = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setData(await api.checkPapers(pid))
+      void reload()
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const items = data?.groups.flatMap((g) => g.items) ?? []
+  const must = items.filter((i) => i.must).length
+  const online = data?.online
+  return (
+    <div className="columns">
+      <main>
+        <div className="final">
+          <h2>Final check</h2>
+          <p className="muted">What a strict reader would ask before you publish. DALIL finds these with fixed rules, not with AI, and it changes nothing.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+          {!data && !error && <p className="muted">Loading…</p>}
+          {data && items.length > 0 && <p className="tally"><span><i className="bead" data-state="problem" />{must} to fix</span><span><i className="bead" data-state="check" />{items.length - must} to think about</span></p>}
+          {data && !data.groups.length && <p>There is nothing to check yet. Search for papers first.</p>}
+          {online && online.numbered > 0 && (
+            <section className="sheet" data-ask={!online.date || online.waiting > 0 || undefined}>
+              <h3>Retracted papers and wrong details</h3>
+              <p>{online.date
+                ? <>Looked up on {new Date(online.date).toLocaleDateString()} in {online.asked.join(' and ')}.{online.waiting > 0 && ` ${online.waiting.toLocaleString()} ${online.waiting === 1 ? 'paper has' : 'papers have'} been added since.`}</>
+                : 'Not looked up yet. DALIL asks OpenAlex and PubMed whether a paper was retracted, and whether its title, year and first author fit its DOI.'}</p>
+              {online.failed.length > 0 && <p className="warn">{online.failed.join(' and ')} could not be reached. Try again later.</p>}
+              <div className="row">
+                <button className={online.date && !online.waiting ? undefined : 'primary'} disabled={busy} onClick={() => void look()}>{busy ? 'Looking up…' : online.date ? 'Look up again' : `Look up ${online.numbered.toLocaleString()} ${online.numbered === 1 ? 'paper' : 'papers'}`}</button>
+                <span className="muted">Needs the internet. Only DOIs and PubMed numbers are sent.</span>
+              </div>
+            </section>
+          )}
+          {data?.groups.map((g) => (
+            <section className="sheet" key={g.name}>
+              <h3>{g.name}</h3>
+              <ul className="findings">
+                {g.items.map((i) => (
+                  <li key={i.text}>
+                    <i className="bead" data-state={i.must ? 'problem' : 'check'} role="img" aria-label={i.must ? 'To fix' : 'To think about'} />
+                    <div>
+                      <strong>{i.text}</strong>
+                      <p className="muted">{i.why}</p>
+                      {i.papers.length > 0 && <details><summary>Show {i.papers.length === 1 ? 'it' : `all ${i.papers.length}`}</summary><ul>{i.papers.map((p, n) => <li key={n}>{p}</li>)}</ul></details>}
+                    </div>
+                    {i.view && <a className="button" href={`#/p/${pid}/${i.view}`}>Open</a>}
+                  </li>
+                ))}
+                {g.passed.map((p) => <li key={p}><i className="bead" data-state="verified" role="img" aria-label="Fine" /><div className="muted">{p}</div></li>)}
+              </ul>
+            </section>
+          ))}
+          {data && data.groups.length > 0 && <p className="muted">This list cannot tell whether your question, your choices or your conclusions are right. That stays with you.</p>}
+        </div>
+      </main>
+      <aside aria-label="Project status">{panel}</aside>
+    </div>
+  )
+}

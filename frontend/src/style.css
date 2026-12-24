@@ -216,6 +216,22 @@ th { font-weight: 500; font-size: 15px; background: var(--tint); }
 .result dl { font-size: 16px; }
 .figure { display: grid; gap: 14px; justify-items: start; }
 .figure img { max-width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.final { width: 100%; max-width: 820px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px 0 24px; }
+.final > h2 { font-size: 24px; font-weight: 500; }
+.final .sheet[data-ask] { border-color: color-mix(in srgb, var(--amber) 55%, var(--line)); }
+.findings { list-style: none; margin: 0; padding: 0; }
+.findings > li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.findings > li:first-child { border-top: 0; padding-top: 0; }
+.findings > li:last-child { padding-bottom: 0; }
+.findings .bead { margin-top: 7px; }
+.findings > li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.findings strong { font-weight: 600; }
+.findings .button { align-self: start; }
+.findings details { margin-top: 6px; font-size: 15px; }
+.findings details ul { margin: 6px 0 0; padding-left: 18px; }
+li button .tags { display: inline-flex; margin-left: 8px; }
+li button .tags .tag { padding: 0 7px; font-size: 13px; }
+.tag[data-alert] { background: color-mix(in srgb, var(--alert) 18%, var(--panel)); color: var(--alert); }
 .files { width: 100%; max-width: 980px; margin: 0 auto; display: grid; gap: 28px; padding: 8px 0 24px; }
 .files-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .files h2 { font-size: 24px; font-weight: 500; }

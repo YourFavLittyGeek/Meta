@@ -103,6 +103,7 @@ function Source({ pid, source, last, onDone }: { pid: string; source: SearchData
           <label className="row">Save up to<input className="limit" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} />records</label>
           {source.query && query !== source.query && <button type="button" className="link" onClick={() => setQuery(source.query)}>Use the suggested search</button>}
         </div>
+        {source.id === 'europepmc' && <p className="muted">Adds preprints and papers that PubMed does not have. The last part, NOT SRC:MED, leaves out what PubMed has. Remove it if you do not search PubMed.</p>}
         {source.cap && <p className="warn">Only the first {source.cap} records are saved without an {SOURCES[source.id]} key. Get a free key at openalex.org and add it in <a href="#/plugins">Plugins</a>.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>

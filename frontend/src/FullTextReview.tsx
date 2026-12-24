@@ -3,7 +3,7 @@ import { api, message, type FullText, type Job } from './api'
 import { Marked, Why } from './Evidence'
 import { Expand } from './icons'
 import { Reader } from './Reader'
-import { Citation, Decide, decisionText, nextOpen } from './Records'
+import { Citation, Decide, decisionText, nextOpen, Status } from './Records'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -62,6 +62,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
           <article className="paper-review" key={record.id}>
             <div>
               <h2>{record.title || 'Untitled'}</h2>
+              <Status record={record} />
               <Citation record={record} />
             </div>
             <div className="row">
@@ -159,7 +160,7 @@ function PaperList({ records, current, job, onOpen }: { records: FullText[]; cur
               <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
                 <span className="who"><strong className="cut">{[r.authors[0]?.split(',')[0], r.year].filter(Boolean).join(' ') || 'Unknown author'}</strong>{r.decision && <span className="verdict" data-verdict={VERDICT[r.decision]}>{decisionText(r)}</span>}</span>
                 <span className="cut">{r.title || 'Untitled'}</span>
-                <span className="muted" data-kind={kind || undefined}>{text}</span>
+                <span className="muted" data-kind={kind || undefined}>{text}<Status record={r} short /></span>
               </button>
             </li>
           )

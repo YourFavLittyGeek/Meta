@@ -86,7 +86,7 @@ def test_every_paper_is_listed_once_and_can_get_its_pdf(library, monkeypatch) ->
     data = client.get("/api/references").json()
     assert len(data["papers"]) == 3 and not asked
     both = next(p for p in data["papers"] if len(p["in"]) == 2)
-    assert both["authors"] == ["Haddad R", "Aziz M"] and both["doi"] == "10.1/0" and both["pdf"] is None
+    assert both["authors"] == ["Haddad R", "Aziz M"] and both["doi"] == "10.1000/0" and both["pdf"] is None
     client.post(f"/api/projects/{second}/pdfs?title=A trial that only I have", content=_pdf(), headers=PDF)
     mine = next(p for p in client.get("/api/references").json()["papers"] if p["title"] == "A trial that only I have")
     assert mine["in"][0]["verdict"] == "added" and mine["in"][0]["id"] is None and mine["pdf"]["project"] == second

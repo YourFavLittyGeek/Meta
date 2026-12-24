@@ -16,8 +16,8 @@ from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
-_PLUGINS = ("pubmed", "openalex", "scopus", "wos", "embase")
-_KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS)}
+_PLUGINS = ("pubmed", "openalex", "europepmc", "scopus", "wos", "embase")
+_KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS if p != "europepmc")}
 _PROXY = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+(?::\d{1,5})?/?")
 _SWITCHES = {f"{p}_enabled" for p in _PLUGINS}
 _NEEDS_KEY = {"scopus", "wos", "embase"}
@@ -58,8 +58,8 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
         "proxy": {"typed": s.proxy_url or "", "in_use": network.proxy_in_use()},
         "plugins": [
             {
-                "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY,
-                "has_key": bool((getattr(s, f"{p}_api_key") or "").strip()),
+                "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY, "takes_key": p != "europepmc",
+                "has_key": bool((getattr(s, f"{p}_api_key", None) or "").strip()),
             }
             for p in _PLUGINS
         ],

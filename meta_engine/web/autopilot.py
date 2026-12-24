@@ -66,10 +66,10 @@ from meta_engine.pipeline.screener import (
     derive_screening_state,
     screen_abstracts,
 )
-from meta_engine.web import assistant, known, practice, setup, starmap
+from meta_engine.web import assistant, known, paper_check, practice, setup, starmap
 from meta_engine.web.common import NotFound, require_project
 
-SOURCES = ("pubmed", "openalex")
+SOURCES = ("pubmed", "openalex", "europepmc")
 MAX_PER_DATABASE = 2000
 NOT_FREE = "No free PDF was found."
 TYPES = {
@@ -502,7 +502,9 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
     job = _jobs.get(_key(db, pid))
     running = bool(job and job.running)  # before the data, or a job ending in between would leave the page with old data
     events = _events(db, pid)
-    records = [_record_view(s, derive_screening_state(events.get(s.study_id, []))) for s in db.list_canonical_studies(pid)]
+    studies = db.list_canonical_studies(pid)
+    mark = paper_check.marks(db, pid, studies)
+    records = [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])))) for s in studies]
     fields = db.list_extraction_fields(pid)
     values = db.map_effective_extraction_values(pid)
     read = _read(db, pid)

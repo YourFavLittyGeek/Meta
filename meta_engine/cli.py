@@ -12,6 +12,7 @@ from pathlib import Path
 
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
+from meta_engine.connectors.europepmc import EuropePMCClient
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation
@@ -492,6 +493,9 @@ def main(argv: list[str] | None = None) -> int:
                 elif src == SourceDB.OPENALEX:
                     with OpenAlexClient(settings=settings) as oa:
                         run, recs = oa.fetch_and_store(db, project.project_id, query, max_records=args.max_records)
+                elif src == SourceDB.EUROPEPMC:
+                    with EuropePMCClient(settings=settings) as ep:
+                        run, recs = ep.fetch_and_store(db, project.project_id, query, max_records=args.max_records)
                 elif src == SourceDB.SCOPUS:
                     with ScopusConnector(settings=settings) as conn:
                         run, recs = conn.fetch_and_store(db, project.project_id, query, max_records=args.max_records)

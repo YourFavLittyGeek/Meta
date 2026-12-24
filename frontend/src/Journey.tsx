@@ -79,7 +79,8 @@ const DONE_WHEN: Record<string, string> = {
 
 /** What this stage needs, and what opens after it. */
 export function Now({ project, view, item }: { project: Project; view: string; item: string | null }) {
-  if (view === 'files') return <section className="now"><h2>Files</h2><p className="muted">The last step, after the analysis and PRISMA.</p></section>
+  if (view === 'files') return <section className="now"><h2>Files</h2><p className="muted">The last step, after the analysis and PRISMA.</p><a className="button" href={`#/p/${project.id}/check`}>Final check before you publish</a></section>
+  if (view === 'check') return <section className="now"><h2>Final check</h2><p className="muted">Look here before you publish, and whenever you like.</p>{filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Save the files</a>}</section>
   const stage = stageOf(project, view, item) ?? nextStage(project)
   if (!stage) return null
   const auto = view === 'auto' || (project.automatic && !!WITH_DALIL[stage.name] && !Object.values(BY_HAND).includes(view))
@@ -100,6 +101,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
         </div>
       )}
       {['analysis', 'prisma'].includes(view) && filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Last step: save the files</a>}
+      <a className="next-link" href={`#/p/${project.id}/check`}>Final check</a>
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
     </section>
   )
