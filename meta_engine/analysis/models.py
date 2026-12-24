@@ -40,6 +40,8 @@ class Estimator(str, Enum):
     FE = "FE"
     DL = "DL"
     REML = "REML"
+    MH = "MH"  # Mantel-Haenszel: fixed effect from the counts themselves, no correction for zero events
+    PETO = "PETO"  # Peto odds ratio: fixed effect, for rare events
     GLMM = "GLMM"  # binomial-normal random-intercept logistic model (PLOGIT only)
 
 
@@ -247,6 +249,7 @@ class MetaAnalysisConfig(BaseModel):
     outcome_type: OutcomeType
     effect_measure: EffectMeasure
     estimator: Estimator = Estimator.REML
+    fixed_method: Estimator = Estimator.FE  # how the fixed effect is pooled: FE (inverse variance), MH or PETO
     ci_method: CIMethod = CIMethod.NORMAL  # stays the default so that saved analyses reproduce exactly
     zero_event_method: ZeroEventMethod = ZeroEventMethod.EXCLUDE
     require_human_verified: bool = True
@@ -257,6 +260,11 @@ class MetaAnalysisConfig(BaseModel):
 
     @model_validator(mode="after")
     def _resolve_estimator(self) -> MetaAnalysisConfig:
+        if self.fixed_method != Estimator.FE:
+            if self.estimator != Estimator.FE or self.fixed_method not in (Estimator.MH, Estimator.PETO):
+                raise ValueError("Mantel-Haenszel and Peto belong to the fixed-effect model.")
+            if self.effect_measure not in ((EffectMeasure.OR,) if self.fixed_method == Estimator.PETO else (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD)):
+                raise ValueError("Peto needs the odds ratio, and Mantel-Haenszel a measure for events in two groups.")
         if self.effect_measure == EffectMeasure.PLOGIT and "estimator" not in self.model_fields_set:
             self.estimator = Estimator.GLMM
         if self.estimator == Estimator.GLMM and self.effect_measure != EffectMeasure.PLOGIT:
