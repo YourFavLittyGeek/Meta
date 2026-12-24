@@ -191,6 +191,7 @@ fieldset .bead[data-verdict] { background: var(--is-ink); box-shadow: none; }
 .main-result { position: relative; overflow: hidden; }
 .main-result > * { position: relative; }
 
+details { min-width: 0; }
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 .table table { border-style: hidden; }
 table { border-collapse: collapse; width: 100%; background: var(--panel); font-variant-numeric: tabular-nums; }

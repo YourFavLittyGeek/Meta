@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
+import { Further } from './Further'
 import { Grade, Summary } from './Grade'
 import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
@@ -263,7 +264,7 @@ function Grid({ columns, rows, onChange }: { columns: { id: string; label: strin
   )
 }
 
-const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
+export const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
 
 function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewerId: string }) {
   const [r, setResult] = useState<Result | null>(null)
@@ -307,6 +308,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         </section>
       )}
       <details><summary>Funnel plot</summary><Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" /></details>
+      <Further pid={pid} id={id} outcome={r.outcome} />
       <div className="row">
         <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>
         <a href={`#/p/${pid}/files`}>All files of this project</a>

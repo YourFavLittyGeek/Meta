@@ -412,6 +412,8 @@ export interface Preferences {
   plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; takes_key: boolean; has_key: boolean }[]
   /** Where full texts are looked for */
   fulltext: { id: string; on: boolean; takes: '' | 'key' | 'email'; needs: boolean; has: boolean }[]
+  /** Advanced methods, off until they are turned on */
+  methods: { id: string; on: boolean; name: string; about: string }[]
   library_link: string
 }
 
@@ -542,6 +544,18 @@ export interface FinalCheckData {
 }
 
 /** A picture or table that can be saved. `path` is below the address of the project */
+interface Rows<T> { rows: T[]; problem: string }
+/** Null for a method that is turned off or has no meaning for this analysis */
+export interface FurtherData {
+  small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
+  influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
+  cumulative: Rows<{ label: string; year: number; studies: number; result: string }> | null
+  regression: {
+    offered: { id: string; name: string; studies: number }[]
+    saved: { id: string; names: string[]; studies: number; rows: { name: string; estimate: string; p: number }[]; p: number; r2: number | null; tau2: number; q_p: number; scale: string; warnings: string[]; bubble: boolean; outdated: boolean }[]
+  } | null
+}
+
 export interface DraftPart { text: string; source?: string; analysis?: string | null }
 export interface DraftData {
   /** The last saved Word file, and what is different now */
@@ -662,6 +676,8 @@ export const api = {
     request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
+  further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
+  regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
   grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
   samePeople: (pid: string, a: string, b: string, same: boolean, reviewer_id: string) => post<object>(`${project(pid)}/same-people`, { a, b, same, reviewer_id }),

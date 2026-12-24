@@ -303,3 +303,73 @@ def render_funnel_plot_svg(
         )
     parts.append("</svg>")
     return "\n".join(parts)
+
+
+def _shown(result: MetaAnalysisResult, value: float) -> str:
+    """A value on the scale of the analysis, as a reader knows it."""
+    measure = result.config.effect_measure
+    if measure == EffectMeasure.PLOGIT:
+        return format_effect(measure, expit(value))
+    return f"{math.exp(value) if result.included_studies[0].on_log_scale else value:.2f}"
+
+
+def _frame(width: int, height: int, title: str, about: str, box: tuple[float, float, float, float]) -> list[str]:
+    x, y, w, h = box
+    return [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="DejaVu Sans, Arial, sans-serif">',
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>', f'<text x="20" y="28" font-size="15" font-weight="bold" fill="#111827">{_esc(title)}</text>',
+        f'<text x="20" y="46" font-size="11" fill="#4b5563">{_esc(about)}</text>', f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#ffffff" stroke="#9ca3af"/>',
+    ]
+
+
+def render_contour_funnel_svg(result: MetaAnalysisResult) -> str:
+    """Funnel plot around the value of no difference, with the areas where a single study would be significant (Peters 2008)."""
+    studies, width, height = result.included_studies, 760, 520
+    x0, y0, w, h = 75, 62, 645, 366
+    most = max([s.se for s in studies] + [1e-6]) * 1.12
+    reach = max(max(abs(s.estimate) for s in studies) * 1.15, 2.576 * most * 1.12)
+    sx, sy = lambda v: x0 + (v + reach) / (2 * reach) * w, lambda se: y0 + se / most * h  # noqa: E731
+    parts = _frame(width, height, f"Contour funnel plot: {result.config.outcome_name} ({measure_label(result.config.effect_measure)})",
+                   f"{len(studies)} studies. The centre is no difference, not the pooled result", (x0, y0, w, h))
+    # From the outside in: each area covers the middle of the one before
+    parts.append(f'<rect x="{x0}" y="{y0}" width="{w}" height="{h}" fill="#f3f4f6"/>')
+    for z, fill in ((2.5758, "#d1d5db"), (1.96, "#9ca3af"), (1.6449, "#ffffff")):
+        parts.append(f'<polygon points="{sx(0):.1f},{y0} {sx(-z * most):.1f},{y0 + h} {sx(z * most):.1f},{y0 + h}" fill="{fill}"/>')
+    parts.append(f'<line x1="{sx(0):.1f}" y1="{y0}" x2="{sx(0):.1f}" y2="{y0 + h}" stroke="#374151" stroke-dasharray="5,3"/>')
+    for s in studies:
+        parts.append(f'<circle cx="{sx(s.estimate):.1f}" cy="{sy(s.se):.1f}" r="4.5" fill="#1e40af" stroke="#ffffff"><title>{_esc(s.label)}</title></circle>')
+    for f in (0.0, 0.25, 0.5, 0.75, 1.0):
+        parts.append(f'<text x="{x0 + f * w:.1f}" y="{y0 + h + 18}" text-anchor="middle" font-size="10" fill="#374151">{_shown(result, (2 * f - 1) * reach)}</text>')
+        parts.append(f'<text x="{x0 - 8}" y="{y0 + f * h + 3:.1f}" text-anchor="end" font-size="10" fill="#374151">{f * most:.2f}</text>')
+    parts.append(f'<text x="{x0 + w / 2}" y="{y0 + h + 36}" text-anchor="middle" font-size="11" fill="#111827">{_esc(measure_label(result.config.effect_measure))}</text>')
+    parts.append(f'<text transform="translate(22, {y0 + h / 2}) rotate(-90)" text-anchor="middle" font-size="11" fill="#111827">Standard error</text>')
+    for i, (fill, text) in enumerate((("#ffffff", "p above 0.10"), ("#9ca3af", "0.05 to 0.10"), ("#d1d5db", "0.01 to 0.05"), ("#f3f4f6", "p below 0.01"))):
+        parts.append(f'<rect x="{x0 + i * 150}" y="{height - 34}" width="14" height="14" fill="{fill}" stroke="#6b7280"/><text x="{x0 + 20 + i * 150}" y="{height - 23}" font-size="11" fill="#111827">{text}</text>')
+    return "\n".join([*parts, "</svg>"])
+
+
+def render_bubble_plot_svg(result: MetaAnalysisResult, name: str, values: dict[str, float], line: list[list[float]]) -> str:
+    """Meta-regression on one number: the studies, larger where they weigh more, and the line with its 95% interval."""
+    studies = [s for s in result.included_studies if s.study_id in values]
+    width, height, x0, y0, w, h = 760, 500, 85, 62, 635, 366
+    xs = [values[s.study_id] for s in studies]
+    ys = [s.estimate for s in studies] + [v for p in line for v in p[2:]]
+    px, py = (max(xs) - min(xs)) * 0.06, (max(ys) - min(ys)) * 0.08 or 0.5
+    left, right, low, high = min(xs) - px, max(xs) + px, min(ys) - py, max(ys) + py
+    sx, sy = lambda v: x0 + (v - left) / (right - left) * w, lambda v: y0 + (high - v) / (high - low) * h  # noqa: E731
+    parts = _frame(width, height, f"Meta-regression: {result.config.outcome_name}", f"{len(studies)} studies. Larger circles weigh more. The shaded area is the 95% confidence interval of the line", (x0, y0, w, h))
+    area = [f"{sx(p[0]):.1f},{sy(p[3]):.1f}" for p in line] + [f"{sx(p[0]):.1f},{sy(p[2]):.1f}" for p in reversed(line)]
+    parts.append(f'<polygon points="{" ".join(area)}" fill="#dbeafe"/><polyline points="{" ".join(f"{sx(p[0]):.1f},{sy(p[1]):.1f}" for p in line)}" fill="none" stroke="#1d4ed8" stroke-width="2"/>')
+    # Round numbers on the axis: 1, 2 or 5 times a power of ten
+    power = 10 ** math.floor(math.log10((right - left) / 4))
+    gap = next(m * power for m in (1, 2, 5, 10) if m * power >= (right - left) / 6)
+    for n in range(math.ceil(left / gap), math.floor(right / gap) + 1):
+        parts.append(f'<text x="{sx(n * gap):.1f}" y="{y0 + h + 18}" text-anchor="middle" font-size="10" fill="#374151">{n * gap:.{max(0, -math.floor(math.log10(gap)))}f}</text>')
+    most = max(1 / s.variance for s in studies)
+    for s in studies:
+        parts.append(f'<circle cx="{sx(values[s.study_id]):.1f}" cy="{sy(s.estimate):.1f}" r="{4 + 11 * math.sqrt(1 / s.variance / most):.1f}" fill="#1e40af" fill-opacity="0.35" stroke="#1e40af"><title>{_esc(s.label)}</title></circle>')
+    for f in (0.0, 0.25, 0.5, 0.75, 1.0):
+        parts.append(f'<text x="{x0 - 8}" y="{y0 + h - f * h + 3:.1f}" text-anchor="end" font-size="10" fill="#374151">{_shown(result, low + f * (high - low))}</text>')
+    parts.append(f'<text x="{x0 + w / 2}" y="{y0 + h + 40}" text-anchor="middle" font-size="12" fill="#111827">{_esc(name)}</text>')
+    parts.append(f'<text transform="translate(22, {y0 + h / 2}) rotate(-90)" text-anchor="middle" font-size="12" fill="#111827">{_esc(measure_label(result.config.effect_measure))}</text>')
+    return "\n".join([*parts, "</svg>"])

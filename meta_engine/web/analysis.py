@@ -207,6 +207,11 @@ def _find(db: Database, request: Request) -> MetaAnalysisResult:
     raise NotFound("This analysis is not in the project.")
 
 
+def has_funnel(result: MetaAnalysisResult) -> bool:
+    """One-group results have no value of no difference."""
+    return result.config.effect_measure not in SINGLE_ARM_MEASURES
+
+
 def _interval(result: MetaAnalysisResult, which: str) -> str:
     pooled = result.pooled_random if which == "random" and result.config.estimator != Estimator.FE else result.pooled_fixed
     show = lambda v: format_effect(result.config.effect_measure, v)  # noqa: E731

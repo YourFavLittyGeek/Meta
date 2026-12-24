@@ -14,6 +14,7 @@ from meta_engine import __version__
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.web.methods import METHODS, setting
 
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
 _PLUGINS = ("pubmed", "openalex", "europepmc", "scopus", "wos", "embase")
@@ -25,7 +26,7 @@ FULLTEXT: dict[str, tuple[str, bool]] = {
 }
 _KEYS |= {f"{n}_api_key" for n, (what, _) in FULLTEXT.items() if what == "key"}
 _PROXY = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+(?::\d{1,5})?/?")
-_SWITCHES = {f"{p}_enabled" for p in (*_PLUGINS, *FULLTEXT)}
+_SWITCHES = {f"{p}_enabled" for p in (*_PLUGINS, *FULLTEXT)} | {setting(m) for m in METHODS}
 _NEEDS_KEY = {"scopus", "wos", "embase"}
 
 
@@ -73,6 +74,7 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
             {"id": n, "on": bool(getattr(s, f"{n}_enabled")), "takes": what, "needs": needs, "has": bool(what and secret(s, n))}
             for n, (what, needs) in FULLTEXT.items()
         ],
+        "methods": [{"id": m, "on": bool(getattr(s, setting(m))), "name": name, "about": about} for m, (name, about) in METHODS.items()],
         "library_link": s.library_link or "",
     }
 

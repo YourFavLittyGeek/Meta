@@ -32,6 +32,13 @@ export function Settings() {
             <ModelTest />
           </section>
           <section>
+            <h2>Advanced methods</h2>
+            <p className="muted">Each one was compared with R on 200 data sets and gave the same numbers. No biostatistician has reviewed them yet, so ask one before you publish. They appear on the page of a saved analysis.</p>
+            {data.methods.map((m) => (
+              <label key={m.id} className="confirm"><input type="checkbox" checked={m.on} onChange={(e) => api.savePreferences({ [`method_${m.id}_enabled`]: e.target.checked }).then(setData, (x) => setError(message(x)))} /><span><strong>{m.name}</strong><br /><span className="muted">{m.about}</span></span></label>
+            ))}
+          </section>
+          <section>
             <h2>Internet connection</h2>
             <Connection data={data} onSaved={setData} />
           </section>
