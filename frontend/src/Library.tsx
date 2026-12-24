@@ -171,9 +171,10 @@ export function LibraryMap({ pid }: { pid?: string }) {
         <>
           <div className="map-bar">
             <input type="search" aria-label="Find a paper or an idea" placeholder="Find a paper or an idea" value={find} onChange={(e) => { setFind(e.target.value); if (chosen) choose(null) }} />
-            <div className="row" role="group" aria-label="Lines">{KINDS.map(([k, label]) => <button key={k} aria-pressed={kinds.includes(k)} disabled={k === 'cites' && !data.date} onClick={() => flip(k)}>{label}</button>)}</div>
+            <div className="chips" role="group" aria-label="Lines">{KINDS.map(([k, label]) => <button key={k} aria-pressed={kinds.includes(k) && (k !== 'cites' || !!data.date)} disabled={k === 'cites' && !data.date} onClick={() => flip(k)}>{label}</button>)}</div>
             <select aria-label="Colour of the stars" value={colour} onChange={(e) => setColour(e.target.value as Colour)}><option value="topic">Colour: topic</option>{!pid && <option value="project">Colour: project</option>}<option value="decision">Colour: decision</option></select>
             <select aria-label="Papers to show" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">All papers ({data.papers.length})</option><option value="pdf">With a PDF ({data.papers.filter((p) => p.pdf).length})</option>{!pid && <option value="disagree">Decided differently ({split})</option>}</select>
+            <span className="grow" />
             <button onClick={() => { choose(null); stars.current?.all() }}>Show everything</button>
             <button onClick={() => { setError(''); void stars.current?.picture().then((p) => savePicture(p, 'library-map')).catch((e) => setError(message(e))) }}>Save as a picture</button>
           </div>
@@ -193,7 +194,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
             </div>
           )}
           <p className="muted map-help">Drag to turn the map, scroll to zoom, and hold Shift to move it. Bright: in your review or still open. Faint: excluded. {split > 0 && 'White ring: included in one project, excluded in another. '}{data.missed.length > 0 && <>Dashed: <button className="link same" onClick={() => setGhosts(!ghosts)}>{ghosts ? 'hide' : 'show'} the papers you may have missed</button>.</>}</p>
-          <section className="missed">
+          <section className="sheet missed">
             <h2>Papers you may have missed</h2>
             {!data.date && <p>DALIL can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
             {data.date && !data.missed.length && <p className="muted">No other paper is cited by several of the papers that passed screening.</p>}

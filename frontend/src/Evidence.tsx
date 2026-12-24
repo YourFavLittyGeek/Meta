@@ -67,7 +67,7 @@ export function Why({ record: r, rules, words, ai, choice }: { record: StudyReco
   const { checks, conclusion } = reasons(told?.why ?? null)
   if (!decided && !told && !found.include.length && !found.exclude.length) return null
   return (
-    <section className="why" data-verdict={side} aria-label={`Reason: ${r.title}`}>
+    <section className="why" data-bare={(!decided && !told) || undefined} data-verdict={side} aria-label={`Reason: ${r.title}`}>
       {decided && <p><b>{DONE[decided]}</b>{decided === 'exclude' && r.reason && `: ${rule(r.reason)}`}{r.note && <span className="muted"> {r.note}</span>}</p>}
       {told && (
         <>
