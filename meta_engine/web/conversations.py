@@ -31,7 +31,7 @@ def keep(db: Database, pid: str, chat: Any, question: str, reply: str, actions: 
 
 
 def _chats(db: Database, pid: str) -> dict[str, dict[str, Any]]:
-    """The conversations of a project, oldest first."""
+    """The conversations of a project. The one used last comes last, also when the clock gives two of them the same time."""
     found: dict[str, dict[str, Any]] = {}
     for e in db.list_audit_events(pid, entity_type=LOG):
         p = e.payload
@@ -52,6 +52,7 @@ def _chats(db: Database, pid: str) -> dict[str, dict[str, Any]]:
             del found[e.entity_id]
             continue
         c["last"] = e.created_at
+        found[e.entity_id] = found.pop(e.entity_id)
     return found
 
 
@@ -73,12 +74,12 @@ def get_list(db: Database, request: Request, body: Any) -> Any:
     """The conversations of one project, the latest first."""
     project = require_project(db, request.path_params["pid"])
     pid = project.project_id
-    rows = [_row(pid, project.title, cid, c) for cid, c in _chats(db, pid).items()] + _planning(db, pid, project.title)
+    rows = [_row(pid, project.title, cid, c) for cid, c in reversed(_chats(db, pid).items())] + _planning(db, pid, project.title)
     return sorted(rows, key=lambda r: r["last"], reverse=True)
 
 
 def get_all(db: Database, request: Request, body: Any) -> Any:
-    rows = [r for p in visible(db) for r in ([_row(p.project_id, p.title, cid, c) for cid, c in _chats(db, p.project_id).items()] + _planning(db, p.project_id, p.title))]
+    rows = [r for p in visible(db) for r in ([_row(p.project_id, p.title, cid, c) for cid, c in reversed(_chats(db, p.project_id).items())] + _planning(db, p.project_id, p.title))]
     return sorted(rows, key=lambda r: r["last"], reverse=True)
 
 
