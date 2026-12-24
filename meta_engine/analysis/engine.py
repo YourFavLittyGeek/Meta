@@ -522,6 +522,11 @@ def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = N
     return opt
 
 
+def _no_spread(q: float, k: int) -> bool:
+    """All effects are the same up to rounding, so Hartung-Knapp has no spread to scale the standard error with."""
+    return q <= 1e-12 * k
+
+
 def _pool_effects(
     effects: list[StudyEffect],
     *,
@@ -566,9 +571,10 @@ def _pool_effects(
         mu, se = glmm[0], glmm[1]
     k = len(effects)
     # One study has no spread to estimate, so it keeps the normal interval
-    hksj = ci_method == CIMethod.HKSJ and glmm is None and eff_model == ModelType.RANDOM and k >= 2
+    spread = float(np.sum(w * (yi - mu) ** 2))
+    hksj = ci_method == CIMethod.HKSJ and glmm is None and eff_model == ModelType.RANDOM and k >= 2 and not _no_spread(spread, k)
     if hksj:
-        se *= math.sqrt(float(np.sum(w * (yi - mu) ** 2)) / (k - 1))
+        se *= math.sqrt(spread / (k - 1))
     crit = t_crit(alpha, k - 1) if hksj else z_crit
     ci_l = mu - crit * se
     ci_u = mu + crit * se
@@ -799,6 +805,35 @@ def is_high_risk(judgement: str | None) -> bool:
     return (judgement or "").strip().lower() in ("high", "serious", "critical")
 
 
+def contradiction(study: StudyInput) -> str | None:
+    """Why the numbers of a study cannot all be right."""
+    if study.hr is not None and study.ci_lower_hr is not None and study.ci_upper_hr is not None and not study.ci_lower_hr <= study.hr <= study.ci_upper_hr:
+        return f"The hazard ratio {study.hr:g} is outside its interval, {study.ci_lower_hr:g} to {study.ci_upper_hr:g}. Check all three numbers."
+    return None
+
+
+def _odd_numbers(studies: list[StudyInput], included: set[str]) -> list[str]:
+    """Numbers that are possible but look like a common mistake. The result is still calculated."""
+    found = []
+    studies = [s for s in studies if s.study_id in included]
+    for s in studies:
+        if s.hr and s.ci_lower_hr and s.ci_upper_hr:
+            middle, width = (math.log(s.ci_lower_hr) + math.log(s.ci_upper_hr)) / 2, math.log(s.ci_upper_hr / s.ci_lower_hr)
+            if abs(math.log(s.hr) - middle) > 0.12 * width + 0.02:
+                found.append(f"{s.label}: the interval is not centred on the hazard ratio. Check all three numbers.")
+    for sd_name, n_name in (("sd_treat", "n_treat"), ("sd_ctrl", "n_ctrl"), ("sd", "n")):
+        rows = [(s, getattr(s, sd_name), getattr(s, n_name)) for s in studies if getattr(s, sd_name) and getattr(s, n_name)]
+        for s, sd, n in rows:
+            others = [o for x, o, _ in rows if x is not s]
+            if len(others) < 2:
+                continue
+            usual = float(np.median(others))
+            # A standard error is the SD divided by the square root of n
+            if sd < usual / 3 and usual / 2 <= sd * math.sqrt(n) <= usual * 2:
+                found.append(f"{s.label}: {sd:g} is much smaller than the SD of the other studies and may be a standard error. Check it in the paper.")
+    return list(dict.fromkeys(found))
+
+
 def run_meta_analysis(
     studies: list[StudyInput],
     config: MetaAnalysisConfig,
@@ -830,6 +865,9 @@ def run_meta_analysis(
         if config.require_human_verified and not study.human_verified:
             excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason="Excluded: unverified extraction value (require_human_verified=True; set \"human_verified\": true once checked)."))
             continue
+        if wrong := contradiction(study):
+            excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason=wrong))
+            continue
         eff, err = compute_study_effect(
             study,
             config.effect_measure,
@@ -845,6 +883,7 @@ def run_meta_analysis(
         reasons = "; ".join(sorted({e.reason for e in excluded}))
         raise ValueError(f"No eligible studies remain after validation and exclusions. {reasons}".strip())
 
+    warnings += _odd_numbers(studies, {e.study_id for e in included})
     if any("biases the pooled value" in e.reason for e in excluded):
         warnings.append("Studies with 0% or 100% were excluded, which biases the pooled proportion. The GLMM estimator keeps them.")
     fe_estimator = Estimator.GLMM if is_glmm else Estimator.FE
@@ -857,6 +896,8 @@ def run_meta_analysis(
         for e, wf, wr in zip(included, w_fixed, w_random)
     ]
 
+    if config.ci_method == CIMethod.HKSJ and len(included) >= 2 and pooled_random.ci_method == CIMethod.NORMAL:
+        warnings.append("All studies have the same effect, so the Hartung-Knapp interval cannot be calculated. The standard interval is shown.")
     if pooled_random.ci_method == CIMethod.HKSJ:
         wald, _ = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
         if pooled_random.ci_upper - pooled_random.ci_lower < wald.ci_upper - wald.ci_lower:

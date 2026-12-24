@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from meta_engine.analysis.models import OutcomeType, StudyInput
+from meta_engine.analysis.engine import contradiction
 from meta_engine.core.db import Database
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Report, StudyStatus
@@ -205,4 +206,5 @@ def build_study_inputs(
             )
         except ValidationError as exc:
             build.issues.append(f"{label}: left out because {exc.errors()[0]['msg'].removeprefix('Value error, ')}")
+    build.issues += [f"{s.label}: will be left out. {wrong}" for s in build.studies if (wrong := contradiction(s))]
     return build
