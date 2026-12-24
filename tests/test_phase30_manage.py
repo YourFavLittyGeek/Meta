@@ -6,7 +6,6 @@ import io
 import sqlite3
 import zipfile
 
-import fitz
 import httpx
 import pytest
 from starlette.testclient import TestClient
@@ -21,6 +20,7 @@ from meta_engine.pipeline.screener import ScreeningResultItem, settle_proposal
 from meta_engine.web import conversations, preferences, references
 from meta_engine.web.intent import content_words, suggest_setup, tidy, wants_plan
 from meta_engine.web.server import create_app
+from tests.test_phase4_pdf_extraction import _build_text_pdf_bytes
 from tests.test_phase18_autopilot import TALK, _chat, auto  # noqa: F401
 
 LAZY = "formulate a pico protocol for metanalysis about prevelancd of ad jn caa"
@@ -277,11 +277,10 @@ def test_a_paper_without_a_project_has_its_own_pdf(web, tmp_path) -> None:
     lid = web.post("/api/libraries", json={"action": "create", "name": "Heart"}).json()["id"]
     _ris(web, f"/api/libraries/import?library={lid}&name=a.ris", _paper("Salt reduction in adults with raised blood pressure"))
     pid = web.get("/api/references").json()["papers"][0]["id"]
-    doc = fitz.open()
-    doc.new_page().insert_text((50, 50), "Salt reduction in adults")
+    content = _build_text_pdf_bytes([["Salt reduction in adults"]])
     send = lambda content: web.post(f"/api/references/own-pdf?id={pid}", content=content, headers={"Content-Type": "application/pdf"})  # noqa: E731
     assert send(b"%PDF damaged").status_code == 400 and not list((tmp_path / "pdfs" / "library").iterdir())
-    assert send(doc.tobytes()).status_code == 200
+    assert send(content).status_code == 200
     pdf = web.get("/api/references").json()["papers"][0]["pdf"]
     assert pdf["project"] == "" and web.get(f"/api/references/own-pdf/{pdf['key']}").content.startswith(b"%PDF")
     web.post("/api/libraries/papers", json={"action": "trash", "ids": [pid]})
@@ -362,9 +361,7 @@ def test_the_full_text_goes_to_the_project_or_to_my_papers(web, monkeypatch, tmp
     _ris(web, "/api/libraries/import?name=b.ris", _paper(loose, "10.1000/b") + _paper("A paper that nobody has given a number", ""))
 
     def pdf(text):
-        doc = fitz.open()
-        doc.new_page().insert_text((50, 50), [text, *["More words of the paper, so that its text can be judged."] * 6 * (len(text) > 20)])
-        return doc.tobytes()
+        return _build_text_pdf_bytes([[text, *["More words of the paper, so that its text can be judged."] * 6 * (len(text) > 20)]])
 
     class Client:
         found = open_access.Link("https://x.org", "Unpaywall", "accepted manuscript")
