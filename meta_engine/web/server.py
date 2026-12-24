@@ -30,6 +30,7 @@ from meta_engine.analysis.dataset import (
 )
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
+from meta_engine.web.methods import need, offered
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -278,7 +279,7 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "field_count": len(fields),
         "reviewers": [{"id": r.reviewer_id, "name": r.display_name} for r in db.list_reviewers(pid) if not r.is_ai],
         "double": (db.double_screening(pid) or {}).get("reviewers"),
-        "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items()],
+        "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items() if offered(o)],
         "ai": {"local": settings.llm_stays_local, "ready": settings.llm_ready, "name": assistant.provider_name()},
     }
 
@@ -561,7 +562,9 @@ def add_fields(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     if "variables" in body:
         return {"created": autopilot.add_variables(db, pid, body["variables"])}
-    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), OutcomeType(body.get("outcome_type")))
+    if not offered(kind := OutcomeType(body.get("outcome_type"))):
+        need("rates")
+    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind)
     return {"created": len(created)}
 
 

@@ -745,6 +745,8 @@ export const TYPES: Record<string, string> = {
   binary: 'Events, two groups',
   continuous: 'Means, two groups',
   time_to_event: 'Hazard ratio',
+  rate: 'Rate with person-years, one group',
+  rate_ratio: 'Rates with person-years, two groups',
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

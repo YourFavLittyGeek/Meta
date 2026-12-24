@@ -127,7 +127,8 @@ def _ask_pubmed(rows: list[dict[str, Any]], results: dict[str, dict[str, Any]]) 
             parts = [part]
             while parts:
                 some = parts.pop()
-                if client.esearch(f'({" OR ".join(f'"{d}"[aid]' for d in some)}) AND "retracted publication"[pt]', retmax=1)[0]:
+                ids = " OR ".join(f'"{d}"[aid]' for d in some)
+                if client.esearch(f'({ids}) AND "retracted publication"[pt]', retmax=1)[0]:
                     if len(some) == 1:
                         for result in by_doi[some[0]]:
                             result["retracted"].append("PubMed")

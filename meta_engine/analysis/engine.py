@@ -24,6 +24,7 @@ from meta_engine.analysis.single_arm import (
     harmonic_mean,
 )
 from meta_engine.analysis.models import (
+    RATES,
     CIMethod,
     EffectMeasure,
     Estimator,
@@ -44,7 +45,7 @@ from meta_engine.analysis.models import (
 )
 from meta_engine.core.db import Database
 
-_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR}
+_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IR, EffectMeasure.IRR}
 
 _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.BINARY: {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD},
@@ -52,6 +53,8 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.TIME_TO_EVENT: {EffectMeasure.HR},
     OutcomeType.PROPORTION: {EffectMeasure.PLOGIT, EffectMeasure.PFT},
     OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
+    OutcomeType.RATE: {EffectMeasure.IR},
+    OutcomeType.RATE_RATIO: {EffectMeasure.IRR},
 }
 
 
@@ -362,6 +365,34 @@ def compute_study_effect(
         var = float(study.sd) ** 2 / study.n
         direction = "Mean in a single arm (no comparison)."
         raw_inputs = {"mean": study.mean, "sd": study.sd, "n": study.n}
+
+    elif measure == EffectMeasure.IR:
+        if study.events is None or study.time is None:
+            return None, "Missing required inputs for a rate (events, person-years)."
+        x, cc_applied = float(study.events), None
+        if x == 0:
+            if zero_event_method == ZeroEventMethod.EXCLUDE:
+                return None, "Zero-event study excluded: a rate of 0 has no logarithm, and no correction was chosen."
+            x = cc_applied = 0.5
+        est = math.log(x / study.time * 1000.0)
+        var = 1.0 / x
+        direction = "Events for 1,000 person-years (single arm, no comparison)."
+        raw_inputs = {"events": study.events, "time": study.time}
+
+    elif measure == EffectMeasure.IRR:
+        if any(v is None for v in (study.events_treat, study.time_treat, study.events_ctrl, study.time_ctrl)):
+            return None, "Missing required inputs for a rate ratio (events and person-years of both groups)."
+        a, c, cc_applied = float(study.events_treat), float(study.events_ctrl), None  # type: ignore[arg-type]
+        if a == 0 and c == 0:
+            return None, "Double-zero events study excluded (uninformative for ratio measures)."
+        if a == 0 or c == 0:
+            if zero_event_method == ZeroEventMethod.EXCLUDE:
+                return None, "Zero-event cell excluded (zero_event_method='exclude'; no continuity correction invented)."
+            a, c, cc_applied = a + 0.5, c + 0.5, 0.5
+        est = math.log((a / study.time_treat) / (c / study.time_ctrl))  # type: ignore[operator]
+        var = 1.0 / a + 1.0 / c
+        direction = "Rate ratio > 1 indicates more events for the same person-time in treatment; < 1 fewer."
+        raw_inputs = {"events_treat": study.events_treat, "time_treat": study.time_treat, "events_ctrl": study.events_ctrl, "time_ctrl": study.time_ctrl}
 
     else:  # HR
         cc_applied = None
@@ -940,7 +971,11 @@ def run_meta_analysis(
     if dropped:
         warnings.append(f"Left out because one group had no events: {', '.join(dropped)}. This can bias the result, most of all for rare harms. Compare it with a result that keeps them.")
     corrected = [e.label for e in included if e.continuity_correction_applied]
-    if corrected and config.fixed_method == Estimator.FE and not is_glmm:
+    if none := [e.label for e in excluded if e.reason.startswith("Zero-event study")]:
+        warnings.append(f"Left out because there were no events: {', '.join(none)}. The pooled rate is then too high.")
+    if corrected and config.outcome_type in RATES:
+        warnings.append(f"0.5 was added to the events of studies with none: {', '.join(corrected)}. If this is more than a few, ask a biostatistician about a Poisson model.")
+    elif corrected and config.fixed_method == Estimator.FE and not is_glmm:
         warnings.append(f"0.5 was added to the counts of studies with no events in a group: {', '.join(corrected)}. With rare events, compare it with the Mantel-Haenszel or Peto method.")
     fe_estimator = Estimator.GLMM if is_glmm else config.fixed_method
     pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)
@@ -1027,6 +1062,7 @@ def run_meta_analysis(
         "Statistical significance does not establish clinical importance; interpret pooled estimates alongside absolute risk/effect magnitude, confidence intervals, and heterogeneity.",
         *(["GLMM: study weights, Q and I² are inverse-variance approximations on the logit scale; the model itself uses exact binomial counts."] if is_glmm else []),
         *(["Freeman-Tukey back-transformation uses the harmonic mean sample size and can mislead when study sizes differ greatly; check it against the GLMM."] if config.effect_measure == EffectMeasure.PFT else []),
+        *(["The interval of a rate assumes that the events are independent. When one person can have the event several times, the true interval is wider."] if config.outcome_type in RATES else []),
         "Zero-event studies are handled strictly according to the configured zero_event_method; no continuity correction is applied unless explicitly requested.",
     ]
 

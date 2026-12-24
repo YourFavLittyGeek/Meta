@@ -48,6 +48,7 @@ from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
 from meta_engine.web import conversions, dependencies, design
 from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.methods import need, offered
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -55,6 +56,8 @@ MEASURES = {
     OutcomeType.BINARY: ["RR", "OR", "RD"],
     OutcomeType.CONTINUOUS: ["MD", "SMD", "HEDGES_G"],
     OutcomeType.TIME_TO_EVENT: ["HR"],
+    OutcomeType.RATE: ["IR"],
+    OutcomeType.RATE_RATIO: ["IRR"],
 }
 _FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -78,7 +81,7 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
                 outcomes.append({"name": outcome, "type": kind.value})
     return {
         "stop": design.cannot(db, project), "outcomes": outcomes,
-        "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES],
+        "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES if offered(k) or any(o["type"] == k.value for o in outcomes)],
         "standalone": len(list_standalone_reports(db, pid)),
         "history": [
             {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random"),
@@ -167,6 +170,8 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
     outcome, kind = str(body.get("outcome") or "").strip(), OutcomeType(body.get("type"))
     if not outcome:
         raise ValueError("Name the outcome.")
+    if not offered(kind):
+        need("rates")
     rows = body.get("rows")
     if rows is not None:
         if body.get("checked") is not True:

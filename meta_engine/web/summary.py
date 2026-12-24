@@ -21,7 +21,7 @@ from meta_engine.web.search_report import DOCX, _docx
 LOG = "baseline_risk"
 NAMES = {
     "PLOGIT": "Proportion", "PFT": "Proportion", "MEAN": "Mean", "RR": "Risk ratio", "OR": "Odds ratio", "RD": "Risk difference", "MD": "Mean difference",
-    "SMD": "Standardised mean difference", "HEDGES_G": "Hedges' g", "HR": "Hazard ratio",
+    "SMD": "Standardised mean difference", "HEDGES_G": "Hedges' g", "HR": "Hazard ratio", "IR": "Incidence rate per 1,000 person-years", "IRR": "Rate ratio",
 }
 
 

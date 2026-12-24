@@ -9,7 +9,7 @@ from starlette.requests import Request
 
 from meta_engine.analysis.appraisal import list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import is_high_risk
-from meta_engine.analysis.models import Estimator, OutcomeType
+from meta_engine.analysis.models import ONE_GROUP, Estimator
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, SearchMethod, SourceDB
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
@@ -185,7 +185,7 @@ def _results(db: Database, pid: str, results: list[Any], excluded: set[str], old
         if risky >= 50:
             g.add(False, f"{name}: studies with a high risk of bias carry {risky:.0f}% of the weight", "Show the result without them too.", view)
         people = appraisal.participants(r)
-        if people is not None and people < FEW_PEOPLE and r.config.outcome_type not in (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN):
+        if people is not None and people < FEW_PEOPLE and r.config.outcome_type not in ONE_GROUP:
             g.add(False, f"{name}: only {people:,} people in total", f"GRADE often lowers the certainty below about {FEW_PEOPLE} people.", view)
         if r.analysis_id not in grades:
             g.add(False, f"{name}: the certainty was not rated", "Readers expect a GRADE rating for each main result.", view)

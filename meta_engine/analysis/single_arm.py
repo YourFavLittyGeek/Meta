@@ -13,7 +13,7 @@ import numpy as np
 from meta_engine.analysis.models import EffectMeasure
 
 PROPORTION_MEASURES = {EffectMeasure.PLOGIT, EffectMeasure.PFT}
-SINGLE_ARM_MEASURES = PROPORTION_MEASURES | {EffectMeasure.MEAN}
+SINGLE_ARM_MEASURES = PROPORTION_MEASURES | {EffectMeasure.MEAN, EffectMeasure.IR}
 
 _NODES, _WEIGHTS = np.polynomial.hermite.hermgauss(15)
 

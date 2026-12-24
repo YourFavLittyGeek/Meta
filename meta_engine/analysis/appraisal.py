@@ -258,12 +258,13 @@ def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, ou
     esc, left, step, top = html.escape, 270, 44, 64
     n = len(tool.items)
     width = max(left + step * (n + 2) + 20, 700)
+    about = esc(f': {outcome}' if outcome else '')
     legend_y = top + 34 * len(rows) + 24
     height = legend_y + 20 * n + 54
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="Arial, sans-serif" font-size="13" fill="#1a1a1a">',
         f'<rect width="{width}" height="{height}" fill="#fff"/>',
-        f'<text x="20" y="28" font-size="16" font-weight="bold">Risk of bias ({esc(tool.name)}){esc(f': {outcome}' if outcome else '')}</text>',
+        f'<text x="20" y="28" font-size="16" font-weight="bold">Risk of bias ({esc(tool.name)}){about}</text>',
     ]
     for c in range(n + 1):
         x = left + step * c + (step if c == n else 0)

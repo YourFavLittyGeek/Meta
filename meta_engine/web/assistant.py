@@ -19,6 +19,7 @@ from meta_engine.ai import abilities
 from meta_engine.ai import loader as prompts
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
+from meta_engine.web.methods import offered
 from meta_engine.connectors.query_builder import translate_raw_query
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
@@ -137,7 +138,7 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
             raise ValueError("This rule is empty or already there.")
         return {"type": a.type, "rule": a.rule, "text": text, "title": f"Add a rule to the protocol: {a.rule} if", "detail": text, "button": "Save"}
     if a.type == "add_outcome":
-        outcome, kind = " ".join((a.outcome or "").split()), next((o for o in OUTCOME_ROLES if o.value == a.outcome_type), None)
+        outcome, kind = " ".join((a.outcome or "").split()), next((o for o in OUTCOME_ROLES if o.value == a.outcome_type and offered(o)), None)
         if not outcome or kind is None:
             raise ValueError("The outcome has no name or type.")
         labels = "; ".join(label for label, _ in OUTCOME_ROLES[kind].values())
@@ -219,7 +220,7 @@ def _project_info(db: Database, request: Request) -> dict[str, Any]:
 
 
 def build_prompt(elements: tuple[str, ...], facts: str, talk: str) -> str:
-    rules = prompts.text("assistant", elements=", ".join(elements), outcome_types=", ".join(o.value for o in OUTCOME_ROLES), screen=SCREEN_AT_ONCE)
+    rules = prompts.text("assistant", elements=", ".join(elements), outcome_types=", ".join(o.value for o in OUTCOME_ROLES if offered(o)), screen=SCREEN_AT_ONCE)
     true = abilities.facts(talk.rpartition("REVIEWER: ")[2])
     return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}" + (f"\n\nTRUE ABOUT DALIL: {true}" if true else "")
 

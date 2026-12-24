@@ -7,7 +7,7 @@ import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
   PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
-  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio',
+  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio',
 }
 const TYPED = 'typed'
 const EMPTY = 4
@@ -133,7 +133,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
         <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>
         {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
         {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
-        {outcome.type === 'binary' && method === 'FE' && <label>Studies with no events in one group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
+        {['binary', 'rate', 'rate_ratio'].includes(outcome.type) && method === 'FE' && <label>{outcome.type === 'rate' ? 'Studies with no events' : 'Studies with no events in one group'}<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
       </div>
       </section>
       <section className="sheet">
@@ -141,6 +141,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
 
       {typed ? (
         <>
+          {outcome.type.startsWith('rate') && <p>Give the time in person-years. Divide person-months by 12, and person-days by 365.25.</p>}
           <p className="muted">Copy the cells from Excel and paste them into the first empty cell. Subgroup and risk of bias are optional.</p>
           <Grid columns={[{ id: 'label', label: 'Study' }, ...columns]} rows={rows} onChange={setRows} />
           <label className="confirm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked these numbers against the papers.</label>

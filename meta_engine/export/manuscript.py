@@ -11,7 +11,7 @@ from typing import Any
 from meta_engine import __version__
 from meta_engine.analysis.appraisal import TOOLS, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
-from meta_engine.analysis.models import CIMethod, Estimator, MetaAnalysisResult, OutcomeType
+from meta_engine.analysis.models import ONE_GROUP, CIMethod, Estimator, MetaAnalysisResult
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
@@ -35,7 +35,6 @@ class Slot:
 Part = str | Slot
 Line = tuple[str, list[Any]]  # (style, parts), or ("Table", rows of cells that each hold parts)
 _CONVERTED = "Mean and SD calculated from "
-_ONE_GROUP = (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN)
 
 
 def _p(value: float) -> str:
@@ -105,7 +104,7 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     if pooled.p_value is not None:
         text += [" (", of("p value", _p(pooled.p_value)), ")"]
     text.append(".")
-    if r.config.outcome_type not in _ONE_GROUP:
+    if r.config.outcome_type not in ONE_GROUP:
         none = 1.0 if pooled.on_log_scale else 0.0
         inside = pooled.display_ci_lower <= none <= pooled.display_ci_upper
         text += [f" The interval {'includes' if inside else 'does not include'} the value of no difference."]

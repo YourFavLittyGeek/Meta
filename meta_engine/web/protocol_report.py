@@ -28,10 +28,11 @@ from meta_engine.web.search_report import _BLANK, _NAMES, DOCX, _docx
 _KIND_NAMES = {
     OutcomeType.BINARY: "events in two groups", OutcomeType.CONTINUOUS: "a mean in two groups", OutcomeType.TIME_TO_EVENT: "time until an event",
     OutcomeType.PROPORTION: "a proportion in one group", OutcomeType.SINGLE_MEAN: "a mean in one group",
+    OutcomeType.RATE: "events for the person-years of one group", OutcomeType.RATE_RATIO: "events for the person-years of two groups",
 }
 _MEASURE_NAMES = {
     "RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g",
-    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean",
+    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean", "IR": "incidence rate for 1,000 person-years", "IRR": "incidence rate ratio",
 }
 Line = tuple[str, Any]
 
@@ -54,7 +55,7 @@ def _analysis_plan(kind: OutcomeType) -> str:
         model = "a random-effects logistic model (GLMM), which needs no correction for studies with no events"
     else:
         model = "a random-effects model, with the variance between studies estimated by restricted maximum likelihood (REML) and the 95% confidence interval by the Hartung-Knapp method"
-    zero = " In a study with no events in one group, 0.5 is added to each count." if kind == OutcomeType.BINARY else ""
+    zero = " In a study with no events in one group, 0.5 is added to each count." if kind in (OutcomeType.BINARY, OutcomeType.RATE_RATIO) else " In a study with no events, 0.5 is used in place of 0." if kind == OutcomeType.RATE else ""
     return f"Measure: {_MEASURE_NAMES[first]}, with its 95% confidence interval. Results are combined with {model}.{zero}"
 
 

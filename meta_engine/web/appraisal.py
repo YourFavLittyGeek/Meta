@@ -25,7 +25,7 @@ from meta_engine.analysis.appraisal import (
     suggest_overall,
 )
 from meta_engine.analysis.engine import is_high_risk
-from meta_engine.analysis.models import Estimator, MetaAnalysisResult, OutcomeType
+from meta_engine.analysis.models import ONE_GROUP, Estimator, MetaAnalysisResult
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import Project
@@ -179,7 +179,7 @@ def _hints(result: MetaAnalysisResult) -> dict[str, str]:
     if bias.egger_p is not None:
         shown = "below 0.001" if bias.egger_p < 0.001 else f"{bias.egger_p:.3f}"
         small = f"Egger's test p {shown}" + (f". Trim-and-fill adds {bias.trim_and_fill_k0}" if bias.trim_and_fill_side else "")
-    elif config.outcome_type in (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN):
+    elif config.outcome_type in ONE_GROUP:
         small = "Funnel plot tests are not valid for one-group results. Judge from how complete the search was."
     else:
         small = f"Not tested with {result.k_included} studies. Judge from how complete the search was."
@@ -193,7 +193,7 @@ def _hints(result: MetaAnalysisResult) -> dict[str, str]:
 
 
 def grade_view(db: Database, pid: str, result: MetaAnalysisResult) -> dict[str, Any]:
-    comparative = result.config.outcome_type not in (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN)
+    comparative = result.config.outcome_type not in ONE_GROUP
     saved = list_grades(db, pid).get(result.analysis_id)
     hints = _hints(result)
     return {
@@ -215,7 +215,7 @@ def rate(db: Database, request: Request, body: Any) -> Any:
         if type(levels) is not int or not -2 <= levels <= 2:
             raise ValueError("Rate every part first.")
         parsed[str(key)] = Rating(levels=levels, reason=str(value.get("reason") or "").strip())
-    if set(parsed) & set(UP) and any(parsed[k].levels for k in UP if k in parsed) and result.config.outcome_type in (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN):
+    if set(parsed) & set(UP) and any(parsed[k].levels for k in UP if k in parsed) and result.config.outcome_type in ONE_GROUP:
         raise ValueError("Raising the certainty applies to comparisons only.")
     save_grade(db, pid, result.analysis_id, Grade(start=str(body.get("start")), ratings=parsed, reviewer_id=str(body.get("reviewer_id") or "")))
     return grade_view(db, pid, result)

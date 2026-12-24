@@ -35,6 +35,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **What a result means for 1,000 people.** The summary of findings now shows the risk without and with the intervention and the difference, with intervals. The baseline risk comes from the comparison groups of your studies, or you type another one with its source. The table is also a Word file, with the reasons for each rating as notes.
 - **Draft of methods and results.** On the Files page, DALIL puts together a Word draft from fixed sentences and the numbers of your project. Every number is tied to its saved analysis, and you can click it to go there. No AI writes it and it adds no references. Parts that only you know are marked. If a number changes after you saved the file, the page shows what is different.
 - **Advanced methods, off until you turn them on in Settings.** Harbord's and Peters' tests with a contour funnel plot, influence of single studies, cumulative results by year, and meta-regression with up to 3 covariates. Each gave the same numbers as R on 200 data sets. No biostatistician has reviewed them yet, so ask one before you publish.
+- **Rates with person-years**, another switch under Advanced methods: events for each 1,000 person-years in one group, or the rate ratio of two groups. Same numbers as R on two published examples and 200 random data sets.
 
 **New in 1.10**
 

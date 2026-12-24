@@ -12,6 +12,8 @@ _MEASURE_LABELS = {
     EffectMeasure.PLOGIT: "Proportion",
     EffectMeasure.PFT: "Proportion",
     EffectMeasure.MEAN: "Mean",
+    EffectMeasure.IR: "Rate per 1,000 person-years",
+    EffectMeasure.IRR: "Rate ratio",
 }
 
 
@@ -20,7 +22,11 @@ def measure_label(measure: EffectMeasure) -> str:
 
 
 def format_effect(measure: EffectMeasure, value: float) -> str:
-    return f"{value * 100:.1f}%" if measure in PROPORTION_MEASURES else f"{value:.2f}"
+    if measure in PROPORTION_MEASURES:
+        return f"{value * 100:.1f}%"
+    # A rare event has a small rate: always two digits that say something
+    digits = min(8, 1 - math.floor(math.log10(value))) if measure == EffectMeasure.IR and 0 < value < 0.1 else 2
+    return f"{value:.{digits}f}"
 
 
 def _format_ci(measure: EffectMeasure, est: float, lower: float, upper: float) -> str:
@@ -111,7 +117,7 @@ def render_forest_plot_svg(
 
     plot_title = title or f"Forest Plot — {result.config.outcome_name} ({measure_label(measure)})"
     model_lbl = f"{pooled.model.value.title()}-effect ({pooled.estimator.value}{', Hartung-Knapp' if pooled.ci_method.value == 'hksj' else ''})"
-    axis_lbl = f"{measure.value} (log scale)" if on_log else measure_label(measure)
+    axis_lbl = f"{_MEASURE_LABELS.get(measure, measure.value)} (log scale)" if on_log else measure_label(measure)
     subtitle = f"{model_lbl} | k = {pooled.k_studies}"
     if has_null and result.config.direction_description:
         subtitle += f" | {_trunc_ellipsis(result.config.direction_description, 95)}"
@@ -123,7 +129,7 @@ def render_forest_plot_svg(
         f'<text x="20" y="48" font-size="11" fill="#4b5563">{_esc(subtitle)}</text>',
         # Column headers
         f'<text x="20" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Study</text>',
-        f'<text x="{right_col_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">{_esc(measure_label(measure))} [95% CI]</text>',
+        f'<text x="{right_col_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">{_esc("Rate" if measure == EffectMeasure.IR else measure_label(measure))} [95% CI]</text>',
         f'<text x="{width - 80}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Weight</text>',
         f'<line x1="20" y1="{header_h - 2}" x2="{width - 20}" y2="{header_h - 2}" stroke="#d1d5db" stroke-width="1"/>',
     ]
@@ -310,7 +316,7 @@ def _shown(result: MetaAnalysisResult, value: float) -> str:
     measure = result.config.effect_measure
     if measure == EffectMeasure.PLOGIT:
         return format_effect(measure, expit(value))
-    return f"{math.exp(value) if result.included_studies[0].on_log_scale else value:.2f}"
+    return format_effect(measure, math.exp(value) if result.included_studies[0].on_log_scale else value)
 
 
 def _frame(width: int, height: int, title: str, about: str, box: tuple[float, float, float, float]) -> list[str]:

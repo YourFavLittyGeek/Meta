@@ -130,7 +130,8 @@ def _docx(lines: Sequence[tuple[str, Any]], wide: bool = False) -> bytes:
         put("_rels/.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/officeDocument" Target="word/document.xml"/></Relationships>')
         put("word/_rels/document.xml.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/styles" Target="styles.xml"/></Relationships>')
         put("word/styles.xml", f"{head}<w:styles {word}>{styles}</w:styles>")
-        put("word/document.xml", f'{head}<w:document {word}><w:body>{body}<w:sectPr><w:pgSz w:w="{page[0]}" w:h="{page[1]}"{' w:orient="landscape"' if wide else ""}/><w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>')
+        turn = ' w:orient="landscape"' if wide else ""
+        put("word/document.xml", f'{head}<w:document {word}><w:body>{body}<w:sectPr><w:pgSz w:w="{page[0]}" w:h="{page[1]}"{turn}/><w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>')
     return out.getvalue()
 
 

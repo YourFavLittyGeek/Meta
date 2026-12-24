@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     method_influence_enabled: bool = Field(default=False)
     method_cumulative_enabled: bool = Field(default=False)
     method_regression_enabled: bool = Field(default=False)
+    method_rates_enabled: bool = Field(default=False)
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)
     pubmed_tool: str = Field(default="meta_engine")

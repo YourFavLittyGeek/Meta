@@ -47,6 +47,13 @@ OUTCOME_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
         "ci_lower_hr": ("HR 95% CI lower", _FLOAT),
         "ci_upper_hr": ("HR 95% CI upper", _FLOAT),
     },
+    OutcomeType.RATE: {"events": ("Events", _INT), "time": ("Person-years", _FLOAT)},
+    OutcomeType.RATE_RATIO: {
+        "events_treat": ("Events, treatment", _INT),
+        "time_treat": ("Person-years, treatment", _FLOAT),
+        "events_ctrl": ("Events, control", _INT),
+        "time_ctrl": ("Person-years, control", _FLOAT),
+    },
 }
 OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
     "subgroup": ("Subgroup", _TEXT),

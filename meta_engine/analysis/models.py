@@ -16,6 +16,12 @@ class OutcomeType(str, Enum):
     TIME_TO_EVENT = "time_to_event"
     PROPORTION = "proportion"  # single-arm: prevalence, incidence proportion, event rate
     SINGLE_MEAN = "single_mean"  # single-arm mean
+    RATE = "rate"  # single-arm: events per person-time
+    RATE_RATIO = "rate_ratio"  # events per person-time in two groups
+
+
+ONE_GROUP = (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN, OutcomeType.RATE)
+RATES = (OutcomeType.RATE, OutcomeType.RATE_RATIO)
 
 
 class EffectMeasure(str, Enum):
@@ -29,6 +35,8 @@ class EffectMeasure(str, Enum):
     PLOGIT = "PLOGIT"  # logit-transformed proportion
     PFT = "PFT"  # Freeman-Tukey double-arcsine proportion
     MEAN = "MEAN"
+    IR = "IR"  # incidence rate for 1,000 person-years, on the log scale
+    IRR = "IRR"  # incidence rate ratio
 
 
 class ModelType(str, Enum):
@@ -94,6 +102,11 @@ class StudyInput(BaseModel):
     sd: float | None = Field(default=None, gt=0)
     n: int | None = Field(default=None, gt=1)
 
+    # Person-years, with `events` or with `events_treat` and `events_ctrl`
+    time: float | None = Field(default=None, gt=0)
+    time_treat: float | None = Field(default=None, gt=0)
+    time_ctrl: float | None = Field(default=None, gt=0)
+
     # Time-to-event outcome inputs
     hr: float | None = Field(default=None, gt=0)
     log_hr: float | None = None
@@ -117,7 +130,7 @@ class StudyInput(BaseModel):
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "time", "time_treat", "time_ctrl",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)
