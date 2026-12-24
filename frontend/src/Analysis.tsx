@@ -97,6 +97,8 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   return (
     <form className="setup wide" onSubmit={(e) => { e.preventDefault(); void run() }}>
       <h2>New analysis</h2>
+      <section className="sheet">
+      <h3>What to calculate</h3>
       <div className="pair">
         <label>Numbers
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -107,10 +109,13 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
         {typed && <label>Outcome<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
         {typed && <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>}
         <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
-        <label>Model<select value={model} onChange={(e) => setModel(e.target.value)}><option value="random">Random effects</option><option value="fixed">Fixed effect</option></select></label>
+        <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>
         {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
         {outcome.type === 'binary' && <label>Studies with no events in a group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="exclude">Leave out</option><option value="continuity_0.5">Add 0.5 to each count</option></select></label>}
       </div>
+      </section>
+      <section className="sheet">
+      <h3>Numbers{!typed && dataset && dataset.rows.length > 0 && <small>{verified} of {dataset.rows.length} {dataset.rows.length === 1 ? 'study' : 'studies'} checked</small>}</h3>
 
       {typed ? (
         <>
@@ -125,13 +130,14 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
           {dataset.rows.length ? (
             <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
               <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
-              <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td>{r.human_verified ? 'Yes' : 'No'}</td></tr>)}</tbody>
+              <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td><span className="yes-no"><i className="bead" data-state={r.human_verified ? 'verified' : undefined} />{r.human_verified ? 'Yes' : 'No'}</span></td></tr>)}</tbody>
             </table></div>
           ) : <p>No included papers yet. Include them in full-text review{data.standalone ? ', or tick the box above' : ''}.</p>}
           {dataset.issues.length > 0 && <ul className="warn issues">{dataset.issues.map((x) => <li key={x}>{x}</li>)}</ul>}
           {dataset.rows.length > verified && <p className="muted">Only the {verified} fully checked {verified === 1 ? 'study is' : 'studies are'} pooled.</p>}
         </>
       )}
+      </section>
       {error && <p className="error" role="alert">{error}</p>}
       <div><button className="primary" disabled={busy || (!typed && !verified)}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
     </form>
@@ -237,6 +243,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         <h2>{r.outcome}</h2>
         <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
       </div>
+      <section className="sheet main-result">
       <p className="headline">{r.main}</p>
       <dl>
         {r.prediction && <div><dt>Expected in a new setting</dt><dd>{r.prediction} (95% prediction interval)</dd></div>}
@@ -247,6 +254,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         <div><dt>Small-study effects</dt><dd>{r.egger_p !== null ? `${pText(r.egger_p)} (Egger's test)` : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
         {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
       </dl>
+      </section>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
       <Picture url={file('forest.svg')} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
       <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />

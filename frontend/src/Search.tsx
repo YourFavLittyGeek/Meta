@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
 import { KnownPapers, type Checked } from './Known'
+import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
 
 export function Search({ project, reload, panel, revision }: ViewProps) {
@@ -24,20 +25,22 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
           {!data && !error && <p className="muted">Loading…</p>}
           {data && (
             <>
-              {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} onDone={update} />)}
+              {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
+              {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} last={data.runs.find((r) => r.source === s.id && !r.file)} onDone={update} />)}
               <Known pid={project.id} data={data} />
               <Import pid={project.id} data={data} onDone={update} />
-              {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
               {data.runs.length > 0 && (
-                <section>
-                  <h3>Searches so far</h3>
+                <section className="sheet">
+                  <h3>Searches so far<small>{data.runs.length}</small></h3>
                   <ul className="runs">
                     {data.runs.map((r) => (
                       <li key={r.id}>
-                        <strong>{SOURCES[r.source]}</strong> {r.file ?? ''} <span className="muted">{new Date(r.date).toLocaleDateString()}</span>
+                        <i className="bead" data-state={r.partial ? 'problem' : 'verified'} />
+                        <div><strong>{SOURCES[r.source]}</strong> {r.file ?? ''} <span className="muted">{new Date(r.date).toLocaleDateString()}</span>
                         <div>{r.file ? `${r.saved.toLocaleString()} records imported` : r.found === 0 ? 'Nothing found. Try fewer words, more synonyms or a wider range of years.' : `${r.saved.toLocaleString()} of ${r.found.toLocaleString()} records saved`}</div>
                         {r.partial && <div className="warn">This search is incomplete.{r.error ? ` ${r.error}` : ' Not every record was saved.'}</div>}
                         {r.query && <details><summary>Search used</summary><code>{r.query}</code></details>}
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -67,15 +70,14 @@ function Known({ pid, data }: { pid: string; data: SearchData }) {
   const searches = data.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id) && (s.last_query ?? s.query)).map((s) => ({ source: s.id, query: s.last_query ?? s.query }))
   if (!searches.length) return null
   return (
-    <>
-      <KnownPapers pid={pid} text={text} onText={setText} searches={searches} checked={checked} onChecked={setChecked} />
+    <KnownPapers pid={pid} text={text} onText={setText} searches={searches} checked={checked} onChecked={setChecked}>
       <p className="muted">This tests your last search in each database, or the suggested one if you have not searched yet.</p>
       {data.known.missing.length > 0 && <p className="warn">Not among your records yet: {data.known.missing.join('; ')}</p>}
-    </>
+    </KnownPapers>
   )
 }
 
-function Source({ pid, source, onDone }: { pid: string; source: SearchData['sources'][number]; onDone: (d: SearchData) => void }) {
+function Source({ pid, source, last, onDone }: { pid: string; source: SearchData['sources'][number]; last?: SearchData['runs'][number]; onDone: (d: SearchData) => void }) {
   const [typed, setQuery] = useState<string | null>(null)
   const query = typed ?? source.last_query ?? source.query // follows the protocol until someone types
   const [limit, setLimit] = useState('2000')
@@ -92,8 +94,8 @@ function Source({ pid, source, onDone }: { pid: string; source: SearchData['sour
     setBusy(false)
   }
   return (
-    <section>
-      <h3>{SOURCES[source.id]}</h3>
+    <section className="sheet">
+      <h3><SourceTile id={source.id} name={SOURCES[source.id]} />{SOURCES[source.id]}{last && <small>{last.saved.toLocaleString()} saved on {new Date(last.date).toLocaleDateString()}</small>}</h3>
       <form onSubmit={(e) => { e.preventDefault(); void run() }}>
         <textarea aria-label={`Search for ${SOURCES[source.id]}`} className="query" rows={4} value={query} placeholder="Fill in the protocol to get a suggested search, or type one" onChange={(e) => setQuery(e.target.value)} />
         <div className="row">
@@ -115,7 +117,7 @@ function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: 
   const [copied, setCopied] = useState(false)
   const query = data.sources.find((s) => s.id === source)?.query
   return (
-    <section>
+    <section className="sheet">
       <h3>Import a file</h3>
       <p className="muted">From another database: search on its own site and export the results. From Zotero, EndNote or Mendeley: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work.</p>
       <div className="row">
@@ -167,8 +169,8 @@ function Duplicates({ pid, data, onDone }: { pid: string; data: SearchData; onDo
     setBusy(false)
   }
   return (
-    <section>
-      <h3>Possible duplicates: {total.toLocaleString()} left</h3>
+    <section className="sheet" data-ask>
+      <h3>Possible duplicates<small>{total.toLocaleString()} left</small></h3>
       <p className="muted">Records with the same DOI or PubMed number were joined for you. These look alike, so you decide.</p>
       <div className="versus"><Side record={pair.a} /><Side record={pair.b} /></div>
       <div className="row">

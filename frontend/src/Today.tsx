@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, type Today as Needs } from './api'
+import { Tile } from './Tile'
 
 /** What needs you, in every project. The project you worked on last comes first. */
 export function Today() {
@@ -37,16 +38,17 @@ export function Today() {
 
   const active = rows.filter((r) => r.items.length || r.working)
   const quiet = rows.filter((r) => !r.items.length && !r.working)
+  const todo = active.reduce((n, r) => n + r.items.length, 0)
   return (
     <main className="page today">
-      <h1>Today</h1>
+      <div className="today-top"><h1>Today</h1>{loaded && todo > 0 && <p className="muted">{todo} {todo === 1 ? 'thing needs' : 'things need'} you{active.length > 1 && `, in ${active.length} projects`}</p>}</div>
       {error && <p className="error" role="alert">{error}</p>}
       {!loaded && <p className="muted">Looking at your projects…</p>}
       {loaded && !error && !rows.length && <p>You have no projects yet. <a href="#/">Start one</a>.</p>}
       {loaded && rows.length > 0 && !active.length && <p>Nothing needs you now.</p>}
       {active.map((r) => (
-        <section key={r.id} aria-label={r.title}>
-          <h2><a href={`#/p/${r.id}`}>{r.title}</a></h2>
+        <section className="sheet" key={r.id} aria-label={r.title}>
+          <h2><Tile id={r.id} title={r.title} /><a href={`#/p/${r.id}`}>{r.title}</a>{r.items.length > 0 && <small>{r.items.length}</small>}</h2>
           {r.working && (
             <div role="status">
               <p className="muted">DALIL is working. {r.working.step}{r.working.total ? `: ${r.working.done} of ${r.working.total}` : '…'}</p>
@@ -54,8 +56,8 @@ export function Today() {
             </div>
           )}
           {r.items.length > 0 && (
-            <ul className="options tasks">
-              {r.items.map((i) => <li key={i.text}><a href={`#/p/${r.id}/${i.view}`}><span className={i.problem ? 'warn' : ''}>{i.text}</span><span aria-hidden="true">→</span></a></li>)}
+            <ul className="tasks">
+              {r.items.map((i) => <li key={i.text}><a href={`#/p/${r.id}/${i.view}`}><i className="bead" data-state={i.problem ? 'problem' : 'check'} /><span className={i.problem ? 'grow warn' : 'grow'}>{i.text}</span><span aria-hidden="true">→</span></a></li>)}
             </ul>
           )}
         </section>
@@ -63,7 +65,7 @@ export function Today() {
       {quiet.length > 0 && active.length > 0 && (
         <section>
           <h2>Nothing to do</h2>
-          <ul className="plain">{quiet.map((r) => <li key={r.id}><a href={`#/p/${r.id}`}>{r.title}</a></li>)}</ul>
+          <ul className="quiet">{quiet.map((r) => <li key={r.id}><Tile id={r.id} title={r.title} /><a href={`#/p/${r.id}`}>{r.title}</a></li>)}</ul>
         </section>
       )}
     </main>

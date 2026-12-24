@@ -7,8 +7,8 @@ type Query = { source: string; query: string }
 /** Tells whether an earlier answer still belongs to this list and these searches. */
 export const checkKey = (text: string, searches: Query[]) => JSON.stringify([text.trim(), searches.map((s) => [s.source, s.query])])
 
-export function KnownPapers({ pid, text, onText, searches, checked, onChecked }: {
-  pid: string; text: string; onText: (t: string) => void; searches: Query[]; checked: Checked; onChecked: (c: Checked) => void
+export function KnownPapers({ pid, text, onText, searches, checked, onChecked, children }: {
+  pid: string; text: string; onText: (t: string) => void; searches: Query[]; checked: Checked; onChecked: (c: Checked) => void; children?: React.ReactNode
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -25,13 +25,14 @@ export function KnownPapers({ pid, text, onText, searches, checked, onChecked }:
   }
   const current = checked?.key === key ? checked.papers : []
   return (
-    <section>
+    <section className="sheet">
       <h3>Test the search first</h3>
       <label>Papers you know belong in the review<textarea rows={3} value={text} placeholder={'10.5334/gh.1211\n37701356'} onChange={(e) => onText(e.target.value)} />
         <span className="muted">3 to 5 papers, one per line: DOI, PubMed number or full title. If the search misses one, it misses others like it.</span></label>
       <div><button type="button" disabled={busy || !text.trim() || !searches.length} onClick={() => void run()}>{busy ? 'Checking…' : 'Check that the search finds them'}</button></div>
       {error && <p className="error" role="alert">{error}</p>}
       {current.length > 0 && <Answer papers={current} />}
+      {children}
     </section>
   )
 }

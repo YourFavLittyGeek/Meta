@@ -3,6 +3,7 @@ import { api, message, type RobData, type RobPaper } from './api'
 import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
+const beadOf = (overall?: string) => (!overall ? undefined : /^low/i.test(overall) ? 'include' : /^(high|serious|critical)/i.test(overall) ? 'exclude' : 'uncertain')
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }: ViewProps) {
@@ -19,17 +20,23 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
   const done = data?.papers.filter((p) => p.judgement).length ?? 0
   const next = data?.papers.find((p) => !p.judgement && p.id !== current)
   return (
-    <div className="columns">
+    <div className="columns with-list">
+      {data && data.papers.length > 0 && (
+        <section className="records" aria-label="Papers">
+          <ul>{data.papers.map((p) => (
+            <li key={p.id}><button aria-current={p.id === current || undefined} onClick={() => open(p.id)}>
+              <i className="bead" data-verdict={beadOf(p.judgement?.overall)} /><span className="record-title">{p.title}</span>
+              <span className="muted">{[p.year, p.judgement ? `${cap(p.judgement.overall)} risk`.replace(/(concerns|information) risk$/i, '$1') : 'Not judged'].filter(Boolean).join(' · ')}</span>
+            </button></li>
+          ))}</ul>
+        </section>
+      )}
       <main>
         {error && <p className="error" role="alert">{error}</p>}
         {data && !paper && <div className="blank"><h2>No papers yet</h2><p>Papers appear here once they pass abstract screening, or when you add a PDF for extraction.</p></div>}
         {data && paper && (
           <div className="setup wide">
-            <label>Paper
-              <select value={paper.id} onChange={(e) => open(e.target.value)}>
-                {data.papers.map((p) => <option key={p.id} value={p.id}>{p.title}{p.year ? ` (${p.year})` : ''}{p.judgement ? ` · ${p.judgement.overall}` : ''}</option>)}
-              </select>
-            </label>
+            <div><h2>{paper.title}</h2>{paper.year && <p className="muted">{paper.year}</p>}</div>
             {paper.report && <p><a href={api.pdfUrl(project.id, paper.report)} target="_blank" rel="noreferrer">Open the PDF in a new tab</a></p>}
             <Judge
               key={paper.id} data={data} paper={paper} pid={project.id} reviewerId={reviewerId}
@@ -110,6 +117,8 @@ function Judge({ data, paper, pid, reviewerId, onSaved }: { data: RobData; paper
             <li key={item}><Choices label={item} options={tool.answers} value={answers[i]} onPick={(a) => setAnswers(answers.map((x, n) => (n === i ? a : x)))} /></li>
           ))}
         </ol>
+        <p className="muted">{answers.filter((a) => a !== null).length} of {answers.length} answered</p>
+        <div className="sheet">
         <Choices label="Overall risk of bias" options={tool.overall} value={overall} onPick={setOverall} strong />
         {suggested && <p className="muted">By the rule of {tool.name}, these answers give “{suggested}”.{suggested !== overall && overall && ' Explain in the note why you judge it differently.'}</p>}
         <label>Note<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
@@ -118,6 +127,7 @@ function Judge({ data, paper, pid, reviewerId, onSaved }: { data: RobData; paper
         <div className="row">
           <button className="primary" disabled={!reviewerId || !complete || !overall || !changed}>{saved ? 'Save the change' : 'Save'}</button>
           {saved && !changed && <span className="muted">Saved</span>}
+        </div>
         </div>
       </section>
     </form>
@@ -128,7 +138,7 @@ function Choices({ label, options, value, onPick, strong }: { label: string; opt
   return (
     <div className="choices" role="group" aria-label={label}>
       <span>{strong ? <strong>{label}</strong> : label}</span>
-      <div className="row">{options.map((o) => <button type="button" key={o} aria-pressed={o === value} onClick={() => onPick(o)}>{cap(o)}</button>)}</div>
+      <div className="row">{options.map((o) => <button type="button" key={o} data-verdict={strong ? beadOf(o) : undefined} aria-pressed={o === value} onClick={() => onPick(o)}>{cap(o)}</button>)}</div>
     </div>
   )
 }

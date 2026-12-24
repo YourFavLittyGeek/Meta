@@ -7,6 +7,7 @@ import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
 import { FullTextReview } from './FullTextReview'
 import { Working } from './Working'
+import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
 
 type Step = AutoState['step']
@@ -163,8 +164,8 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
       {rows.map((r, i) => (
-        <section key={r.source}>
-          <label className="confirm"><input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /><strong>{SOURCES[r.source]}</strong></label>
+        <section className="sheet" key={r.source}>
+          <label className="option"><SourceTile id={r.source} name={SOURCES[r.source]} /><strong className="grow">{SOURCES[r.source]}</strong><input type="checkbox" role="switch" className="switch" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /></label>
           {r.on && <textarea rows={3} aria-label={`${SOURCES[r.source]} search`} value={r.query} onChange={(e) => set(i, { query: e.target.value })} />}
           {r.on && <label className="row">Papers to get, at most<input className="limit" inputMode="numeric" value={r.limit || ''} onChange={(e) => set(i, { limit: parseInt(e.target.value, 10) || 0 })} />{data?.sources.find((s) => s.id === r.source)?.cap && <span className="muted">Up to {data.sources.find((s) => s.id === r.source)!.cap} without a <a href="#/plugins">free key</a></span>}</label>}
         </section>
