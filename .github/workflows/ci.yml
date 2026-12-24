@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "phase-*"]
+    branches: [main, "phase-*", "claude/**"]
   pull_request:
     branches: [main]
 
@@ -42,3 +42,58 @@ jobs:
 
       - name: Run full offline/mocked automated test suite
         run: .venv/bin/pytest -v
+
+  app:
+    runs-on: ubuntu-latest
+    env:
+      LLM_PROVIDER: gemini # without a key, so there is no AI
+      ALLOW_CLOUD_LLM: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check the types and build the app
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: The committed app is the one its source makes
+        run: |
+          git add -A meta_engine/web/static
+          git diff --cached --stat --exit-code -- meta_engine/web/static || { echo "::error::Run 'npm run build' in frontend and commit meta_engine/web/static"; exit 1; }
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install DALIL
+        run: |
+          python -m pip install --upgrade pip uv
+          uv venv .venv
+          uv pip install --python .venv/bin/python -r requirements.lock.txt
+          uv pip install --python .venv/bin/python --no-deps -e .
+
+      - name: Planning scenarios without an AI
+        run: .venv/bin/python tests/ai_eval/run.py
+
+      - name: Open the app in a browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/dalil" "$RUNNER_TEMP/browser"
+          (cd "$RUNNER_TEMP/browser" && npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium)
+          (cd "$RUNNER_TEMP/dalil" && exec "$GITHUB_WORKSPACE/.venv/bin/python" -c "import uvicorn; from meta_engine.web.server import create_app; uvicorn.run(create_app('smoke.db'), host='127.0.0.1', port=8600, log_level='error')") &
+          timeout 60 sh -c 'until curl -sf http://127.0.0.1:8600/ > /dev/null; do sleep 1; done'
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser/smoke.cjs http://127.0.0.1:8600
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-failed
+          path: smoke-failed.png
+          if-no-files-found: ignore

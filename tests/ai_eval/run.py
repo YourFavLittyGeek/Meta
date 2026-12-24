@@ -109,6 +109,8 @@ def main() -> None:
     print("\n", scores, f"together {sum(passed.values())}/{sum(total.values())}, {time.time() - began:.0f} s")
     if given.save:
         (HERE / "baselines" / f"{given.save}.json").write_text(json.dumps({"model": given.model or "no AI", "scores": scores, "failed": {i: f for i, c in results.items() if (f := [k for k, ok in c.items() if not ok])}}, indent=1), encoding="utf-8")
+    if not given.model and passed != total:
+        sys.exit("The rules alone must pass every check.")  # an AI is only measured
 
 
 if __name__ == "__main__":
