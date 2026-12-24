@@ -27,6 +27,7 @@ from meta_engine.pipeline.fulltext import keep_pdf, list_fulltext_items, resolve
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
 from meta_engine.web.common import require_project, surname
+from meta_engine.web.shelf import visible
 
 _AT_ONCE = 50
 MOST_LOOKED_UP = 3000
@@ -240,7 +241,7 @@ def _scope(db: Database, request: Request) -> list[str]:
     if pid:
         require_project(db, pid)
         return [pid]
-    return [p.project_id for p in db.list_projects()]
+    return [p.project_id for p in visible(db)]
 
 
 def get_library(db: Database, request: Request, body: Any) -> Any:
@@ -261,7 +262,7 @@ def get_library(db: Database, request: Request, body: Any) -> Any:
         {"id": w, "by": [place[x] for x in by], **{k: v for k, v in saved["about"][w].items() if k != "abstract"}}
         for w, by in _missed(papers, works) if saved["about"].get(w, {}).get("title")
     ]
-    names = {p.project_id: p.title for p in db.list_projects()}
+    names = {p.project_id: p.title for p in visible(db)}
     return {
         "projects": [{"id": pid, "title": names[pid]} for pid in projects],
         "papers": [{**{k: v for k, v in p.items() if k != "key"}, "terms": terms[i]} for i, p in enumerate(papers)],

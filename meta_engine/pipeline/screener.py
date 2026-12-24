@@ -1043,7 +1043,8 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         f"Exclusion Criteria:\n{exc_rules}\n\n"
         "STRICT RULES:\n"
         "1. Use 3-state classification ONLY: 'include', 'exclude', or 'uncertain'. NEVER force binary include/exclude.\n"
-        "2. Bias heavily toward HIGH RECALL: if abstract is missing, ambiguous, or lacks enough detail to confidently exclude, return 'uncertain'.\n"
+        "2. Bias heavily toward HIGH RECALL. Return 'include' when every part is met, and also when only ONE part is 'unclear' and none is 'no': the full text will settle it. "
+        "Return 'uncertain' when two or more parts are 'unclear' or the abstract is missing. Never exclude because something is not mentioned.\n"
         "3. For every 'exclude', provide the exact `rule_code` from Exclusion Criteria and a verbatim `evidence_quote` copied from the title or abstract.\n"
         "4. For 'include' or 'uncertain', copy a relevant verbatim `evidence_quote` when available.\n"
         f"5. First fill `checks`, one entry for each of: {', '.join(parts)}. `finding` is one factual sentence of at most 25 words with the details the abstract gives "
@@ -1132,6 +1133,15 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
+    # One open part is settled in the full text. The study design is judged, but is not one of the parts of the question.
+    parts = [c for c in item.checks if not c.part.strip().lower().startswith("study design")]
+    unclear = [c.part.strip().lower() for c in parts if c.met == "unclear"]
+    if item.decision == ScreeningVerdict.UNCERTAIN and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
+        decision = ScreeningVerdict.INCLUDE
+        why = f"Everything fits except the {unclear[0]}, which the abstract leaves open. Check it in the full text. {why}".strip()
+    elif item.decision == ScreeningVerdict.INCLUDE and len(unclear) >= 2 and decision == ScreeningVerdict.INCLUDE:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"The abstract leaves {len(unclear)} parts open ({', '.join(unclear)}), so please look at this one yourself. {why}".strip()
     lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}" for c in item.checks if c.finding.strip()]
     return item.model_copy(update={
         "decision": decision, "evidence_quote": quote or None, "rationale": "\n".join([*lines, " ".join(why.split())]).strip(),

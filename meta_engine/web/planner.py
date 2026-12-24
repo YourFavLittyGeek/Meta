@@ -25,7 +25,7 @@ from meta_engine.core.services import create_project_with_protocol, update_proje
 from meta_engine.web import assistant, autopilot, setup
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import (
-    find_design, find_diagnosis, find_framework, find_time, find_wanted, find_years, is_open, plain_terms, quick_name, suggest_setup,
+    content_words, find_design, find_diagnosis, find_framework, find_time, find_wanted, find_years, is_open, plain_terms, quick_name, suggest_setup, wants_plan,
 )
 
 LOG = "plan_chat"
@@ -49,7 +49,7 @@ class _Chat:
         self.info: dict[str, Any] = {}
         self.plan: dict[str, Any] | None = None
         self.answers: dict[str, str] = {}
-        self.exists = self.confirmed = self.removed = self.waiting = False
+        self.exists = self.confirmed = self.waiting = False
         for e in db.list_audit_events(pid, entity_type=LOG):
             p, self.exists = e.payload, True
             if e.action == "said":
@@ -63,8 +63,6 @@ class _Chat:
                 self.plan = p["plan"]
             elif e.action == "confirmed":
                 self.confirmed = True
-            elif e.action == "removed":
-                self.removed = True
 
     @property
     def draft(self) -> bool:
@@ -83,10 +81,6 @@ def goal(db: Database, pid: str) -> str:
     """What the confirmed plan is for: review, extraction or analysis. Empty for a project without one."""
     chat = _Chat(db, pid)
     return str((chat.plan or {}).get("goal") or "") if chat.confirmed else ""
-
-
-def is_removed(db: Database, pid: str) -> bool:
-    return _Chat(db, pid).removed
 
 
 def named_by_person(db: Database, pid: str) -> bool:
@@ -127,7 +121,8 @@ _TALK = """A person wrote the message below to DALIL, an app for systematic revi
 
 - has_topic: also true for only a few words such as "hypertension in Egypt". False for a greeting.
 - already_has: nearly always nothing. papers only when the person says that the papers or PDFs are already theirs, such as "I have 12 papers". numbers only when they say that the data are already extracted, such as "my spreadsheet is ready". Asking to collect or extract something says nothing about what they have.
-- who, what, compared_with, result, place: only the words of the message. Leave out what it does not say. Never guess.
+- who, what, compared_with, result, place: only what the message says. Leave out what it does not say. Never guess. Copy abbreviations as they are written.
+- Many people write only a few words, with typing mistakes and abbreviations, and ask for "a PICO protocol" or "a plan". That is a complete request: fill in the parts you can read. "protocol for a meta-analysis on the prevalence of AD in CAA" has result = AD and who = CAA, and has_topic is true. The app writes the protocol after your answer.
 - wanted: only what the message names. "I need sample size and mean age" gives two items.
 - questions: never about something the message already says. Make the options fit the topic, for example the usual comparators of this treatment.
 - reply: say what you understood, in the language of the message. Do not ask questions there when there is a topic, do not name a framework such as PICO, and do not claim that something was done.
@@ -144,6 +139,22 @@ def _is_written(words: str, text: str) -> bool:
         return True
     long, said = [w for w in re.findall(r"\w+", words) if len(w) >= 6], re.findall(r"\w+", text)
     return bool(long) and all(any(t.startswith(w[:6]) for t in said) for w in long)
+
+
+_LITTLE = {"and", "of", "the", "in", "with", "for", "or", "a", "an", "to", "on", "disease", "disorder", "syndrome"}
+
+
+def _short_for(words: str, text: str) -> str:
+    """The abbreviation in the message that these words spell out: CAA for "patients with cerebral amyloid angiopathy"."""
+    said = [w for w in re.findall(r"[A-Za-z][A-Za-z0-9]{1,6}", text) if w.lower() not in _LITTLE]
+    names = re.findall(r"[A-Za-z][\w]*", re.sub(r"['’]s\b", "", words))
+    for start in range(len(names)):
+        for end in range(len(names), start, -1):
+            some = names[start:end]
+            letters = {"".join(w[0] for w in some).lower(), "".join(w[0] for w in some if w.lower() not in _LITTLE - {"disease", "disorder", "syndrome"}).lower()}
+            if found := next((w for w in said if w.lower() in letters), None):
+                return found
+    return ""
 
 
 def _questions(framework: str, parts: dict[str, str], own: list[_Question] | None = None) -> list[dict[str, Any]]:
@@ -170,6 +181,7 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
         found = autopilot._ai_call(settings, consent, f"{_TALK}\nMESSAGE\n{text}\nEND OF MESSAGE", _Talk)
     start = suggest_setup(text)
     parts = dict.fromkeys(FIELDS, "")
+    said_in_full = ""
     if found:
         # Their own words must say that they have it, or a wish to "collect" data would skip the whole search
         said = " ".join(found.already_has_words.split())
@@ -177,6 +189,7 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
         goal = {"nothing": "review", "papers": "extraction", "numbers": "analysis"}[has]
         framework = find_framework(text, _KINDS[found.kind])
         single = framework == "cocopop"
+        spelled: dict[str, str] = {}
         for field, value in (
             ("population", found.who), ("condition" if single else "intervention", (found.result or found.what) if single else found.what),
             ("comparison", found.compared_with), ("outcome", "" if single else found.result), ("context", found.place),
@@ -184,6 +197,9 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
             value = " ".join(value.split()).strip(" .?")
             if _is_written(value, text):  # small models invent what was not said
                 parts[field] = value[:200]
+            elif short := _short_for(value, text):  # their abbreviation, written in full by the AI
+                parts[field] = value[:200]
+                spelled[short] = value
         if parts["population"].lower() in (parts["context"].lower(), parts["condition"].lower()):
             parts["population"] = ""  # "Egypt" is a place and "hypertension" a disease, not the people
         wanted = [w for w in (" ".join(w.split()) for w in found.wanted) if _is_written(w, text)]
@@ -194,6 +210,16 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
             parts["intervention"] = _test_name(parts["intervention"])
             parts["outcome"] = parts["outcome"] or find_diagnosis(text)
         topic = found.has_topic and any(parts.values())
+        if not topic and goal == "review":
+            # The AI found nothing, but the person may have said it: a small model must not end the conversation with a polite sentence
+            by_rules = convert(start["elements"], str(start["framework"]), framework)  # type: ignore[arg-type]
+            own = {f: v for f, v in by_rules.items() if v and content_words(v)}
+            if not own and found.has_topic and (left := content_words(str(start["title"]))):
+                own = {"condition" if single else "intervention" if framework != "pird" else "outcome": " ".join(left)}
+            if own:
+                parts |= own
+                topic = True
+        said_in_full = "; ".join(f"**{k}** as {v}" for k, v in spelled.items())
     else:
         goal, framework, wanted = str(start["kind"]), find_framework(text, str(start["framework"])), find_wanted(text)
         parts |= convert(start["elements"], str(start["framework"]), framework)  # type: ignore[arg-type]
@@ -208,9 +234,13 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
         words = {"analysis": "You already have the numbers, so there is nothing to search.", "extraction": "You already have the papers, so there is nothing to search."}[goal]
         return {"text": f"{words} Look at the plan, then go on.", "info": info, "plan": _by_rules(info, text), "name": name}
     about = FRAMEWORKS[framework]
+    if goal == "review" and wants_plan(text):  # asked for, so it is not put behind questions
+        opening = f"I read {said_in_full}. " if said_in_full else ""
+        return {"text": f"{opening}I use **{about['name']}** for this: {about['about'][:1].lower()}{about['about'][1:]}. Here is the protocol.", "info": info, "name": name, "write": True}
     # The questions follow as buttons, so the reply asks nothing by itself
     said = " ".join(p for p in re.split(r"(?<=[.!?])\s+", found.reply.strip()[:600]) if not p.endswith("?") and not re.match(r"please\b|let me know|tell me", p, re.I)) if found else ""
     skip = " You already have the papers, so there is nothing to search." if goal == "extraction" else ""
+    said = f"{said or 'Got it.'} I read {said_in_full}." if said_in_full else said
     text = f"{said or 'Got it.'}{skip} I use **{about['name']}** for this: {about['about'][:1].lower()}{about['about'][1:]}. A few quick questions first:"
     asked = [q for q in _questions(framework, parts | {"start_year": any(find_years(chat.words))}, found.questions if found else None)]  # type: ignore[dict-item]
     if goal == "extraction":
@@ -647,6 +677,26 @@ def _change(db: Database, pid: str, chat: _Chat, settings: Any, consent: bool) -
 # --- The conversation ----------------------------------------------------------------------------
 
 
+def _write_now(info: dict[str, Any], chat: _Chat, settings: Any, consent: bool, text: str) -> dict[str, Any]:
+    """The protocol from the first message, with what it leaves open named under it."""
+    if settings:
+        try:
+            plan = _by_ai(info, chat.words, settings, consent)
+        except ValueError as exc:
+            if "could not be read" not in str(exc):
+                raise
+            plan = _by_rules(info, chat.words)
+            text += " The AI's version could not be read, so this one is written with plain rules. Look at the search words."
+    else:
+        plan = _by_rules(info, chat.words)
+    open_ = [e["label"].lower() for e in FRAMEWORKS[plan["framework"]]["elements"] if not plan["elements"].get(e["field"])]
+    if not plan["start_year"] and not plan["end_year"]:
+        open_.append("years")
+    if open_:
+        text += f" You did not limit the {', '.join(open_[:-1])}{' and ' if len(open_) > 1 else ''}{open_[-1]}, so {'they stay' if len(open_) > 1 else 'it stays'} open."
+    return {"text": f"{text} Click anything to change it, or just tell me.", "plan": plan}
+
+
 def _advance(db: Database, pid: str, settings: Any, consent: bool) -> None:
     """Answer the last message."""
     chat = _Chat(db, pid)
@@ -661,6 +711,8 @@ def _advance(db: Database, pid: str, settings: Any, consent: bool) -> None:
         answer = {"text": f"{moved}Here is the plan. Click anything to change it, or just tell me.", "info": info, "plan": plan}
     else:
         answer = _talk(chat, settings, consent)
+        if answer.pop("write", False):
+            answer |= _write_now(answer["info"], chat, settings, consent, answer["text"])
     with db.transaction():
         name = answer.pop("name", "")
         if 3 <= len(name) <= 90 and not named_by_person(db, pid):

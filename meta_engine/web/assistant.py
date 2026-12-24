@@ -27,7 +27,7 @@ from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.extractor import build_extraction_backend
 from meta_engine.pipeline.screener import _call_with_retries, screen_abstracts
-from meta_engine.web import analysis, setup
+from meta_engine.web import analysis, conversations, setup
 from meta_engine.web.common import require_project
 
 MAX_TURNS = 12
@@ -277,7 +277,8 @@ def ask(db: Database, request: Request, body: Any) -> Any:
             cards.append(card)
     if refused and not cards:
         text = f"{text}\n\nThe suggestion could not be used: {' '.join(dict.fromkeys(refused))}"
-    return {"reply": text or "I have no answer to that.", "actions": cards}
+    text = text or "I have no answer to that."
+    return {"reply": text, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], text, cards)}
 
 
 def apply(db: Database, request: Request, body: Any) -> Any:

@@ -81,4 +81,60 @@ def apa(r: Citation) -> str:
     return _join(who, year, _end(title), house, link) if who else _join(_end(title), year, house, link)
 
 
-STYLES = {"vancouver": vancouver, "apa": apa}
+def ama(r: Citation) -> str:
+    s, d, year = r.study, r.details, str(r.study.year or "")
+    people = [" ".join(filter(None, (last, "".join(first)))) for last, first in map(_parts, s.authors)]
+    who = _end(", ".join(people[:3]) + ", et al" if len(people) > 6 else ", ".join(people))
+    doi = f"doi:{s.doi}" if s.doi else ""
+    if d["kind"] in ("", "article") and s.journal:
+        where = d["volume"] + (f"({d['number']})" if d["number"] else "")
+        return _join(who, _end(s.title), _end(s.journal), _end(year + (f";{where}" if where else "") + (f":{d['pages']}" if d["pages"] else "")), doi)
+    if d["kind"] in ("chapter", "conference") and s.journal:
+        editors = [" ".join(filter(None, (last, "".join(first)))) for last, first in map(_parts, [e for e in d["editors"].split("; ") if e])]
+        within = "In: " + (f"{', '.join(editors)}, ed{'s' if len(editors) > 1 else ''}. " if editors else "") + _end(s.journal)
+        return _join(who, _end(s.title), within, _end("; ".join(filter(None, (d["publisher"], year))) + (f":{d['pages']}" if d["pages"] else "")), doi)
+    title = f"{s.title.rstrip('.')} [dissertation]" if d["kind"] == "thesis" else s.title
+    return _join(who, _end(title), _end("; ".join(filter(None, (d["publisher"], year)))), doi)
+
+
+def _and(people: list[str], most: int = 3) -> str:
+    if len(people) > most:
+        return f"{people[0]} et al."
+    return " and ".join(filter(None, (", ".join(people[:-1]), people[-1]))) if people else ""
+
+
+def harvard(r: Citation) -> str:
+    s, d = r.study, r.details
+    year, title = f"({s.year or 'no date'})", s.title.rstrip(".")
+    who = _and([f"{last}, {''.join(f'{x}.' for x in first)}" if first else last for last, first in map(_parts, s.authors)])
+    pages = re.sub(r"(?<=\w)-(?=\w)", "–", d["pages"])
+    paged = (f"pp. {pages}" if re.search(r"\D", pages) else f"p. {pages}") if pages else ""
+    link = f"Available at: https://doi.org/{s.doi}." if s.doi else ""
+    if d["kind"] in ("", "article") and s.journal:
+        volume = d["volume"] + (f"({d['number']})" if d["number"] else "")
+        return _join(who, year, f"‘{title}’,", _end(", ".join(filter(None, (s.journal, volume, paged)))), link)
+    if d["kind"] in ("chapter", "conference") and s.journal:
+        return _join(who, year, f"‘{title}’,", f"in {_end(', '.join(filter(None, (s.journal, d['publisher'], paged))))}", link)
+    if d["kind"] == "thesis":
+        return _join(who, year, _end(title), "Thesis.", _end(d["publisher"]), link)
+    return _join(who, year, _end(title), _end(": ".join(filter(None, (d["place"], d["publisher"])))), link)
+
+
+def in_text(style: str, cites: list[Citation]) -> str:
+    """How the papers are cited inside a sentence: (Smith & Doe, 2020; Lee et al., 2019), or numbers."""
+    if style not in ("apa", "harvard"):
+        return f"[{1 if len(cites) == 1 else f'1-{len(cites)}' if len(cites) > 2 else '1,2'}]"
+    seen, some = set(), []
+    for c in cites:
+        names = [_parts(a)[0] for a in c.study.authors]
+        joint = " & " if style == "apa" else " and "
+        two = 2 if style == "apa" else 3
+        who = f"{names[0]} et al." if len(names) > two else (", ".join(names[:-1]) + joint + names[-1] if len(names) > 1 else names[0] if names else f"“{c.study.title.rstrip('.')}”")
+        text = f"{who}, {c.study.year or ('n.d.' if style == 'apa' else 'no date')}"
+        if text not in seen:
+            seen.add(text)
+            some.append(text)
+    return f"({'; '.join(sorted(some, key=str.lower) if style == 'apa' else some)})"
+
+
+STYLES = {"vancouver": vancouver, "apa": apa, "ama": ama, "harvard": harvard}
