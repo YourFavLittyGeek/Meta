@@ -1,48 +1,46 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AddMany } from './AddMany'
 import { api, message, type CiteStyle, type Reference, type References, type ReferenceText } from './api'
 import { Marked } from './Evidence'
 import { Files } from './Export'
+import { FullTextFinder } from './FindText'
+import { Duplicates } from './Duplicates'
+import { EditReference } from './EditReference'
+import { LibraryTree } from './LibraryTree'
 import { Reader } from './Reader'
+import { recall, remember } from './store'
 import { Upload } from './Upload'
 
 const SAY = { include: 'Included', screened: 'Passed screening', added: 'Added by you', open: 'Not decided', exclude: 'Excluded' }
 type Verdict = keyof typeof SAY
 const ORDER = Object.keys(SAY) as Verdict[]
-const SORTS = { verdict: 'Decision', title: 'Title', author: 'First author', year: 'Newest first', journal: 'Journal', pdf: 'PDF first' }
-type Sort = keyof typeof SORTS
 const AT_ONCE = 200
 const MOST_IN_LINK = 400 // the address of a download cannot be longer
 const REST = [['kind', 'Kind'], ['volume', 'Volume'], ['number', 'Issue'], ['pages', 'Pages'], ['editors', 'Editors'], ['publisher', 'Publisher'], ['place', 'Place'], ['issn', 'ISSN'], ['isbn', 'ISBN'], ['keywords', 'Keywords']] as const
 
-/** The papers shown: all, those of a project, or one of the user's own libraries */
-type Scope = { kind: 'all' } | { kind: 'project' | 'own'; id: string }
-const within = (p: Reference, s: Scope) => (s.kind === 'all' ? true : s.kind === 'project' ? p.in.some((i) => i.project === s.id) : p.libraries.includes(s.id))
+const COLUMNS = { title: 'Title', author: 'Author', year: 'Year', journal: 'Journal', verdict: 'Decision', tags: 'Tags', pdf: 'PDF', added: 'Added', doi: 'DOI', pmid: 'PubMed' }
+export type Column = keyof typeof COLUMNS
+const USUAL: Column[] = ['title', 'author', 'year', 'journal', 'verdict', 'tags', 'pdf']
+const savedColumns = (): Column[] => { const all = recall('paper-columns').split(',').filter((c): c is Column => c in COLUMNS); return all.includes('title') ? all : USUAL }
+
+/** The papers shown: all, those of a project, one of the user's own libraries, the duplicates or the trash */
+export type Scope = { kind: 'all' | 'loose' | 'duplicates' | 'trash' } | { kind: 'project' | 'own'; id: string }
+export const within = (p: Reference, s: Scope) => {
+  if (s.kind === 'trash') return p.trashed
+  if (p.trashed) return false
+  return s.kind === 'project' ? p.in.some((i) => i.project === s.id) : s.kind === 'own' ? p.libraries.includes(s.id) : s.kind === 'loose' ? !p.in.length && !p.libraries.length : true
+}
+export const same = (a: Scope, b: Scope) => a.kind === b.kind && ('id' in a ? a.id : '') === ('id' in b ? b.id : '')
 
 /** The furthest a paper got in any project. None when it is in no project. */
 const verdict = (p: Reference): Verdict | null => (p.in.length ? (ORDER.find((v) => p.in.some((i) => i.verdict === v)) ?? 'open') : null)
-const people = (a: string[]) => (a.length > 3 ? `${a.slice(0, 3).join('; ')} et al.` : a.join('; '))
 const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'paper' : 'papers'}`
 const added = (r: { added: number; already: number }, where: string) => `${count(r.added)} added to “${where}”.${r.already ? ` ${r.already.toLocaleString()} ${r.already === 1 ? 'was' : 'were'} already there.` : ''}`
 
-const STYLES: Record<CiteStyle, string> = { vancouver: 'Vancouver', apa: 'APA' }
-const savedStyle = (): CiteStyle => {
-  try {
-    return localStorage.getItem('cite-style') === 'apa' ? 'apa' : 'vancouver'
-  } catch {
-    return 'vancouver'
-  }
-}
+const STYLES: Record<CiteStyle, string> = { vancouver: 'Vancouver', ama: 'AMA', apa: 'APA', harvard: 'Harvard' }
+const savedStyle = (): CiteStyle => { const s = recall('cite-style'); return s in STYLES ? (s as CiteStyle) : 'vancouver' }
 function StylePick({ value, onChange }: { value: CiteStyle; onChange: (s: CiteStyle) => void }) {
-  const pick = (s: CiteStyle) => {
-    onChange(s)
-    try {
-      localStorage.setItem('cite-style', s)
-    } catch {
-      // Storage is blocked: the choice lasts until the page is closed
-    }
-  }
-  return <select className="auto" aria-label="Reference style" value={value} onChange={(e) => pick(e.target.value as CiteStyle)}>{Object.entries(STYLES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+  return <select className="auto" aria-label="Reference style" value={value} onChange={(e) => { const s = e.target.value as CiteStyle; onChange(s); remember('cite-style', s) }}>{Object.entries(STYLES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
 }
 
 function Copy({ text, label }: { text: string; label: string }) {
@@ -51,7 +49,10 @@ function Copy({ text, label }: { text: string; label: string }) {
   return <button onClick={() => void navigator.clipboard.writeText(text).then(() => setSaid('Copied'), () => setSaid('Select the text and copy it'))}>{said || label}</button>
 }
 
-/** Every paper of every project once, in libraries: one for each project, and the user's own. */
+const VIEW_WORDS = { all: 'All papers', loose: 'In no library', duplicates: 'Duplicates', trash: 'Trash' } as const
+const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+
+/** The reference manager: projects and libraries as a tree, the papers as a list, and one paper beside it. */
 export function ReferencesPage({ item }: { item: string | null }) {
   const [data, setData] = useState<References | null>(null)
   const [error, setError] = useState('')
@@ -61,11 +62,15 @@ export function ReferencesPage({ item }: { item: string | null }) {
   const [find, setFind] = useState('')
   const [only, setOnly] = useState<'' | Verdict>('')
   const [pdf, setPdf] = useState<'' | 'with' | 'without'>('')
-  const [sort, setSort] = useState<Sort>('verdict')
+  const [sort, setSort] = useState<{ by: Column; down: boolean }>({ by: 'added', down: true })
+  const [columns, setColumns] = useState(savedColumns)
   const [most, setMost] = useState(AT_ONCE)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<'' | 'numbers' | 'pdfs'>('')
   const [picks, setPicks] = useState<ReadonlySet<string>>(new Set())
   const [reading, setReading] = useState<Reference | null>(null)
+  const [finding, setFinding] = useState<Reference[] | null>(null)
+  const [naming, setNaming] = useState<string | null>(null)
+  const list = useRef<HTMLTableSectionElement>(null)
   const load = useCallback(() => api.references().then((d) => { setData(d); setError('') }, (e) => setError(message(e))), [])
   useEffect(() => { document.title = 'My papers · DALIL'; void load() }, [load])
   useEffect(() => setMost(AT_ONCE), [find, scope, tag, only, pdf])
@@ -75,8 +80,9 @@ export function ReferencesPage({ item }: { item: string | null }) {
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [reading, item])
+  const inProject = scope.kind === 'project'
 
-  const go = (s: Scope) => { setScope(s); setPicks(new Set()); setAdding(false); setSaid(''); setError(''); if (item) open(null) }
+  const go = (s: Scope) => { setScope(s); setPicks(new Set()); setAdding(''); setSaid(''); setError(''); setNaming(null); if (s.kind !== 'project') setOnly(''); if (item) open(null) }
   /** Do something, say how it went, and show the new state */
   const run = async (work: () => Promise<string>) => {
     setError('')
@@ -92,24 +98,25 @@ export function ReferencesPage({ item }: { item: string | null }) {
     }
   }
 
+  const by = sort.by === 'verdict' && !inProject ? 'added' : sort.by
   const rows = useMemo(() => {
     const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean)
     // Inside one project, its own decision counts
     const seen = (p: Reference) => (scope.kind === 'project' ? { ...p, in: p.in.filter((i) => i.project === scope.id) } : p)
-    const last = '\uffff'
-    const of = {
-      title: (p: Reference) => p.title.toLowerCase(), author: (p: Reference) => (p.authors[0] || last).toLowerCase(), year: (p: Reference) => -(p.year ?? 0),
-      journal: (p: Reference) => (p.journal || last).toLowerCase(), verdict: (p: Reference) => { const v = verdict(p); return v ? ORDER.indexOf(v) : ORDER.length }, pdf: (p: Reference) => (p.pdf ? 0 : 1),
-    }[sort]
+    const of: Record<Column, (p: Reference) => string | number> = {
+      title: (p) => p.title.toLowerCase(), author: (p) => (p.authors[0] ?? '').toLowerCase(), year: (p) => p.year ?? 0, journal: (p) => (p.journal ?? '').toLowerCase(),
+      verdict: (p) => { const v = verdict(p); return v ? ORDER.indexOf(v) + 1 : 0 }, pdf: (p) => (p.pdf ? 1 : 0), tags: (p) => p.tags.join(' ').toLowerCase(), added: (p) => p.added, doi: (p) => p.doi ?? '', pmid: (p) => Number(p.pmid ?? 0),
+    }
     return (data?.papers ?? []).filter((p) => within(p, scope) && (!tag || p.tags.includes(tag))).map((all) => ({ all, p: seen(all) }))
       .filter(({ p }) => (!only || verdict(p) === only) && (!pdf || !!p.pdf === (pdf === 'with')))
       .filter(({ p }) => { const text = `${p.title} ${p.authors.join(' ')} ${p.year} ${p.journal} ${p.doi} ${p.pmid} ${p.tags.join(' ')} ${p.note}`.toLowerCase(); return words.every((w) => text.includes(w)) })
-      .map((r) => ({ ...r, key: of(r.p) }))
-      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-  }, [data, find, scope, tag, only, pdf, sort])
+      .map((r) => ({ ...r, key: of[by](r.p) }))
+      // What is missing stays at the end, whichever way the list runs
+      .sort((a, b) => (a.key === b.key ? 0 : !a.key ? 1 : !b.key ? -1 : (a.key < b.key ? -1 : 1) * (sort.down ? -1 : 1)))
+  }, [data, find, scope, tag, only, pdf, by, sort.down])
   const tags = useMemo(() => {
     const n = new Map<string, number>()
-    for (const p of data?.papers ?? []) for (const t of p.tags) n.set(t, (n.get(t) ?? 0) + 1)
+    for (const p of data?.papers ?? []) if (!p.trashed) for (const t of p.tags) n.set(t, (n.get(t) ?? 0) + 1)
     return [...n].sort((a, b) => a[0].localeCompare(b[0]))
   }, [data])
   useEffect(() => { if (tag && data && !tags.some(([t]) => t === tag)) setTag('') }, [tag, tags, data])
@@ -118,103 +125,135 @@ export function ReferencesPage({ item }: { item: string | null }) {
   const chosen = data.papers.find((p) => p.id === item)
   const picked = rows.filter((r) => picks.has(r.p.id)).map((r) => r.all) // never one that is hidden
   const name = (id: string) => data.projects.find((p) => p.id === id)?.title ?? data.libraries.find((l) => l.id === id)?.name ?? ''
-  const title = scope.kind === 'all' ? 'All papers' : name(scope.id)
+  const title = 'id' in scope ? name(scope.id) : VIEW_WORDS[scope.kind]
   const total = data.papers.filter((p) => within(p, scope)).length
-  const lib = (s: Scope, label: string) => {
-    const here = s.kind === scope.kind && (s.kind === 'all' || s.id === (scope as { id: string }).id)
-    return <button className="lib" aria-current={here ? 'true' : undefined} onClick={() => go(s)}><span>{label}</span><span>{data.papers.filter((p) => within(p, s)).length.toLocaleString()}</span></button>
-  }
   const pick = (id: string, on: boolean) => setPicks((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
   const shown = rows.slice(0, most)
+  const seenColumns = columns.filter((c) => c !== 'verdict' || inProject)
+  const choose = (c: Column, on: boolean) => { const next = (Object.keys(COLUMNS) as Column[]).filter((k) => (k === c ? on : columns.includes(k))); setColumns(next); remember('paper-columns', next.join(',')) }
+  const order = (c: Column) => setSort((now) => (now.by === c ? { by: c, down: !now.down } : { by: c, down: ['year', 'added', 'pdf', 'pmid'].includes(c) }))
+  const look = { words: find.trim(), tag, only, pdf, ...('id' in scope ? { [scope.kind]: scope.id } : {}) }
+  const filtered = !!(find.trim() || tag || only || pdf)
+  const cell = (c: Column, p: Reference, all: Reference) => {
+    if (c === 'title') return <a href={`#/papers/${p.id}`} title={p.title} onClick={(e) => e.stopPropagation()}>{p.title}</a>
+    if (c === 'verdict') { const v = verdict(p); return v && <span className="verdict" data-verdict={v}>{SAY[v]}</span> }
+    if (c === 'pdf') return p.pdf ? <button className="link" onClick={(e) => { e.stopPropagation(); setReading(all) }}>Read</button> : <span className="muted">–</span>
+    if (c === 'tags') return p.tags.map((t) => <span className="tag" key={t}>{t}</span>)
+    if (c === 'author') return <span title={p.authors.join('; ')}>{p.authors.length > 1 ? `${p.authors[0]} et al.` : p.authors[0]}</span>
+    if (c === 'added') return day(p.added)
+    return <span title={String(p[c] ?? '')}>{p[c]}</span>
+  }
+  /** The arrow keys go through the list, as in any reference manager */
+  const step = (e: React.KeyboardEvent, n: number) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const next = shown[n + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (!next) return
+    open(next.p.id)
+    ;(list.current?.children[n + (e.key === 'ArrowDown' ? 1 : -1)] as HTMLElement | undefined)?.querySelector<HTMLElement>('a')?.focus()
+  }
 
   return (
-    <div className="my-papers">
-      <nav className="libs" aria-label="Libraries">
-        {lib({ kind: 'all' }, 'All papers')}
-        <h2>Project libraries</h2>
-        {data.projects.length ? <ul>{data.projects.map((p) => <li key={p.id}>{lib({ kind: 'project', id: p.id }, p.title)}</li>)}</ul> : <p className="muted">Each project gets a library with its name.</p>}
-        <h2>My libraries</h2>
-        {data.libraries.length ? <ul>{data.libraries.map((l) => <li key={l.id}>{lib({ kind: 'own', id: l.id }, l.name)}</li>)}</ul> : <p className="muted">Make your own to collect papers from any project or file.</p>}
-        <NewLibrary onCreate={(n) => run(async () => { go({ kind: 'own', id: (await api.changeLibrary({ action: 'create', name: n })).id }); return `“${n}” is ready.` })} />
-        {tags.length > 0 && <><h2>Tags</h2><div className="chips">{tags.map(([t, n]) => <button key={t} aria-pressed={t === tag} onClick={() => setTag(t === tag ? '' : t)}>{t} {n}</button>)}</div></>}
-      </nav>
+    <div className="my-papers" data-open={!!chosen || undefined}>
+      <LibraryTree
+        data={data} scope={scope} tags={tags} tag={tag} go={go} onTag={(t) => setTag(t === tag ? '' : t)} run={run}
+        onSearch={(l) => { go(l.project ? { kind: 'project', id: l.project } : l.own ? { kind: 'own', id: l.own } : { kind: 'all' }); setFind(l.words ?? ''); setTag(l.tag ?? ''); setOnly((l.only ?? '') as typeof only); setPdf((l.pdf ?? '') as typeof pdf) }}
+      />
       <main>
-        <Head key={`${scope.kind}${scope.kind === 'all' ? '' : scope.id}`} scope={scope} title={title} total={total} adding={adding} onAdd={data.projects.length ? () => setAdding(!adding) : undefined} run={run} go={go} />
+        <Head key={`${scope.kind}${'id' in scope ? scope.id : ''}`} scope={scope} title={title} total={total} adding={adding} setAdding={setAdding} canAddPdfs={data.projects.length > 0} run={run} go={go} />
         <p className="muted said" role="status">{said}</p>
         {error && <p className="error" role="alert">{error}</p>}
-        {adding && <AddMany projects={scope.kind === 'project' ? data.projects.filter((p) => p.id === scope.id) : data.projects} onAdded={load} onClose={() => setAdding(false)} />}
+        {adding === 'pdfs' && <AddMany projects={inProject ? data.projects.filter((p) => p.id === (scope as { id: string }).id) : data.projects} onAdded={load} onClose={() => setAdding('')} />}
+        {adding === 'numbers' && <AddNumbers scope={scope} title={title} run={run} onClose={() => setAdding('')} />}
+        {finding && <FullTextFinder papers={finding} onChanged={load} onClose={() => setFinding(null)} onRead={(id) => setReading(data.papers.find((p) => p.id === id) ?? null)} />}
+        {scope.kind === 'duplicates' ? <Duplicates papers={data.papers} name={name} run={run} /> : <>
         {!total && (scope.kind === 'own'
-          ? <div className="blank"><h2>This library is empty</h2><p>Import a file from Zotero, EndNote or Mendeley above. Or open another library, tick papers and copy them here.</p></div>
-          : <div className="blank"><h2>No papers yet</h2><p>Every paper you find or add in a project is listed here.</p><a className="button primary" href={scope.kind === 'project' ? `#/p/${scope.id}` : '#/'}>{scope.kind === 'project' ? 'Open the project' : 'Start a project'}</a></div>)}
+          ? <div className="blank"><h2>This library is empty</h2><p>Add papers by DOI or PubMed number, import a file from Zotero, EndNote or Mendeley, or copy papers here from another library.</p></div>
+          : scope.kind === 'trash' ? <p className="muted">The trash is empty.</p> : scope.kind === 'loose' ? <p className="muted">Every paper is in a project or a library.</p>
+          : <div className="blank"><h2>No papers yet</h2><p>Every paper you find or add in a project is listed here. You can also add your own.</p><div className="row"><button className="primary" onClick={() => setAdding('numbers')}>Add by DOI or PubMed number</button><a className="button" href={inProject ? `#/p/${(scope as { id: string }).id}` : '#/'}>{inProject ? 'Open the project' : 'Start a project'}</a></div></div>)}
         {total > 0 && (
           <>
             <div className="map-bar">
               <input type="search" aria-label="Find a paper" placeholder="Title, author, journal, tag or note" value={find} onChange={(e) => setFind(e.target.value)} />
-              <select aria-label="Decision" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="">Any decision</option>{ORDER.map((v) => <option key={v} value={v}>{SAY[v]}</option>)}</select>
-              <select aria-label="PDF" value={pdf} onChange={(e) => setPdf(e.target.value as typeof pdf)}><option value="">With or without PDF</option><option value="with">With a PDF</option><option value="without">Without a PDF</option></select>
-              <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{Object.entries(SORTS).map(([id, label]) => <option key={id} value={id}>Sort: {label}</option>)}</select>
-              {rows.length !== total && <span className="muted">{rows.length.toLocaleString()} of {count(total)}</span>}
+              {inProject && <select aria-label="Decision" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="">Any decision</option>{ORDER.map((v) => <option key={v} value={v}>{SAY[v]}</option>)}</select>}
+              <select aria-label="PDF" value={pdf} onChange={(e) => setPdf(e.target.value as typeof pdf)}><option value="">PDF or not</option><option value="with">With a PDF</option><option value="without">Without a PDF</option></select>
+              {tag && <button className="tag-on" onClick={() => setTag('')} aria-label={`Stop showing only the tag ${tag}`}>{tag} ×</button>}
+              {filtered && naming === null && <button className="link" onClick={() => setNaming(find.trim() || tag || title)}>Save this search</button>}
+              {naming !== null && <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.saveSearch(naming, look); return `The search “${naming.trim()}” is saved on the left.` }).then((ok) => ok && setNaming(null)) }}>
+                <input autoFocus aria-label="Name of the search" maxLength={80} value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNaming(null)} /><button className="primary" disabled={!naming.trim()}>Save</button><button type="button" className="link" onClick={() => setNaming(null)}>Cancel</button>
+              </form>}
+              <span className="grow" />
+              <span className="muted">{rows.length !== total ? `${rows.length.toLocaleString()} of ${count(total)}` : count(total)}</span>
+              <details className="columns-pick"><summary className="button">Columns</summary><div className="pop">{(Object.keys(COLUMNS) as Column[]).filter((c) => c !== 'title' && (c !== 'verdict' || inProject)).map((c) => <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(e) => choose(c, e.target.checked)} />{COLUMNS[c]}</label>)}</div></details>
             </div>
-            {picked.length > 0 && <Picked papers={picked} data={data} scope={scope} tags={tags.map(([t]) => t)} name={name} run={run} onClear={() => setPicks(new Set())} />}
-            <div className="refs" data-open={!!chosen || undefined}>
-              <div className="table" tabIndex={0} role="region" aria-label="Papers">
-                <table>
-                  <thead><tr>
-                    <th><input type="checkbox" aria-label="Choose all papers in this list" checked={rows.length > 0 && picked.length === rows.length} onChange={(e) => setPicks(new Set(e.target.checked ? rows.map((r) => r.p.id) : []))} /></th>
-                    <th>Paper</th><th>Decision</th><th data-col="pdf">PDF</th>
-                  </tr></thead>
-                  <tbody>
-                    {shown.map(({ all, p }) => {
-                      const v = verdict(p)
-                      return (
-                        <tr key={p.id} aria-selected={p.id === item} onClick={() => open(p.id === item ? null : p.id)}>
-                          <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Choose ${p.title}`} checked={picks.has(p.id)} onChange={(e) => pick(p.id, e.target.checked)} /></td>
-                          <td data-col="title">
-                            <a href={`#/papers/${p.id}`} onClick={(e) => e.stopPropagation()}>{p.title}</a>
-                            <p className="muted">{[people(p.authors), p.journal, p.year].filter(Boolean).join(' · ')}</p>
-                            {p.tags.length > 0 && <div className="tags">{p.tags.map((t) => <span className="tag" key={t}>{t}</span>)}</div>}
-                          </td>
-                          <td data-col="verdict">{v ? <span className="verdict" data-verdict={v}>{SAY[v]}</span> : <span className="muted">In no project</span>}</td>
-                          <td data-col="pdf">{p.pdf ? <button className="link" onClick={(e) => { e.stopPropagation(); setReading(all) }}>Read</button> : <span className="muted">None</span>}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-                {!rows.length && <p className="muted empty">No paper fits these choices.</p>}
-                {rows.length > most && <button onClick={() => setMost(most + AT_ONCE)}>Show {Math.min(AT_ONCE, rows.length - most)} more</button>}
-              </div>
-              {chosen && <Details key={chosen.id} paper={chosen} name={name} tags={tags.map(([t]) => t)} onRead={() => setReading(chosen)} onClose={() => open(null)} onChanged={load} />}
+            {picked.length > 0 && <Picked papers={picked} data={data} scope={scope} tags={tags.map(([t]) => t)} name={name} run={run} onFind={setFinding} onClear={() => setPicks(new Set())} />}
+            <div className="table refs" tabIndex={0} role="region" aria-label="Papers">
+              <table>
+                <thead><tr>
+                  <th><input type="checkbox" aria-label="Choose all papers in this list" checked={rows.length > 0 && picked.length === rows.length} onChange={(e) => setPicks(new Set(e.target.checked ? rows.map((r) => r.p.id) : []))} /></th>
+                  {seenColumns.map((c) => <th key={c} data-col={c} aria-sort={by === c ? (sort.down ? 'descending' : 'ascending') : undefined}><button onClick={() => order(c)}>{COLUMNS[c]}{by === c && <span aria-hidden="true">{sort.down ? ' ↓' : ' ↑'}</span>}</button></th>)}
+                </tr></thead>
+                <tbody ref={list}>
+                  {shown.map(({ all, p }, n) => (
+                    <tr key={p.id} aria-selected={p.id === item} onClick={() => open(p.id === item ? null : p.id)} onKeyDown={(e) => step(e, n)}>
+                      <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Choose ${p.title}`} checked={picks.has(p.id)} onChange={(e) => pick(p.id, e.target.checked)} /></td>
+                      {seenColumns.map((c) => <td key={c} data-col={c}>{cell(c, p, all)}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!rows.length && <p className="muted empty">No paper fits these choices.</p>}
+              {rows.length > most && <button onClick={() => setMost(most + AT_ONCE)}>Show {Math.min(AT_ONCE, rows.length - most)} more</button>}
             </div>
           </>
         )}
+        </>}
       </main>
-      {reading?.pdf && <Reader title={reading.title} url={api.pdfUrl(reading.pdf.project, reading.pdf.key)} back="Back to my papers" onClose={() => setReading(null)} />}
+      {chosen && <Details key={chosen.id} paper={chosen} name={name} tags={tags.map(([t]) => t)} onRead={() => setReading(chosen)} onClose={() => open(null)} onChanged={load} />}
+      {reading?.pdf && <Reader title={reading.title} url={api.referencePdf(reading.pdf)} back="Back to my papers" onClose={() => setReading(null)} />}
     </div>
   )
 }
 
-function NewLibrary({ onCreate }: { onCreate: (name: string) => Promise<boolean> }) {
-  const [name, setName] = useState<string | null>(null)
-  if (name === null) return <button className="new" onClick={() => setName('')}>New library</button>
+/** Papers by their numbers: pasted DOIs, PubMed numbers or links */
+function AddNumbers({ scope, title, run, onClose }: { scope: Scope; title: string; run: Run; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [missing, setMissing] = useState<string[]>([])
+  const to = scope.kind === 'own' ? { library: scope.id } : scope.kind === 'project' ? { project: scope.id } : {}
+  const add = async () => {
+    setBusy(true)
+    setMissing([])
+    await run(async () => {
+      const r = await api.addNumbers(text, to)
+      setMissing(r.missing)
+      setText(r.missing.join('\n'))
+      if (!r.missing.length) onClose()
+      return added(r, 'id' in scope ? title : 'My papers')
+    })
+    setBusy(false)
+  }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void onCreate(name.trim()).then((ok) => ok && setName(null)) }}>
-      <input autoFocus aria-label="Name of the new library" placeholder="Name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setName(null)} />
-      <div className="row"><button className="primary" disabled={!name.trim()}>Create</button><button type="button" className="link" onClick={() => setName(null)}>Cancel</button></div>
+    <form className="box" onSubmit={(e) => { e.preventDefault(); void add() }}>
+      <label>DOIs, PubMed numbers or links, as many as you like<textarea autoFocus rows={3} placeholder={'10.1056/NEJMoa2034577\n31452104'} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <p className="muted">The numbers are looked up in PubMed and OpenAlex.{scope.kind === 'project' && ' They become new papers to screen in this project, and PRISMA counts them.'}</p>
+      {missing.length > 0 && <p className="warn">Not found: {missing.join(', ')}. Check the numbers.</p>}
+      <div className="row"><button className="primary" disabled={busy || !text.trim()}>{busy ? 'Looking up…' : 'Add'}</button><button type="button" className="link" onClick={onClose}>Close</button></div>
     </form>
   )
 }
 
-type Run = (work: () => Promise<string>) => Promise<boolean>
+export type Run = (work: () => Promise<string>) => Promise<boolean>
 
 /** The name of the library and what can be done with the whole of it */
-function Head({ scope, title, total, adding, onAdd, run, go }: { scope: Scope; title: string; total: number; adding: boolean; onAdd?: () => void; run: Run; go: (s: Scope) => void }) {
+function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go }: { scope: Scope; title: string; total: number; adding: string; setAdding: (what: '' | 'numbers' | 'pdfs') => void; canAddPdfs: boolean; run: Run; go: (s: Scope) => void }) {
   const [doing, setDoing] = useState<'' | 'rename' | 'duplicate' | 'delete' | 'export'>('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const start = (what: typeof doing) => { setName(what === 'duplicate' ? `${title} copy`.slice(0, 120) : title); setDoing(doing === what ? '' : what) }
   const own = scope.kind === 'own'
-  const id = scope.kind === 'all' ? '' : scope.id
+  const id = 'id' in scope ? scope.id : ''
+  const papers = own || scope.kind === 'project' || scope.kind === 'all'
   const project = scope.kind === 'project'
   const save = () => run(async () => {
     const made = await api.changeLibrary({ action: doing as 'rename' | 'duplicate', id, name, project })
@@ -225,26 +264,27 @@ function Head({ scope, title, total, adding, onAdd, run, go }: { scope: Scope; t
   return (
     <>
       <div className="row">
-        <div className="grow"><h1>{title}</h1><p className="muted">{count(total)}{project && ' · The library of this project. Its papers can be copied, but stay here because PRISMA counts them.'}</p></div>
+        <div className="grow"><h1>{title}</h1>{scope.kind === 'trash' && <p className="muted">Papers you deleted. Restore them, or delete them for good.</p>}</div>
         <div className="act">
           {project && <a className="button" href={`#/p/${id}`}>Open the project</a>}
-          {scope.kind !== 'all' && <><button aria-expanded={doing === 'rename'} onClick={() => start('rename')}>Rename</button><button aria-expanded={doing === 'duplicate'} onClick={() => start('duplicate')}>Duplicate</button></>}
-          {total > 0 && <button aria-expanded={doing === 'export'} onClick={() => start('export')}>Export</button>}
+          {id && <><button aria-expanded={doing === 'rename'} onClick={() => start('rename')}>Rename</button><button aria-expanded={doing === 'duplicate'} onClick={() => start('duplicate')}>Duplicate</button></>}
+          {papers && total > 0 && <button aria-expanded={doing === 'export'} onClick={() => start('export')}>Export</button>}
           {own && <button aria-expanded={doing === 'delete'} onClick={() => start('delete')}>Delete</button>}
         </div>
-        {own && (
-          <div className="upload"><label className="button primary" data-busy={busy || undefined}>{busy ? 'Reading…' : 'Import a file'}
+        {papers && <>
+          {canAddPdfs && !own && <button aria-expanded={adding === 'pdfs'} onClick={() => setAdding(adding === 'pdfs' ? '' : 'pdfs')}>Add PDFs</button>}
+          {!project && <div className="upload"><label className="button" data-busy={busy || undefined}>{busy ? 'Reading…' : 'Import a file'}
             <input type="file" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" disabled={busy} onChange={async (e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
               if (!file) return
               setBusy(true)
-              await run(async () => added(await api.importToLibrary(id, file), title))
+              await run(async () => added(await api.importToLibrary(id, file), own ? title : 'My papers'))
               setBusy(false)
             }} />
-          </label></div>
-        )}
-        {!own && onAdd && <button className="primary" aria-expanded={adding} onClick={onAdd}>Add PDFs</button>}
+          </label></div>}
+          <button className="primary" aria-expanded={adding === 'numbers'} onClick={() => setAdding(adding === 'numbers' ? '' : 'numbers')}>Add by DOI or PubMed</button>
+        </>}
       </div>
       {(doing === 'rename' || doing === 'duplicate') && (
         <form className="box" onSubmit={(e) => { e.preventDefault(); void save() }}>
@@ -265,12 +305,13 @@ function Head({ scope, title, total, adding, onAdd, run, go }: { scope: Scope; t
 }
 
 /** What can be done with the ticked papers */
-function Picked({ papers, data, scope, tags, name, run, onClear }: { papers: Reference[]; data: References; scope: Scope; tags: string[]; name: (id: string) => string; run: Run; onClear: () => void }) {
+function Picked({ papers, data, scope, tags, name, run, onFind, onClear }: { papers: Reference[]; data: References; scope: Scope; tags: string[]; name: (id: string) => string; run: Run; onFind: (papers: Reference[]) => void; onClear: () => void }) {
   const [doing, setDoing] = useState<'' | 'file' | 'tag' | 'cite' | 'export' | 'remove' | 'delete'>('')
   const [to, setTo] = useState('')
   const [tag, setTag] = useState('')
   const [style, setStyle] = useState(savedStyle)
   const [text, setText] = useState('')
+  const [how, setHow] = useState<'list' | 'numbered' | 'in_text'>('list')
   const [error, setError] = useState('')
   const key = papers.map((p) => p.id).join(',')
   const ids = key.split(',')
@@ -280,9 +321,18 @@ function Picked({ papers, data, scope, tags, name, run, onClear }: { papers: Ref
   useEffect(() => {
     if (doing !== 'cite') return
     let current = true
-    api.cite(key.split(','), style).then((r) => { if (current) { setText(r.text); setError('') } }, (e) => { if (current) setError(message(e)) })
+    api.cite(key.split(','), style, { [how]: true }).then((r) => { if (current) { setText(r.text); setError('') } }, (e) => { if (current) setError(message(e)) })
     return () => { current = false }
-  }, [doing, key, style])
+  }, [doing, key, style, how])
+  const missing = papers.filter((p) => !p.pdf)
+  if (scope.kind === 'trash') return (
+    <section className="box picked" aria-label="Chosen papers">
+      <div className="act"><strong role="status">{count(papers.length)} chosen</strong>
+        <button className="primary" onClick={() => void run(async () => { await api.filePapers({ action: 'restore', ids }); onClear(); return `${count(ids.length)} restored.` })}>Restore</button>
+        <button onClick={() => setDoing('delete')}>Delete forever</button><button className="link" onClick={onClear}>Clear</button></div>
+      {doing === 'delete' && <Sure text={`Delete ${count(papers.length)} for good, with tags, notes and PDFs? This cannot be undone.`} label="Delete forever" onYes={() => run(async () => { await api.filePapers({ action: 'delete', ids }); onClear(); return `${count(ids.length)} deleted.` })} onNo={() => setDoing('')} />}
+    </section>
+  )
   const button = (what: typeof doing, label: string) => <button aria-expanded={doing === what} onClick={() => setDoing(doing === what ? '' : what)}>{label}</button>
   const file = (action: 'copy' | 'move') => run(async () => added(await api.filePapers({ action, ids, from, to, to_project: toProject }), name(to))).then((ok) => { if (ok) { setDoing(''); setTo(''); if (action === 'move') onClear() } })
   const mark = (on: boolean) => run(async () => { await api.saveReference(ids, { tag, on }); return on ? `“${tag.trim()}” is on ${count(ids.length)}.` : `“${tag.trim()}” is taken off.` }).then((ok) => ok && setTag(''))
@@ -292,7 +342,8 @@ function Picked({ papers, data, scope, tags, name, run, onClear }: { papers: Ref
         <strong role="status">{count(papers.length)} chosen</strong>
         {button('file', from ? 'Copy or move' : 'Copy to')}{button('tag', 'Tag')}{button('cite', 'References')}{button('export', 'Export')}
         {from && button('remove', 'Take out')}
-        {loose && button('delete', 'Delete')}
+        {missing.length > 0 && <button onClick={() => { onFind(missing); onClear() }}>Find full text</button>}
+        {loose && <button onClick={() => void run(async () => { await api.filePapers({ action: 'trash', ids }); onClear(); return `${count(ids.length)} moved to the trash.` })}>Move to the trash</button>}
         <button className="link" onClick={onClear}>Clear</button>
       </div>
       {doing === 'file' && <>
@@ -300,7 +351,7 @@ function Picked({ papers, data, scope, tags, name, run, onClear }: { papers: Ref
           <select aria-label="Library to put them in" value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">Choose a library</option>
             {data.libraries.some((l) => l.id !== from) && <optgroup label="My libraries">{data.libraries.filter((l) => l.id !== from).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>}
-            <optgroup label="Projects">{data.projects.filter((p) => scope.kind !== 'project' || p.id !== scope.id).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>
+            <optgroup label="Projects">{data.projects.filter((p) => !p.archived).filter((p) => scope.kind !== 'project' || p.id !== scope.id).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</optgroup>
           </select>
           <button className="primary" disabled={!to} onClick={() => void file('copy')}>Copy</button>
           {from && <button disabled={!to} onClick={() => void file('move')}>Move</button>}
@@ -316,13 +367,12 @@ function Picked({ papers, data, scope, tags, name, run, onClear }: { papers: Ref
         </form>
       )}
       {doing === 'cite' && <>
-        <div className="act"><StylePick value={style} onChange={setStyle} /><Copy text={text} label="Copy" /></div>
+        <div className="act"><StylePick value={style} onChange={setStyle} /><select className="auto" aria-label="As" value={how} onChange={(e) => setHow(e.target.value as typeof how)}><option value="list">List</option><option value="numbered">Numbered list</option><option value="in_text">Citation in the text</option></select><Copy text={text} label="Copy" /></div>
         {error ? <p className="error" role="alert">{error}</p> : <textarea readOnly aria-label="References" rows={Math.min(8, papers.length * 2 + 1)} value={text} />}
       </>}
       {doing === 'export' && (papers.length > MOST_IN_LINK ? <p className="muted">Choose at most {MOST_IN_LINK} papers, or export the whole library with the button at the top.</p>
-        : <div className="export"><Files plain href={(f) => api.referencesFile(f, { ids: key })} /></div>)}
+        : <div className="export"><Files plain href={(f) => api.referencesFile(f, { ids: key })} />{papers.some((p) => p.pdf) && <a className="button" href={api.pdfsFile(ids)} download>Their PDFs, named by author, year and title (zip)</a>}</div>)}
       {doing === 'remove' && <Sure text={`Take ${count(papers.length)} out of “${name(from!)}”? They stay under All papers.`} label="Take out" onYes={() => run(async () => { await api.filePapers({ action: 'remove', ids, from }); onClear(); return `${count(ids.length)} taken out.` })} onNo={() => setDoing('')} />}
-      {doing === 'delete' && <Sure text={`Delete ${count(papers.length)} from DALIL, with their tags and notes? They are in no project. This cannot be undone.`} label="Delete for good" onYes={() => run(async () => { await api.filePapers({ action: 'delete', ids }); onClear(); return `${count(ids.length)} deleted.` })} onNo={() => setDoing('')} />}
     </section>
   )
 }
@@ -339,25 +389,32 @@ function Details({ paper: p, name, tags, onRead, onClose, onChanged }: { paper: 
   const [style, setStyle] = useState(savedStyle)
   const [tag, setTag] = useState('')
   const [note, setNote] = useState(p.note)
+  const [editing, setEditing] = useState(false)
+  const [finding, setFinding] = useState(false)
   const studies = p.in.filter((i) => i.id)
   const [to, setTo] = useState((studies.find((i) => i.verdict !== 'exclude') ?? studies[0])?.project ?? '')
-  useEffect(() => { api.reference(p.id).then(setTexts, (e) => setError(message(e))) }, [p.id])
+  useEffect(() => { api.reference(p.id).then(setTexts, (e) => setError(message(e))) }, [p])
   const home = studies.find((i) => i.project === to)
   const own = studies.find((i) => i.project === p.pdf?.project)
   const save = (change: Parameters<typeof api.saveReference>[1]) => { setError(''); return api.saveReference([p.id], change).then(onChanged).then(() => true, (e) => { setError(message(e)); return false }) }
+  if (editing && texts) return <section className="ref-card" aria-label={`Edit ${p.title}`}><EditReference paper={p} texts={texts} onDone={async (saved) => { if (saved) await onChanged(); setEditing(false) }} /></section>
   return (
     <section className="ref-card" aria-label={p.title}>
       <button className="link close" aria-label="Close" onClick={onClose}>×</button>
       <h2>{p.title}</h2>
       {p.authors.length > 0 && <p>{p.authors.join('; ')}</p>}
       <p className="muted">{[p.journal, p.year].filter(Boolean).join(', ')}</p>
-      {(p.pdf || home) && <div className="row">
-        {p.pdf ? <><button className="primary" onClick={onRead}>Read the PDF</button>{own && <Upload icon keep label="Change the PDF" pid={own.project} studyId={own.id} onDone={() => void onChanged()} />}</>
-          : home && <>
-            {studies.length > 1 && <select aria-label="Project to keep the PDF in" value={to} onChange={(e) => setTo(e.target.value)}>{studies.map((i) => <option key={i.project} value={i.project}>{name(i.project)}</option>)}</select>}
-            <Upload primary keep label="Add the PDF" pid={home.project} studyId={home.id} onDone={() => void onChanged()} />
+      <div className="row">
+        {p.pdf ? <><button className="primary" onClick={onRead}>Read the PDF</button>{own ? <Upload icon keep label="Change the PDF" pid={own.project} studyId={own.id} onDone={() => void onChanged()} /> : !p.in.length && <OwnPdf id={p.id} label="Change the PDF" onDone={onChanged} />}</>
+          : !p.trashed && <>
+            <button className="primary" aria-expanded={finding} onClick={() => setFinding(!finding)}>Find full text</button>
+            {studies.length > 1 && <select className="auto" aria-label="Project to keep the PDF in" value={to} onChange={(e) => setTo(e.target.value)}>{studies.map((i) => <option key={i.project} value={i.project}>{name(i.project)}</option>)}</select>}
+            {home ? <Upload keep label="Add the PDF" pid={home.project} studyId={home.id} onDone={() => void onChanged()} /> : !p.in.length && <OwnPdf id={p.id} label="Add the PDF" onDone={onChanged} />}
           </>}
-      </div>}
+        <button disabled={!texts} onClick={() => setEditing(true)}>Edit</button>
+      </div>
+      {finding && <FullTextFinder papers={[p]} onChanged={onChanged} onClose={() => setFinding(false)} onRead={onRead} />}
+      {p.edited && <p className="muted">You corrected this reference.{p.in.length > 0 && ' The project keeps the record as it was found.'} <button className="link" onClick={() => void api.editReference(p.id, { undo: true }).then(onChanged, (e) => setError(message(e)))}>Undo</button></p>}
       {error && <p className="error" role="alert">{error}</p>}
       <h3>Tags</h3>
       {p.tags.length > 0 && <div className="tags">{p.tags.map((t) => <span className="tag" key={t}>{t}<button aria-label={`Take off the tag ${t}`} onClick={() => void save({ tag: t, on: false })}>×</button></span>)}</div>}
@@ -385,5 +442,27 @@ function Details({ paper: p, name, tags, onRead, onClose, onChanged }: { paper: 
       <h3>Abstract</h3>
       {!texts ? !error && <p className="muted">Loading…</p> : texts.abstract ? <p><Marked text={texts.abstract} words={texts.keywords} /></p> : <p className="muted">There is no abstract.</p>}
     </section>
+  )
+}
+
+/** The PDF of a paper that is in no project */
+function OwnPdf({ id, label, onDone }: { id: string; label: string; onDone: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return (
+    <div className="upload">
+      <label className="button" data-busy={busy || undefined}>{busy ? 'Saving…' : label}
+        <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={async (e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          setBusy(true)
+          setError('')
+          try { await api.ownPdf(id, file); await onDone() } catch (x) { setError(message(x)) }
+          setBusy(false)
+        }} />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
   )
 }

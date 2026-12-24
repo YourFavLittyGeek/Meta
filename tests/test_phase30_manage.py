@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import io
 import sqlite3
+import zipfile
 
 import fitz
+import httpx
 import pytest
 from starlette.testclient import TestClient
 
+from meta_engine.connectors import open_access
+from meta_engine.core.config import Settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import CanonicalStudy, RawRecord
 from meta_engine.export.citations import NO_DETAILS, Citation
 from meta_engine.export.styles import ama, harvard, in_text
 from meta_engine.pipeline.screener import ScreeningResultItem, settle_proposal
-from meta_engine.web import conversations, references
+from meta_engine.web import conversations, preferences, references
 from meta_engine.web.intent import content_words, suggest_setup, tidy, wants_plan
 from meta_engine.web.server import create_app
 from tests.test_phase18_autopilot import TALK, _chat, auto  # noqa: F401
@@ -289,3 +294,112 @@ def test_new_citation_styles() -> None:
     assert ama(c) == "Smith JA, Doe J. Salt reduction in adults. J Test. 2020;3(2):10-14. doi:10.1000/x"
     assert harvard(c) == "Smith, J.A. and Doe, J. (2020) ‘Salt reduction in adults’, J Test, 3(2), pp. 10–14. Available at: https://doi.org/10.1000/x."
     assert in_text("apa", [c]) == "(Smith & Doe, 2020)" and in_text("harvard", [c]) == "(Smith and Doe, 2020)" and in_text("ama", [c, c, c]) == "[1-3]"
+
+
+# --- Full text ---
+
+
+def _find(monkeypatch, settings, doi, answers, **more):
+    """Everything that is asked, and what is found, with these answers of the internet."""
+    monkeypatch.setattr(open_access, "_public", lambda url: True)
+    monkeypatch.setattr(open_access, "RETRY_AFTER", 0)
+    monkeypatch.setattr(open_access, "get_settings", lambda: Settings(_env_file=None, **settings))
+    asked = []
+
+    def answer(request):
+        asked.append(request)
+        reply = next((a for part, a in answers.items() if part in str(request.url)), None)
+        return reply or httpx.Response(404)
+
+    client = open_access.OpenAccessClient(httpx.Client(transport=httpx.MockTransport(answer)), **more)
+    found = [(client.found.source, client.found.version) for _ in client.pdfs(doi, None)]
+    return found, asked, client
+
+
+PDF = httpx.Response(200, content=b"%PDF-1.7 text")
+
+
+def test_only_the_services_that_are_on_and_have_a_key_are_asked(monkeypatch) -> None:
+    _, asked, client = _find(monkeypatch, {"semanticscholar_enabled": False}, "10.1016/x", {})
+    assert {r.url.host for r in asked} == {"www.ebi.ac.uk", "api.openalex.org", "api.crossref.org"}
+    keys = {"elsevier_api_key": "E", "wiley_api_key": "W", "core_api_key": "C", "unpaywall_email": "me@example.org"}
+    _, asked, client = _find(monkeypatch, keys, "10.1016/x", {})
+    hosts = {r.url.host for r in asked}
+    assert {"api.elsevier.com", "api.core.ac.uk", "api.unpaywall.org", "api.semanticscholar.org"} <= hosts and "api.wiley.com" not in hosts
+    assert [r.url.host for r in asked if "me%40example.org" in str(r.url) or "me@example.org" in str(r.url)] == ["api.unpaywall.org"]
+
+
+def test_a_key_stays_with_its_service_and_a_first_page_is_not_the_paper(monkeypatch) -> None:
+    moved = httpx.Response(302, headers={"location": "https://files.example.org/a.pdf"})
+    found, asked, _ = _find(monkeypatch, {"wiley_api_key": "SECRET"}, "10.1002/x", {"api.wiley.com": moved, "files.example.org": PDF})
+    assert found == [("Wiley", "")]
+    assert [r.url.host for r in asked if "SECRET" in str(dict(r.headers)) + str(r.url)] == ["api.wiley.com"]
+    first = httpx.Response(200, headers={"X-ELS-Status": "WARNING - Response limited to first page"}, content=b"%PDF-1.7 page")
+    assert _find(monkeypatch, {"elsevier_api_key": "E"}, "10.1016/x", {"api.elsevier.com": first})[0] == []
+
+
+def test_a_preprint_of_a_published_paper_comes_last_and_only_when_wanted(monkeypatch) -> None:
+    works = httpx.Response(200, json={"oa_locations": [{"url_for_pdf": "https://pre.example.org/a", "version": "submittedVersion"}, {"url_for_pdf": "https://pub.example.org/a", "version": "publishedVersion"}]})
+    answers = {"api.unpaywall.org": works, "pre.example.org": PDF, "pub.example.org": PDF}
+    settings = {"unpaywall_email": "me@example.org"}
+    assert _find(monkeypatch, settings, "10.1000/x", answers)[0] == [("Unpaywall", "")]
+    assert _find(monkeypatch, settings, "10.1000/x", answers, preprints=True)[0] == [("Unpaywall", ""), ("Unpaywall", "preprint")]
+    assert _find(monkeypatch, {}, "10.48550/arXiv.1706.03762", {"arxiv.org": PDF})[0][0] == ("arXiv", "")
+
+
+def test_the_full_text_goes_to_the_project_or_to_my_papers(web, monkeypatch, tmp_path) -> None:
+    pid = _project(web)
+    title, loose = "Salt reduction in adults with raised blood pressure", "Statins in older adults who had a stroke before"
+    _ris(web, f"/api/projects/{pid}/import?source=library&name=a.ris", _paper(title, "10.1000/a"))
+    _ris(web, "/api/libraries/import?name=b.ris", _paper(loose, "10.1000/b") + _paper("A paper that nobody has given a number", ""))
+
+    def pdf(text):
+        doc = fitz.open()
+        doc.new_page().insert_text((50, 50), [text, *["More words of the paper, so that its text can be judged."] * 6 * (len(text) > 20)])
+        return doc.tobytes()
+
+    class Client:
+        found = open_access.Link("https://x.org", "Unpaywall", "accepted manuscript")
+        asked = ["PubMed Central", "OpenAlex"]
+
+        def __init__(self, **_): ...
+        def close(self): ...
+        def pdfs(self, doi, pmid):
+            yield pdf("Something else entirely about kidneys")
+            if doi.endswith("a"):
+                yield pdf(title)
+
+    monkeypatch.setattr(references, "OpenAccessClient", Client)
+    ids = {t: p["id"] for t, p in _papers(web).items()}
+    one = web.post("/api/references/find-pdf", json={"id": ids[title]}).json()
+    assert (one["found"], one["source"], one["version"], one["pdf"]["project"]) == (True, "Unpaywall", "accepted manuscript", pid)
+    assert web.post("/api/references/find-pdf", json={"id": ids[title]}).status_code == 400  # it has one now
+    assert web.post("/api/references/find-pdf", json={"id": ids[loose]}).json() == {"found": False, "why": "No free copy in PubMed Central, OpenAlex."}
+    assert "no DOI" in web.post("/api/references/find-pdf", json={"id": ids["A paper that nobody has given a number"]}).json()["why"]
+
+    monkeypatch.setattr(references.Path, "home", lambda: tmp_path)
+    (tmp_path / "Downloads").mkdir()
+    ask = lambda: web.post("/api/references/take-download", json={"id": ids[loose]}).json()  # noqa: E731
+    assert not ask()["found"]
+    (tmp_path / "Downloads" / "other.pdf").write_bytes(pdf("Kidneys again and nothing else in here"))
+    assert not ask()["found"]
+    (tmp_path / "Downloads" / "scan.pdf").write_bytes(pdf("Bill"))  # nothing to read, so it is not guessed
+    assert not ask()["found"]
+    (tmp_path / "Downloads" / "1-s2.0.pdf").write_bytes(pdf(loose))
+    got = ask()
+    assert got["found"] and got["file"] == "1-s2.0.pdf" and got["pdf"]["project"] == "" and (tmp_path / "Downloads" / "1-s2.0.pdf").exists()
+    pack = web.get(f"/api/references/pdfs?ids={','.join(ids.values())}")
+    with zipfile.ZipFile(io.BytesIO(pack.content)) as z:
+        assert sorted(z.namelist()) == [f"Smith 2020 - {title}.pdf", f"Smith 2020 - {loose}.pdf"]
+
+
+def test_full_text_settings(web, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(preferences, "ENV_FILE", tmp_path / ".env")
+    save = lambda **c: web.post("/api/settings", json=c)  # noqa: E731
+    assert save(library_link="https://proxy.example.edu/login?url=https://doi.org/{doi}").status_code == 200
+    for bad in ("http://x.edu/{doi}", "https://x.edu/", "javascript:{doi}", "https://x.edu/{doi} "[:-1] + "\nA=1"):
+        assert save(library_link=bad).status_code == 400
+    assert save(unpaywall_email="me").status_code == 400 and save(unpaywall_email="me@example.org").status_code == 200
+    assert save(wiley_api_key="abc-1", core_enabled=False).status_code == 200
+    text = (tmp_path / ".env").read_text()
+    assert "UNPAYWALL_EMAIL=me@example.org" in text and "WILEY_API_KEY=abc-1" in text and "abc-1" not in web.get("/api/settings").text

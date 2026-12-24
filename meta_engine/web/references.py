@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
+import time
+import zipfile
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 import httpx
 from rapidfuzz import fuzz
+from starlette.background import BackgroundTask
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 
-from meta_engine.connectors.open_access import OpenAccessClient
+from meta_engine.connectors.open_access import PREPRINT, OpenAccessClient
 from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.core.db import Database
@@ -303,26 +309,106 @@ def get_own_pdf(db: Database, request: Request, body: Any) -> Response:
     return FileResponse(path, media_type="application/pdf")
 
 
-def find_pdf(db: Database, request: Request, body: Any) -> Any:
-    """Look for a free, legal PDF of one paper that is in no project."""
-    from meta_engine.web import autopilot, libraries
+def _attach(db: Database, row: Any, content: bytes) -> dict[str, str]:
+    """To the project of the paper, or beside My papers when it is in none. Returns where it is."""
+    from meta_engine.pipeline.fulltext import keep_pdf
+
+    studies = [i for i in row.view["in"] if i.get("id")]
+    if studies:
+        at = next((i for i in studies if i["verdict"] in ("include", "screened")), None) or next((i for i in studies if i["verdict"] != "exclude"), studies[0])
+        return {"project": at["project"], "key": keep_pdf(db, at["project"], at["id"], content).report_id}
+    _keep(db, row, content)
+    return {"project": "", "key": row.view["id"] or row.saved[0]}
+
+
+def _without_pdf(db: Database, body: Any) -> Any:
+    from meta_engine.web import libraries
 
     row = libraries._choose(libraries._rows(db), [body.get("id")])[0]
+    if row.view["pdf"]:
+        raise ValueError("This paper has a PDF already.")
+    return row
+
+
+def find_pdf(db: Database, request: Request, body: Any) -> Any:
+    """Look for the full text of one paper in every place that is on in Plugins. The page asks for one paper after the other."""
+    from meta_engine.web import autopilot, libraries
+
+    row = _without_pdf(db, body)
     doi, pmid = normalize_doi(row.about.doi), normalize_pmid(row.about.pmid)
     if not doi and not pmid:
-        raise ValueError("DALIL needs the DOI or the PubMed number to look for the PDF. Add it with Edit.")
-    client = OpenAccessClient()
+        return {"found": False, "why": "It has no DOI or PubMed number. Add one with Edit."}
+    client = OpenAccessClient(preprints=True)
     try:
         for content in client.pdfs(doi, pmid):
             if not autopilot._usable(row.about.title, content):
-                continue
+                continue  # another paper, a cover page or a damaged file
             try:
-                _keep(db, row, content)
-                return {"found": True}
+                pdf = _attach(db, row, content)
             except ValueError:
                 continue
+            if client.found and client.found.version == PREPRINT:  # seen in the list, long after this message is gone
+                with db.transaction():
+                    db.conn.execute("INSERT OR IGNORE INTO paper_tags (paper_id, tag) VALUES (?, ?)", (libraries._own(db, row), "PDF is a preprint"))
+            return {"found": True, "pdf": pdf, "source": client.found.source if client.found else "", "version": client.found.version if client.found else ""}
     except httpx.HTTPError as exc:
-        raise ValueError("The free PDFs could not be looked up. Check the internet connection and try again.") from exc
+        raise ValueError("The full text could not be looked up. Check the internet connection and try again.") from exc
     finally:
         client.close()
-    return {"found": False}
+    return {"found": False, "why": f"No free copy in {', '.join(client.asked)}."}
+
+
+DOWNLOADS_HOURS = 48
+
+
+def take_download(db: Database, request: Request, body: Any) -> Any:
+    """The PDF that the user has just saved in the browser, found by its title in the Downloads folder. The file there stays."""
+    from meta_engine.web import autopilot
+
+    row = _without_pdf(db, body)
+    folder = Path.home() / "Downloads"
+    try:
+        new = sorted((f for f in folder.glob("*.pdf") if f.is_file() and time.time() - f.stat().st_mtime < DOWNLOADS_HOURS * 3600 and f.stat().st_size < 100_000_000), key=lambda f: -f.stat().st_mtime)[:15]
+        for f in new:
+            content = f.read_bytes()
+            if autopilot._usable(row.about.title, content, unreadable=False):  # any file can be in there, so the title must be read in it
+                return {"found": True, "pdf": _attach(db, row, content), "file": f.name}
+    except OSError as exc:
+        raise ValueError("DALIL may not open your Downloads folder. Choose the file yourself with “Add the PDF”.") from exc
+    return {"found": False, "why": f"None of the PDFs saved in the last two days is this paper. DALIL looked at {len(new)}." if new else "There is no new PDF in your Downloads folder."}
+
+
+def get_pdfs(db: Database, request: Request, body: Any) -> Response:
+    """The PDFs of some papers in one file, named after author, year and title."""
+    from meta_engine.pipeline.fulltext import resolve_pdf_path
+    from meta_engine.web import libraries
+
+    rows = libraries._choose(libraries._rows(db), request.query_params.get("ids", "").split(","))
+    handle, name = tempfile.mkstemp(suffix=".zip")
+    used: set[str] = set()
+    with os.fdopen(handle, "wb") as file, zipfile.ZipFile(file, "w", zipfile.ZIP_STORED) as pack:
+        for r in rows:
+            pdf = r.view["pdf"]
+            report = db.get_report(pdf["key"]) if pdf and pdf["project"] else None
+            path = resolve_pdf_path(db, report) if report else libraries.own_pdf(db, pdf["key"]) if pdf else None
+            if path:
+                pack.write(path, file_name(r.about, used))
+    if not used:
+        os.unlink(name)
+        raise NotFound("None of these papers has a PDF.")
+    return FileResponse(name, media_type="application/zip", filename="papers.zip", background=BackgroundTask(os.unlink, name))
+
+
+def file_name(about: Any, used: set[str]) -> str:
+    """Smith 2020 - Salt reduction in adults.pdf"""
+    from meta_engine.web.common import surname
+
+    who = surname(about.authors[0]) if about.authors else ""
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", about.title)
+    who = re.sub(r"[^\w -]+", "", who)
+    base = " ".join(f"{who} {about.year or ''} - {title}".split()).strip(" -.")[:120].rstrip(" .") or "Paper"
+    name, n = base, 2
+    while name.lower() in used:
+        name, n = f"{base} ({n})", n + 1
+    used.add(name.lower())
+    return f"{name}.pdf"

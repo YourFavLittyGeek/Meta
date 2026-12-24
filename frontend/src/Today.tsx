@@ -27,7 +27,8 @@ export function Today() {
     document.title = 'Today · DALIL'
     void load()
     addEventListener('focus', load)
-    return () => removeEventListener('focus', load)
+    addEventListener('projects-changed', load)
+    return () => { removeEventListener('focus', load); removeEventListener('projects-changed', load) }
   }, [load])
   const working = rows.some((r) => r.working)
   useEffect(() => {

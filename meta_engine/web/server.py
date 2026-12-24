@@ -591,6 +591,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/references/own-pdf", references.add_own_pdf, "POST", "application/pdf"),
             route("/api/references/own-pdf/{key}", references.get_own_pdf),
             route("/api/references/find-pdf", references.find_pdf, "POST"),
+            route("/api/references/take-download", references.take_download, "POST"),
+            route("/api/references/pdfs", references.get_pdfs),
             route("/api/references/cite", libraries.cite, "POST"),
             route("/api/references/export/{format}", libraries.get_file),
             route("/api/libraries", libraries.change_library, "POST"),

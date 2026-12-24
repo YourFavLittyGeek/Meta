@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { api, type Preferences, type Project, type ProjectSummary } from './api'
+import { useEffect, useMemo, useState } from 'react'
+import { api, type Preferences, type ListedProject, type Project } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
 import { Icon as Mark } from './Logo'
+import { ProjectMenu } from './ProjectMenu'
 import { Tile } from './Tile'
 
 const ICONS = {
@@ -11,6 +12,9 @@ const ICONS = {
   stars: <><circle cx="6" cy="7" r="2.2" /><circle cx="18" cy="6" r="1.8" /><circle cx="13" cy="17" r="2.8" /><path d="M8.2 7l8-.8M7 9l4.6 5.6M17.4 7.7l-3.2 6.7" /></>,
   book: <path d="M5 4h4v16H5zM9 4h4v16H9zM13.500 5l3.800-1 4 15.500-3.800 1z" />,
   plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
+  talk: <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />,
+  box: <path d="M4 5h16v4H4zM5.500 9v10h13V9M10 13h4" />,
+  bin: <path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13" />,
   down: <path d="m7 10 5 5 5-5" />,
   chip: <><rect x="6" y="6" width="12" height="12" rx="2.500" /><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3" /></>,
   cloud: <path d="M7 18a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.700 1.200A3.500 3.500 0 0 1 17 18z" />,
@@ -74,7 +78,9 @@ function Tree({ project, view, item, onGo }: { project: Project; view: string; i
 
 /** On every page. Starts open on the start page and as icons inside a project and beside the libraries, until someone chooses. */
 export function Sidebar({ area, view, item, inProject, onNew }: { area: string; view: string; item: string | null; inProject: boolean; onNew: () => void }) {
-  const [projects, setProjects] = useState<ProjectSummary[] | null>(null)
+  const [every, setEvery] = useState<ListedProject[] | null>(null)
+  const projects = useMemo(() => every?.filter((p) => p.state === 'active') ?? null, [every])
+  const [shelf, setShelf] = useState<'' | 'archived' | 'trashed'>('')
   const [choice, setChoice] = useState(() => saved(KEY))
   const [folded, setFolded] = useState(() => saved(FOLDED) === '1')
   const [shown, setShown] = useState<Project | null>(null) // the project that is open, as its page has it
@@ -84,9 +90,9 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   const phone = matchMedia('(max-width: 760px)').matches
   const small = inProject || phone ? !over : choice === 'small'
   useEffect(() => {
-    api.projects().then(setProjects, () => {}) // the page itself reports when DALIL is not running
+    api.everyProject().then(setEvery, () => {}) // the page itself reports when DALIL is not running
     setOver(false)
-    const again = () => void api.projects().then(setProjects, () => {})
+    const again = () => void api.everyProject().then(setEvery, () => {})
     addEventListener('projects-changed', again)
     return () => removeEventListener('projects-changed', again)
   }, [area])
@@ -142,6 +148,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
       <a className="new" href="#/" title={small ? 'New project' : undefined} aria-label="New project" aria-current={area === '' ? 'page' : undefined} onClick={() => { setOver(false); onNew() }}><Icon name="add" /><span>New project</span></a>
       {link('#/today', 'list', 'Today', area === 'today', undefined, waiting)}
       {link('#/papers', 'book', 'My papers', area === 'papers')}
+      {link('#/chats', 'talk', 'Conversations', area === 'chats')}
       {link('#/library', 'stars', 'Library map', area === 'library')}
       {link('#/plugins', 'plug', 'Plugins', area === 'plugins')}
       <div className="side-list">
@@ -149,10 +156,27 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
         {projects?.length === 0 && <p className="muted">Your projects will be listed here.</p>}
         <ul className="projects">{projects?.filter((p) => !folded || p.id === area).map((p) => (
           <li key={p.id} data-open={p.id === area || undefined}>
-            <a href={`#/p/${p.id}`} title={p.title} aria-label={needs[p.id] ? `${p.title}, something waits for you` : p.title} aria-current={p.id === area ? 'true' : undefined}><Tile id={p.id} title={p.title} /><span>{p.title}</span>{!!needs[p.id] && <i className="waits" title="Something waits for you" />}</a>
+            <div className="line-of">
+              <a href={`#/p/${p.id}`} title={p.title} aria-label={needs[p.id] ? `${p.title}, something waits for you` : p.title} aria-current={p.id === area ? 'true' : undefined}><Tile id={p.id} title={p.title} /><span>{p.title}</span>{!!needs[p.id] && <small title="Waits for you">{needs[p.id]}</small>}</a>
+              {!small && <ProjectMenu key={p.title} project={p} here={p.id === area} />}
+            </div>
             {!small && open && p.id === area && !open.draft && <Tree project={open} view={view} item={item} onGo={() => setOver(false)} />}
           </li>
         ))}</ul>
+        {!small && (['archived', 'trashed'] as const).map((state) => {
+          const there = every?.filter((p) => p.state === state) ?? []
+          return there.length > 0 && (
+            <div className="shelf" key={state}>
+              <button type="button" aria-expanded={shelf === state} onClick={() => setShelf(shelf === state ? '' : state)}><Icon name={state === 'archived' ? 'box' : 'bin'} /><span>{state === 'archived' ? 'Archive' : 'Trash'}</span><small>{there.length}</small></button>
+              {shelf === state && <ul className="projects">{there.map((p) => (
+                <li key={p.id}><div className="line-of">
+                  {state === 'archived' ? <a href={`#/p/${p.id}`} title={p.title}><Tile id={p.id} title={p.title} /><span>{p.title}</span></a> : <span className="gone" title={p.title}><Tile id={p.id} title={p.title} /><span>{p.title}</span></span>}
+                  <ProjectMenu key={p.title} project={p} here={p.id === area} />
+                </div></li>
+              ))}</ul>}
+            </div>
+          )
+        })}
       </div>
       {!small && open && !open.draft && (
         <div className="side-card">

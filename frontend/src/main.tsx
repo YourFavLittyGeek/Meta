@@ -4,6 +4,7 @@ import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import './style.css'
+import { HistoryPage } from './History'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
 import { ReferencesPage } from './References'
@@ -29,7 +30,7 @@ function App() {
       <Sidebar area={area === 'p' ? pid : (area ?? '')} view={area === 'p' ? (view ?? '') : ''} item={item ?? null} inProject={(area === 'p' && !!view && view !== 'chat') || area === 'papers'} onNew={() => setFresh((n) => n + 1)} />
       <div className="stage">
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'chats' ? <HistoryPage /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
       </div>
     </div>
   )

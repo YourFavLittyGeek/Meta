@@ -312,7 +312,14 @@ export interface Preferences {
   ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string; ready: boolean; local: boolean }
   proxy: { typed: string; in_use: string | null }
   plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; takes_key: boolean; has_key: boolean }[]
+  /** Where full texts are looked for */
+  fulltext: { id: string; on: boolean; takes: '' | 'key' | 'email'; needs: boolean; has: boolean }[]
+  library_link: string
 }
+
+export interface ListedProject extends ProjectSummary { state: 'active' | 'archived' | 'trashed'; since: string }
+export interface Conversation { project: string; project_title: string; kind: 'assistant' | 'planning'; id: string; title: string; last: string; messages: number }
+export interface SavedTurn { role: 'user' | 'assistant' | 'event'; text: string; actions?: (AssistantAction & { state?: 'done' | 'dismissed' })[] }
 
 export interface Connection {
   services: { id: string; name: string; problem: string; allow: string }[]
@@ -359,10 +366,15 @@ export interface Reference {
   in: { project: string; id: string | null; key?: string; verdict: 'include' | 'screened' | 'open' | 'exclude' | 'added' }[]
   pdf: { project: string; key: string } | null
   libraries: string[]; tags: string[]; note: string
+  added: string; edited: boolean; trashed: boolean
 }
-export interface References { projects: { id: string; title: string }[]; libraries: { id: string; name: string }[]; papers: Reference[] }
-export type CiteStyle = 'vancouver' | 'apa'
-export interface ReferenceText { abstract: string | null; keywords: Keywords; details: Record<string, string>; references: Record<CiteStyle, string> }
+export interface References {
+  projects: { id: string; title: string; archived: boolean }[]; libraries: { id: string; name: string }[]; papers: Reference[]
+  searches: { id: string; name: string; look: Record<string, string> }[]
+}
+export type CiteStyle = 'vancouver' | 'ama' | 'apa' | 'harvard'
+export interface ReferenceText { abstract: string | null; keywords: Keywords; details: Record<string, string>; kind: string; kinds: Record<string, string>; references: Record<CiteStyle, string> }
+export type FoundText = { found: true; pdf: { project: string; key: string }; source?: string; version?: string; file?: string } | { found: false; why: string }
 
 export interface StarText { abstract: string | null; authors: string; journal: string | null; doi: string | null; pmid: string | null; keywords: Keywords }
 
@@ -466,7 +478,7 @@ export const api = {
   changeKeyword: (pid: string, side: keyof Keywords, word: string, on: boolean) => post<Keywords>(`${project(pid)}/keywords`, { side, word, on }),
   citations: (pid: string) => request<Record<'final' | 'screened' | 'all', number>>(`${project(pid)}/citations`),
   citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
-  ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[] }>(`${project(pid)}/assistant`, body),
+  ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
   checkConnection: () => post<Connection>('/api/connection', {}),
@@ -491,10 +503,26 @@ export const api = {
   references: () => request<References>('/api/references'),
   reference: (id: string) => request<ReferenceText>(`/api/references/paper?${new URLSearchParams({ id })}`),
   saveReference: (ids: string[], change: { note: string } | { tag: string; on: boolean }) => post<object>('/api/references/paper', { ids, ...change }),
-  cite: (ids: string[], style: CiteStyle) => post<{ text: string }>('/api/references/cite', { ids, style }),
+  cite: (ids: string[], style: CiteStyle, how: { in_text?: boolean; numbered?: boolean } = {}) => post<{ text: string }>('/api/references/cite', { ids, style, ...how }),
+  addNumbers: (text: string, to: { library?: string; project?: string }) => post<{ added: number; already: number; missing: string[]; ids: string[] }>('/api/references/add', { text, ...to }),
+  editReference: (id: string, change: { values: Record<string, string> } | { undo: true }) => post<object>('/api/references/edit', { id, ...change }),
+  duplicates: () => request<{ groups: string[][]; in_projects: number }>('/api/references/duplicates'),
+  mergeReferences: (ids: string[], keep: string) => post<{ id: string }>('/api/references/merge', { ids, keep }),
+  saveSearch: (name: string, look: Record<string, string>) => post<object>('/api/references/searches', { name, look }),
+  removeSearch: (id: string) => post<object>('/api/references/searches', { remove: id }),
+  findPdf: (id: string) => post<FoundText>('/api/references/find-pdf', { id }),
+  takeDownload: (id: string) => post<FoundText>('/api/references/take-download', { id }),
+  ownPdf: (id: string, file: File) => request<object>(`/api/references/own-pdf?${new URLSearchParams({ id })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
+  referencePdf: (pdf: { project: string; key: string }): string => (pdf.project ? api.pdfUrl(pdf.project, pdf.key) : `/api/references/own-pdf/${pdf.key}`),
+  pdfsFile: (ids: string[]) => `/api/references/pdfs?${new URLSearchParams({ ids: ids.join(',') })}`,
+  everyProject: () => request<ListedProject[]>('/api/projects?all=1'),
+  changeProject: (pid: string, action: 'rename' | 'archive' | 'unarchive' | 'trash' | 'restore' | 'delete', name?: string) => post<object>(`${project(pid)}/state`, { action, name }),
+  conversations: (pid?: string) => request<Conversation[]>(pid ? `${project(pid)}/conversations` : '/api/conversations'),
+  conversation: (pid: string, id: string) => request<{ id: string; title: string; turns: SavedTurn[] }>(`${project(pid)}/conversations/${id}`),
+  noteConversation: (pid: string, id: string, body: object) => post<object>(`${project(pid)}/conversations/${id}`, body),
   referencesFile: (format: string, which: Record<string, string>) => `/api/references/export/${format}?${new URLSearchParams(which)}`,
   changeLibrary: (body: { action: 'create' | 'rename' | 'duplicate' | 'delete'; id?: string; name?: string; project?: boolean }) => post<{ id: string }>('/api/libraries', body),
-  filePapers: (body: { action: 'copy' | 'move' | 'remove' | 'delete'; ids: string[]; from?: string; to?: string; to_project?: boolean }) => post<{ added: number; already: number }>('/api/libraries/papers', body),
+  filePapers: (body: { action: 'copy' | 'move' | 'remove' | 'trash' | 'restore' | 'delete'; ids: string[]; from?: string; to?: string; to_project?: boolean }) => post<{ added: number; already: number }>('/api/libraries/papers', body),
   importToLibrary: (library: string, file: File) =>
     request<{ added: number; already: number }>(`/api/libraries/import?${new URLSearchParams({ library, name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   keepPdf: (pid: string, id: string, file: File) =>

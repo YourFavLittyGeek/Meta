@@ -9,6 +9,7 @@ import { Extract } from './Extract'
 import { Files } from './Files'
 import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
+import { OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Overview } from './Panel'
 import { Prisma } from './Prisma'
@@ -48,9 +49,24 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [error, setError] = useState('')
   const [reviewer, setReviewer] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const [chat, setChat] = useState('')
   const [revision, setRevision] = useState(0)
   const [unsaved, setUnsaved] = useState(false)
   const [tab, setTab] = useState<'overview' | 'ask'>('overview')
+  // The conversation goes on where it stopped, or the one chosen in Conversations opens
+  useEffect(() => {
+    let current = true
+    const wanted = sessionStorage.getItem(OPEN_CHAT)
+    sessionStorage.removeItem(OPEN_CHAT)
+    if (wanted) setTab('ask')
+    void (async () => {
+      const id = wanted ?? (await api.conversations(pid)).find((c) => c.kind === 'assistant')?.id
+      if (!id) return
+      const saved = await api.conversation(pid, id)
+      if (current) { setTurns((now) => (now.length ? now : saved.turns)); setChat((now) => now || saved.id) }
+    })().catch(() => {}) // the page works without its history
+    return () => { current = false }
+  }, [pid])
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const call = ++latest.current
@@ -101,7 +117,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
       </div>
       <Assistant
-        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
+        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved}
         onChanged={() => { setRevision((r) => r + 1); void reload() }}
       />
       <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />

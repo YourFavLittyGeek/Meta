@@ -18,8 +18,14 @@ from meta_engine.core.db import Database
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
 _PLUGINS = ("pubmed", "openalex", "europepmc", "scopus", "wos", "embase")
 _KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS if p != "europepmc")}
+# Where full texts are looked for: what each one needs, and whether it cannot work without that
+FULLTEXT: dict[str, tuple[str, bool]] = {
+    "unpaywall": ("email", True), "semanticscholar": ("key", False), "core": ("key", True), "crossref": ("", False), "preprints": ("", False),
+    "elsevier": ("key", True), "wiley": ("key", True),
+}
+_KEYS |= {f"{n}_api_key" for n, (what, _) in FULLTEXT.items() if what == "key"}
 _PROXY = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+(?::\d{1,5})?/?")
-_SWITCHES = {f"{p}_enabled" for p in _PLUGINS}
+_SWITCHES = {f"{p}_enabled" for p in (*_PLUGINS, *FULLTEXT)}
 _NEEDS_KEY = {"scopus", "wos", "embase"}
 
 
@@ -63,7 +69,17 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
             }
             for p in _PLUGINS
         ],
+        "fulltext": [
+            {"id": n, "on": bool(getattr(s, f"{n}_enabled")), "takes": what, "needs": needs, "has": bool(what and secret(s, n))}
+            for n, (what, needs) in FULLTEXT.items()
+        ],
+        "library_link": s.library_link or "",
     }
+
+
+def secret(s: Any, name: str) -> str:
+    """The key, or for Unpaywall the email, of a full-text service."""
+    return str(getattr(s, "unpaywall_email" if name == "unpaywall" else f"{name}_api_key", None) or "").strip()
 
 
 def save_preferences(db: Database, request: Request, body: Any) -> Any:
@@ -76,6 +92,16 @@ def save_preferences(db: Database, request: Request, body: Any) -> Any:
             changes[name] = value
         elif name in _SWITCHES and isinstance(value, bool):
             changes[name] = str(value).lower()
+        elif name == "unpaywall_email" and isinstance(value, str):
+            value = value.strip()
+            if value and not re.fullmatch(r"[\w.+-]{1,64}@[\w-]+(\.[\w-]+)+", value, re.ASCII):
+                raise ValueError("This does not look like an email address.")
+            changes[name] = value
+        elif name == "library_link" and isinstance(value, str):
+            value = value.strip()
+            if value and not re.fullmatch(r"https://[\w.-]+(?::\d+)?/[^\s\"'`<>\\$#]{0,400}", value, re.ASCII) or value and value.count("{doi}") != 1:
+                raise ValueError("Paste a link that starts with https:// and has {doi} once, where the DOI of the paper goes.")
+            changes[name] = value
         elif name == "proxy_url" and isinstance(value, str):
             value = value.strip()
             if value and not _PROXY.fullmatch(value):
