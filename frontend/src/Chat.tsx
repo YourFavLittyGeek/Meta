@@ -128,7 +128,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
     <main className="chat" ref={page}>
       <div className="chat-top">
         <Title key={chat.title} title={chat.title} onSave={(name) => void act(() => api.sendChat(pid, { title: name })).then(() => { projectsChanged(); void reload() })} />
-        <span className="muted">{closed ? 'Plan confirmed' : 'Planning'}</span>
+        <span className="muted state"><i className="bead" data-state={closed ? 'verified' : 'check'} />{closed ? 'Plan confirmed' : 'Planning'}</span>
         <span className="grow" />
         {closed ? <a className="button" href={`#/p/${pid}/protocol`}>Open the protocol</a> : <Remove onRemove={() => void api.sendChat(pid, { remove: true }).then(() => { projectsChanged(); location.hash = '#/' }, (e) => setError(message(e)))} />}
       </div>
@@ -159,6 +159,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             </div>
           </div>
         ))}
+        {closed && !chat.messages.length && !chat.plan && <div className="blank"><h2>This project was not planned in a chat</h2><p>Its question and rules are in the protocol.</p><a className="button primary" href={`#/p/${pid}/protocol`}>Open the protocol</a></div>}
         {chat.plan && (
           <div className="ai plan-row"><span /><div>
             <PlanCard
