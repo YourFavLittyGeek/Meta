@@ -27,6 +27,9 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Two reviewers who really decide independently.** Turn it on in the panel of the Screening page. A decision stays hidden on every page, in every file and in every count until the other reviewer has decided on that paper, for abstracts and full texts. Then DALIL shows both, lets you settle a disagreement, and gives Cohen's kappa with its interval, which equals the R package irr. A new Excel file has all decisions of both. It is a setting for each project: if you work alone, nothing changes. There are no passwords, and a backup file holds all decisions.
 - **The protocol as a Word file.** It follows the 17 items of PRISMA-P and ends with texts for the PROSPERO form. It has your question, criteria, search, variables and the plan for the analysis of each outcome. Nothing is made up: what DALIL cannot know is marked for you to fill in, and the file says honestly how far the review already was. Find it on the Protocol page and under Files.
 - **The table of included studies as a Word file.** One row for each study with the values you confirmed. Values that no one has confirmed yet are never shown as facts. Find it under Files.
+- **The questions behind RoB 2.** Open a part to answer its questions, and the rules of RoB 2 give a judgement. The rules were checked against every row of the tables in the official guidance. You decide, and explain in the note when you judge differently. The questions are short descriptions in our own words for trials with parallel groups, with a link to the official text.
+- **Risk of bias for each outcome.** Give an outcome its own judgement when it needs one. Otherwise the judgement for all outcomes counts.
+- **Two assessors for risk of bias.** With two reviewers, each judges without seeing the other. They see both judgements side by side and save the one they agree on. Until then the study counts as not judged.
 
 **New in 1.10**
 

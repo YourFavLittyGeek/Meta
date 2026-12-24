@@ -8,10 +8,11 @@ judgement from the parts the reviewer rated.
 from __future__ import annotations
 
 import html
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
 
+from meta_engine.analysis import rob2
 from meta_engine.core.db import Database
 
 LOW, SOME, HIGH = "low", "some concerns", "high"
@@ -66,6 +67,9 @@ class RiskOfBias(BaseModel):
     overall: str
     note: str = ""
     reviewer_id: str | None = None
+    outcome: str = ""  # empty: it counts for every outcome without a judgement of its own
+    effect: str = "assignment"  # RoB 2 only
+    signals: dict[str, str] = Field(default_factory=dict)  # RoB 2 only: the answers behind the parts, where they were given
 
 
 def suggest_overall(tool_id: str, answers: list[str]) -> str | None:
@@ -90,19 +94,93 @@ def save_risk_of_bias(db: Database, project_id: str, subject_id: str, value: Ris
         raise ValueError("Answer every question first.")
     if value.overall not in tool.overall:
         raise ValueError("Give an overall judgement.")
+    explained = bool(value.note.strip())
+    if tool.id == "rob2":
+        if value.effect not in rob2.EFFECTS:
+            raise ValueError("Choose which effect is judged.")
+        value.signals = rob2.clean(value.signals, value.effect)
+        for n, item in enumerate(tool.items):
+            leads_to = rob2.judge(n, value.effect, value.signals)
+            if leads_to and leads_to != value.answers[n] and not explained:
+                raise ValueError(f"{item}: your answers lead to “{leads_to}” by the rules of RoB 2. Explain in the note why you judge it differently.")
+    else:
+        value.signals, value.effect = {}, "assignment"
     suggested = suggest_overall(value.tool, value.answers)
-    if suggested and suggested != value.overall and not value.note.strip():
+    if suggested and suggested != value.overall and not explained:
         raise ValueError(f"The rule of {tool.name} gives “{suggested}”. Explain in the note why you judge it differently.")
     _require_reviewer(db, project_id, value.reviewer_id)
+    double, action = db.double_screening(project_id), "judged"
+    if double and double["bias"]:
+        now = bias_states(db, project_id).get((subject_id, value.outcome))
+        if now is None or now.waiting:
+            if value.reviewer_id not in double["reviewers"]:
+                names = " and ".join(r.display_name for i in double["reviewers"] if (r := db.get_reviewer(i)))
+                raise ValueError(f"In this project {names} judge independently. Choose one of these names first.")
+        else:
+            action = "settled"  # both can see each other's judgement by now, so from here on it is a joint one
     db.append_audit_event(
         project_id=project_id, actor_reviewer_id=value.reviewer_id, entity_type="risk_of_bias", entity_id=subject_id,
-        action="judged", payload=value.model_dump(),
+        action=action, payload=value.model_dump(),
     )
 
 
-def list_risk_of_bias(db: Database, project_id: str) -> dict[str, RiskOfBias]:
-    """The latest judgement for each study or directly added paper."""
-    return {e.entity_id: RiskOfBias.model_validate(e.payload) for e in db.list_audit_events(project_id) if e.entity_type == "risk_of_bias"}
+@dataclass
+class BiasState:
+    """What is known about one study and one outcome. `final` is empty while it waits for the second assessor, or they disagree."""
+
+    final: RiskOfBias | None = None
+    waiting: bool = False
+    judged_by: set[str] = field(default_factory=set)
+    pair: dict[str, RiskOfBias] = field(default_factory=dict)  # both, as they were when the second one came in
+
+    @property
+    def disagreement(self) -> bool:
+        return self.final is None and len(self.pair) == 2
+
+
+def _alike(a: RiskOfBias, b: RiskOfBias) -> bool:
+    return (a.tool, a.answers, a.overall) == (b.tool, b.answers, b.overall)
+
+
+def bias_states(db: Database, project_id: str) -> dict[tuple[str, str], BiasState]:
+    """By study, or directly added paper, and outcome."""
+    double = db.double_screening(project_id)
+    since = double["since"] if double and double["bias"] else None
+    states: dict[tuple[str, str], BiasState] = {}
+    for e in db.list_audit_events(project_id, entity_type="risk_of_bias"):
+        state = states.setdefault((e.entity_id, e.payload.get("outcome", "")), BiasState())
+        who = e.actor_reviewer_id or ""
+        state.judged_by.add(who)
+        if e.payload.get("waiting"):
+            state.waiting = True
+            continue
+        value = RiskOfBias.model_validate(e.payload)
+        if not since or e.created_at < since or e.action == "settled":
+            state.final = value
+        elif len(state.pair) < 2:
+            state.pair[who] = value
+            if len(state.pair) == 2 and _alike(*state.pair.values()):
+                state.final = value
+    return states
+
+
+def list_risk_of_bias(db: Database, project_id: str, outcome: str | None = None) -> dict[str, RiskOfBias]:
+    """The judgement that counts for each study or directly added paper.
+
+    For an outcome, its own judgement goes before the one for all outcomes. Without one, any judgement shows that the study was judged.
+    """
+    general: dict[str, RiskOfBias] = {}
+    own: dict[str, RiskOfBias] = {}
+    unsettled: set[str] = set()
+    for (subject, about), state in bias_states(db, project_id).items():
+        if state.final and not about:
+            general[subject] = state.final
+        elif state.final and (outcome is None or about == outcome):
+            own[subject] = state.final
+        elif about and about == outcome:
+            unsettled.add(subject)  # it waits for the second assessor, or they disagree: the one for all outcomes is no way around that
+    general = {k: v for k, v in general.items() if k not in unsettled}
+    return own | general if outcome is None else general | own
 
 
 def _require_reviewer(db: Database, project_id: str, reviewer_id: str | None) -> None:
@@ -174,7 +252,7 @@ _MARKS = {
 }
 
 
-def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str) -> str:
+def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, outcome: str = "") -> str:
     """Traffic-light table: one row per study, one column per item, then the overall judgement."""
     tool = TOOLS[tool_id]
     esc, left, step, top = html.escape, 270, 44, 64
@@ -185,7 +263,7 @@ def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str) ->
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="Arial, sans-serif" font-size="13" fill="#1a1a1a">',
         f'<rect width="{width}" height="{height}" fill="#fff"/>',
-        f'<text x="20" y="28" font-size="16" font-weight="bold">Risk of bias ({esc(tool.name)})</text>',
+        f'<text x="20" y="28" font-size="16" font-weight="bold">Risk of bias ({esc(tool.name)}){esc(f': {outcome}' if outcome else '')}</text>',
     ]
     for c in range(n + 1):
         x = left + step * c + (step if c == n else 0)

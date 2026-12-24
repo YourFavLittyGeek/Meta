@@ -25,7 +25,7 @@ export function Overview({ project, view, item, reviewerId, onReviewer, reload }
     <>
       <Reviewer project={project} id={reviewerId} onPick={onReviewer} reload={reload} />
       <Now project={project} view={view} item={item} />
-      {screening && <TwoReviewers project={project} reload={reload} />}
+      {(screening || (view === 'rob' && project.double)) && <TwoReviewers project={project} reload={reload} />}
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>
         <dl className="letters">{project.elements.map((e, i) => <div key={i}><dt><b aria-hidden="true">{e.letter}</b><span>{e.name}</span></dt><dd>{e.value || <span className="muted">Not set</span>}</dd></div>)}</dl>

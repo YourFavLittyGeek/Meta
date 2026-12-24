@@ -211,6 +211,22 @@ class Database:
         row = self.conn.execute("SELECT created_at FROM audit_events WHERE project_id = ? ORDER BY event_id DESC LIMIT 1", (project_id,)).fetchone()
         return row["created_at"] if row else None
 
+    def _hide_waiting_bias(self, events: list[AuditEvent]) -> list[AuditEvent]:
+        """A judgement of risk of bias by one of two independent assessors stays empty until the other one has judged too."""
+        doubles = {p: self.double_screening(p) for p in {e.project_id for e in events if e.entity_type == "risk_of_bias" and e.project_id}}
+        seen: dict[tuple[Any, ...], tuple[set[str | None], bool]] = {}
+        for e in events:
+            if e.entity_type == "risk_of_bias" and (double := doubles.get(e.project_id or "")) and double["bias"]:
+                key = (e.project_id, e.entity_id, e.payload.get("outcome", ""))
+                who, open_ = seen.get(key, (set(), False))
+                seen[key] = (who | {e.actor_reviewer_id}, open_ or e.action == "settled" or e.created_at < double["since"])
+        waiting = {k for k, (who, open_) in seen.items() if len(who) == 1 and not open_}
+        return [
+            e.model_copy(update={"payload": {"waiting": True, "outcome": e.payload.get("outcome", "")}})
+            if e.entity_type == "risk_of_bias" and (e.project_id, e.entity_id, e.payload.get("outcome", "")) in waiting else e
+            for e in events
+        ]
+
     def list_audit_events(self, project_id: str | None = None, *, entity_type: str | None = None) -> list[AuditEvent]:
         if project_id is not None and entity_type is not None:
             rows = self.conn.execute(
@@ -226,7 +242,7 @@ class Database:
                 "SELECT * FROM audit_events WHERE project_id = ? ORDER BY event_id ASC",
                 (project_id,),
             ).fetchall()
-        return [
+        return self._hide_waiting_bias([
             AuditEvent(
                 event_id=r["event_id"],
                 project_id=r["project_id"],
@@ -238,7 +254,7 @@ class Database:
                 created_at=r["created_at"],
             )
             for r in rows
-        ]
+        ])
 
     # ------------------------------------------------------------------
     # Projects & Immutable Protocol Versions
@@ -1003,7 +1019,7 @@ class Database:
             "SELECT payload_json, created_at FROM audit_events WHERE project_id = ? AND entity_type = 'double_screening' ORDER BY event_id DESC LIMIT 1", (project_id,)
         ).fetchone()
         setting = json.loads(row["payload_json"]) if row else {}
-        return {"reviewers": list(setting["reviewers"]), "since": row["created_at"]} if setting.get("reviewers") else None
+        return {"reviewers": list(setting["reviewers"]), "since": row["created_at"], "bias": bool(setting.get("bias"))} if setting.get("reviewers") else None
 
     def append_screening_event(self, event: ScreeningEvent) -> ScreeningEvent:
         self.conn.execute(

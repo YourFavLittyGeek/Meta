@@ -47,6 +47,7 @@ def test_kappa_equals_irr(answers: str, kappa: float, same: float) -> None:
 
 def test_kappa_without_any_difference_is_not_defined() -> None:
     assert cohen_kappa([("i", "i")] * 9).kappa is None and cohen_kappa([]).n == 0 and cohen_kappa([("i", "i"), ("e", "e")]).kappa == 1
+    assert cohen_kappa([("i", "e")]).low is None
 
 
 @pytest.fixture

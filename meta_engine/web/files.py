@@ -9,11 +9,13 @@ import uuid
 import zipfile
 from collections import OrderedDict
 from typing import Any
+from urllib.parse import quote
 
 from starlette.requests import Request
 from starlette.responses import Response
 
-from meta_engine.analysis.appraisal import TOOLS, list_risk_of_bias
+from meta_engine.analysis import rob2
+from meta_engine.analysis.appraisal import TOOLS, bias_states, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.web import analysis, appraisal, dependencies, double, export, protocol_report, search_report, study_table
@@ -90,6 +92,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     used = {v.tool for k, v in judged.items() if k in subjects}
     for tool in (t for t in TOOLS if t in used):
         add("picture", f"Risk of bias: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
+    for outcome in dict.fromkeys(o for (_, o), state in bias_states(db, pid).items() if o and state.final):
+        own = {v.tool for k, v in list_risk_of_bias(db, pid, outcome).items() if k in subjects}
+        for tool in (t for t in TOOLS if t in own):
+            add("picture", f"Risk of bias for {outcome}: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg?outcome={quote(outcome, safe='')}", f"risk-of-bias-{file_name(tool, 'tool')}-{file_name(outcome, 'outcome')}", "svg")
 
     add("table", "Protocol", "In the order of PRISMA-P, with the plan for the analysis and texts for PROSPERO. Open parts are marked", "protocol.docx", "protocol", "docx")
     if db.list_search_runs(pid):
@@ -125,24 +131,49 @@ def get_rob_table(db: Database, request: Request, body: Any) -> Response:
 
     pid = request.path_params["pid"]
     require_project(db, pid)
-    judged = list_risk_of_bias(db, pid)
-    papers = [(p, judged[appraisal._subject(p)]) for p in appraisal._papers(db, pid) if appraisal._subject(p) in judged]
-    if not papers:
+    titles = {appraisal._subject(p): p for p in appraisal._papers(db, pid)}
+    states = {k: v for k, v in bias_states(db, pid).items() if k[0] in titles}
+    found = [(titles[subject], outcome or "All outcomes", state.final) for (subject, outcome), state in states.items() if state.final]
+    if not found:
         raise NotFound("No study has been judged yet.")
+    place = {k: n for n, k in enumerate(titles)}
+    found.sort(key=lambda f: place[appraisal._subject(f[0])])
     book = Workbook()
     book.remove(book.active)
-    for tool in (t for t in TOOLS.values() if any(j.tool == t.id for _, j in papers)):
-        sheet = book.create_sheet(re.sub(r"[\[\]:*?/\\]", " ", tool.name)[:31])
-        sheet.append(["Study", "Year", *tool.items, "Overall", "Note"])
-        for paper, j in papers:
-            if j.tool == tool.id:
-                sheet.append([_cell(paper["title"]), paper["year"], *(a.capitalize() for a in j.answers), j.overall.capitalize(), _cell(j.note)])
-        for n in range(1, sheet.max_column + 1):
-            sheet.column_dimensions[get_column_letter(n)].width = 48 if n in (1, sheet.max_column) else 8 if n == 2 else 22
+
+    def sheet_of(name: str, heads: list[str], wide: tuple[int, ...]) -> Any:
+        sheet = book.create_sheet(re.sub(r"[\[\]:*?/\\]", " ", name)[:31])
+        sheet.append(heads)
+        for n in range(1, len(heads) + 1):
+            sheet.column_dimensions[get_column_letter(n)].width = 48 if n in wide else 8 if n == 2 else 22
         for cell in sheet[1]:
             cell.font = Font(bold=True)
             cell.alignment = Alignment(wrap_text=True, vertical="top")
         sheet.freeze_panes = "B2"
+        return sheet
+
+    for tool in (t for t in TOOLS.values() if any(j.tool == t.id for *_, j in found)):
+        several = any(outcome != "All outcomes" for _, outcome, j in found if j.tool == tool.id)
+        heads = ["Study", "Year", *(["Outcome"] if several else []), *tool.items, "Overall", "Note"]
+        sheet = sheet_of(tool.name, heads, (1, len(heads)))
+        for paper, outcome, j in found:
+            if j.tool == tool.id:
+                sheet.append([_cell(paper["title"]), paper["year"], *([_cell(outcome)] if several else []), *(a.capitalize() for a in j.answers), j.overall.capitalize(), _cell(j.note)])
+    if answered := [f for f in found if f[2].signals]:
+        questions = [q for q in rob2.QUESTIONS if any(q in j.signals for *_, j in answered)]
+        sheet = sheet_of("RoB 2 questions", ["Study", "Year", "Outcome", "Effect that is judged", *(" ".join(rob2.QUESTIONS[q]) for q in questions)], (1,))
+        for paper, outcome, j in answered:
+            sheet.append([_cell(paper["title"]), paper["year"], _cell(outcome), rob2.EFFECTS[j.effect], *(rob2.ANSWERS.get(j.signals.get(q, "")) for q in questions)])
+    if any(state.pair for state in states.values()):
+        names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
+        sheet = sheet_of("Both assessors", ["Study", "Year", "Outcome", "Assessor", "Tool", "Overall", "Parts", "Note"], (1, 7, 8))
+        for (subject, outcome), state in sorted(states.items(), key=lambda s: place[s[0][0]]):
+            for who, j in state.pair.items():
+                tool = TOOLS[j.tool]
+                sheet.append([
+                    _cell(titles[subject]["title"]), titles[subject]["year"], _cell(outcome or "All outcomes"), _cell(names.get(who, "A reviewer")), tool.name, j.overall.capitalize(),
+                    "; ".join(f"{item}: {a}" for item, a in zip(tool.items, j.answers)), _cell(j.note),
+                ])
     out = io.BytesIO()
     book.save(out)
     return export._file(out.getvalue(), analysis._XLSX, "risk-of-bias.xlsx")
@@ -153,7 +184,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
     from meta_engine.web import citations
 
     pid = request.path_params["pid"]
-    parts = path.partition("?")[0].split("/")
+    parts, query = path.partition("?")[0].split("/"), path.partition("?")[2]
 
     def ask(handler: Any, query: bytes = b"", **params: str) -> bytes:
         return bytes(handler(db, Request({"type": "http", "path_params": {"pid": pid, **params}, "query_string": query, "headers": []}), None).body)
@@ -161,7 +192,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
     if parts[0] == "analysis":
         return ask(analysis.get_result_file, aid=parts[1], name=parts[2])
     if parts[0] == "risk-of-bias":
-        return ask(appraisal.get_rob_figure, tool=parts[1].removesuffix(".svg"))
+        return ask(appraisal.get_rob_figure, query.encode(), tool=parts[1].removesuffix(".svg"))
     if parts[0] == "citations":
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({

@@ -13,7 +13,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import Reviewer, ReviewerRole, ScreeningEvent, ScreeningEventSource, ScreeningStage, ScreeningVerdict
 from meta_engine.pipeline.fulltext import list_fulltext_items
 from meta_engine.pipeline.screener import _status_for_verdict, derive_screening_state
-from meta_engine.web import analysis, autopilot, export
+from meta_engine.web import analysis, appraisal, autopilot, export
 from meta_engine.web.common import NotFound, require_project
 
 KIND = "double_screening"
@@ -85,7 +85,25 @@ def stages(db: Database, pid: str) -> list[dict[str, Any]]:
             "stage": stage.value, "name": name, "total": len(there), "done": [len(decided_by(db, pid, stage, r) & there) for r in who], "both": a.n, "same": a.same,
             "kappa": a.kappa, "low": a.low, "high": a.high,
         })
+    if setting_bias(db, pid):
+        rows.append(_bias(db, pid, who))
     return rows
+
+
+def setting_bias(db: Database, pid: str) -> bool:
+    return bool((db.double_screening(pid) or {}).get("bias"))
+
+
+def _bias(db: Database, pid: str, who: list[str]) -> dict[str, Any]:
+    """Agreement on the overall judgement. Two judgements with different tools cannot be compared."""
+    subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
+    states = {k: v for k, v in appraisal.bias_states(db, pid).items() if k[0] in subjects}
+    pairs = [s.pair for s in states.values() if set(s.pair) == set(who) and len({j.tool for j in s.pair.values()}) == 1]
+    a = cohen_kappa([(p[who[0]].overall, p[who[1]].overall) for p in pairs])
+    return {
+        "stage": "bias", "name": "Risk of bias, overall judgement", "total": len(subjects), "done": [len({k[0] for k, s in states.items() if r in s.judged_by}) for r in who],
+        "both": a.n, "same": a.same, "kappa": a.kappa, "low": a.low, "high": a.high,
+    }
 
 
 def get(db: Database, request: Request, body: Any) -> Any:
@@ -94,7 +112,7 @@ def get(db: Database, request: Request, body: Any) -> Any:
     setting = db.double_screening(pid)
     names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
     decided = {e.study_id for e in db.list_screening_events(pid) if e.source_type != ScreeningEventSource.AI_PROPOSAL}
-    return {"reviewers": [{"id": r, "name": names.get(r, "A reviewer")} for r in setting["reviewers"]] if setting else None, "stages": stages(db, pid) if setting else [], "decided": len(decided)}
+    return {"reviewers": [{"id": r, "name": names.get(r, "A reviewer")} for r in setting["reviewers"]] if setting else None, "bias": bool(setting and setting["bias"]), "stages": stages(db, pid) if setting else [], "decided": len(decided)}
 
 
 def _reviewer(db: Database, pid: str, name: str) -> str:
@@ -122,7 +140,7 @@ def change(db: Database, request: Request, body: Any) -> Any:
             who = [_reviewer(db, pid, str(n)) for n in names]
             if who[0] == who[1]:
                 raise ValueError("Two different people have to screen. Enter two names.")
-            db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="on", payload={"reviewers": who})
+            db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="on", payload={"reviewers": who, "bias": body.get("bias") is True})
     elif now:
         with db.transaction():
             db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="off", payload={})
@@ -168,7 +186,7 @@ def get_table(db: Database, request: Request, body: Any) -> Response:
         if s["both"]:
             about.append([s["name"], s["both"], s["same"], round(100 * s["same"] / s["both"], 1), *(round(s[k], 3) if s[k] is not None else "Not defined" for k in ("kappa", "low", "high"))])
     about.append([])
-    about.append(["Include, exclude and unsure count as three different answers. Only decisions made before either reviewer could see the other's are counted. Kappa is not weighted. It is not defined when both always gave the same single answer."])
+    about.append(["For screening, include, exclude and unsure count as three different answers. Only decisions made before either reviewer could see the other's are counted. Kappa is not weighted. It is not defined when both always gave the same single answer, and has no interval when there is too little to estimate one."])
     for stage, name in _STAGES.items():
         pairs = _pairs(db, pid, stage)
         if not pairs:

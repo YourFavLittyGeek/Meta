@@ -176,7 +176,7 @@ def build_study_inputs(
         raise ValueError(f"Choose an extraction field for: {', '.join(missing_roles)}.")
 
     reports = db.map_study_reports(project_id)
-    judged = list_risk_of_bias(db, project_id)
+    judged = list_risk_of_bias(db, project_id, outcome)
     sources: list[tuple[str, CanonicalStudy | Report, Report | None]] = [
         (s.study_id, s, reports.get(s.study_id)) for s in db.list_canonical_studies(project_id, StudyStatus.INCLUDED)
     ]

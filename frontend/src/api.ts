@@ -178,6 +178,8 @@ export interface Double {
   reviewers: { id: string; name: string }[] | null
   stages: { stage: string; name: string; total: number; done: [number, number]; both: number; same: number; kappa: number | null; low: number | null; high: number | null }[]
   decided: number
+  /** They also judge the risk of bias independently */
+  bias: boolean
 }
 
 export interface BackupFile {
@@ -332,22 +334,39 @@ export interface SummaryRow {
   reasons: string[]
 }
 
+export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
+
 export interface RobPaper {
   id: string
   title: string
   year: number | null
   report: string | null
-  judgement: { tool: string; answers: string[]; overall: string; note: string } | null
+  judgement: Judgement | null
+  /** The one for all outcomes. It counts for this outcome as long as there is none of its own */
+  general: Judgement | null
+  /** With two assessors: this one has judged, and it waits for the other */
+  mine: boolean
+  disagreement: boolean
+  opinions: (Judgement & { reviewer: string })[]
 }
 
 export interface RobData {
   tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  questions: Record<string, { number: string; text: string; answers: string[] }>
+  answers: Record<string, string>
+  effects: Record<string, string>
+  guidance: string
   default_tool: string
   /** Why none of the tools fits this kind of review. Empty when one does */
   missing_tool: string
+  outcomes: string[]
+  double: boolean
   figures: string[]
   papers: RobPaper[]
 }
+
+/** What the rules of a tool lead to. The lists hold one entry for each part, and only RoB 2 has them */
+export interface RobRules { overall: string | null; signals?: Record<string, string>; asked?: string[][]; domains?: (string | null)[] }
 
 export interface AssistantAction {
   type: string
@@ -638,16 +657,16 @@ export const api = {
   stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
-  rob: (pid: string) => request<RobData>(`${project(pid)}/risk-of-bias`),
+  rob: (pid: string, outcome: string, reviewer: string) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}`),
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
-  suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
-  robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
+  suggestRob: (pid: string, body: object) => post<RobRules>(`${project(pid)}/risk-of-bias/suggest`, body),
+  robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
   finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   double: (pid: string) => request<Double>(`${project(pid)}/double`),
-  changeDouble: (pid: string, on: boolean, names: string[]) => post<Double>(`${project(pid)}/double`, { on, names }),
+  changeDouble: (pid: string, on: boolean, names: string[], bias: boolean) => post<Double>(`${project(pid)}/double`, { on, names, bias }),
   backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),

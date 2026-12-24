@@ -12,7 +12,7 @@ class Agreement:
     n: int
     same: int
     kappa: float | None  # None when both only ever used one and the same answer: there is nothing to agree on beyond chance
-    low: float | None
+    low: float | None  # None as well when the interval cannot be estimated
     high: float | None
 
     @property
@@ -37,5 +37,7 @@ def cohen_kappa(pairs: Sequence[tuple[str, str]]) -> Agreement:
     a = sum(share[k, k] * (1 - (first[k] + second[k]) * (1 - kappa)) ** 2 for k in kinds)
     b = (1 - kappa) ** 2 * sum(share[i, j] * (second[i] + first[j]) ** 2 for i in kinds for j in kinds if i != j)
     c = (kappa - chance * (1 - kappa)) ** 2
-    error = math.sqrt(max(a + b - c, 0.0)) / ((1 - chance) * math.sqrt(n))
+    if a + b - c < 1e-12:  # too few or too uniform answers: an interval without any width would only look exact
+        return Agreement(n, same, kappa, None, None)
+    error = math.sqrt(a + b - c) / ((1 - chance) * math.sqrt(n))
     return Agreement(n, same, kappa, max(-1.0, kappa - 1.959963984540054 * error), min(1.0, kappa + 1.959963984540054 * error))

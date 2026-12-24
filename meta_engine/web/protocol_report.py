@@ -164,7 +164,10 @@ def _lines(db: Database, pid: str) -> list[Line]:
         out.append(("Normal", f"Tool: {blank} {missing_tool}"))
     else:
         out.append(("Normal", f"Tool: {tool.name} ({tool.use.lower()}). Parts: {'; '.join(tool.items).lower()}."))
-    out.append(("Normal", f"Whether two reviewers assess independently, and how the result is used: {blank}"))
+    if (double := db.double_screening(pid)) and double["bias"]:
+        out.append(("Normal", f"Two reviewers judge independently. The software hides each judgement until both are in. Disagreements are settled by {blank}. How the result is used: {blank}"))
+    else:
+        out.append(("Normal", f"Whether two reviewers assess independently, and how the result is used: {blank}"))
     out.append(("Heading2", "15. Data synthesis"))
     pooled = not stop and about["pools"]
     if stop:

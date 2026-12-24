@@ -380,6 +380,13 @@ a.button { text-decoration: none; }
 .questions .choices > span { flex: 1 1 230px; }
 .questions .choices .row { gap: 4px; }
 .questions .choices button { min-height: 26px; padding: 0 9px; }
+.questions li > div { display: grid; gap: 7px; min-width: 0; }
+.signals { font-size: 13px; }
+.signals label { display: grid; grid-template-columns: minmax(0, 1fr) 160px; align-items: center; gap: 5px 14px; padding: 7px 0 0; color: inherit; font-weight: 400; }
+.compare { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compare th, .compare td { padding: 6px 9px 6px 0; text-align: left; vertical-align: top; font-weight: 400; border-top: 1px solid var(--line); }
+.compare thead th { border: 0; color: var(--soft); }
+.compare tr[data-differs] td { font-weight: 600; }
 .choices { display: grid; gap: 5px; }
 .choices button { min-height: 30px; padding: 0 10px; font-size: 13px; }
 .setup form { display: grid; }
