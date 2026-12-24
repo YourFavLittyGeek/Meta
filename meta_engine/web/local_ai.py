@@ -45,6 +45,9 @@ MODELS = [
     {"id": "gemma4:26b-a4b-it-qat", "name": "Gemma 4 from Google, large", "bytes": 15_630_000_000, "memory": 32},
     {"id": "gemma4:31b-it-qat", "name": "Gemma 4 from Google, largest, slower", "bytes": 18_850_000_000, "memory": 36},
     {"id": "qwen3.8:27b", "name": "Qwen 3.8, large, slower", "bytes": 17_740_000_000, "memory": 36},
+    # Both use a small part of themselves for each word, so they write fast for their size
+    {"id": "inkling-2-mini:26b-a5b", "name": "Inkling 2 Mini from Thinking Machines, large", "bytes": 19_020_000_000, "memory": 36},
+    {"id": "qwen3.6:35b-a3b", "name": "Qwen 3.6, large, fast", "bytes": 22_620_000_000, "memory": 36},
     {"id": "qwen4:35b-a3b", "name": "Qwen 4, very large", "bytes": 36_980_000_000, "memory": 64},
     {
         "id": "medgemma2:26b", "name": "MedGemma 2 from Google, trained on medical text", "bytes": 18_740_000_000, "memory": 36,

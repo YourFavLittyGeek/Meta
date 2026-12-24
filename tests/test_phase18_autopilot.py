@@ -307,6 +307,8 @@ def test_a_busy_site_is_tried_again(monkeypatch) -> None:
             return httpx.Response(200, json={})
         if "openalex" in str(request.url):
             return httpx.Response(200, json={"locations": [{"is_oa": True, "pdf_url": "https://x.org/a.pdf"}]})
+        if request.url.host != "x.org":
+            return httpx.Response(404)
         asked.append(1)
         return httpx.Response(503) if len(asked) == 1 else httpx.Response(200, content=b"%PDF-1.4 text")
 

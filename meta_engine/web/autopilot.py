@@ -314,23 +314,24 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W\d_]{4,}", text.lower()))
 
 
-def _is_this_paper(title: str, doc: ParsedDocument) -> bool:
-    """Guards against a wrong link: most words of the title must be on the first pages. Scans cannot be checked."""
+def _is_this_paper(title: str, doc: ParsedDocument, unreadable: bool = True) -> bool:
+    """Guards against a wrong link: most words of the title must be on the first pages. Scans cannot be checked, so `unreadable` decides."""
     wanted = _words(title)
     text = " ".join(doc.page_text(n) or "" for n in range(1, min(doc.total_pages, 3) + 1)).lower()
     if not wanted or len(text) < 200:
-        return True
+        return unreadable
     squeezed = re.sub(r"[\W\d_]+", "", text)  # words broken at a line end still count
     return sum(w in squeezed for w in wanted) >= 0.6 * len(wanted)
 
 
-def _usable(title: str, content: bytes) -> bool:
-    """Checked before it is stored, so a wrong or damaged file never becomes part of the project."""
+def _usable(title: str, content: bytes, unreadable: bool = True) -> bool:
+    """Checked before it is stored, so a wrong or damaged file never becomes part of the project. With `unreadable` off, a scan is refused too."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "paper.pdf"
         path.write_bytes(content)
         try:
-            return _is_this_paper(title, parse_pdf(path))
+            doc = parse_pdf(path)
+            return _is_this_paper(title, doc) if unreadable else _is_this_paper(title, doc, False)
         except (ValueError, PDFProcessingError):
             return False
 

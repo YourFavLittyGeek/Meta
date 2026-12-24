@@ -9,15 +9,67 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from rapidfuzz import fuzz
+
+_WORK = r"(?:(?:systematic|scoping|literature|umbrella|rapid)\s+)?(?:reviews?(?:\s+(?:and|with|&)\s+(?:a\s+)?meta-?\s?a?nalys[ei]s)?|meta-?\s?a?nalys[ei]s|studies|study|thesis|paper|research)"
+_KIND_OF_PLAN = r"(?:(?:full|complete|detailed|short|good|pico[ts]?|peco|cocopop|prospero|prisma|research|study|review|search)\s+)*(?:protocol|plan|pico[ts]?|peco|cocopop|question|outline|proposal|search strategy|strategy)"
+_MAKE = r"do|make|run|start|write|conduct|perform|build|create|work on|begin|formulate|develop|design|draft|prepare|generate|give me|show me|plan|set up|suggest|propose|construct|find|define"
 _LEAD_IN = re.compile(
-    r"^\s*(?:(?:please|hi|hello)[\s,]+)*"
-    r"(?:(?:i|we)(?:'d| would)? (?:want|like|need|plan|am going|are going) to |(?:can|could) you |help me (?:to )?|let'?s )?"
-    r"(?:(?:do|make|run|start|write|conduct|perform|build|create|work on|begin)\s+)?"
+    r"^\s*(?:(?:please|hi|hello|hey|pls|plz)[\s,]+)*"
+    r"(?:(?:i|we)(?:'d| would)? (?:want|like|need|plan|am going|are going) (?:you )?(?:to )?|(?:can|could|would|will) you (?:please )?|help me (?:to )?|let'?s )?"
+    rf"(?:(?:{_MAKE})\s+)?(?:me\s+)?"
     r"(?:(?:a|an|the|my|new)\s+)*"
-    r"(?:(?:systematic|scoping|literature)\s+)?(?:review(?:\s+and\s+meta-?\s?analysis)?|meta-?\s?analysis)?"
-    r"(?:\s+from scratch)?(?:\s+(?:of|on|about|for|into|to (?:find|see|assess|estimate)))?\s*",
+    rf"(?:{_KIND_OF_PLAN}(?:\s+(?:for|of|about|on|regarding))?\s+)?(?:(?:a|an|the|my|new)\s+)*"
+    rf"(?:{_WORK}(?=\s|$))?"
+    r"(?:\s+from scratch)?(?:\s*(?:\b(?:of|on|about|for|into|regarding|to (?:find|see|assess|estimate))\b))?\s*",
     re.I,
 )
+_WANTS_PLAN = re.compile(rf"\b(?:{_MAKE}|need|want|like)\b[^.?!\n]{{0,40}}\b(?:protocol|plan|pico[ts]?|peco|cocopop|proposal|outline|search strategy)\b", re.I)
+# Words that decide what is asked, so a slip of the finger in them may not change the answer
+_KNOWN_WORDS = (
+    "prevalence", "incidence", "proportion", "frequency", "metaanalysis", "meta-analysis", "systematic", "protocol", "formulate", "sensitivity", "specificity", "accuracy", "diagnostic",
+    "randomised", "randomized", "effectiveness", "efficacy", "treatment", "compared", "patients", "association", "mortality", "children", "adults",
+)
+# Right as they are, and close to a word above
+_NEIGHBOURS = (
+    "diagnosis", "diagnosed", "sensitive", "associated", "associate", "compare", "comparing", "comparison", "randomly", "treating", "treated", "accurate", "frequent", "frequently", "incident",
+    "incidental", "effective", "efficient", "efficiency", "prevalent", "prevention", "preventive", "preventing", "systemic", "specific", "proportional", "metabolic", "metabolism", "metastasis", "metastatic",
+    "childhood", "adulthood", "protein", "formula", "formulation", "metanalysis", "metaanalyses", "meta-analyses", "effector", "accuracies", "incidences",
+)
+_SHORT_SLIPS = {"jn": "in", "ib": "in", "teh": "the", "fo": "of", "wiht": "with", "wtih": "with", "abotu": "about", "abuot": "about", "amoung": "among", "vrs": "versus"}
+_EMPTY_WORDS = set(
+    """a an and any are about anything be can could do does for from give good have hello help hey hi how i in is it know like let lets make me meta analysis metaanalysis morning my need new of on ok okay or our paper
+    please plan pico project protocol question research review reviews scoping search something start study studies systematic tell test testing thank thanks that the there this to topic us want we what which who why will with work would write you your""".split()
+)
+
+
+def tidy(text: str) -> str:
+    """The message with slips of the finger mended in the words that matter: "prevelancd of ad jn caa". Names and abbreviations stay."""
+
+    def mend(m: re.Match[str]) -> str:
+        word = m[0]
+        low = word.lower()
+        if low in _SHORT_SLIPS and word != word.upper():
+            return _SHORT_SLIPS[low]
+        if len(word) < 7 or low.rstrip("s") in _KNOWN_WORDS or low in _KNOWN_WORDS:
+            return word
+        best = max((*_KNOWN_WORDS, *_NEIGHBOURS), key=lambda k: fuzz.ratio(low, k))
+        near = best in _KNOWN_WORDS and abs(len(low) - len(best)) <= 2 and fuzz.ratio(low, best) >= (70 if low[:4] == best[:4] else 80 if low[0] == best[0] else 101)
+        return (best.capitalize() if word[0].isupper() else best) if near else word
+
+    return re.sub(r"[A-Za-z][A-Za-z-]*", mend, text)
+
+
+def wants_plan(text: str) -> bool:
+    """The person asks for the protocol itself, so it comes at once instead of questions."""
+    return bool(_WANTS_PLAN.search(tidy(text)))
+
+
+def content_words(text: str) -> list[str]:
+    """The words of a message that can be a topic. None for a greeting or "help me start a review"."""
+    return [w for w in re.findall(r"[A-Za-z][\w-]*", text) if w.lower() not in _EMPTY_WORDS]
+
+
 _ANALYSIS = re.compile(
     r"\b(?:forest plot|already have|have the (?:data|numbers|results)|my (?:own )?(?:data|numbers|spreadsheet|table)|analy[sz]e (?:my|the|these|this|numbers|data)|pool (?:my|the|these|this|numbers))\b",
     re.I,
@@ -65,7 +117,7 @@ def _cocopop(text: str) -> dict[str, str]:
 
 def suggest_setup(text: str) -> dict[str, object]:
     """Suggest the kind of work, a title and the question for a typed request."""
-    text = re.sub(r"\s+", " ", text).strip()
+    text = tidy(re.sub(r"\s+", " ", text).strip())
     kind = "analysis" if _ANALYSIS.search(text) else "extraction" if _EXTRACTION.search(text) else "review"
     topic = _clean(text if kind != "review" else _LEAD_IN.sub("", text, count=1)) or _clean(text)
     single = bool(_SINGLE.search(topic))
@@ -100,6 +152,7 @@ def find_framework(text: str, guess: str) -> str:
 
     `guess` is the AI's choice, used where the words do not settle it.
     """
+    text = tidy(text)
     for name, pattern in _TYPES:
         if re.search(pattern, text, re.I):
             return name

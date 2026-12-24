@@ -64,7 +64,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, setup, starmap, today,
+    analysis, appraisal, assistant, autopilot, citations, conversations, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, projects, references, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -189,10 +189,6 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
             waits_for = stage["name"]
     stages[-1]["done"] = not stages[-1]["locked"] and not no_search
     return [{k: v for k, v in s.items() if k != "started"} for s in stages]
-
-
-def get_projects(db: Database, request: Request, body: Any) -> Any:
-    return [{"id": p.project_id, "title": p.title, "question": p.research_question} for p in db.list_projects() if not planner.is_removed(db, p.project_id)]
 
 
 def get_project(db: Database, request: Request, body: Any) -> Any:
@@ -571,7 +567,7 @@ def create_app(db_path: str | Path) -> Starlette:
 
     return Starlette(
         routes=[
-            route("/api/projects", get_projects),
+            route("/api/projects", projects.get_projects),
             route("/api/projects", setup.create_project, "POST"),
             route("/api/suggest", setup.suggest, "POST"),
             route("/api/settings", preferences.get_preferences),
@@ -587,6 +583,16 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/references", libraries.get_references),
             route("/api/references/paper", libraries.get_paper),
             route("/api/references/paper", libraries.save_paper, "POST"),
+            route("/api/references/add", references.add, "POST"),
+            route("/api/references/edit", references.edit, "POST"),
+            route("/api/references/duplicates", references.duplicates),
+            route("/api/references/merge", references.merge, "POST"),
+            route("/api/references/searches", references.change_searches, "POST"),
+            route("/api/references/own-pdf", references.add_own_pdf, "POST", "application/pdf"),
+            route("/api/references/own-pdf/{key}", references.get_own_pdf),
+            route("/api/references/find-pdf", references.find_pdf, "POST"),
+            route("/api/references/take-download", references.take_download, "POST"),
+            route("/api/references/pdfs", references.get_pdfs),
             route("/api/references/cite", libraries.cite, "POST"),
             route("/api/references/export/{format}", libraries.get_file),
             route("/api/libraries", libraries.change_library, "POST"),
@@ -594,6 +600,11 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/libraries/import", libraries.import_file, "POST", "application/octet-stream"),
             route("/api/references/pdf", starmap.add_pdf, "POST", "application/pdf"),
             route(p, get_project),
+            route(p + "/state", projects.change, "POST"),
+            route("/api/conversations", conversations.get_all),
+            route(p + "/conversations", conversations.get_list),
+            route(p + "/conversations/{cid}", conversations.get_one),
+            route(p + "/conversations/{cid}", conversations.note, "POST"),
             route(p + "/chat", planner.get),
             route(p + "/chat", planner.send, "POST"),
             route(p + "/chat/confirm", planner.confirm, "POST"),

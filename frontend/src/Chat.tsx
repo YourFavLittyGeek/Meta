@@ -177,7 +177,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             {!closed && !working && ai.ready && <div className="starters left">{['Suggest more search words', 'Only the last 10 years', `Why ${framework(chat.plan.framework).name}?`].map((s) => <button key={s} disabled={busy || locked} onClick={() => void send({ text: s })}>{s}</button>)}</div>}
           </div></div>
         )}
-        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} local={ai.local} /></div>}
+        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} /></div>}
         {chat.stuck && (
           <div className="ai"><Icon /><div>
             <p className={chat.error ? 'error' : ''} role={chat.error ? 'alert' : undefined}>{chat.error || 'DALIL was closed before the answer came.'}</p>

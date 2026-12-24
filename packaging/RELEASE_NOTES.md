@@ -8,6 +8,19 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **More fits on the screen.** Smaller text, buttons and panels on every page, and no more dotted glow.
+- **A rebuilt PDF viewer.** Selecting several lines, scrolling and zoom work as you expect, and you can search inside the PDF.
+- **My papers is a real reference manager.** Libraries inside libraries, a compact list you can sort, columns you choose, saved searches, duplicates and a trash. Add a paper by DOI or PubMed number, edit its details, and cite in more styles.
+- **Find full text.** DALIL looks for legal copies in PubMed Central, OpenAlex, Semantic Scholar, Crossref and preprint servers. Unpaywall needs your email address, and CORE, Elsevier and Wiley need a key: add them in Plugins. The last four have not been tried with a real key or address yet. With the link of your university library, other papers open in your browser through its login, and DALIL takes the PDF from your Downloads folder.
+- **A menu for each project.** Point at a project in the sidebar and press the three dots to rename it, archive it or move it to the trash. You can restore it, or delete it forever.
+- **Conversations are kept.** Find and reopen what you asked the AI. Questions asked in the side panel before this version were not saved.
+- **A short request is enough for a protocol.** If the answer of the AI cannot be read, DALIL writes the protocol with plain rules and tells you.
+- **Fewer papers left as unsure.** If one part of your question is unclear in the abstract and the rest matches, DALIL suggests to include the paper and check that part in the full text. Two or more unclear parts stay unsure.
+- **Two more AI models:** Inkling 2 Mini and Qwen 3.6 35B. DALIL suggests 36 GB of memory for them. They have not been tried with DALIL yet.
+- **A calmer waiting line** with a film or series quote and the seconds.
+
+**New in 1.9**
+
 - **A new look on every page.** A quieter dark design, a new start screen, and cards with clear counts and coloured dots. The light theme is still there, and the theme can follow your computer.
 - **Retracted papers get a red mark.** Press the button on the Final check page and DALIL asks OpenAlex and PubMed. Only DOIs and PubMed numbers are sent. It only warns, and it cannot know about a retraction that neither of them has recorded.
 - **Final check.** One page lists what a strict reader would ask before you publish: few studies, one study that decides the result, numbers without a quote, missing decisions. It uses fixed rules, not AI.

@@ -71,6 +71,21 @@ class Settings(BaseSettings):
 
     europepmc_enabled: bool = Field(default=True)  # needs no key
 
+    # --- Full text, beside PubMed Central and OpenAlex ---
+    unpaywall_enabled: bool = Field(default=True)  # works once there is an email, which the service asks for
+    unpaywall_email: str | None = Field(default=None)
+    semanticscholar_enabled: bool = Field(default=True)
+    semanticscholar_api_key: str | None = Field(default=None)
+    core_enabled: bool = Field(default=True)  # works once there is a free key
+    core_api_key: str | None = Field(default=None)
+    crossref_enabled: bool = Field(default=True)
+    preprints_enabled: bool = Field(default=True)
+    elsevier_enabled: bool = Field(default=True)  # both work once there is a key
+    elsevier_api_key: str | None = Field(default=None)
+    wiley_enabled: bool = Field(default=True)
+    wiley_api_key: str | None = Field(default=None)
+    library_link: str | None = Field(default=None)  # the user's university, with {doi} in it
+
     # --- Gated Institutional API Connectors (OFF by default) ---
     # Both *_enabled=True AND a non-empty *_api_key are required at runtime.
     scopus_enabled: bool = Field(default=False)

@@ -312,6 +312,33 @@ class Database:
         self.conn.execute("UPDATE projects SET title = ? WHERE project_id = ?", (title, project_id))
         self._maybe_commit()
 
+    def delete_project(self, project_id: str) -> None:
+        """Remove a project and everything that belongs to it, for good.
+
+        History cannot be deleted by accident: the database refuses it. Only here is that guard lifted, inside one transaction
+        that puts the same guard back. If anything fails, all of it is as before.
+        """
+        if self._tx_depth:
+            raise RuntimeError("A project is deleted by itself, not inside other changes.")
+        self.conn.commit()
+        self.conn.execute("PRAGMA foreign_keys = OFF")  # the rows go table by table, and the check below finds anything left behind
+        try:
+            with self.transaction():
+                guards = self.conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND sql LIKE '%BEFORE DELETE%'").fetchall()
+                for g in guards:
+                    self.conn.execute(f'DROP TRIGGER "{g["name"]}"')
+                before = {tuple(r) for r in self.conn.execute("PRAGMA foreign_key_check")}
+                self.conn.execute("DELETE FROM extracted_values WHERE field_id IN (SELECT field_id FROM extraction_fields WHERE project_id = ?)", (project_id,))
+                for table in self.list_tables():
+                    if any(c["name"] == "project_id" for c in self.conn.execute(f'PRAGMA table_info("{table}")')):
+                        self.conn.execute(f'DELETE FROM "{table}" WHERE project_id = ?', (project_id,))
+                if {tuple(r) for r in self.conn.execute("PRAGMA foreign_key_check")} - before:
+                    raise RuntimeError("Something still belongs to this project, so nothing was deleted.")
+                for g in guards:
+                    self.conn.execute(g["sql"])
+        finally:
+            self.conn.execute("PRAGMA foreign_keys = ON")
+
     def list_projects(self) -> list[Project]:
         rows = self.conn.execute(
             "SELECT * FROM projects ORDER BY created_at DESC"
