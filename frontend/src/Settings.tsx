@@ -7,7 +7,7 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 export function Settings() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
-  const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
+  const load = useCallback(() => api.preferences().then((p) => { setData(p); dispatchEvent(new Event('ai-changed')) }, (e) => setError(message(e))), [])
   useEffect(() => {
     document.title = 'Settings · DALIL'
     void load()

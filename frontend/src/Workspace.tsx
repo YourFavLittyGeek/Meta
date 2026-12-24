@@ -64,7 +64,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   }, [pid])
   useEffect(() => void reload(), [reload])
   useEffect(() => {
-    if (project) document.title = `${project.title} · DALIL`
+    if (!project) return
+    document.title = `${project.title} · DALIL`
+    dispatchEvent(new CustomEvent('project-shown', { detail: project })) // the sidebar shows its stages
   }, [project])
 
   const known = VIEWS.find((v) => v === view)

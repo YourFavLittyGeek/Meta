@@ -37,7 +37,7 @@ input[type='checkbox'] { width: 18px; min-height: 18px; flex: none; accent-color
 .page { max-width: 720px; margin: 0 auto; padding: 48px 24px; display: grid; gap: 20px; }
 
 .shell { --room: 100dvh; background: var(--frame); min-height: 100dvh; display: grid; grid-template-columns: auto minmax(0, 1fr); }
-.side { width: 244px; height: 100dvh; position: sticky; top: 0; z-index: 5; background: var(--frame); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+.side { width: 260px; height: 100dvh; position: sticky; top: 0; z-index: 5; background: var(--frame); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
 .side :is(a, button) { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; text-decoration: none; font-size: 15px; }
 .side :is(a, button):hover, .side a[aria-current] { background: var(--tint); }
 .side svg { flex: none; }
@@ -52,19 +52,60 @@ input[type='checkbox'] { width: 18px; min-height: 18px; flex: none; accent-color
 .side .brand:hover { background: none; }
 .side[data-small] .side-top { flex-direction: column-reverse; }
 /* A light of small dots behind the icon that is pointed at */
-.side > a:not(.brand) { position: relative; overflow: hidden; }
-.side > a:not(.brand)::before {
+.side > a:not(.brand, .ai) { position: relative; overflow: hidden; }
+.side > a:not(.brand, .ai)::before {
   content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity .2s; pointer-events: none;
   background: radial-gradient(circle, var(--amber) 1px, transparent 1.3px) 0 0 / 5px 5px;
   mask-image: radial-gradient(38px circle at 19px 50%, #000, transparent);
 }
-.side > a:not(.brand):hover::before { opacity: .75; }
-.side > a:not(.brand)[aria-current]::before { opacity: .4; }
+.side > a:not(.brand, .ai):hover::before { opacity: .75; }
+.side > a:not(.brand, .ai)[aria-current]::before { opacity: .4; }
 .side > a > * { position: relative; }
 .side-list a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side[data-small] { width: 57px; }
 .side[data-small] :is(a, button) { justify-content: center; padding: 0; }
 .side[data-small] :is(.side-list > *, a > span, button > span) { display: none; }
+/* A quiet edge around what starts something, numbers on the right, and the stages as branches under the open project */
+.side small { margin-left: auto; padding-left: 8px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.side > a.new { border: 1px solid var(--edge); background: var(--panel); font-weight: 500; margin-bottom: 8px; min-height: 38px; }
+.side-list h2 { padding: 16px 0 4px; }
+.side .side-list h2 button { min-height: 28px; gap: 4px; font: inherit; }
+.side-list h2 svg { width: 15px; transition: transform .15s; }
+.side-list h2 [aria-expanded='false'] svg { transform: rotate(-90deg); }
+.tile { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-style: normal; font-size: 12px; font-weight: 600; color: #fff; background: var(--tone); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22); }
+.tile[data-tone='0'] { --tone: #a35c12; } .tile[data-tone='1'] { --tone: #2f62c4; } .tile[data-tone='2'] { --tone: #24774a; }
+.tile[data-tone='3'] { --tone: #7450b8; } .tile[data-tone='4'] { --tone: #b0405c; } .tile[data-tone='5'] { --tone: #1f7482; }
+.side .waits { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--amber); }
+.projects > li[data-open] > a { background: none; font-weight: 500; }
+.projects > li[data-open] > a:hover { background: var(--tint); }
+.tree { margin: 0 0 8px 20px; }
+.tree li { position: relative; padding-left: 16px; }
+.tree li::before { content: ''; position: absolute; left: 0; top: 0; width: 11px; height: 16px; border: solid var(--edge); border-width: 0 0 1px 1px; border-bottom-left-radius: 8px; }
+.tree li:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--edge); }
+.side .tree :is(a, .closed) { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 9px; border-radius: 9px; font-size: 14px; }
+.tree .closed { opacity: .5; cursor: not-allowed; color: var(--soft); }
+.tree a[aria-current] { font-weight: 500; }
+.tree svg { width: 16px; }
+.tree [data-state='done'] svg { color: var(--yes-ink); }
+.tree [data-state='now'] svg { color: var(--amber-ink); }
+.side-card { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 6px 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 14px; flex: none; }
+.ring { transform: rotate(-90deg); fill: none; stroke-width: 4; }
+.ring circle { stroke: var(--button); }
+.ring circle + circle { stroke: var(--amber); }
+.side .side-card.ai { min-height: 56px; margin-bottom: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; }
+.side .side-card.ai:hover { background: var(--tint); }
+.side-card .tile { width: 30px; height: 30px; border-radius: 9px; }
+.side-card.ai > span { min-width: 0; display: grid; line-height: 1.35; }
+.side-card :is(b, em) { font-style: normal; font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-card em { font-weight: 400; font-size: 13px; color: var(--soft); }
+[data-theme='light'] .side a[aria-current]:not(.brand) { background: var(--panel); }
+[data-theme='light'] .side .projects > li[data-open] > a:not(:hover) { background: none; }
+@media (max-height: 760px) { .side-card:not(.ai) { display: none; } }
+.side[data-small] small, .side[data-small] .waits { display: none; }
+/* As icons, only the open project keeps its place */
+.side[data-small] .side-list > ul { display: block; padding-top: 10px; }
+.side[data-small] .projects > li:not([data-open]) { display: none; }
+.side[data-small] > a.new { min-height: 36px; }
 /* Every page lies in a rounded frame beside the sidebar and scrolls inside it */
 .stage { min-width: 0; background: var(--ground); display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 761px) {
@@ -347,7 +388,8 @@ a.button { text-decoration: none; }
 /* In a project the PDF needs the room, so an opened sidebar lies over the page */
 @media (min-width: 761px) and (max-width: 1500px) {
   .shell:has(.side[data-over]) { padding-left: 57px; }
-  .side[data-over] { position: fixed; left: 0; box-shadow: 0 0 40px rgb(0 0 0 / .5); }
+  .side[data-over] { position: fixed; left: 0; border-right: 1px solid var(--edge); border-radius: 0 16px 16px 0; box-shadow: 0 0 40px rgb(0 0 0 / .5); }
+  [data-theme='light'] .side[data-over] { box-shadow: 0 0 40px rgb(0 28 80 / .18); }
 }
 .settings { gap: 36px; }
 .settings section { display: grid; gap: 12px; }
