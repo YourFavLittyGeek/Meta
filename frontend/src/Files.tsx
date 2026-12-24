@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, type ProjectFile } from './api'
 import { drawPng, saveFrom, SavePicture } from './Picture'
+import { filesOpen } from './Journey'
 import type { ViewProps } from './Workspace'
 
 /** Every picture and table DALIL made for this project. */
@@ -34,6 +35,7 @@ export function Files({ project, panel, revision }: ViewProps) {
             <h2>Pictures and Excel files</h2>
             {!!files?.length && <button className="primary" disabled={drawn !== null} onClick={() => void all()}>{drawn === null ? 'Save everything as a ZIP' : pictures.length ? `Drawing picture ${drawn} of ${pictures.length}…` : 'Collecting…'}</button>}
           </div>
+          {!filesOpen(project) && <p className="muted">Your analysis is not finished, so these files can still change.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {files?.length === 0 && <p>Nothing here yet. The first file appears once your search has found papers, or you added something to extract.</p>}
           {pictures.length > 0 && (

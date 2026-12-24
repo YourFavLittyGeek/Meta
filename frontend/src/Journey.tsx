@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Project } from './api'
+import { Save } from './icons'
 import { Check } from './Panel'
 
 export type Stage = Project['stages'][number]
@@ -23,12 +24,17 @@ export function pageOf(project: Project, stage: Stage, view: string) {
 /** The first stage with work left, so a project opens where you stopped. */
 export const nextStage = (project: Project) => project.stages.find((s) => !s.done && !s.locked && !s.unused)
 
+/** The files come last: once a result is saved, or once the review can go to PRISMA without one. */
+export const filesOpen = (project: Project) => project.stages.some((s) => (s.name === 'Analysis' && s.done) || (s.name === 'PRISMA' && !s.locked && !s.unused))
+const FILES_WAIT = 'Finish Analysis first'
+
 /** The way of the review, on every page of a project. Points become a line once a stage is done. */
 export function Journey({ project, view, item }: { project: Project; view: string; item: string | null }) {
   const [asked, setAsked] = useState('')
   const here = stageOf(project, view, item)?.name
   useEffect(() => setAsked(''), [view, item, project])
-  const why = project.stages.find((s) => s.name === asked)
+  const why = asked === 'Files' ? { name: 'Files', locked: FILES_WAIT, unused: false } : project.stages.find((s) => s.name === asked)
+  const ready = filesOpen(project)
   const now = nextStage(project)
   return (
     <nav className="journey" aria-label="Stages of the review">
@@ -43,6 +49,10 @@ export function Journey({ project, view, item }: { project: Project; view: strin
             </li>
           )
         })}
+        <li data-locked={!ready || undefined} data-here={view === 'files' || undefined}>
+          {ready ? <a href={`#/p/${project.id}/files`} title="Pictures and Excel files" aria-current={view === 'files' ? 'step' : undefined}><span className="dot"><Save /></span><span className="name">Files</span></a>
+            : <button type="button" aria-disabled="true" title={FILES_WAIT} aria-label={`Files, locked. ${FILES_WAIT}`} onClick={() => setAsked(asked === 'Files' ? '' : 'Files')}><span className="dot"><Save /></span><span className="name">Files</span></button>}
+        </li>
       </ol>
       <p className="journey-note" role="status">{why?.locked && <>{why.name}: {why.locked[0].toLowerCase() + why.locked.slice(1)}.{!why.unused && now && <> {now.name} is at {now.info.toLowerCase()}. <a href={pageOf(project, now, view)}>Go there</a></>}</>}</p>
     </nav>
@@ -69,6 +79,7 @@ const DONE_WHEN: Record<string, string> = {
 
 /** What this stage needs, and what opens after it. */
 export function Now({ project, view, item }: { project: Project; view: string; item: string | null }) {
+  if (view === 'files') return <section className="now"><h2>Files</h2><p className="muted">The last step, after the analysis and PRISMA.</p></section>
   const stage = stageOf(project, view, item) ?? nextStage(project)
   if (!stage) return null
   const auto = view === 'auto' || (project.automatic && !!WITH_DALIL[stage.name] && !Object.values(BY_HAND).includes(view))
@@ -88,7 +99,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
           <a href={`#/p/${project.id}/${BY_HAND[stage.name]}`} aria-current={view !== 'auto' || undefined}>By hand</a>
         </div>
       )}
-      {view !== 'files' && <a className="next-link" href={`#/p/${project.id}/files`}>Pictures and Excel files</a>}
+      {['analysis', 'prisma'].includes(view) && filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Last step: save the files</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
     </section>
   )

@@ -39,19 +39,18 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
   return (
     <section className="records" aria-label="Records">
       <input type="search" aria-label="Search records" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
-      <select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)}>
-        <option value="all">All ({records.length})</option>
-        <option value="todo">To decide ({count('todo')})</option>
-        {Object.entries(DECISION).map(([value, name]) =>
-          value === 'conflict' && !count(value) ? null : <option key={value} value={value}>{name} ({count(value)})</option>,
+      <div className="chips" role="group" aria-label="Show">
+        {[['all', 'All'], ['todo', 'To decide'], ...Object.entries(DECISION)].map(([value, name]) =>
+          value === 'conflict' && !count(value) ? null : <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{name} {value === 'all' ? records.length : count(value)}</button>,
         )}
-      </select>
+      </div>
       <ul ref={list}>
         {shown.map((r) => (
           <li key={r.id}>
             <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
+              <i className="bead" data-verdict={r.decision ?? undefined} />
               <span className="record-title">{r.title || 'Untitled'}</span>
-              <span className="muted">{r.decision && <i className="mini" data-verdict={r.decision} />}{[r.year, status(r)].filter(Boolean).join(' · ')}</span>
+              <span className="muted">{[r.authors[0]?.split(',')[0], r.year, status(r)].filter(Boolean).join(' · ')}</span>
             </button>
           </li>
         ))}
