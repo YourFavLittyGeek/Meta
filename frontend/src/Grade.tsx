@@ -75,12 +75,39 @@ function Part({ name, hint, value, options, onChange }: PartProps) {
   )
 }
 
-export function Summary({ pid }: { pid: string }) {
+/** The risk without the intervention. The studies give one; another one needs a source. */
+function Baseline({ pid, row, reviewerId, onSaved }: { pid: string; row: SummaryRow; reviewerId: string; onSaved: (rows: SummaryRow[]) => void }) {
+  const [per, setPer] = useState(row.absolute!.chosen ? String(row.absolute!.per) : '')
+  const [source, setSource] = useState('')
+  const [error, setError] = useState('')
+  const save = (body: object) => {
+    setError('')
+    api.baseline(pid, row.id, { ...body, reviewer_id: reviewerId }).then(onSaved, (e) => setError(message(e)))
+  }
+  return (
+    <details className="convert">
+      <summary>{row.absolute!.words ? 'Use another baseline risk' : 'Give the baseline risk'}</summary>
+      <form onSubmit={(e) => { e.preventDefault(); save({ per, source }) }}>
+        <label>People in 1,000 with this outcome, without the intervention<input inputMode="decimal" autoComplete="off" value={per} onChange={(e) => setPer(e.target.value)} /></label>
+        <label>Where it comes from<input value={source} placeholder="A registry, a large cohort, a guideline" onChange={(e) => setSource(e.target.value)} /></label>
+        {!reviewerId && <p className="muted">Enter your name in the panel first, so the choice is recorded under it.</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row">
+          <button className="primary" disabled={!reviewerId || !per.trim() || !source.trim()}>Save</button>
+          {row.absolute!.chosen && <button type="button" disabled={!reviewerId} onClick={() => save({ per: null })}>Back to the risk in the studies</button>}
+        </div>
+      </form>
+    </details>
+  )
+}
+
+export function Summary({ pid, reviewerId }: { pid: string; reviewerId: string }) {
   const [rows, setRows] = useState<SummaryRow[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     api.summary(pid).then(setRows, (e) => setError(message(e)))
   }, [pid])
+  const risks = rows?.some((r) => r.absolute)
   return (
     <article className="result">
       <h2>Summary of findings</h2>
@@ -89,17 +116,29 @@ export function Summary({ pid }: { pid: string }) {
       {rows && rows.length > 0 && (
         <>
           <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
-            <thead><tr><th>Outcome</th><th>Studies</th><th>People</th><th>Result</th><th>Certainty</th><th>Reasons</th></tr></thead>
+            <thead><tr><th>Outcome</th><th>Studies</th><th>People</th><th>Result</th>{risks && <th>For 1,000 people</th>}<th>Certainty</th><th>Reasons</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td><a href={`#/p/${pid}/analysis/${r.id}`}>{r.outcome}</a>{r.outdated.length > 0 && <p className="warn">Out of date. {r.outdated.join(' ')} Run it again.</p>}</td><td>{r.studies}</td><td>{r.people?.toLocaleString() ?? 'Not recorded'}</td>
-                  <td>{MEASURES[r.measure]} {r.result}</td><td>{r.certainty}</td><td>{r.reasons.map((x) => <p key={x}>{x}</p>)}</td>
+                  <td>{MEASURES[r.measure]} {r.result}</td>
+                  {risks && (
+                    <td>
+                      {!r.absolute ? 'Does not apply' : (
+                        <>
+                          {r.absolute.words && <p>Without the intervention: {r.absolute.words.without}<br />With it: {r.absolute.words.with_it}<br /><b>{r.absolute.words.difference}</b></p>}
+                          <p className="muted">{r.absolute.source}</p>
+                          <Baseline key={`${r.absolute.per} ${r.absolute.chosen}`} pid={pid} row={r} reviewerId={reviewerId} onSaved={setRows} />
+                        </>
+                      )}
+                    </td>
+                  )}
+                  <td>{r.certainty}</td><td>{r.reasons.map((x) => <p key={x}>{x}</p>)}</td>
                 </tr>
               ))}
             </tbody>
           </table></div>
-          <div><a className="button" href={api.summaryFile(pid)} download="summary-of-findings.xlsx">Save as Excel</a></div>
+          <div className="row"><a className="button" href={api.summaryDocument(pid)} download="summary-of-findings.docx">Save as Word</a><a className="button" href={api.summaryFile(pid)} download="summary-of-findings.xlsx">Save as Excel</a></div>
         </>
       )}
     </article>

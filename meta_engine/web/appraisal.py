@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 from typing import Any
 
 from starlette.requests import Request
@@ -25,12 +24,12 @@ from meta_engine.analysis.appraisal import (
     save_risk_of_bias,
     suggest_overall,
 )
-from meta_engine.analysis.engine import is_high_risk, list_analysis_history
+from meta_engine.analysis.engine import is_high_risk
 from meta_engine.analysis.models import Estimator, MetaAnalysisResult, OutcomeType
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import Project
-from meta_engine.web import analysis, dependencies, design
+from meta_engine.web import analysis, design
 from meta_engine.web.common import NotFound, require_project
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -220,50 +219,3 @@ def rate(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Raising the certainty applies to comparisons only.")
     save_grade(db, pid, result.analysis_id, Grade(start=str(body.get("start")), ratings=parsed, reviewer_id=str(body.get("reviewer_id") or "")))
     return grade_view(db, pid, result)
-
-
-def _summary(db: Database, pid: str) -> list[dict[str, Any]]:
-    grades = list_grades(db, pid)
-    rows = []
-    history = [r for r in list_analysis_history(db, pid) if r.analysis_id in grades]
-    old = dependencies.outdated(db, pid, history)
-    for result in history:
-        grade = grades[result.analysis_id]
-        people = participants(result)
-        rows.append({
-            "id": result.analysis_id, "outcome": result.config.outcome_name, "studies": result.k_included, "people": people,
-            "measure": result.config.effect_measure.value, "result": analysis._interval(result, "random"), "certainty": grade.certainty,
-            "outdated": old.get(result.analysis_id, []),
-            "reasons": [
-                f"{DOWN.get(k) or UP[k]}: {'lowered' if r.levels < 0 else 'raised'} by {abs(r.levels)}. {r.reason}"
-                for k, r in grade.ratings.items() if r.levels
-            ],
-        })
-    return rows
-
-
-def get_summary(db: Database, request: Request, body: Any) -> Any:
-    pid = request.path_params["pid"]
-    require_project(db, pid)
-    return _summary(db, pid)
-
-
-def get_summary_file(db: Database, request: Request, body: Any) -> Response:
-    import pandas as pd
-
-    pid = request.path_params["pid"]
-    require_project(db, pid)
-    rows = _summary(db, pid)
-    if not rows:
-        raise NotFound("No result has been rated yet.")
-    table = pd.DataFrame([
-        {"Outcome": r["outcome"], "Studies": r["studies"], "Participants": r["people"], "Measure": r["measure"], "Result": r["result"],
-         "Certainty (GRADE)": r["certainty"], "Reasons": "\n".join(r["reasons"]),
-         **({"Out of date": " ".join(r["outdated"])} if any(x["outdated"] for x in rows) else {})}
-        for r in rows
-    ])
-    # A cell that starts with = would run as a formula in Excel
-    table = table.map(lambda v: f"'{v}" if isinstance(v, str) and v[:1] in "=+@" else v)
-    buffer = io.BytesIO()
-    table.to_excel(buffer, sheet_name="Summary of findings", index=False)
-    return analysis._download(buffer.getvalue(), _XLSX, "summary-of-findings.xlsx")

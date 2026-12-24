@@ -20,7 +20,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
     <div className="columns">
       <main>
         {error && <p className="error" role="alert">{error}</p>}
-        {itemKey === 'summary' ? <Summary pid={project.id} /> : itemKey && itemKey !== 'new' ? (
+        {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey && itemKey !== 'new' ? (
           <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
         ) : (
           data && <NewAnalysis pid={project.id} reviewerId={reviewerId} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />

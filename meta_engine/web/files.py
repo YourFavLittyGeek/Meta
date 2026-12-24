@@ -15,10 +15,20 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from meta_engine.analysis import rob2
-from meta_engine.analysis.appraisal import TOOLS, bias_states, list_risk_of_bias
+from meta_engine.analysis.appraisal import TOOLS, bias_states, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import analysis, appraisal, dependencies, double, export, protocol_report, search_report, study_table
+from meta_engine.web import (
+    analysis,
+    appraisal,
+    dependencies,
+    double,
+    export,
+    protocol_report,
+    search_report,
+    study_table,
+    summary,
+)
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
 
@@ -110,8 +120,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("table", f"Analysis: {r.config.outcome_name}", f"{state(r)}Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx", bool(state(r)))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
-    if appraisal._summary(db, pid):
-        add("table", "Summary of findings", "Results with their certainty (GRADE)", "summary.xlsx", "summary-of-findings", "xlsx")
+    rated = list_grades(db, pid)
+    if any(r.analysis_id in rated for r in results):
+        add("table", "Summary of findings", "Results with what they mean for 1,000 people and their certainty (GRADE), as a Word table", "summary.docx", "summary-of-findings", "docx")
+        add("table", "Summary of findings, as Excel", "The same table, with the reasons in cells", "summary.xlsx", "summary-of-findings", "xlsx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values for R, SPSS or Stata", "Only confirmed values, as CSV", "extracted.csv", "extracted-data-for-R", "csv")
     if db.list_canonical_studies(pid):
@@ -197,7 +209,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
-        "search-report.docx": search_report.get_report, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": appraisal.get_summary_file,
+        "search-report.docx": search_report.get_report, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])
 
 

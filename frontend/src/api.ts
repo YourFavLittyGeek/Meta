@@ -334,6 +334,8 @@ export interface SummaryRow {
   result: string
   certainty: string
   reasons: string[]
+  /** For 1,000 people. Null for a measure without a risk; `words` is null until there is a baseline risk */
+  absolute: { words: { without: string; with_it: string; difference: string } | null; source: string; chosen: boolean; per: number | null } | null
 }
 
 export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
@@ -658,6 +660,8 @@ export const api = {
   samePeople: (pid: string, a: string, b: string, same: boolean, reviewer_id: string) => post<object>(`${project(pid)}/same-people`, { a, b, same, reviewer_id }),
   stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
+  summaryDocument: (pid: string) => `${project(pid)}/summary.docx`,
+  baseline: (pid: string, id: string, body: object) => post<SummaryRow[]>(`${project(pid)}/analysis/${id}/baseline`, body),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
   rob: (pid: string, outcome: string, reviewer: string) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}`),
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),

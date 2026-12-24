@@ -113,6 +113,7 @@ from meta_engine.web import (
     setup,
     starmap,
     study_table,
+    summary,
     today,
 )
 from meta_engine.web.common import NotFound, require_project
@@ -762,8 +763,10 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/pictures/{key}/{name}", files.get_picture),
             route(p + "/risk-of-bias.xlsx", files.get_rob_table),
             route(p + "/risk-of-bias/{tool}.svg", appraisal.get_rob_figure),
-            route(p + "/summary", appraisal.get_summary),
-            route(p + "/summary.xlsx", appraisal.get_summary_file),
+            route(p + "/summary", summary.get_summary),
+            route(p + "/summary.xlsx", summary.get_summary_file),
+            route(p + "/summary.docx", summary.get_document),
+            route(p + "/analysis/{aid}/baseline", summary.set_baseline, "POST"),
             route(p + "/analysis/{aid}/grade", appraisal.rate, "POST"),
             route(p + "/analysis/{aid}", analysis.get_result),
             route(p + "/analysis/{aid}/{name}", analysis.get_result_file),
