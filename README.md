@@ -10,7 +10,7 @@ Download the file for your computer from the [Releases page](https://github.com/
 
 **Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
 
-To make a release: change `__version__` in `meta_engine/__init__.py`, then create a release on GitHub with the matching new tag (`v1.1.0`). The *Desktop apps* workflow builds each app, opens it, and attaches the files to the release only if every check passes. `packaging/` holds the build files.
+To make a release: change `__version__` in `meta_engine/__init__.py`, then create a release on GitHub with the matching new tag (`v1.1.0`). The *Desktop apps* workflow builds each app, opens it, and attaches the files to the release only if every check passes. The commit that gets the tag must not have `[skip ci]` in its message, or GitHub starts no build. `packaging/` holds the build files.
 
 ---
 
