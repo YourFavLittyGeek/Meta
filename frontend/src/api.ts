@@ -420,6 +420,15 @@ export interface AutoTable {
   rows: { key: string; result: string | null; name: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
 }
 
+/** A picture or table that can be saved. `path` is below the address of the project */
+export interface ProjectFile {
+  kind: 'picture' | 'table'
+  title: string
+  about: string
+  path: string
+  file: string
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -513,6 +522,11 @@ export const api = {
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
   suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
   robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
+  files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
+  fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
+  zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
+  keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
+  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}.png`,
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),

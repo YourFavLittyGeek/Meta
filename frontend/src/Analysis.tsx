@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
 import { Grade, Summary } from './Grade'
+import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
@@ -247,7 +248,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
       </dl>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
-      <div className="figure"><img src={file('forest.svg')} alt={`Forest plot. Pooled result: ${r.main}`} /></div>
+      <Picture url={file('forest.svg')} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
       <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
       {r.subgroups.length > 0 && (
         <section>
@@ -259,10 +260,10 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
           {r.subgroup_p !== null && <p className="muted">Difference between subgroups: {pText(r.subgroup_p)}</p>}
         </section>
       )}
-      <details><summary>Funnel plot</summary><div className="figure"><img src={file('funnel.svg')} alt="Funnel plot" /></div></details>
+      <details><summary>Funnel plot</summary><Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" /></details>
       <div className="row">
-        <a className="button" href={file('forest.svg')} download="forest.svg">Download the forest plot</a>
-        <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Download as Excel</a>
+        <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>
+        <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>
   )

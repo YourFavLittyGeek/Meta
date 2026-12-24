@@ -35,7 +35,7 @@ from meta_engine.analysis.plots import format_effect, render_forest_plot_svg, re
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
-from meta_engine.web.common import NotFound, require_project
+from meta_engine.web.common import NotFound, file_name, require_project
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -217,13 +217,15 @@ def _download(content: bytes, media_type: str, name: str) -> Response:
 
 def get_result_file(db: Database, request: Request, body: Any) -> Response:
     result, name = _find(db, request), request.path_params["name"]
+    kind, _, ending = name.partition(".")
+    saved = f"{kind}-{file_name(result.config.outcome_name, 'outcome')}.{ending}"
     if name == "forest.svg":
-        return _download(render_forest_plot_svg(result).encode(), "image/svg+xml", name)
+        return _download(render_forest_plot_svg(result).encode(), "image/svg+xml", saved)
     if name == "funnel.svg":
-        return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", name)
+        return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", saved)
     if name == "analysis.xlsx":
         with tempfile.TemporaryDirectory() as folder:
-            return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, name)
+            return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, saved)
     raise NotFound("There is no such file.")
 
 

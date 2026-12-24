@@ -1,0 +1,170 @@
+"""Every picture and table of a project in one place, one by one or as one ZIP file."""
+
+from __future__ import annotations
+
+import io
+import re
+import threading
+import uuid
+import zipfile
+from collections import OrderedDict
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from meta_engine.analysis.appraisal import TOOLS, list_risk_of_bias
+from meta_engine.analysis.engine import list_analysis_history
+from meta_engine.core.db import Database
+from meta_engine.web import analysis, appraisal, export
+from meta_engine.web.autopilot import _cell
+from meta_engine.web.common import NotFound, file_name, require_project
+
+_PNG = b"\x89PNG\r\n\x1a\n"
+_MOST_BYTES = 40_000_000
+_MOST_PICTURES = 60
+
+# The page draws the PNG files, because only a browser draws the letters well. They wait here in memory until they are saved
+_pictures: OrderedDict[str, bytes] = OrderedDict()
+_lock = threading.Lock()
+
+
+def keep_picture(db: Database, request: Request, body: bytes) -> Any:
+    if not body.startswith(_PNG) or len(body) > _MOST_BYTES:
+        raise ValueError("This picture could not be saved.")
+    key = uuid.uuid4().hex
+    with _lock:
+        _pictures[key] = body
+        while len(_pictures) > _MOST_PICTURES or sum(map(len, _pictures.values())) > 4 * _MOST_BYTES:
+            if len(_pictures) == 1:
+                break
+            _pictures.popitem(last=False)
+    return {"id": key}
+
+
+def _picture(key: str) -> bytes:
+    with _lock:
+        found = _pictures.get(key)
+    if found is None:
+        raise NotFound("This picture is no longer ready. Save it again.")
+    return found
+
+
+def get_picture(db: Database, request: Request, body: Any) -> Response:
+    name = file_name(request.path_params["name"].removesuffix(".png"), "picture")
+    return export._file(_picture(request.path_params["key"]), "image/png", f"{name}.png")
+
+
+def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
+    """What can be saved now. `path` is below the address of the project, and `file` is its name once saved."""
+    project = require_project(db, pid)
+    found: list[dict[str, Any]] = []
+    taken: set[str] = set()
+
+    def add(kind: str, title: str, about: str, path: str, name: str, ending: str) -> None:
+        base, n = name, 2
+        while f"{name}.{ending}" in taken:
+            name, n = f"{base}-{n}", n + 1
+        taken.add(f"{name}.{ending}")
+        found.append({"kind": kind, "title": title, "about": about, "path": path, "file": f"{name}.{ending}"})
+
+    if db.list_canonical_studies(pid):
+        add("picture", "PRISMA flow diagram", "The counts so far: found, left out and included", "prisma.svg", "prisma", "svg")
+    results = list_analysis_history(db, pid)
+    for r in results:
+        about, name, at = f"{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
+        add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg")
+        add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg")
+    judged = list_risk_of_bias(db, pid)
+    subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
+    used = {v.tool for k, v in judged.items() if k in subjects}
+    for tool in (t for t in TOOLS if t in used):
+        add("picture", f"Risk of bias: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
+
+    if db.list_extraction_fields(pid):
+        add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
+    for r in results:
+        add("table", f"Analysis: {r.config.outcome_name}", f"Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx")
+    if used:
+        add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
+    if appraisal._summary(db, pid):
+        add("table", "Summary of findings", "Results with their certainty (GRADE)", "summary.xlsx", "summary-of-findings", "xlsx")
+    if db.list_extraction_fields(pid):
+        add("table", "Extracted values for R, SPSS or Stata", "Only confirmed values, as CSV", "extracted.csv", "extracted-data-for-R", "csv")
+    if db.list_canonical_studies(pid):
+        add("table", "All papers with their decisions", "As CSV, which Excel opens", "citations/csv?set=all", f"papers-{file_name(project.title, 'project')}", "csv")
+    return found
+
+
+def get_files(db: Database, request: Request, body: Any) -> Any:
+    return list_files(db, request.path_params["pid"])
+
+
+def get_rob_table(db: Database, request: Request, body: Any) -> Response:
+    """One sheet for each tool, because every tool asks its own questions."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    judged = list_risk_of_bias(db, pid)
+    papers = [(p, judged[appraisal._subject(p)]) for p in appraisal._papers(db, pid) if appraisal._subject(p) in judged]
+    if not papers:
+        raise NotFound("No study has been judged yet.")
+    book = Workbook()
+    book.remove(book.active)
+    for tool in (t for t in TOOLS.values() if any(j.tool == t.id for _, j in papers)):
+        sheet = book.create_sheet(re.sub(r"[\[\]:*?/\\]", " ", tool.name)[:31])
+        sheet.append(["Study", "Year", *tool.items, "Overall", "Note"])
+        for paper, j in papers:
+            if j.tool == tool.id:
+                sheet.append([_cell(paper["title"]), paper["year"], *(a.capitalize() for a in j.answers), j.overall.capitalize(), _cell(j.note)])
+        for n in range(1, sheet.max_column + 1):
+            sheet.column_dimensions[get_column_letter(n)].width = 48 if n in (1, sheet.max_column) else 8 if n == 2 else 22
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        sheet.freeze_panes = "B2"
+    out = io.BytesIO()
+    book.save(out)
+    return export._file(out.getvalue(), analysis._XLSX, "risk-of-bias.xlsx")
+
+
+def _content(db: Database, request: Request, path: str) -> bytes:
+    """The same bytes as from the button of that file."""
+    from meta_engine.web import citations
+
+    pid = request.path_params["pid"]
+    parts = path.partition("?")[0].split("/")
+
+    def ask(handler: Any, query: bytes = b"", **params: str) -> bytes:
+        return bytes(handler(db, Request({"type": "http", "path_params": {"pid": pid, **params}, "query_string": query, "headers": []}), None).body)
+
+    if parts[0] == "analysis":
+        return ask(analysis.get_result_file, aid=parts[1], name=parts[2])
+    if parts[0] == "risk-of-bias":
+        return ask(appraisal.get_rob_figure, tool=parts[1].removesuffix(".svg"))
+    if parts[0] == "citations":
+        return ask(citations.get_file, b"set=all", format="csv")
+    return ask({
+        "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
+        "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": appraisal.get_summary_file,
+    }[parts[0]])
+
+
+def get_zip(db: Database, request: Request, body: Any) -> Response:
+    """`png` names the drawn pictures, in the order of the list. Without it the ZIP has only the SVG files."""
+    project = require_project(db, request.path_params["pid"])
+    files = list_files(db, project.project_id)
+    drawn = [k for k in request.query_params.get("png", "").split(",") if k]
+    pictures = [f for f in files if f["kind"] == "picture"]
+    if drawn and len(drawn) != len(pictures):
+        raise ValueError("The files of this project changed. Open this page again.")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.writestr(f"{'Pictures' if f['kind'] == 'picture' else 'Tables'}/{f['file']}", _content(db, request, f["path"]))
+        for key, f in zip(drawn, pictures):
+            z.writestr(f"Pictures/{f['file'].removesuffix('.svg')}.png", _picture(key))
+    return export._file(out.getvalue(), "application/zip", f"{file_name(project.title, 'project')}-files.zip")

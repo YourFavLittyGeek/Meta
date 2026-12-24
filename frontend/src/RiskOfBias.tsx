@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message, type RobData, type RobPaper } from './api'
+import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -37,12 +38,12 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
                 void reload()
               }}
             />
+            {data.figures.length > 0 && <div><a className="button" href={api.fileUrl(project.id, 'risk-of-bias.xlsx')} download="risk-of-bias.xlsx">Save all judgements as Excel</a></div>}
             {data.figures.map((id) => (
               <section key={id}>
                 <h3 aria-level={2}>All studies: {data.tools.find((t) => t.id === id)!.name}</h3>
                 {/* The count makes the browser load the figure again after each judgement */}
-                <div className="figure"><img src={`${api.robFigure(project.id, id)}?${JSON.stringify(data.papers.map((p) => p.judgement)).length}-${done}`} alt="Risk of bias for each study and question" /></div>
-                <div><a className="button" href={api.robFigure(project.id, id)} download={`risk-of-bias-${id}.svg`}>Download the figure</a></div>
+                <Picture url={`${api.robFigure(project.id, id)}?${JSON.stringify(data.papers.map((p) => p.judgement)).length}-${done}`} name={`risk-of-bias-${id}`} alt="Risk of bias for each study and question" />
               </section>
             ))}
           </div>

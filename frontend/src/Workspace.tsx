@@ -6,6 +6,7 @@ import { Auto } from './Auto'
 import { Chat } from './Chat'
 import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
+import { Files } from './Files'
 import { FullTextReview } from './FullTextReview'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Overview } from './Panel'
@@ -32,7 +33,7 @@ export interface ViewProps {
   onUnsaved: (unsaved: boolean) => void
 }
 
-const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map'] as const
+const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'files'] as const
 
 function startView(project: Project): string {
   if (project.draft) return 'chat'
@@ -84,7 +85,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (known === 'chat') return <Chat project={project} reload={reload} />
   const reviewerId = reviewer || project.reviewers[0]?.id || ''
   const Current = {
-    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap,
+    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, files: Files,
   }[known]
   const stage = stageOf(project, known, itemKey)
   // DALIL sends a paper it could not read to its own page, and adding PDFs early does no harm

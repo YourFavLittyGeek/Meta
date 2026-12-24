@@ -11,6 +11,9 @@ const STATUS = { empty: 'No value', check: 'To check', problem: 'Problem', verif
 
 export const draftOf = (f: Field): Draft => ({ value: f.value ?? '', quote: f.quote ?? '', page: f.page })
 
+const stateOf = (f: Field) => (f.checks.length ? 'problem' : f.status)
+const wordsOf = (f: Field) => (f.checks.length ? (f.status === 'verified' ? 'Verified, look again' : 'Look again') : STATUS[f.status])
+
 interface Props {
   fields: Field[]
   openId: string | null
@@ -26,14 +29,20 @@ interface Props {
 
 export function Fields({ fields, openId, ...rest }: Props) {
   const groups = [...new Set(fields.map((f) => f.outcome))]
+  const groupOf = (f: Field) => (f.outcome ? `${f.outcome}: ` : '')
   return (
     <section className="fields" aria-label="Values to extract">
+      <div className="beads" role="group" aria-label="All values of this paper">
+        {fields.map((f) => <button key={f.id} data-state={stateOf(f)} aria-current={f.id === openId || undefined} title={`${groupOf(f)}${f.label}. ${wordsOf(f)}`} aria-label={`${groupOf(f)}${f.label}. ${wordsOf(f)}`} onClick={() => rest.onOpen(f.id)} />)}
+      </div>
       {groups.map((outcome) => (
         <div key={outcome} className="group">
           {outcome && <h3 aria-level={2}>{outcome}</h3>}
+          <div className="cards">
           {fields.filter((f) => f.outcome === outcome).map((f) => (
             <FieldCard key={f.id} field={f} open={f.id === openId} {...rest} />
           ))}
+          </div>
         </div>
       ))}
     </section>
@@ -66,9 +75,10 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
   return (
     <div className={`field ${open ? 'open' : ''}`} ref={card}>
       <button className="field-head" aria-expanded={open} onClick={() => onOpen(open ? null : field.id)}>
+        <span className="bead" data-state={stateOf(field)} aria-hidden="true" />
         <span className="grow">{field.label}</span>
         <span className="value">{field.value}</span>
-        <span className={`status ${field.checks.length ? 'problem' : field.status}`}>{field.checks.length ? (field.status === 'verified' ? 'Verified, look again' : 'Look again') : STATUS[field.status]}</span>
+        <span className={`status ${stateOf(field)}`}>{wordsOf(field)}</span>
       </button>
       {open && (
         <form
