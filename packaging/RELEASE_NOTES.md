@@ -6,7 +6,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 | Mac with an Intel processor | `DALIL-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `DALIL-…-Windows-Setup.exe` |
 
-**Coming in the next version**
+**New in 1.11**
 
 - **DALIL tells you when a result is out of date.** If a value, an included paper, the risk of bias or the outcome changed after an analysis, the result, its files and the summary say so until you run it again. If you change the question or the reasons to include or exclude, the stages done before are marked, until you change them or confirm on the Final check page that they still fit.
 - **Settle a disagreement in DALIL.** When two reviewers decide differently, you see both decisions and choose the final one. Both stay in the history. A paper with a disagreement at full text no longer disappears from the list.
