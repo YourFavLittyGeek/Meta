@@ -126,7 +126,7 @@ def test_model(llm: Any, stop: threading.Event | None = None, progress: Any = No
     """The six results, or None when it was stopped."""
     results: dict[str, str] = {}
     for part, names in ((_reads, ("reads",)), (_paper, ("absent", "zero", "orders")), (_limits, ("limits",)), (_facts, ("facts",))):
-        while any(j.running for j in autopilot._jobs.values()) and not (stop and stop.is_set()):
+        while any(j.running for j in list(autopilot._jobs.values())) and not (stop and stop.is_set()):
             time.sleep(1)  # the person's own work goes first
         if stop and stop.is_set():
             return None
@@ -292,8 +292,11 @@ def get(db: Database, request: Request, body: Any) -> Any:
     lines = list(state.lines.values())
     broken = any(line["state"] == "problem" for line in lines)
     settings = get_settings()
+    known = state.known
+    if not state.running and known and known["model"] != prompts.made_by(settings)["model"]:  # another model was chosen since
+        known = _saved().get(_key(settings)) if settings.llm_ready else None
     return {
-        "lines": lines, "running": state.running, "show": broken or state.running or state.fresh, "result": state.known,
+        "lines": lines, "running": state.running, "show": broken or state.running or state.fresh, "result": known,
         "can_test": settings.llm_ready, "local": settings.llm_stays_local,
     }
 
@@ -302,6 +305,8 @@ def change(db: Database, request: Request, body: Any) -> Any:
     state = _states.setdefault(str(db.db_path), _State())
     if body.get("action") == "stop":
         state.stop.set()
+        if state.lines.get("test", {}).get("state") == "working":
+            state.show("test", "working", "Stopping after this answer")
     elif body.get("action") == "test":
         settings = get_settings()
         if not settings.llm_ready:

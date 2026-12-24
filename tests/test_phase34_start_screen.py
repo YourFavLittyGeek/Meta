@@ -152,3 +152,10 @@ def test_the_test_can_be_stopped() -> None:
     stop = threading.Event()
     stop.set()
     assert readiness.test_model(Model(), stop) is None
+
+
+def test_another_model_does_not_show_the_result_of_the_last_one(start) -> None:
+    client = start("ollama", model=Model(), installed=["tiny:1b"])
+    assert _done(client)["result"]["model"] == "tiny:1b"
+    get_settings().ollama_extraction_model = "big:9b"
+    assert _done(client)["result"] is None
