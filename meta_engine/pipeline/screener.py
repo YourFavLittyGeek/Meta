@@ -809,7 +809,10 @@ def submit_human_screening_decision(
     )
     normalized_code = _validate_rule_code_for_decision(project, stage, decision, rule_code)
 
-    existing = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id)
+    if (double := db.double_screening(project_id)) and reviewer_id not in double["reviewers"]:
+        names = " and ".join(r.display_name for i in double["reviewers"] if (r := db.get_reviewer(i)))
+        raise ValueError(f"In this project {names} decide independently. Choose one of these names first.")
+    existing = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id, include_waiting=True)
     prior_by_me = [
         ev for ev in existing
         if ev.source_type == ScreeningEventSource.HUMAN_DECISION and ev.reviewer_id == reviewer_id
@@ -850,7 +853,7 @@ def submit_human_screening_decision(
     derived = derive_screening_state(updated_events)
 
     # Sync legacy screening_decisions / status when operating on canonical_studies
-    if study_id is not None:
+    if study_id is not None and reviewer_id in derived.human_events_by_reviewer:  # else it waits for the second reviewer
         if derived.has_disagreement:
             db.update_study_status(study_id, StudyStatus.UNCERTAIN if stage == ScreeningStage.ABSTRACT else StudyStatus.NEEDS_FULLTEXT)
         elif derived.effective_decision is not None and derived.adjudication_event is None:
@@ -949,7 +952,7 @@ def get_reviewer_queue(
     """Return canonical studies awaiting a decision from the specified reviewer."""
     _require_reviewer(db, project_id, reviewer_id, disallow_ai=True)
     studies = db.list_canonical_studies(project_id)
-    events = db.list_screening_events(project_id, stage=stage)
+    events = db.list_screening_events(project_id, stage=stage, include_waiting=True)
     by_study: dict[str, list[ScreeningEvent]] = {}
     for ev in events:
         if ev.study_id:

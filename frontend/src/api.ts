@@ -74,6 +74,8 @@ export interface StudyRecord {
   reason: string | null
   note: string | null
   final: boolean
+  /** With two reviewers: this reviewer has decided. The decision itself is hidden until both have */
+  mine?: boolean
   /** What each reviewer decided, when they did not agree */
   opinions: { reviewer: string; decision: Verdict; reason: string | null; note: string | null }[]
   ai: { decision: Verdict; reason: string | null; quote: string | null; why: string | null } | null
@@ -123,6 +125,8 @@ export interface Project {
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
+  /** The two who screen independently, or null when one person decides */
+  double: string[] | null
   outcome_types: { id: string; labels: string[] }[]
   ai: { name: string; local: boolean; ready: boolean }
 }
@@ -168,6 +172,12 @@ export interface SentencePart {
   field?: string
   letter?: string
   missing?: string
+}
+
+export interface Double {
+  reviewers: { id: string; name: string }[] | null
+  stages: { stage: string; name: string; total: number; done: [number, number]; both: number; same: number; kappa: number | null; low: number | null; high: number | null }[]
+  decided: number
 }
 
 export interface BackupFile {
@@ -636,6 +646,8 @@ export const api = {
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
+  double: (pid: string) => request<Double>(`${project(pid)}/double`),
+  changeDouble: (pid: string, on: boolean, names: string[]) => post<Double>(`${project(pid)}/double`, { on, names }),
   backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
@@ -654,8 +666,8 @@ export const api = {
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
   verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
-  screening: (pid: string) => request<StudyRecord[]>(`${project(pid)}/screening`),
-  fulltext: (pid: string) => request<FullText[]>(`${project(pid)}/fulltext`),
+  screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
+  fulltext: (pid: string, reviewer: string) => request<FullText[]>(`${project(pid)}/fulltext?reviewer=${reviewer}`),
   decide: (pid: string, body: object) => post<StudyRecord>(`${project(pid)}/decisions`, body),
   retrieval: (pid: string, study_id: string, status: string, reason = '') =>
     post<object>(`${project(pid)}/retrieval`, { study_id, status, reason }),

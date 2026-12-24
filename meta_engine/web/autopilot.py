@@ -617,6 +617,8 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
     rows = body.get("decisions")
     if not isinstance(rows, list) or not rows:
         raise ValueError("There is nothing to confirm.")
+    if db.double_screening(pid):
+        raise ValueError("Two reviewers decide independently in this project. Do it on the Screening page, one by one.")
     ahead = body.get("read") is True
     consent = body.get("consent") is True
     if ahead:

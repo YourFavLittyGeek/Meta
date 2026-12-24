@@ -6,20 +6,20 @@ import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
 const BLIND = 'screen-blind'
-const todo = (r: StudyRecord) => r.decision === null || r.decision === 'conflict'
+const todo = (r: StudyRecord) => (r.decision === null && !r.mine) || r.decision === 'conflict'
 
 export function Screen({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
   const [records, setRecords] = useState<StudyRecord[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
-  const [blind, setBlind] = useState(recall(BLIND) === '1')
+  const [blind, setBlind] = useState(recall(BLIND) === '1' || !!project.double)
   const words = project.keywords
   const timer = useRef(0)
 
   useEffect(() => {
-    api.screening(project.id).then(setRecords, (e) => setError(message(e)))
+    api.screening(project.id, reviewerId).then(setRecords, (e) => setError(message(e)))
     return () => clearTimeout(timer.current)
-  }, [project.id, revision])
+  }, [project.id, revision, reviewerId])
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find(todo) ?? records[0])
   const current = record?.id
@@ -31,6 +31,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
 
   const done = records?.filter((r) => !todo(r)).length ?? 0
   const total = records?.length ?? 0
+  const waiting = records?.filter((r) => r.mine && r.decision === null).length ?? 0
   return (
     <div className="columns with-list">
       {records && total > 0 && <RecordList records={records} current={current ?? null} todo={todo} status={decisionText} onOpen={open} />}
@@ -49,7 +50,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
               record={record}
               exclusion={project.criteria.exclusion}
               needReason={false}
-              blocked={reviewerId ? '' : 'Enter your name in the panel first, so your decisions are recorded under it.'}
+              blocked={reviewerId ? '' : project.double ? 'Choose your name in the panel first.' : 'Enter your name in the panel first, so your decisions are recorded under it.'}
               onBack={trail.length ? () => { open(trail[trail.length - 1]); setTrail(trail.slice(0, -1)) } : null}
               onDecide={async (decision, reason, note) => {
                 try {
@@ -73,9 +74,10 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
       <aside aria-label="Project status">
         {total > 0 && (
           <section aria-live="polite">
-            <h2>{done === total ? 'Screening is done' : `${done} of ${total} screened`}</h2>
+            <h2>{done < total ? `${done} of ${total} screened` : waiting ? 'You are done' : 'Screening is done'}</h2>
             <progress max={total} value={done} aria-label="Records screened" />
-            {done === total && <a className="button next" href={`#/p/${project.id}/fulltext`}>Next: review full texts</a>}
+            {done === total && waiting > 0 && <p className="muted">{waiting} {waiting === 1 ? 'paper waits' : 'papers wait'} for the other reviewer.</p>}
+            {done === total && !waiting && <a className="button next" href={`#/p/${project.id}/fulltext`}>Next: review full texts</a>}
           </section>
         )}
         {panel}

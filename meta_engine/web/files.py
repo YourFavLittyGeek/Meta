@@ -16,7 +16,7 @@ from starlette.responses import Response
 from meta_engine.analysis.appraisal import TOOLS, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import analysis, appraisal, dependencies, export, search_report
+from meta_engine.web import analysis, appraisal, dependencies, double, export, search_report
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
 
@@ -93,6 +93,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
 
     if db.list_search_runs(pid):
         add("table", "Search report", "Every search in full, with dates and counts, for the appendix (PRISMA-S)", "search-report.docx", "search-report", "docx")
+    if any(s["both"] for s in double.stages(db, pid)):
+        add("table", "Decisions of both reviewers", "Who decided what, how it was settled, and how far they agree (Cohen's kappa)", "reviewers.xlsx", "decisions-of-both-reviewers", "xlsx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
@@ -161,7 +163,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
-        "search-report.docx": search_report.get_report, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": appraisal.get_summary_file,
+        "search-report.docx": search_report.get_report, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": appraisal.get_summary_file,
     }[parts[0]])
 
 

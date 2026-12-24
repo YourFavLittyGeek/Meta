@@ -3,6 +3,7 @@ import { api, message, type Keywords, type Project } from './api'
 import { ExportCitations } from './Export'
 import { Now } from './Journey'
 import { Chips } from './Plan'
+import { TwoReviewers } from './TwoReviewers'
 
 export const Check = () => <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Done"><path d="M2.500 6.500L5 9l4.500-6" /></svg>
 
@@ -24,6 +25,7 @@ export function Overview({ project, view, item, reviewerId, onReviewer, reload }
     <>
       <Reviewer project={project} id={reviewerId} onPick={onReviewer} reload={reload} />
       <Now project={project} view={view} item={item} />
+      {screening && <TwoReviewers project={project} reload={reload} />}
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>
         <dl className="letters">{project.elements.map((e, i) => <div key={i}><dt><b aria-hidden="true">{e.letter}</b><span>{e.name}</span></dt><dd>{e.value || <span className="muted">Not set</span>}</dd></div>)}</dl>
@@ -74,6 +76,9 @@ function Words({ pid, words, reload }: { pid: string; words: Keywords; reload: (
 function Reviewer({ project, id, onPick, reload }: { project: Project; id: string; onPick: (id: string) => void; reload: () => Promise<unknown> }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  if (project.double) return (
+    <label className="small-label">Who are you?<select value={id} onChange={(e) => onPick(e.target.value)}><option value="" disabled>Choose your name</option>{project.reviewers.filter((r) => project.double!.includes(r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+  )
   if (project.reviewers.length > 1) return <label className="small-label">Checked by<select value={id} onChange={(e) => onPick(e.target.value)}>{project.reviewers.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
   if (project.reviewers.length === 1) return null
   return (

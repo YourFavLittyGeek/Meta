@@ -190,7 +190,27 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
 const GROUPS = [['uncertain', 'DALIL is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
 
 function ScreenStep(props: StepProps) {
+  if (props.project.double) return <TwoDecide {...props} />
   return props.state.practice.status ? <AbstractPractice {...props} /> : <Suggestions {...props} />
+}
+
+/** Two people decide independently, so nothing is confirmed in one go here. */
+function TwoDecide({ project, state, act, busy, agreed, consent }: StepProps) {
+  const open = state.records.filter((r) => r.decision === null).length
+  return (
+    <>
+      <h2>{open ? 'Two reviewers decide' : 'Screening is done'}</h2>
+      <p>{open ? `${open} of ${state.records.length} papers still need a decision from one or both reviewers. Each of you judges them alone on the Screening page.` : 'Both reviewers have decided on every paper.'}</p>
+      {state.waiting > 0 && !busy && (
+        <section className="sheet">
+          <p>DALIL can suggest a decision for {state.waiting === 1 ? 'one paper' : `${state.waiting} papers`}. It is hidden until you have decided, unless you choose to see it.</p>
+          {consent}
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read {state.waiting === 1 ? 'it' : 'them'}</button></div>
+        </section>
+      )}
+      <div><a className="button primary" href={`#/p/${project.id}/screen`}>Open the Screening page</a></div>
+    </>
+  )
 }
 
 function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {

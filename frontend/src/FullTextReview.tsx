@@ -9,7 +9,7 @@ import type { ViewProps } from './Workspace'
 
 const PdfPane = lazy(() => import('./PdfPane').then((m) => ({ default: m.PdfPane })))
 
-const todo = (r: FullText) => (r.decision === null || r.decision === 'conflict') && r.retrieval !== 'not_retrieved'
+const todo = (r: FullText) => ((r.decision === null && !r.mine) || r.decision === 'conflict') && r.retrieval !== 'not_retrieved'
 const FILTERS: [string, string, (r: FullText) => boolean][] = [
   ['all', 'All', () => true], ['todo', 'To decide', todo], ['include', 'Included', (r) => r.decision === 'include'], ['uncertain', 'Unsure', (r) => r.decision === 'uncertain'],
   ['exclude', 'Excluded', (r) => r.decision === 'exclude'], ['nopdf', 'Needs PDF', (r) => !r.has_pdf && r.retrieval !== 'not_retrieved' && r.decision !== 'exclude'],
@@ -31,7 +31,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
   const [side, setSide] = useState<'pdf' | 'panel' | null>(reviewerId ? 'pdf' : 'panel')
   const [full, setFull] = useState(false)
   const [version, setVersion] = useState(0) // a changed PDF keeps its address
-  const load = useCallback(() => api.fulltext(project.id).then((list) => { setRecords(list); setError('') }, (e) => setError(message(e))), [project.id])
+  const load = useCallback(() => api.fulltext(project.id, reviewerId).then((list) => { setRecords(list); setError('') }, (e) => setError(message(e))), [project.id, reviewerId])
   useEffect(() => void load(), [load, revision])
   useEffect(() => {
     if (!full) return
@@ -48,7 +48,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
 
   const after = async () => { await Promise.all([load(), reload(), onChanged?.()]) }
   const total = records?.length ?? 0
-  const left = records?.filter(todo).length ?? 0
+  const left = records?.filter((r) => todo(r) || (r.mine && r.decision === null)).length ?? 0
   const url = record?.has_pdf && record.report ? `${api.pdfUrl(project.id, record.report)}${version ? `?v=${version}` : ''}` : null
   return (
     <div className="desk" data-side={side ?? undefined}>
@@ -81,7 +81,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
                 record={record}
                 exclusion={project.criteria.exclusion}
                 needReason
-                blocked={reviewerId ? '' : 'Enter your name under Overview first, so your decisions are recorded under it.'}
+                blocked={reviewerId ? '' : project.double ? 'Choose your name under Overview first.' : 'Enter your name under Overview first, so your decisions are recorded under it.'}
                 onBack={trail.length ? () => { open(trail[trail.length - 1]); setTrail(trail.slice(0, -1)) } : null}
                 onDecide={async (decision, reason, note) => {
                   try {
@@ -158,7 +158,7 @@ function PaperList({ records, current, job, onOpen }: { records: FullText[]; cur
           return (
             <li key={r.id}>
               <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
-                <span className="who"><strong className="cut">{[r.authors[0]?.split(',')[0], r.year].filter(Boolean).join(' ') || 'Unknown author'}</strong>{r.decision && <span className="verdict" data-verdict={VERDICT[r.decision]}>{decisionText(r)}</span>}</span>
+                <span className="who"><strong className="cut">{[r.authors[0]?.split(',')[0], r.year].filter(Boolean).join(' ') || 'Unknown author'}</strong>{(r.decision || r.mine) && <span className="verdict" data-verdict={r.decision ? VERDICT[r.decision] : undefined}>{decisionText(r)}</span>}</span>
                 <span className="cut">{r.title || 'Untitled'}</span>
                 <span className="muted" data-kind={kind || undefined}>{text}<Status record={r} short /></span>
               </button>

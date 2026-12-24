@@ -997,6 +997,14 @@ class Database:
     # ------------------------------------------------------------------
     # Append-Only Multi-Reviewer Screening Events
     # ------------------------------------------------------------------
+    def double_screening(self, project_id: str) -> dict[str, Any] | None:
+        """The two reviewers who screen independently, and since when. None when one person decides."""
+        row = self.conn.execute(
+            "SELECT payload_json, created_at FROM audit_events WHERE project_id = ? AND entity_type = 'double_screening' ORDER BY event_id DESC LIMIT 1", (project_id,)
+        ).fetchone()
+        setting = json.loads(row["payload_json"]) if row else {}
+        return {"reviewers": list(setting["reviewers"]), "since": row["created_at"]} if setting.get("reviewers") else None
+
     def append_screening_event(self, event: ScreeningEvent) -> ScreeningEvent:
         self.conn.execute(
             """
@@ -1030,7 +1038,9 @@ class Database:
             entity_type="screening_event",
             entity_id=event.event_id,
             action=event.source_type.value,
-            payload={"stage": event.stage.value, "decision": event.decision.value, "rule_code": event.rule_code},
+            # What one of two independent reviewers decided is kept in the event only, where it stays hidden until both are done
+            payload={"stage": event.stage.value} if event.source_type == ScreeningEventSource.HUMAN_DECISION and self.double_screening(event.project_id)
+            else {"stage": event.stage.value, "decision": event.decision.value, "rule_code": event.rule_code},
             _commit=False,
         )
         self._maybe_commit()
@@ -1043,7 +1053,13 @@ class Database:
         stage: ScreeningStage | None = None,
         report_id: str | None = None,
         study_id: str | None = None,
+        include_waiting: bool = False,
     ) -> list[ScreeningEvent]:
+        """With two independent reviewers, a decision is left out until both have decided.
+
+        It happens here so that no page, table, count or prompt can show it by mistake. `include_waiting` is only for recording
+        decisions and for counting how many somebody made.
+        """
         clauses = ["project_id = ?"]
         params: list[Any] = [project_id]
         if stage is not None:
@@ -1057,7 +1073,7 @@ class Database:
             params.append(study_id)
         sql = f"SELECT * FROM screening_events WHERE {' AND '.join(clauses)} ORDER BY created_at ASC, rowid ASC"
         rows = self.conn.execute(sql, params).fetchall()
-        return [
+        events = [
             ScreeningEvent(
                 event_id=r["event_id"],
                 project_id=r["project_id"],
@@ -1077,6 +1093,21 @@ class Database:
             )
             for r in rows
         ]
+        double = None if include_waiting else self.double_screening(project_id)
+        if not double:
+            return events
+        seen: dict[tuple[Any, ...], tuple[set[str | None], bool]] = {}
+        for e in events:
+            key = (e.stage, e.study_id or e.report_id)
+            who, open_ = seen.get(key, (set(), False))
+            if e.source_type == ScreeningEventSource.HUMAN_DECISION:
+                # What one person decided before there were two reviewers stays as it is
+                who, open_ = who | {e.reviewer_id}, open_ or e.created_at < double["since"]
+            elif e.source_type == ScreeningEventSource.ADJUDICATION:
+                open_ = True
+            seen[key] = (who, open_)
+        waiting = {k for k, (who, open_) in seen.items() if len(who) == 1 and not open_}
+        return [e for e in events if e.source_type != ScreeningEventSource.HUMAN_DECISION or (e.stage, e.study_id or e.report_id) not in waiting]
 
     # ------------------------------------------------------------------
     # Versioned Extraction Runs & Append-Only Extracted Values

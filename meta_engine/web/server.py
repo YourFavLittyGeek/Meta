@@ -89,6 +89,7 @@ from meta_engine.web import (
     citations,
     conversations,
     dependencies,
+    double,
     dropbox,
     export,
     files,
@@ -270,6 +271,7 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "papers": papers,
         "field_count": len(fields),
         "reviewers": [{"id": r.reviewer_id, "name": r.display_name} for r in db.list_reviewers(pid) if not r.is_ai],
+        "double": (db.double_screening(pid) or {}).get("reviewers"),
         "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items()],
         "ai": {"local": settings.llm_stays_local, "ready": settings.llm_ready, "name": assistant.provider_name()},
     }
@@ -485,8 +487,8 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
         if event.study_id:
             events.setdefault(event.study_id, []).append(event)
     studies = db.list_canonical_studies(pid)
-    mark, names = paper_check.marks(db, pid, studies), _names(db, pid)
-    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names)) for s in studies]
+    mark, names, mine = paper_check.marks(db, pid, studies), _names(db, pid), double.decided_by(db, pid, ScreeningStage.ABSTRACT, request.query_params.get("reviewer"))
+    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names) | {"mine": s.study_id in mine}) for s in studies]
 
 
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
@@ -494,10 +496,11 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     read, failed = autopilot.reading(db, pid)
     items = list_fulltext_items(db, pid)
-    mark, names = paper_check.marks(db, pid, [i.study for i in items]), _names(db, pid)
+    mark, names, mine = paper_check.marks(db, pid, [i.study for i in items]), _names(db, pid), double.decided_by(db, pid, ScreeningStage.FULLTEXT, request.query_params.get("reviewer"))
     return [
         mark(_record_view(item.study, item.state, names))
         | {
+            "mine": item.study.study_id in mine,
             "report": item.report.report_id if item.report else None,
             "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
             "retrieval": item.retrieval.value,
@@ -524,7 +527,7 @@ def save_decision(db: Database, request: Request, body: Any) -> Any:
     )
     study = db.get_canonical_study(study_id)
     assert study is not None  # decide() refuses unknown studies
-    return _record_view(study, state, _names(db, pid))
+    return _record_view(study, state, _names(db, pid)) | {"mine": True}
 
 
 def save_retrieval(db: Database, request: Request, body: Any) -> Any:
@@ -751,6 +754,9 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/prisma.svg", analysis.get_prisma),
             route(p + "/fields", add_fields, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
+            route(p + "/double", double.get),
+            route(p + "/double", double.change, "POST"),
+            route(p + "/reviewers.xlsx", double.get_table),
             route(p + "/pdfs", upload_pdf, "POST", "application/pdf"),
             route(p + "/pdfs/match", dropbox.match, "POST", "application/pdf"),
             route(p + "/today", today.get_today),

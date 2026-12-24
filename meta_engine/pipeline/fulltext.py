@@ -171,7 +171,7 @@ def decide(
             raise ValueError("Add the PDF, or mark the full text as retrieved, before deciding.")
     mine = [
         ev
-        for ev in db.list_screening_events(project_id, stage=stage, study_id=study_id)
+        for ev in db.list_screening_events(project_id, stage=stage, study_id=study_id, include_waiting=True)
         if ev.source_type == ScreeningEventSource.HUMAN_DECISION and ev.reviewer_id == reviewer_id
     ]
     _, state = submit_human_screening_decision(

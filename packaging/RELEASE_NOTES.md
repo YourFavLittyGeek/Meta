@@ -24,6 +24,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Every AI suggestion says where it came from.** The model, its version and the version of the instructions are stored, and the Excel export has a new sheet, "AI", for your methods section.
 - **Two more checks on the AI.** A paper is not suggested for exclusion only because the abstract does not name the outcome, unless your own reasons say so. A median given for a mean gets a warning.
 - **Save a whole project as one file.** On the Files page or in the menu of the project: papers, decisions, history, conversations and PDFs. Restore it in Settings, also on another computer. DALIL compares a checksum for every part and changes nothing if one does not fit. If the project is already there, the present one is saved first.
+- **Two reviewers who really decide independently.** Turn it on in the panel of the Screening page. A decision stays hidden on every page, in every file and in every count until the other reviewer has decided on that paper, for abstracts and full texts. Then DALIL shows both, lets you settle a disagreement, and gives Cohen's kappa with its interval, which equals the R package irr. A new Excel file has all decisions of both. It is a setting for each project: if you work alone, nothing changes. There are no passwords, and a backup file holds all decisions.
 
 **New in 1.10**
 

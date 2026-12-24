@@ -4,7 +4,7 @@ import { Verdicts } from './Evidence'
 
 const DECISION = { include: 'Included', exclude: 'Excluded', uncertain: 'Unsure', conflict: 'Disagreement' }
 
-export const decisionText = (r: StudyRecord) => (r.decision ? DECISION[r.decision] : '')
+export const decisionText = (r: StudyRecord) => (r.decision ? DECISION[r.decision] : r.mine ? 'Waits for the other' : '')
 
 /** Records left to decide, starting after the current one. */
 export function nextOpen<T extends StudyRecord>(records: T[], id: string | null, open: (r: T) => boolean): T | undefined {
@@ -135,6 +135,7 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
   const pressed = (d: Verdict, reason?: string) => record.decision === d && (reason === undefined || record.reason === reason)
   return (
     <section className="decide" aria-label="Decision">
+      {record.mine && record.decision === null && <p className="muted">Your decision is saved. It opens together with the one of the other reviewer. Until then you can decide again, and the new decision counts.</p>}
       {settling && (
         <div className="opinions">
           <p className={record.final ? 'muted' : 'warn'}>{record.final ? 'The reviewers disagreed, and it was settled. A new choice here replaces the final one.' : 'The reviewers disagree. Talk it over, then choose here. Your choice ends the disagreement, and both decisions stay in the history.'}</p>
