@@ -85,6 +85,7 @@ from meta_engine.web import (
     appraisal,
     assistant,
     autopilot,
+    backup,
     citations,
     conversations,
     dependencies,
@@ -563,6 +564,45 @@ def upload_pdf(db: Database, request: Request, body: bytes) -> Any:
     return {"key": report.report_id}
 
 
+def _is_refused(request: Request, content_type: str) -> bool:
+    """Other websites cannot send these content types here without permission, which is never given."""
+    origin = request.headers.get("origin")
+    return request.headers.get("content-type", "").split(";")[0] != content_type or bool(origin and urlsplit(origin).netloc != request.headers.get("host"))
+
+
+def _receive_backup(db_path: str) -> Any:
+    """A backup can be far larger than the memory, so it goes straight to the disk."""
+
+    def ready(size: int) -> Path:
+        with Database(db_path) as db:
+            return backup.new_file(db, size)
+
+    def look(path: Path) -> Any:
+        with Database(db_path) as db:
+            return backup.look(db, path)
+
+    async def endpoint(request: Request) -> Response:
+        if _is_refused(request, "application/octet-stream"):
+            return JSONResponse({"error": "Request refused."}, status_code=403)
+        path = None
+        try:
+            path = await run_in_threadpool(ready, int(request.headers.get("content-length") or 0))
+            with path.open("wb") as out:
+                async for part in request.stream():
+                    out.write(part)
+            return JSONResponse(await run_in_threadpool(look, path))
+        except ValueError as exc:
+            if path:
+                path.unlink(missing_ok=True)
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        except BaseException:  # the window was closed in between
+            if path:
+                path.unlink(missing_ok=True)
+            raise
+
+    return endpoint
+
+
 def _endpoint(db_path: str, handler: Any, content_type: str = "application/json") -> Any:
     def call(request: Request, body: Any) -> Response:
         if request.method == "POST":
@@ -575,11 +615,7 @@ def _endpoint(db_path: str, handler: Any, content_type: str = "application/json"
         try:
             body: Any = None
             if request.method == "POST":
-                # Other websites cannot send these content types here without permission, which is never given
-                origin = request.headers.get("origin")
-                if request.headers.get("content-type", "").split(";")[0] != content_type or (
-                    origin and urlsplit(origin).netloc != request.headers.get("host")
-                ):
+                if _is_refused(request, content_type):
                     return JSONResponse({"error": "Request refused."}, status_code=403)
                 if int(request.headers.get("content-length") or 0) > MAX_PDF_BYTES:
                     raise ValueError("This file is larger than 200 MB.")
@@ -626,6 +662,9 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/ready", readiness.get),
             route("/api/ready", readiness.change, "POST"),
+            Route("/api/backups", _receive_backup(path), methods=["POST"]),
+            route("/api/backups/{key}", backup.restore, "POST"),
+            route(p + "/backup.dalil", backup.get_backup),
             route("/api/connection", local_ai.check_connection, "POST"),
             route("/api/chats", planner.start, "POST"),
             route("/api/library", starmap.get_library),

@@ -37,6 +37,10 @@ export function Files({ project, panel, revision }: ViewProps) {
           </div>
           {!filesOpen(project) && <p className="muted">Your analysis is not finished, so these files can still change.</p>}
           {error && <p className="error" role="alert">{error}</p>}
+          <section className="backup-row">
+            <div className="grow"><strong>Backup of the whole project</strong><p className="muted">Everything in one file, with the PDFs, decisions, history and conversations. Open it in Settings, here or on another computer. Keep it as safe as the project itself.</p></div>
+            <a className="button" href={api.backupUrl(pid)} download>Save a backup</a>
+          </section>
           {files?.length === 0 && <p>Nothing here yet. The first file appears once your search has found papers, or you added something to extract.</p>}
           {pictures.length > 0 && (
             <section>

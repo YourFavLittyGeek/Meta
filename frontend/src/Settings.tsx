@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
+import { Restore } from './Restore'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 
@@ -36,7 +37,8 @@ export function Settings() {
           </section>
           <section>
             <h2>Your data</h2>
-            <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while DALIL is closed.</p>
+            <Restore />
+            <p className="muted">All projects and PDFs are kept in this folder. Copy it while DALIL is closed to save everything at once.</p>
             <code>{data.folder}</code>
           </section>
           <section>

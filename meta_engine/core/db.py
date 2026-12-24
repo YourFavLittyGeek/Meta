@@ -6,7 +6,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from meta_engine.core.migrations import (
     SCHEMA_V0_SQL,
@@ -312,11 +312,11 @@ class Database:
         self.conn.execute("UPDATE projects SET title = ? WHERE project_id = ?", (title, project_id))
         self._maybe_commit()
 
-    def delete_project(self, project_id: str) -> None:
+    def delete_project(self, project_id: str, *, then: Callable[[], None] | None = None) -> None:
         """Remove a project and everything that belongs to it, for good.
 
         History cannot be deleted by accident: the database refuses it. Only here is that guard lifted, inside one transaction
-        that puts the same guard back. If anything fails, all of it is as before.
+        that puts the same guard back. If anything fails, all of it is as before. `then` runs in the same transaction, to put a backup in its place.
         """
         if self._tx_depth:
             raise RuntimeError("A project is deleted by itself, not inside other changes.")
@@ -332,6 +332,8 @@ class Database:
                 for table in self.list_tables():
                     if any(c["name"] == "project_id" for c in self.conn.execute(f'PRAGMA table_info("{table}")')):
                         self.conn.execute(f'DELETE FROM "{table}" WHERE project_id = ?', (project_id,))
+                if then:
+                    then()
                 if {tuple(r) for r in self.conn.execute("PRAGMA foreign_key_check")} - before:
                     raise RuntimeError("Something still belongs to this project, so nothing was deleted.")
                 for g in guards:

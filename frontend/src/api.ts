@@ -170,6 +170,11 @@ export interface SentencePart {
   missing?: string
 }
 
+export interface BackupFile {
+  id: string; title: string; made: string; app: string; papers: number; decisions: number; values: number; pdfs: number; missing: number
+  here: { title: string; changed: string } | null
+}
+
 export interface ReadyResult { model: string; date: string; seconds: number; checks: { id: string; name: string; ok: boolean; why: string }[] }
 
 export interface Ready {
@@ -631,6 +636,10 @@ export const api = {
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
+  backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
+  lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
+  restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
+  dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
   pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}.png`,

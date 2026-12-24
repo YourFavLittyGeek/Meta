@@ -23,6 +23,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **A start screen that checks for real.** It opens your projects file and DALIL's instructions, finds and loads the AI on your computer, and gives it six small tests with made-up texts, once for each model and version. You see what the model did wrong, and you never have to wait for it. Google Gemini is only tested when you press the button in Settings. Passing means that the model got these six right, not that it is always right.
 - **Every AI suggestion says where it came from.** The model, its version and the version of the instructions are stored, and the Excel export has a new sheet, "AI", for your methods section.
 - **Two more checks on the AI.** A paper is not suggested for exclusion only because the abstract does not name the outcome, unless your own reasons say so. A median given for a mean gets a warning.
+- **Save a whole project as one file.** On the Files page or in the menu of the project: papers, decisions, history, conversations and PDFs. Restore it in Settings, also on another computer. DALIL compares a checksum for every part and changes nothing if one does not fit. If the project is already there, the present one is saved first.
 
 **New in 1.10**
 
