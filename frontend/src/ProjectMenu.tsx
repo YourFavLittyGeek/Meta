@@ -38,7 +38,7 @@ export function ProjectMenu({ project: p, here }: { project: ListedProject; here
     if (at) return setAt(null)
     const r = dots.current!.getBoundingClientRect()
     setError('')
-    setAt({ top: Math.min(r.bottom + 4, innerHeight - 190), left: Math.min(r.left, innerWidth - 220) })
+    setAt({ top: Math.min(r.bottom + 4, innerHeight - 220), left: Math.min(r.left, innerWidth - 220) })
   }
   const move = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); return close() }
@@ -59,6 +59,7 @@ export function ProjectMenu({ project: p, here }: { project: ListedProject; here
             <button role="menuitem" onClick={() => { setName(p.title); setAt(null); setDoing('rename') }}>Rename</button>
             <a role="menuitem" href={`#/p/${p.id}/protocol`} onClick={() => setAt(null)}>Project settings</a>
             <a role="menuitem" href={`#/p/${p.id}/files`} onClick={() => setAt(null)}>Export files</a>
+            <a role="menuitem" href={api.backupUrl(p.id)} download onClick={() => setAt(null)}>Save a backup</a>
             {item(p.state === 'archived' ? 'unarchive' : 'archive')}
             {item('trash')}
           </>}

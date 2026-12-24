@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api, message, type ProjectFile } from './api'
 import { drawPng, saveFrom, SavePicture } from './Picture'
+import { DraftPage } from './DraftPage'
 import { filesOpen } from './Journey'
 import type { ViewProps } from './Workspace'
 
 /** Every picture and table DALIL made for this project. */
-export function Files({ project, panel, revision }: ViewProps) {
+export function Files(props: ViewProps) {
+  return props.itemKey === 'draft' ? <DraftPage {...props} /> : <List {...props} />
+}
+
+function List({ project, panel, revision }: ViewProps) {
   const pid = project.id
   const [files, setFiles] = useState<ProjectFile[] | null>(null)
   const [error, setError] = useState('')
@@ -32,11 +37,15 @@ export function Files({ project, panel, revision }: ViewProps) {
       <main>
         <div className="files">
           <div className="files-top">
-            <h2>Pictures and Excel files</h2>
+            <h2>Pictures, tables and reports</h2>
             {!!files?.length && <button className="primary" disabled={drawn !== null} onClick={() => void all()}>{drawn === null ? 'Save everything as a ZIP' : pictures.length ? `Drawing picture ${drawn} of ${pictures.length}…` : 'Collecting…'}</button>}
           </div>
           {!filesOpen(project) && <p className="muted">Your analysis is not finished, so these files can still change.</p>}
           {error && <p className="error" role="alert">{error}</p>}
+          <section className="backup-row">
+            <div className="grow"><strong>Backup of the whole project</strong><p className="muted">Everything in one file, with the PDFs, decisions, history and conversations. Open it in Settings, here or on another computer. Keep it as safe as the project itself.</p></div>
+            <a className="button" href={api.backupUrl(pid)} download>Save a backup</a>
+          </section>
           {files?.length === 0 && <p>Nothing here yet. The first file appears once your search has found papers, or you added something to extract.</p>}
           {pictures.length > 0 && (
             <section>
@@ -57,7 +66,7 @@ export function Files({ project, panel, revision }: ViewProps) {
               <h3>Tables</h3>
               <ul className="options">
                 {tables.map((f) => (
-                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div><a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : 'Excel'}</a></li>
+                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}<a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : 'Excel'}</a></li>
                 ))}
               </ul>
             </section>

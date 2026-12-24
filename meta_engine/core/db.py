@@ -6,7 +6,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from meta_engine.core.migrations import (
     SCHEMA_V0_SQL,
@@ -211,6 +211,22 @@ class Database:
         row = self.conn.execute("SELECT created_at FROM audit_events WHERE project_id = ? ORDER BY event_id DESC LIMIT 1", (project_id,)).fetchone()
         return row["created_at"] if row else None
 
+    def _hide_waiting_bias(self, events: list[AuditEvent]) -> list[AuditEvent]:
+        """A judgement of risk of bias by one of two independent assessors stays empty until the other one has judged too."""
+        doubles = {p: self.double_screening(p) for p in {e.project_id for e in events if e.entity_type == "risk_of_bias" and e.project_id}}
+        seen: dict[tuple[Any, ...], tuple[set[str | None], bool]] = {}
+        for e in events:
+            if e.entity_type == "risk_of_bias" and (double := doubles.get(e.project_id or "")) and double["bias"]:
+                key = (e.project_id, e.entity_id, e.payload.get("outcome", ""))
+                who, open_ = seen.get(key, (set(), False))
+                seen[key] = (who | {e.actor_reviewer_id}, open_ or e.action == "settled" or e.created_at < double["since"])
+        waiting = {k for k, (who, open_) in seen.items() if len(who) == 1 and not open_}
+        return [
+            e.model_copy(update={"payload": {"waiting": True, "outcome": e.payload.get("outcome", "")}})
+            if e.entity_type == "risk_of_bias" and (e.project_id, e.entity_id, e.payload.get("outcome", "")) in waiting else e
+            for e in events
+        ]
+
     def list_audit_events(self, project_id: str | None = None, *, entity_type: str | None = None) -> list[AuditEvent]:
         if project_id is not None and entity_type is not None:
             rows = self.conn.execute(
@@ -226,7 +242,7 @@ class Database:
                 "SELECT * FROM audit_events WHERE project_id = ? ORDER BY event_id ASC",
                 (project_id,),
             ).fetchall()
-        return [
+        return self._hide_waiting_bias([
             AuditEvent(
                 event_id=r["event_id"],
                 project_id=r["project_id"],
@@ -238,7 +254,7 @@ class Database:
                 created_at=r["created_at"],
             )
             for r in rows
-        ]
+        ])
 
     # ------------------------------------------------------------------
     # Projects & Immutable Protocol Versions
@@ -312,11 +328,11 @@ class Database:
         self.conn.execute("UPDATE projects SET title = ? WHERE project_id = ?", (title, project_id))
         self._maybe_commit()
 
-    def delete_project(self, project_id: str) -> None:
+    def delete_project(self, project_id: str, *, then: Callable[[], None] | None = None) -> None:
         """Remove a project and everything that belongs to it, for good.
 
         History cannot be deleted by accident: the database refuses it. Only here is that guard lifted, inside one transaction
-        that puts the same guard back. If anything fails, all of it is as before.
+        that puts the same guard back. If anything fails, all of it is as before. `then` runs in the same transaction, to put a backup in its place.
         """
         if self._tx_depth:
             raise RuntimeError("A project is deleted by itself, not inside other changes.")
@@ -332,6 +348,8 @@ class Database:
                 for table in self.list_tables():
                     if any(c["name"] == "project_id" for c in self.conn.execute(f'PRAGMA table_info("{table}")')):
                         self.conn.execute(f'DELETE FROM "{table}" WHERE project_id = ?', (project_id,))
+                if then:
+                    then()
                 if {tuple(r) for r in self.conn.execute("PRAGMA foreign_key_check")} - before:
                     raise RuntimeError("Something still belongs to this project, so nothing was deleted.")
                 for g in guards:
@@ -509,6 +527,9 @@ class Database:
     # Search Runs (expanded provenance)
     # ------------------------------------------------------------------
     def create_search_run(self, run: SearchRun) -> SearchRun:
+        if run.protocol_version_id is None:
+            latest = self.get_latest_protocol_version(run.project_id)
+            run = run.model_copy(update={"protocol_version_id": latest.protocol_version_id if latest else None})
         self.conn.execute(
             """
             INSERT INTO search_runs (
@@ -992,6 +1013,14 @@ class Database:
     # ------------------------------------------------------------------
     # Append-Only Multi-Reviewer Screening Events
     # ------------------------------------------------------------------
+    def double_screening(self, project_id: str) -> dict[str, Any] | None:
+        """The two reviewers who screen independently, and since when. None when one person decides."""
+        row = self.conn.execute(
+            "SELECT payload_json, created_at FROM audit_events WHERE project_id = ? AND entity_type = 'double_screening' ORDER BY event_id DESC LIMIT 1", (project_id,)
+        ).fetchone()
+        setting = json.loads(row["payload_json"]) if row else {}
+        return {"reviewers": list(setting["reviewers"]), "since": row["created_at"], "bias": bool(setting.get("bias"))} if setting.get("reviewers") else None
+
     def append_screening_event(self, event: ScreeningEvent) -> ScreeningEvent:
         self.conn.execute(
             """
@@ -1025,7 +1054,9 @@ class Database:
             entity_type="screening_event",
             entity_id=event.event_id,
             action=event.source_type.value,
-            payload={"stage": event.stage.value, "decision": event.decision.value, "rule_code": event.rule_code},
+            # What one of two independent reviewers decided is kept in the event only, where it stays hidden until both are done
+            payload={"stage": event.stage.value} if event.source_type == ScreeningEventSource.HUMAN_DECISION and self.double_screening(event.project_id)
+            else {"stage": event.stage.value, "decision": event.decision.value, "rule_code": event.rule_code},
             _commit=False,
         )
         self._maybe_commit()
@@ -1038,7 +1069,13 @@ class Database:
         stage: ScreeningStage | None = None,
         report_id: str | None = None,
         study_id: str | None = None,
+        include_waiting: bool = False,
     ) -> list[ScreeningEvent]:
+        """With two independent reviewers, a decision is left out until both have decided.
+
+        It happens here so that no page, table, count or prompt can show it by mistake. `include_waiting` is only for recording
+        decisions and for counting how many somebody made.
+        """
         clauses = ["project_id = ?"]
         params: list[Any] = [project_id]
         if stage is not None:
@@ -1052,7 +1089,7 @@ class Database:
             params.append(study_id)
         sql = f"SELECT * FROM screening_events WHERE {' AND '.join(clauses)} ORDER BY created_at ASC, rowid ASC"
         rows = self.conn.execute(sql, params).fetchall()
-        return [
+        events = [
             ScreeningEvent(
                 event_id=r["event_id"],
                 project_id=r["project_id"],
@@ -1072,6 +1109,21 @@ class Database:
             )
             for r in rows
         ]
+        double = None if include_waiting else self.double_screening(project_id)
+        if not double:
+            return events
+        seen: dict[tuple[Any, ...], tuple[set[str | None], bool]] = {}
+        for e in events:
+            key = (e.stage, e.study_id or e.report_id)
+            who, open_ = seen.get(key, (set(), False))
+            if e.source_type == ScreeningEventSource.HUMAN_DECISION:
+                # What one person decided before there were two reviewers stays as it is
+                who, open_ = who | {e.reviewer_id}, open_ or e.created_at < double["since"]
+            elif e.source_type == ScreeningEventSource.ADJUDICATION:
+                open_ = True
+            seen[key] = (who, open_)
+        waiting = {k for k, (who, open_) in seen.items() if len(who) == 1 and not open_}
+        return [e for e in events if e.source_type != ScreeningEventSource.HUMAN_DECISION or (e.stage, e.study_id or e.report_id) not in waiting]
 
     # ------------------------------------------------------------------
     # Versioned Extraction Runs & Append-Only Extracted Values

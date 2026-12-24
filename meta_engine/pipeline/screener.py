@@ -19,7 +19,7 @@ from typing import Any, Callable, Literal, Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from meta_engine.core.network import is_local_address
+from meta_engine.ai import loader as prompts
 from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -36,7 +36,9 @@ from meta_engine.core.models import (
     new_id,
     utc_now_iso,
 )
+from meta_engine.core.network import is_local_address
 from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline.planted import IS_DATA, planted_orders
 
 DEFAULT_BATCH_SIZE = 12
 LOCAL_BATCH_SIZE = 4  # the reasons of more papers do not fit in one answer
@@ -807,7 +809,10 @@ def submit_human_screening_decision(
     )
     normalized_code = _validate_rule_code_for_decision(project, stage, decision, rule_code)
 
-    existing = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id)
+    if (double := db.double_screening(project_id)) and reviewer_id not in double["reviewers"]:
+        names = " and ".join(r.display_name for i in double["reviewers"] if (r := db.get_reviewer(i)))
+        raise ValueError(f"In this project {names} decide independently. Choose one of these names first.")
+    existing = db.list_screening_events(project_id, stage=stage, report_id=report_id, study_id=study_id, include_waiting=True)
     prior_by_me = [
         ev for ev in existing
         if ev.source_type == ScreeningEventSource.HUMAN_DECISION and ev.reviewer_id == reviewer_id
@@ -848,9 +853,9 @@ def submit_human_screening_decision(
     derived = derive_screening_state(updated_events)
 
     # Sync legacy screening_decisions / status when operating on canonical_studies
-    if study_id is not None:
+    if study_id is not None and reviewer_id in derived.human_events_by_reviewer:  # else it waits for the second reviewer
         if derived.has_disagreement:
-            db.update_study_status(study_id, StudyStatus.UNCERTAIN)
+            db.update_study_status(study_id, StudyStatus.UNCERTAIN if stage == ScreeningStage.ABSTRACT else StudyStatus.NEEDS_FULLTEXT)
         elif derived.effective_decision is not None and derived.adjudication_event is None:
             db.set_human_decision(
                 study_id=study_id,
@@ -878,12 +883,16 @@ def submit_adjudication(
     rule_code: str | None = None,
     rationale: str | None = None,
     protocol_version_id: str | None = None,
+    any_reviewer: bool = False,
 ) -> tuple[ScreeningEvent, DerivedScreeningState]:
-    """Record an adjudication decision while preserving both original reviewer events."""
+    """Record an adjudication decision while preserving both original reviewer events.
+
+    `any_reviewer`: the reviewers settle it among themselves, so nobody needs the role of adjudicator.
+    """
     if study_id is None and report_id is None and research_study_id is None:
         raise ValueError("One of study_id, report_id, or research_study_id must be provided.")
     reviewer = _require_reviewer(db, project_id, adjudicator_reviewer_id, disallow_ai=True)
-    if reviewer.role not in (ReviewerRole.ADJUDICATOR, ReviewerRole.ADMIN):
+    if not any_reviewer and reviewer.role not in (ReviewerRole.ADJUDICATOR, ReviewerRole.ADMIN):
         raise ValueError(
             f"Reviewer '{reviewer.display_name}' (role={reviewer.role.value}) is not authorized to adjudicate. "
             "Assign role 'adjudicator' or 'admin'."
@@ -943,7 +952,7 @@ def get_reviewer_queue(
     """Return canonical studies awaiting a decision from the specified reviewer."""
     _require_reviewer(db, project_id, reviewer_id, disallow_ai=True)
     studies = db.list_canonical_studies(project_id)
-    events = db.list_screening_events(project_id, stage=stage)
+    events = db.list_screening_events(project_id, stage=stage, include_waiting=True)
     by_study: dict[str, list[ScreeningEvent]] = {}
     for ev in events:
         if ev.study_id:
@@ -1015,6 +1024,11 @@ def _short_names(ids: list[str]) -> dict[str, str]:
     return {i[:length]: i for i in ids}
 
 
+def _no_headings(text: str) -> str:
+    """An abstract cannot pass for the start of another paper."""
+    return re.sub(r"#{2,}|STUDY_ID", " ", text)
+
+
 def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str:
     """Construct a high-recall, 3-state screening prompt for a batch of studies."""
     pico = project.pico
@@ -1027,34 +1041,15 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         abstract_text = study.abstract.strip() if study.abstract and study.abstract.strip() else "(MISSING ABSTRACT)"
         papers_block.append(
             f"### STUDY_ID: {study.study_id}\n"
-            f"Title: {study.title}\n"
+            f"Title: {_no_headings(study.title)}\n"
             f"Year: {study.year or 'unknown'}\n"
-            f"Abstract: {abstract_text}\n"
+            f"Abstract: {_no_headings(abstract_text)}\n"
         )
 
-    return (
-        "You are performing PRISMA 2020 Title & Abstract screening for a systematic review.\n\n"
-        f"Review Title: {project.title}\n"
-        f"Research Question: {project.research_question}\n\n"
-        f"{pico.framework_name} Protocol:\n"
-        + "".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements())
-        + "\n"
-        f"Inclusion Criteria:\n{inc_rules}\n\n"
-        f"Exclusion Criteria:\n{exc_rules}\n\n"
-        "STRICT RULES:\n"
-        "1. Use 3-state classification ONLY: 'include', 'exclude', or 'uncertain'. NEVER force binary include/exclude.\n"
-        "2. Bias heavily toward HIGH RECALL. Return 'include' when every part is met, and also when only ONE part is 'unclear' and none is 'no': the full text will settle it. "
-        "Return 'uncertain' when two or more parts are 'unclear' or the abstract is missing. Never exclude because something is not mentioned.\n"
-        "3. For every 'exclude', provide the exact `rule_code` from Exclusion Criteria and a verbatim `evidence_quote` copied from the title or abstract.\n"
-        "4. For 'include' or 'uncertain', copy a relevant verbatim `evidence_quote` when available.\n"
-        f"5. First fill `checks`, one entry for each of: {', '.join(parts)}. `finding` is one factual sentence of at most 25 words with the details the abstract gives "
-        "(who and how many, dose, comparator, length, design). Never add facts that are not in the text.\n"
-        "6. In `checks`, 'no' means the abstract clearly shows something else. What it does not mention is 'unclear', never 'no'. "
-        "A missing outcome alone is no reason to exclude, because abstracts often leave outcomes out.\n"
-        "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria. `rule_code` comes after it and names the same reason.\n"
-        "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n\n"
-        "PAPERS TO SCREEN:\n"
-        + "\n".join(papers_block)
+    return prompts.text(
+        "screening", title=project.title, question=project.research_question, framework=pico.framework_name,
+        elements="".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements()), include=inc_rules, exclude=exc_rules,
+        parts=", ".join(parts), is_data=IS_DATA, papers="\n".join(papers_block),
     )
 
 
@@ -1110,6 +1105,13 @@ def apply_human_override(
 # ------------------------------------------------------------------------------
 
 
+_OUTCOME_RULE = re.compile(r"\boutcomes?\b|\bendpoints?\b|\bdata\b|\breport(s|ed|ing)?\b", re.IGNORECASE)
+
+
+def _long_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3}
+
+
 _MET = {"yes": "met", "no": "not met", "unclear": "unclear"}
 
 
@@ -1117,10 +1119,11 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False) -> ScreeningResultItem:
+def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False, rule: str = "", outcome: str = "") -> ScreeningResultItem:
     """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part.
 
     `unlisted`: its rule_code is missing or is not in the protocol, even after a retry.
+    `rule` is the text of the reason it gives, and `outcome` the outcome in the protocol.
     """
     quote = item.evidence_quote.strip() if item.evidence_quote else ""
     if quote and _plain(quote) not in _plain(f"{study.title} {study.abstract or ''}"):
@@ -1130,13 +1133,22 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
         decision = ScreeningVerdict.UNCERTAIN
         why = f"DALIL would exclude it, but could not link it to one of your reasons to exclude, so please look at this one yourself. {why}".strip()
     against = [c.part.strip() for c in item.checks if c.met == "no"]
+    # A missing outcome alone is no reason to exclude, unless one of the reviewer's own rules says so
+    about_outcome = bool(_OUTCOME_RULE.search(rule)) or bool(_long_words(rule) & _long_words(outcome))
+    if decision == ScreeningVerdict.EXCLUDE and against and all(p.lower().startswith("outcome") for p in against) and not about_outcome:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"DALIL would exclude it only because of the outcome, but the reason it chose is about something else, so please look at this one yourself. {why}".strip()
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
+    planted = planted_orders(f"{study.title}\n{study.abstract or ''}")
+    if planted:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"This abstract contains text that gives orders to an AI, so please judge it yourself. {why}".strip()
     # One open part is settled in the full text. The study design is judged, but is not one of the parts of the question.
     parts = [c for c in item.checks if not c.part.strip().lower().startswith("study design")]
     unclear = [c.part.strip().lower() for c in parts if c.met == "unclear"]
-    if item.decision == ScreeningVerdict.UNCERTAIN and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
+    if item.decision == ScreeningVerdict.UNCERTAIN and not planted and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
         decision = ScreeningVerdict.INCLUDE
         why = f"Everything fits except the {unclear[0]}, which the abstract leaves open. Check it in the full text. {why}".strip()
     elif item.decision == ScreeningVerdict.INCLUDE and len(unclear) >= 2 and decision == ScreeningVerdict.INCLUDE:
@@ -1304,6 +1316,7 @@ def screen_abstracts(
         pv = db.get_latest_protocol_version(project_id)
         pv_id = pv.protocol_version_id if pv else None
         inc_codes, exc_codes = _active_rule_codes(project)
+        rules = {c.code: c.description for c in project.criteria.exclusion}
 
         if llm is None:
             llm = build_screening_backend(cfg, cloud_consent_granted=cloud_consent_granted)
@@ -1311,6 +1324,11 @@ def screen_abstracts(
         if isinstance(llm, OllamaBackend):
             batch_size = min(batch_size, LOCAL_BATCH_SIZE)
         total_batches = (len(pending) + batch_size - 1) // batch_size
+        provider = "ollama" if isinstance(llm, OllamaBackend) else "gemini" if isinstance(llm, GeminiBackend) else "custom"
+        made_by = {
+            "provider": provider, "model": str(getattr(llm, "model", "unknown")), "model_version": llm.model_version() if isinstance(llm, OllamaBackend) else None,
+            "app": prompts.app_version(), "prompts": prompts.prompts_used("screening"),
+        }
         for batch_idx in range(total_batches):
             batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
             remaining_ids = [s.study_id for s in batch]
@@ -1348,13 +1366,16 @@ def screen_abstracts(
 
                 # Checkpoint all valid items atomically
                 for sid, item in (val.valid_items | rescued).items():
-                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued)
+                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome)
                     effective = _checkpoint_ai_item(
                         db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
                     )
                     summary.newly_screened += 1
                     if effective is not None:
                         summary.verdicts[effective.value] = summary.verdicts.get(effective.value, 0) + 1
+
+                if done := [*val.valid_items, *rescued]:
+                    db.append_audit_event(project_id=project_id, entity_type="ai_run", entity_id=done[0], action="screening", payload=made_by | {"studies": done})
 
                 for uid in val.unexpected_ids:
                     if uid not in summary.unexpected_ids:

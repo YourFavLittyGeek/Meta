@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Convert, type Converting } from './Convert'
 import type { Field } from './api'
 
 export interface Draft {
@@ -24,6 +25,7 @@ interface Props {
   onOpen: (id: string | null) => void
   onDraft: (field: Field, draft: Draft) => void
   onShow: (page: number) => void
+  onConvert: Converting
   onVerify: (field: Field, draft: Draft, readFromScan: boolean) => Promise<string | null>
 }
 
@@ -49,7 +51,7 @@ export function Fields({ fields, openId, ...rest }: Props) {
   )
 }
 
-function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen, onDraft, onShow, onVerify }: { field: Field; open: boolean } & Omit<Props, 'fields' | 'openId'>) {
+function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen, onDraft, onShow, onVerify, onConvert }: { field: Field; open: boolean } & Omit<Props, 'fields' | 'openId'>) {
   const draft = drafts[field.id] ?? draftOf(field)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -125,6 +127,7 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
             <button type="button" disabled={busy || !canVerify} onClick={() => void submit({ value: 'not reported', quote: '', page: null })}>Not reported</button>
           </div>
           {!canVerify && <p className="muted">Enter your name in the panel first, so the check is recorded under it.</p>}
+          {field.convertible && <Convert field={field} n={field.convertible.n} draft={draft} canVerify={canVerify} readFromScan={readFromScan} onConvert={onConvert} />}
         </form>
       )}
     </div>

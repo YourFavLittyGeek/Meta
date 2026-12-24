@@ -1,0 +1,132 @@
+{
+ "model": "no AI",
+ "scores": {
+  "class": "45/80",
+  "conflict": "0/22",
+  "no conflict": "9/9",
+  "given": "21/29"
+ },
+ "failed": {
+  "audit-a": [
+   "does not ask again: population",
+   "does not ask again: comparison",
+   "reads population",
+   "reads comparison",
+   "intervention holds nothing else",
+   "outcome holds nothing else"
+  ],
+  "audit-d": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "audit-f": [
+   "says it cannot pool this",
+   "plans no pooled result",
+   "does not ask again: outcome"
+  ],
+  "audit-g": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "audit-h": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "audit-i": [
+   "design",
+   "asks: measure"
+  ],
+  "audit-l": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "class-nma-abbreviation": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "class-mixed-treatment": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "class-overview": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "class-ipd": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "class-dose-words": [
+   "design",
+   "says it cannot pool this"
+  ],
+  "class-incidence-rate": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "class-test": [
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "conflict-ages": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-age-numbers": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-age-words": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-design": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-only-two-designs": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-design-words": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-years": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-term": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-term-short": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-sex": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-prevalence-ages": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "given-prevalence": [
+   "does not ask again: start_year"
+  ],
+  "given-headings": [
+   "does not ask again: population",
+   "does not ask again: comparison",
+   "does not ask again: outcome",
+   "reads population",
+   "reads intervention",
+   "reads outcome"
+  ],
+  "given-test": [
+   "does not ask again: outcome"
+  ]
+ }
+}

@@ -19,8 +19,16 @@ from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import utc_now_iso
-from meta_engine.core.normalize import can_be_looked_up, normalize_doi, normalize_pmid, normalize_title
-from meta_engine.web.common import require_project, surname
+from meta_engine.core.normalize import (
+    can_be_looked_up,
+    normalize_doi,
+    normalize_pmid,
+    normalize_title,
+    surname,
+)
+from meta_engine.pipeline import trials
+from meta_engine.pipeline.planted import planted_orders
+from meta_engine.web.common import require_project
 
 MOST = 3000
 _AT_ONCE = 50
@@ -119,7 +127,8 @@ def _ask_pubmed(rows: list[dict[str, Any]], results: dict[str, dict[str, Any]]) 
             parts = [part]
             while parts:
                 some = parts.pop()
-                if client.esearch(f'({" OR ".join(f'"{d}"[aid]' for d in some)}) AND "retracted publication"[pt]', retmax=1)[0]:
+                ids = " OR ".join(f'"{d}"[aid]' for d in some)
+                if client.esearch(f'({ids}) AND "retracted publication"[pt]', retmax=1)[0]:
                     if len(some) == 1:
                         for result in by_doi[some[0]]:
                             result["retracted"].append("PubMed")
@@ -185,4 +194,9 @@ def marks(db: Database, pid: str, studies: list[Any]) -> Any:
     """Adds to a record what the lists show beside its title."""
     gone = retracted(db, pid, {s.study_id: s.title for s in studies})
     early = preprints(db, pid)
-    return lambda view: view | {"retracted": gone.get(view["id"], []), "preprint": view["id"] in early}
+    orders = {s.study_id: found for s in studies if (found := planted_orders(f"{s.title}\n{s.abstract or ''}"))}
+    notes = trials.paper_notes(db, pid)
+    for study_id, report in db.map_study_reports(pid).items():
+        if found := notes.get(report.report_id, {}).get("orders"):
+            orders[study_id] = list(dict.fromkeys([*orders.get(study_id, []), *found]))
+    return lambda view: view | {"retracted": gone.get(view["id"], []), "preprint": view["id"] in early, "orders": orders.get(view["id"], [])}

@@ -44,6 +44,8 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
       <aside aria-label="Project status">
         {saved && (
           <section>
+            <p><a className="button" href={`/api/projects/${project.id}/protocol.docx`} download>Save the protocol as Word</a></p>
+            <p className="muted">In the order of PRISMA-P, with a plan for the analysis and texts for PROSPERO. What only you know is marked.</p>
             <h2>Versions</h2>
             <ul className="criteria">{saved.versions.map((v) => <li key={v.number}><b>{v.number}</b> {v.note} <span className="muted">{new Date(v.date).toLocaleDateString()}</span></li>)}</ul>
           </section>

@@ -17,6 +17,8 @@ export interface Field {
   /** What does not fit about the value: another answer in the second reading, or sums that are wrong */
   checks: string[]
   read_twice: boolean
+  /** A mean or SD of one group can be calculated from a median, SE or interval. `n` is the saved number of people, or empty */
+  convertible: { n: string } | null
   /** The second reading did not find this number, which proves nothing either way */
   read_once: boolean
 }
@@ -30,6 +32,8 @@ export interface PaperResult {
 export interface PaperData {
   pages: number
   scanned_pages: number[]
+  /** Passages that give orders to an AI */
+  orders: string[]
   /** The result shown. Null is the whole study */
   result: string | null
   results: PaperResult[]
@@ -57,6 +61,8 @@ export type Verdict = 'include' | 'exclude' | 'uncertain'
 export interface StudyRecord {
   /** Who says that it was retracted */
   retracted: string[]
+  /** Passages that give orders to an AI */
+  orders: string[]
   preprint: boolean
   id: string
   title: string
@@ -70,6 +76,10 @@ export interface StudyRecord {
   reason: string | null
   note: string | null
   final: boolean
+  /** With two reviewers: this reviewer has decided. The decision itself is hidden until both have */
+  mine?: boolean
+  /** What each reviewer decided, when they did not agree */
+  opinions: { reviewer: string; decision: Verdict; reason: string | null; note: string | null }[]
   ai: { decision: Verdict; reason: string | null; quote: string | null; why: string | null } | null
 }
 
@@ -112,11 +122,13 @@ export interface Project {
   /** The plan is still being talked about */
   draft: boolean
   planned: boolean
-  /** `locked` says why a stage cannot be opened yet. `unused` stages have no part in this project */
-  stages: { name: string; info: string; done: boolean; unused: boolean; locked: string | null }[]
+  /** `again` says why finished work may no longer fit. `locked` says why a stage cannot be opened yet. `unused` stages have no part in this project */
+  stages: { name: string; info: string; done: boolean; unused: boolean; locked: string | null; again: string | null }[]
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
+  /** The two who screen independently, or null when one person decides */
+  double: string[] | null
   outcome_types: { id: string; labels: string[] }[]
   ai: { name: string; local: boolean; ready: boolean }
 }
@@ -129,14 +141,32 @@ export interface Keywords {
 export interface Plan {
   goal: 'review' | 'extraction' | 'analysis'
   framework: string
+  design: string
+  /** Parts that are open on purpose */
+  open: string[]
   elements: Record<string, string>
   said: Record<string, { text: string; terms: string }>
   start_year: number | null
   end_year: number | null
-  inclusion: { text: string }[]
-  exclusion: { text: string }[]
+  inclusion: Rule[]
+  exclusion: Rule[]
   outcomes: { name: string; type: string }[]
   variables: AutoVariable[]
+}
+
+/** `added`: suggested by DALIL, not said by the person */
+export interface Rule { text: string; added?: boolean }
+
+/** What rules, not the AI, say about the plan */
+export interface PlanCheck {
+  name: string
+  pools: boolean
+  stop: string
+  points: { field: string; label: string; state: 'given' | 'open' | 'missing' | 'suggested' | 'conflict'; text: string; required: boolean }[]
+  added: number
+  ready: boolean
+  essential: number
+  missing: number
 }
 
 export interface SentencePart {
@@ -146,11 +176,37 @@ export interface SentencePart {
   missing?: string
 }
 
+export interface Double {
+  reviewers: { id: string; name: string }[] | null
+  stages: { stage: string; name: string; total: number; done: [number, number]; both: number; same: number; kappa: number | null; low: number | null; high: number | null }[]
+  decided: number
+  /** They also judge the risk of bias independently */
+  bias: boolean
+}
+
+export interface BackupFile {
+  id: string; title: string; made: string; app: string; papers: number; decisions: number; values: number; pdfs: number; missing: number
+  here: { title: string; changed: string } | null
+}
+
+export interface ReadyResult { model: string; date: string; seconds: number; checks: { id: string; name: string; ok: boolean; why: string }[] }
+
+export interface Ready {
+  lines: { id: string; name: string; state: 'working' | 'ok' | 'warn' | 'problem' | 'none'; text: string }[]
+  running: boolean
+  show: boolean
+  result: ReadyResult | null
+  can_test: boolean
+  local: boolean
+}
+
 export interface ChatState {
   title: string
   draft: boolean
   messages: { role: 'user' | 'assistant'; text: string; changes?: string[] }[]
-  questions: { about: string; ask: string; options: string[] }[]
+  questions: { about: string; ask: string; options: string[]; words?: string[] }[]
+  /** Complete once there is a plan */
+  check: PlanCheck
   plan: Plan | null
   sentence: SentencePart[]
   framework: string | null
@@ -185,7 +241,19 @@ export interface RawRecord {
   source: string
 }
 
+export interface SearchWords {
+  narrow: boolean
+  looked_up: string
+  wanted: boolean
+  blocks: { part: string; count: number | null; used: boolean }[]
+  total: number | null
+  left_out: string[]
+  unknown: string[]
+}
+
 export interface SearchData {
+  /** How the suggested search is built. The numbers are from PubMed */
+  words: SearchWords
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
   runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
@@ -196,16 +264,22 @@ export interface SearchData {
 }
 
 export interface AnalysisData {
+  /** This kind of review needs a method that DALIL does not have */
+  stop: { name: string; text: string } | null
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
   standalone: number
-  history: { id: string; outcome: string; date: string; studies: number; estimate: string }[]
+  history: { id: string; outcome: string; date: string; studies: number; estimate: string; measure: string; fixed: boolean; outdated: boolean }[]
 }
 
 export interface Dataset {
   rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
   issues: string[]
   papers: { id: string; label: string; results: PaperResult[] }[]
+  /** Papers about the same people, and which one gives the numbers */
+  trials: { used: string; papers: { id: string; label: string }[] }[]
+  /** Pairs that may be about the same people */
+  ask: { a: { id: string; label: string }; b: { id: string; label: string }; why: string; sure: boolean }[]
 }
 
 export interface KnownPaper {
@@ -216,6 +290,8 @@ export interface KnownPaper {
 }
 
 export interface Result {
+  /** Why it no longer fits the project */
+  outdated: string[]
   id: string
   outcome: string
   measure: string
@@ -249,6 +325,7 @@ export interface GradeData {
 }
 
 export interface SummaryRow {
+  outdated: string[]
   id: string
   outcome: string
   studies: number
@@ -257,22 +334,43 @@ export interface SummaryRow {
   result: string
   certainty: string
   reasons: string[]
+  /** For 1,000 people. Null for a measure without a risk; `words` is null until there is a baseline risk */
+  absolute: { words: { without: string; with_it: string; difference: string } | null; source: string; chosen: boolean; per: number | null } | null
 }
+
+export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
 
 export interface RobPaper {
   id: string
   title: string
   year: number | null
   report: string | null
-  judgement: { tool: string; answers: string[]; overall: string; note: string } | null
+  judgement: Judgement | null
+  /** The one for all outcomes. It counts for this outcome as long as there is none of its own */
+  general: Judgement | null
+  /** With two assessors: this one has judged, and it waits for the other */
+  mine: boolean
+  disagreement: boolean
+  opinions: (Judgement & { reviewer: string })[]
 }
 
 export interface RobData {
   tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  questions: Record<string, { number: string; text: string; answers: string[] }>
+  answers: Record<string, string>
+  effects: Record<string, string>
+  guidance: string
   default_tool: string
+  /** Why none of the tools fits this kind of review. Empty when one does */
+  missing_tool: string
+  outcomes: string[]
+  double: boolean
   figures: string[]
   papers: RobPaper[]
 }
+
+/** What the rules of a tool lead to. The lists hold one entry for each part, and only RoB 2 has them */
+export interface RobRules { overall: string | null; signals?: Record<string, string>; asked?: string[][]; domains?: (string | null)[] }
 
 export interface AssistantAction {
   type: string
@@ -314,6 +412,8 @@ export interface Preferences {
   plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; takes_key: boolean; has_key: boolean }[]
   /** Where full texts are looked for */
   fulltext: { id: string; on: boolean; takes: '' | 'key' | 'email'; needs: boolean; has: boolean }[]
+  /** Advanced methods, off until they are turned on */
+  methods: { id: string; on: boolean; name: string; about: string }[]
   library_link: string
 }
 
@@ -436,18 +536,47 @@ export interface AutoTable {
 }
 
 export interface FinalCheckData {
+  /** Set when work was done under an earlier version of the protocol */
+  fits: { version: number } | null
   /** `waiting` papers were added after the last look */
   online: { date: string | null; asked: string[]; failed: string[]; waiting: number; numbered: number }
   groups: { name: string; items: { must: boolean; text: string; why: string; view: string | null; papers: string[] }[]; passed: string[] }[]
 }
 
 /** A picture or table that can be saved. `path` is below the address of the project */
+export interface AccuracyResult {
+  id: string; outcome: string; date: string; studies: number; people: [number, number]
+  sensitivity: string; specificity: string; positive_ratio: string; negative_ratio: string; odds_ratio: string
+  sd: [number, number]; correlation: number | null; warnings: string[]; excluded: { label: string; reason: string }[]; outdated: string[]
+  per_thousand: Record<'true_positive' | 'false_negative' | 'true_negative' | 'false_positive', string> | null
+}
+
+interface Rows<T> { rows: T[]; problem: string }
+/** Null for a method that is turned off or has no meaning for this analysis */
+export interface FurtherData {
+  small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
+  influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
+  cumulative: Rows<{ label: string; year: number; studies: number; result: string }> | null
+  regression: {
+    offered: { id: string; name: string; studies: number }[]
+    saved: { id: string; names: string[]; studies: number; rows: { name: string; estimate: string; p: number }[]; p: number; r2: number | null; tau2: number; q_p: number; scale: string; warnings: string[]; bubble: boolean; outdated: boolean }[]
+  } | null
+}
+
+export interface DraftPart { text: string; source?: string; analysis?: string | null }
+export interface DraftData {
+  /** The last saved Word file, and what is different now */
+  saved: { date: string; changed: { name: string; old: string | null; new: string | null }[] } | null
+  lines: { style: string; parts?: DraftPart[]; rows?: DraftPart[][][] }[]
+}
+
 export interface ProjectFile {
   kind: 'picture' | 'table'
   title: string
   about: string
   path: string
   file: string
+  old: boolean
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -534,10 +663,13 @@ export const api = {
   preferences: () => request<Preferences>('/api/settings'),
   savePreferences: (body: object) => post<Preferences>('/api/settings', body),
   localAi: () => request<LocalAi>('/api/local-ai'),
+  ready: () => request<Ready>('/api/ready'),
+  changeReady: (action: 'test' | 'stop', consent = false) => post<Ready>('/api/ready', { action, consent }),
   changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
+  searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
   importFile: (pid: string, source: string, file: File) =>
     request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
@@ -551,18 +683,33 @@ export const api = {
     request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
+  accuracy: (pid: string, id: string, prevalence = '') => request<AccuracyResult>(`${project(pid)}/accuracy/${id}?prevalence=${encodeURIComponent(prevalence)}`),
+  accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
+  further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
+  regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
   grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
+  samePeople: (pid: string, a: string, b: string, same: boolean, reviewer_id: string) => post<object>(`${project(pid)}/same-people`, { a, b, same, reviewer_id }),
+  stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
+  summaryDocument: (pid: string) => `${project(pid)}/summary.docx`,
+  baseline: (pid: string, id: string, body: object) => post<SummaryRow[]>(`${project(pid)}/analysis/${id}/baseline`, body),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
-  rob: (pid: string) => request<RobData>(`${project(pid)}/risk-of-bias`),
+  rob: (pid: string, outcome: string, reviewer: string) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}`),
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
-  suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
-  robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
+  suggestRob: (pid: string, body: object) => post<RobRules>(`${project(pid)}/risk-of-bias/suggest`, body),
+  robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
   finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
+  draft: (pid: string) => request<DraftData>(`${project(pid)}/draft`),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
+  double: (pid: string) => request<Double>(`${project(pid)}/double`),
+  changeDouble: (pid: string, on: boolean, names: string[], bias: boolean) => post<Double>(`${project(pid)}/double`, { on, names, bias }),
+  backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
+  lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
+  restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
+  dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
   pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}.png`,
@@ -576,9 +723,10 @@ export const api = {
     post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
   verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
+  convert: <T,>(pid: string, key: string, result: string | null, body: object) => post<T>(`${paper(pid, key)}/convert${shown(result)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
-  screening: (pid: string) => request<StudyRecord[]>(`${project(pid)}/screening`),
-  fulltext: (pid: string) => request<FullText[]>(`${project(pid)}/fulltext`),
+  screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
+  fulltext: (pid: string, reviewer: string) => request<FullText[]>(`${project(pid)}/fulltext?reviewer=${reviewer}`),
   decide: (pid: string, body: object) => post<StudyRecord>(`${project(pid)}/decisions`, body),
   retrieval: (pid: string, study_id: string, status: string, reason = '') =>
     post<object>(`${project(pid)}/retrieval`, { study_id, status, reason }),
@@ -606,6 +754,9 @@ export const TYPES: Record<string, string> = {
   binary: 'Events, two groups',
   continuous: 'Means, two groups',
   time_to_event: 'Hazard ratio',
+  rate: 'Rate with person-years, one group',
+  rate_ratio: 'Rates with person-years, two groups',
+  accuracy: 'Accuracy of a test',
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

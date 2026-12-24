@@ -57,7 +57,7 @@ version = { attr = "meta_engine.__version__" }
 include = ["meta_engine*"]
 
 [tool.setuptools.package-data]
-meta_engine = ["web/static/**/*", "core/frameworks.json"]
+meta_engine = ["web/static/**/*", "core/frameworks.json", "ai/*.json", "ai/prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

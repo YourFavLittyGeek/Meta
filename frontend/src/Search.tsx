@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
 import { KnownPapers, type Checked } from './Known'
 import { SourceTile } from './Tile'
+import { Words } from './Words'
 import type { ViewProps } from './Workspace'
 
 export function Search({ project, reload, panel, revision }: ViewProps) {
@@ -26,12 +27,14 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
           {data && (
             <>
               {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
+              <Words pid={project.id} data={data} onChange={setData} />
               {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} last={data.runs.find((r) => r.source === s.id && !r.file)} onDone={update} />)}
               <Known pid={project.id} data={data} />
               <Import pid={project.id} data={data} onDone={update} />
               {data.runs.length > 0 && (
                 <section className="sheet">
                   <h3>Searches so far<small>{data.runs.length}</small></h3>
+                  <p><a className="button" href={`/api/projects/${project.id}/search-report.docx`} download>Download the search report</a></p>
                   <ul className="runs">
                     {data.runs.map((r) => (
                       <li key={r.id}>

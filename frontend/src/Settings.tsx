@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
+import { Restore } from './Restore'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 
@@ -27,6 +29,14 @@ export function Settings() {
             <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
             <Local provider={data.ai.provider} onChanged={load} />
             <Gemini data={data} onSaved={setData} />
+            <ModelTest />
+          </section>
+          <section>
+            <h2>Advanced methods</h2>
+            <p className="muted">Each one was compared with R on 200 data sets and gave the same numbers. No biostatistician has reviewed them yet, so ask one before you publish. They appear on the page of a saved analysis.</p>
+            {data.methods.map((m) => (
+              <label key={m.id} className="confirm"><input type="checkbox" checked={m.on} onChange={(e) => api.savePreferences({ [`method_${m.id}_enabled`]: e.target.checked }).then(setData, (x) => setError(message(x)))} /><span><strong>{m.name}</strong><br /><span className="muted">{m.about}</span></span></label>
+            ))}
           </section>
           <section>
             <h2>Internet connection</h2>
@@ -34,7 +44,8 @@ export function Settings() {
           </section>
           <section>
             <h2>Your data</h2>
-            <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while DALIL is closed.</p>
+            <Restore />
+            <p className="muted">All projects and PDFs are kept in this folder. Copy it while DALIL is closed to save everything at once.</p>
             <code>{data.folder}</code>
           </section>
           <section>

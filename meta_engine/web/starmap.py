@@ -18,15 +18,37 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
-from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work, reconstruct_abstract
+from meta_engine.connectors.openalex import (
+    OpenAlexClient,
+    parse_openalex_work,
+    reconstruct_abstract,
+)
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, Report, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
-from meta_engine.core.normalize import can_be_looked_up, normalize_doi, normalize_pmid, normalize_title
+from meta_engine.core.models import (
+    CanonicalStudy,
+    Report,
+    ScreeningVerdict,
+    SearchMethod,
+    SearchRun,
+    SourceDB,
+    utc_now_iso,
+)
+from meta_engine.core.normalize import (
+    can_be_looked_up,
+    normalize_doi,
+    normalize_pmid,
+    normalize_title,
+    surname,
+)
 from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.pipeline.fulltext import keep_pdf, list_fulltext_items, resolve_pdf_path
+from meta_engine.pipeline.fulltext import (
+    keep_pdf,
+    list_fulltext_items,
+    resolve_pdf_path,
+)
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
-from meta_engine.web.common import require_project, surname
+from meta_engine.web.common import require_project
 from meta_engine.web.shelf import visible
 
 _AT_ONCE = 50

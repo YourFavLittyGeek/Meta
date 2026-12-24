@@ -1,0 +1,14 @@
+{
+ "model": "qwen3.5:4b",
+ "scores": {
+  "class": "43/44",
+  "conflict": "6/6",
+  "no conflict": "1/1",
+  "given": "17/17"
+ },
+ "failed": {
+  "audit-a": [
+   "reads population"
+  ]
+ }
+}

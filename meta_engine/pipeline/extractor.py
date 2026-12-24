@@ -14,8 +14,16 @@ from datetime import date
 from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema, create_model
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    create_model,
+)
 
+from meta_engine.ai import loader as prompts
 from meta_engine.core.config import Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -33,6 +41,7 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
+from meta_engine.pipeline.planted import IS_DATA
 from meta_engine.pipeline.screener import (
     PAPER_ENDS,
     GeminiBackend,
@@ -505,24 +514,9 @@ def build_extraction_prompt(
         if focus
         else "When a field names a group, take the value of that group only. For every other field take the value for the whole study, and use null if only separate groups are reported.\n"
     )
-    return (
-        "You are an expert systematic-review data extractor.\n"
-        f"Review Title: {project.title}\n\n"
-        # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
-        "FULL-TEXT DOCUMENT:\n"
-        f"{parsed_doc.full_markdown()}\n\n"
-        f"{PAPER_ENDS}"
-        "RULES:\n"
-        "1. For every field, first find the passage or table row that answers it and copy it to `source_quote`, with the "
-        "`page_number` of its `[[PAGE N]]` marker. Then take only the requested value from that quote as `raw_value`.\n"
-        "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
-        "3. `source_quote` is ONE unbroken passage of the document: only the sentence that shows the value, not the ones around it. Never join separate sentences or add '...'. For a number in a table it is the whole row, copied exactly.\n"
-        f"4. {scope}"
-        "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
-        "6. In a [TABLE], | separates the columns. Count them, and take the number that stands under the right heading.\n"
-        "7. Return ONLY valid JSON matching the requested schema.\n\n"
-        "EXTRACTION SCHEMA:\n"
-        + "\n".join(schema_lines)
+    # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
+    return prompts.text(
+        "extraction", title=project.title, paper=parsed_doc.full_markdown(), paper_ends=PAPER_ENDS, scope=scope, is_data=IS_DATA, fields="\n".join(schema_lines),
     )
 
 
@@ -704,6 +698,10 @@ def extract_report_data(
                 protocol_version_id=pv.protocol_version_id if pv else None,
                 status="running",
             )
+        )
+        db.append_audit_event(
+            project_id=project_id, entity_type="ai_run", entity_id=run.extraction_run_id, action="extraction",
+            payload={"provider": provider, "model": run.model_name, "model_version": run.model_version, "app": prompts.app_version(), "prompts": prompts.prompts_used("extraction")},
         )
 
         try:

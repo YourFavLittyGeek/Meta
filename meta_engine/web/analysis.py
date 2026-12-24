@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
+from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
     OPTIONAL_ROLES,
     OUTCOME_ROLES,
@@ -19,7 +20,12 @@ from meta_engine.analysis.dataset import (
     guess_field_map,
     list_standalone_reports,
 )
-from meta_engine.analysis.engine import list_analysis_history, run_meta_analysis, save_analysis_result
+from meta_engine.analysis.engine import (
+    contradiction,
+    list_analysis_history,
+    run_meta_analysis,
+    save_analysis_result,
+)
 from meta_engine.analysis.export import export_meta_excel
 from meta_engine.analysis.models import (
     CIMethod,
@@ -31,11 +37,18 @@ from meta_engine.analysis.models import (
     StudyInput,
     ZeroEventMethod,
 )
-from meta_engine.analysis.plots import format_effect, render_forest_plot_svg, render_funnel_plot_svg
+from meta_engine.analysis.plots import (
+    format_effect,
+    render_forest_plot_svg,
+    render_funnel_plot_svg,
+)
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
+from meta_engine.pipeline import trials
+from meta_engine.web import accuracy, conversions, dependencies, design
 from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.methods import need_for, offered
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -43,7 +56,11 @@ MEASURES = {
     OutcomeType.BINARY: ["RR", "OR", "RD"],
     OutcomeType.CONTINUOUS: ["MD", "SMD", "HEDGES_G"],
     OutcomeType.TIME_TO_EVENT: ["HR"],
+    OutcomeType.RATE: ["IR"],
+    OutcomeType.RATE_RATIO: ["IRR"],
+    OutcomeType.ACCURACY: ["ACCURACY"],
 }
+_FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -51,23 +68,35 @@ def _columns(kind: OutcomeType) -> list[dict[str, str]]:
     return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}.items()]
 
 
+def _accuracy_history(db: Database, pid: str) -> list[dict[str, Any]]:
+    runs = accuracy.runs(db, pid)
+    old = accuracy.outdated(db, pid, runs)
+    return [
+        {"id": r["id"], "outcome": r["outcome"], "date": r["date"], "studies": len(r["result"]["studies"]), "estimate": accuracy.headline(r), "measure": "ACCURACY", "fixed": False, "outdated": r["id"] in old}
+        for r in reversed(runs)
+    ]
+
+
 def get_analysis(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    require_project(db, pid)
+    project = require_project(db, pid)
     fields = db.list_extraction_fields(pid)
     names = {f.name for f in fields}
+    history = list_analysis_history(db, pid)
+    old = dependencies.outdated(db, pid, history)
     outcomes = []
     for outcome in dict.fromkeys(f.name.rpartition(": ")[0] for f in fields if ": " in f.name):
         for kind, roles in OUTCOME_ROLES.items():
             if all(f"{outcome}: {label}" in names for label, _ in roles.values()):
                 outcomes.append({"name": outcome, "type": kind.value})
     return {
-        "outcomes": outcomes,
-        "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES],
+        "stop": design.cannot(db, project), "outcomes": outcomes,
+        "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES if offered(k) or any(o["type"] == k.value for o in outcomes)],
         "standalone": len(list_standalone_reports(db, pid)),
-        "history": [
-            {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random")}
-            for r in reversed(list_analysis_history(db, pid))
+        "history": _accuracy_history(db, pid) + [
+            {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random"),
+             "measure": r.config.effect_measure.value, "fixed": r.config.estimator == Estimator.FE, "outdated": r.analysis_id in old}
+            for r in reversed(history)
         ],
     }
 
@@ -87,7 +116,17 @@ def get_dataset(db: Database, request: Request, body: Any) -> Any:
         db, pid, query.get("outcome", ""), OutcomeType(query.get("type")), query.get("standalone") == "1", json.loads(query.get("choices") or "{}")
     )
     rows = [s.model_dump(include={"study_id", "label", "human_verified", *_ROLES}) for s in build.studies]
-    return {"rows": rows, "issues": build.issues, "papers": build.papers}
+    return {"rows": rows, "issues": build.issues, "papers": build.papers, "trials": build.trials, "ask": build.ask}
+
+
+def settle_trial(db: Database, request: Request, body: Any) -> Any:
+    """Whether two papers report the same people."""
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    if not isinstance(body.get("same"), bool):
+        raise ValueError("Say whether these papers are about the same people.")
+    trials.settle(db, pid, str(body.get("a")), str(body.get("b")), body["same"], str(body.get("reviewer_id") or "") or None)
+    return {}
 
 
 _ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES)
@@ -112,6 +151,8 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
             continue
         try:
             studies.append(StudyInput(study_id=f"typed-{n}", label=name, human_verified=True, outcome_name=outcome, **values))
+            if wrong := contradiction(studies[-1]):
+                problems.append(f"{name}: {wrong}")
         except ValidationError as exc:
             error = exc.errors()[0]
             where = allowed[error["loc"][0]][0] + ": " if error["loc"] and error["loc"][0] in allowed else ""
@@ -121,24 +162,46 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
     return studies
 
 
+def calculated_values(db: Database, pid: str, studies: list[StudyInput]) -> list[str]:
+    """Studies whose mean or SD is not from the paper itself. A reader has to know."""
+    made = conversions.saved(db, pid)
+    kinds: dict[str, list[str]] = {}
+    for s in studies:
+        for kind in sorted({made[v]["kind"] for v in s.extraction_version_ids if v in made}):
+            kinds.setdefault(kind, []).append(s.label)
+    return [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items()]
+
+
 def run_analysis(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    require_project(db, pid)
+    stop, reason = design.cannot(db, require_project(db, pid)), " ".join(str(body.get("reason") or "").split())[:500]
+    if stop and len(reason) < 10:
+        raise ValueError(f"{stop['text']} If these numbers answer a question of their own, write down why this analysis is right for them.")
     outcome, kind = str(body.get("outcome") or "").strip(), OutcomeType(body.get("type"))
     if not outcome:
         raise ValueError("Name the outcome.")
+    need_for(kind)
     rows = body.get("rows")
     if rows is not None:
         if body.get("checked") is not True:
             raise ValueError("Confirm that you checked these numbers against the papers.")
         studies = _typed_studies(rows, outcome, kind)
     else:
-        studies = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices")).studies
+        build = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices"))
+        trials.read_missing_notes(db, pid, [s.study_id for s in build.studies])
+        build = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices"))
+        if pair := next((p for p in build.ask if p["sure"]), None):
+            raise ValueError(f"{pair['a']['label']} and {pair['b']['label']} may be about the same people, who would count twice. {pair['why']} Answer the question about them first.")  # type: ignore[index]
+        studies = build.studies
     if not studies:
         raise ValueError("There are no studies to analyse yet.")
+    notes = [f"This review is planned as: {stop['name'].lower()}. {stop['text'].partition('. ')[0]}. Run all the same, because: {reason}"] if stop else []
+    if kind == OutcomeType.ACCURACY:
+        return {"id": accuracy.run(db, pid, outcome, studies, notes)}
     settings: dict[str, Any] = {}
     if body.get("model") == "fixed":
         settings["estimator"] = Estimator.FE
+        settings["fixed_method"] = Estimator(body.get("fixed_method") or "FE")
     elif body.get("measure") != "PLOGIT":  # proportions use the GLMM, which has no Hartung-Knapp form
         settings["ci_method"] = CIMethod(body.get("ci_method") or "hksj")
     config = MetaAnalysisConfig(
@@ -147,6 +210,8 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
         zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
     )
     result = run_meta_analysis(studies, config, project_id=pid)
+    result.warnings += calculated_values(db, pid, studies)
+    result.warnings += notes
     save_analysis_result(db, pid, result)
     return {"id": result.analysis_id}
 
@@ -156,6 +221,11 @@ def _find(db: Database, request: Request) -> MetaAnalysisResult:
         if result.analysis_id == request.path_params["aid"]:
             return result
     raise NotFound("This analysis is not in the project.")
+
+
+def has_funnel(result: MetaAnalysisResult) -> bool:
+    """One-group results have no value of no difference."""
+    return result.config.effect_measure not in SINGLE_ARM_MEASURES
 
 
 def _interval(result: MetaAnalysisResult, which: str) -> str:
@@ -183,7 +253,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         prediction = f"{format_effect(measure, pooled.display_pi_lower)} to {format_effect(measure, pooled.display_pi_upper)}"
     return {
         "id": result.analysis_id, "outcome": result.config.outcome_name, "date": result.created_at,
-        "measure": measure.value, "model": "Fixed effect" if fixed else f"Random effects ({pooled.estimator.value})",
+        "measure": measure.value, "model": _FIXED[result.pooled_fixed.estimator] if fixed else f"Random effects ({pooled.estimator.value})",
         "studies": result.k_included, "main": _interval(result, "random"), "fixed": None if fixed else _interval(result, "fixed"),
         "p": pooled.p_value if not fixed else result.pooled_fixed.p_value,
         "prediction": prediction, "i2": spread.i2, "tau2": None if fixed else spread.tau2, "q_p": spread.q_pvalue,
@@ -202,6 +272,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         "subgroup_p": result.subgroups.p_between if result.subgroups else None,
         "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
         "warnings": result.warnings,
+        "outdated": dependencies.outdated(db, request.path_params["pid"], [result]).get(result.analysis_id, []),
     }
 
 

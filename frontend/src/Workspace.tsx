@@ -47,7 +47,8 @@ function startView(project: Project): string {
 export function Workspace({ pid, view, itemKey }: { pid: string; view: string | null; itemKey: string | null }) {
   const [project, setProject] = useState<Project | null>(null)
   const [error, setError] = useState('')
-  const [reviewer, setReviewer] = useState('')
+  const [reviewer, choose] = useState(() => sessionStorage.getItem(`reviewer-${pid}`) ?? '')
+  const setReviewer = (id: string) => { sessionStorage.setItem(`reviewer-${pid}`, id); choose(id) }
   const [turns, setTurns] = useState<Turn[]>([])
   const [chat, setChat] = useState('')
   const [revision, setRevision] = useState(0)
@@ -102,7 +103,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (error && !project) return <main className="page"><p className="error" role="alert">{error}</p></main>
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   if (known === 'chat') return <Chat project={project} reload={reload} />
-  const reviewerId = reviewer || project.reviewers[0]?.id || ''
+  // With two reviewers nobody is chosen for them, or one would decide under the name of the other
+  const listed = project.reviewers.some((r) => r.id === reviewer) ? reviewer : ''
+  const reviewerId = project.double ? (project.double.includes(listed) ? listed : '') : listed || project.reviewers[0]?.id || ''
   const Current = {
     auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, check: FinalCheck, files: Files,
   }[known]

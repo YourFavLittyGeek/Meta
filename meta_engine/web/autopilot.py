@@ -496,7 +496,7 @@ def _events(db: Database, pid: str) -> dict[str, list[ScreeningEvent]]:
 
 
 def get_state(db: Database, request: Request, body: Any) -> Any:
-    from meta_engine.web.server import _record_view
+    from meta_engine.web.server import _names, _record_view
 
     pid = request.path_params["pid"]
     require_project(db, pid)
@@ -505,7 +505,8 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
     events = _events(db, pid)
     studies = db.list_canonical_studies(pid)
     mark = paper_check.marks(db, pid, studies)
-    records = [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])))) for s in studies]
+    names = _names(db, pid)
+    records = [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names)) for s in studies]
     fields = db.list_extraction_fields(pid)
     values = db.map_effective_extraction_values(pid)
     read = _read(db, pid)
@@ -616,6 +617,8 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
     rows = body.get("decisions")
     if not isinstance(rows, list) or not rows:
         raise ValueError("There is nothing to confirm.")
+    if db.double_screening(pid):
+        raise ValueError("Two reviewers decide independently in this project. Do it on the Screening page, one by one.")
     ahead = body.get("read") is True
     consent = body.get("consent") is True
     if ahead:

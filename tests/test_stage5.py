@@ -195,7 +195,7 @@ def test_end_to_end_prisma_reconciliation_and_exports(tmp_path: Path) -> None:
         svg_path = export_prisma_svg(counts, tmp_path / "prisma_flow.svg")
         assert json.loads(json_path.read_text(encoding="utf-8"))["included_final"] == 2
         svg_text = svg_path.read_text(encoding="utf-8")
-        assert "<svg" in svg_text and "E_OUTCOME: n = 1" in svg_text
+        assert "<svg" in svg_text and "Missing CV outcome: n = 1" in svg_text
 
         # --- Export Analysis CSV & Excel ---
         csv_path = export_analysis_csv(db, project.project_id, tmp_path / "analysis.csv")

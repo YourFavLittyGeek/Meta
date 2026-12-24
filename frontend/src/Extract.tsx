@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
+import type { Calculated, Converting } from './Convert'
 import { draftOf, Fields, type Draft } from './Fields'
 import { NEW, Variables } from './Plan'
 import { Upload } from './Upload'
@@ -92,6 +93,17 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
     }
   }
 
+  const convert: Converting = async (field, body, save) => {
+    const sent = { field_id: field.id, reviewer_id: reviewerId, ...body, save }
+    if (!save) return api.convert<Calculated>(pid, key!, result, sent)
+    const updated = await api.convert<PaperData>(pid, key!, result, sent)
+    setData(updated)
+    setDrafts(({ [field.id]: _, ...others }) => others)
+    show(unchecked(updated.fields, updated.fields.findIndex((f) => f.id === field.id)))
+    void reload()
+    return null
+  }
+
   const showResult = (id: string | null) => {
     if (id === result || (unsaved && !confirm('You have changes that are not verified yet. Leave this result and lose them?'))) return
     setDrafts({})
@@ -137,6 +149,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
           <Results key={key} project={project} paperKey={key} data={data} result={result} onShow={showResult}
             onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
         )}
+        {paper && !!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. DALIL is told not to follow it, but check every value with care.</p>}
         {paper && key && (
           <div className="split">
             <Suspense fallback={<section className="pdf" />}>
@@ -163,6 +176,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 onDraft={(f, d) => setDrafts((all) => ({ ...all, [f.id]: d }))}
                 onShow={setPage}
                 onVerify={verify}
+                onConvert={convert}
               />
             )}
           </div>
