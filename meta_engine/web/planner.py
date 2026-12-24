@@ -178,7 +178,12 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
     text = chat.words[-MAX_TEXT:]
     found: _Talk | None = None
     if settings:
-        found = autopilot._ai_call(settings, consent, f"{_TALK}\nMESSAGE\n{text}\nEND OF MESSAGE", _Talk)
+        try:
+            found = autopilot._ai_call(settings, consent, f"{_TALK}\nMESSAGE\n{text}\nEND OF MESSAGE", _Talk)
+        except ValueError as exc:
+            if "could not be read" not in str(exc) or not wants_plan(text):
+                raise
+            # A small model that answers badly must not stand between the person and the protocol. The plain rules read the message
     start = suggest_setup(text)
     parts = dict.fromkeys(FIELDS, "")
     said_in_full = ""

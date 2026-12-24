@@ -164,6 +164,14 @@ def test_a_short_request_for_a_protocol_always_gets_the_protocol(auto, monkeypat
     assert any(chat["plan"]["elements"].values())
 
 
+def test_an_answer_that_cannot_be_read_does_not_stop_the_protocol(auto, monkeypatch) -> None:  # noqa: F811
+    client, ai, *_ = auto
+    monkeypatch.setattr(ai, "generate_json", lambda prompt, schema: "I understand you want a protocol")
+    pid = client.post("/api/chats", json={"text": LAZY, "consent": True}).json()["id"]
+    chat = _chat(client, f"/api/projects/{pid}")
+    assert not chat["error"] and chat["plan"]["elements"]["condition"] == "ad" and chat["plan"]["elements"]["population"] == "caa"
+
+
 # --- Screening ---
 
 
