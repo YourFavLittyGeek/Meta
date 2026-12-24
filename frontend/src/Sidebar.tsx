@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type Preferences, type Project, type ProjectSummary } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
 import { Icon as Mark } from './Logo'
+import { Tile } from './Tile'
 
 const ICONS = {
   panel: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
@@ -46,11 +47,6 @@ const keep = (key: string, value: string) => {
     // Storage is blocked: the choice lasts until the page is closed
   }
 }
-
-/** A project keeps its colour, because it comes from its id. */
-const Tile = ({ id, title }: { id: string; title: string }) => (
-  <i className="tile" data-tone={[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % 6} aria-hidden="true">{[...title.trim()][0]?.toUpperCase() ?? '·'}</i>
-)
 
 /** "6 of 13 records" as 6/13 */
 const short = (info: string) => {

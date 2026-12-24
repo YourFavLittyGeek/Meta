@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, SOURCES, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
+import { SourceTile } from './Tile'
 
 const ABOUT: Record<string, string> = {
   pubmed: 'Free. A key is optional and makes large searches faster.',
@@ -29,11 +30,12 @@ export function Plugins() {
       <p className="muted">Databases that DALIL can search for you. When one is off, you can still import its results from a file.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data && (
-        <ul className="options">
+        <ul className="options plugins">
           {data.plugins.map((p) => (
             <li key={p.id}>
               <label className="option">
-                <div><strong>{SOURCES[p.id]}</strong><p className="muted">{ABOUT[p.id]}</p></div>
+                <SourceTile id={p.id} name={SOURCES[p.id]} />
+                <div className="grow"><strong>{SOURCES[p.id]}</strong><p className="muted">{ABOUT[p.id]}</p></div>
                 <input type="checkbox" role="switch" className="switch" aria-label={`Search ${SOURCES[p.id]}`} checked={p.on} onChange={(e) => turn(p.id, e.target.checked)} />
               </label>
               {p.on && <KeyForm name={SOURCES[p.id]} setting={`${p.id}_api_key`} has={p.has_key} onSaved={setData} />}
