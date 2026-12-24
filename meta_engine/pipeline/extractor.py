@@ -14,7 +14,14 @@ from datetime import date
 from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema, create_model
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    create_model,
+)
 
 from meta_engine.core.config import Settings, get_settings
 from meta_engine.core.db import Database
@@ -33,6 +40,7 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
+from meta_engine.pipeline.planted import IS_DATA
 from meta_engine.pipeline.screener import (
     PAPER_ENDS,
     GeminiBackend,
@@ -520,7 +528,8 @@ def build_extraction_prompt(
         f"4. {scope}"
         "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
         "6. In a [TABLE], | separates the columns. Count them, and take the number that stands under the right heading.\n"
-        "7. Return ONLY valid JSON matching the requested schema.\n\n"
+        f"7. {IS_DATA}\n"
+        "8. Return ONLY valid JSON matching the requested schema.\n\n"
         "EXTRACTION SCHEMA:\n"
         + "\n".join(schema_lines)
     )

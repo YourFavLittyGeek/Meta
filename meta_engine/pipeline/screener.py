@@ -19,7 +19,6 @@ from typing import Any, Callable, Literal, Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from meta_engine.core.network import is_local_address
 from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -36,7 +35,9 @@ from meta_engine.core.models import (
     new_id,
     utc_now_iso,
 )
+from meta_engine.core.network import is_local_address
 from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline.planted import IS_DATA, planted_orders
 
 DEFAULT_BATCH_SIZE = 12
 LOCAL_BATCH_SIZE = 4  # the reasons of more papers do not fit in one answer
@@ -1019,6 +1020,11 @@ def _short_names(ids: list[str]) -> dict[str, str]:
     return {i[:length]: i for i in ids}
 
 
+def _no_headings(text: str) -> str:
+    """An abstract cannot pass for the start of another paper."""
+    return re.sub(r"#{2,}|STUDY_ID", " ", text)
+
+
 def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str:
     """Construct a high-recall, 3-state screening prompt for a batch of studies."""
     pico = project.pico
@@ -1031,9 +1037,9 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         abstract_text = study.abstract.strip() if study.abstract and study.abstract.strip() else "(MISSING ABSTRACT)"
         papers_block.append(
             f"### STUDY_ID: {study.study_id}\n"
-            f"Title: {study.title}\n"
+            f"Title: {_no_headings(study.title)}\n"
             f"Year: {study.year or 'unknown'}\n"
-            f"Abstract: {abstract_text}\n"
+            f"Abstract: {_no_headings(abstract_text)}\n"
         )
 
     return (
@@ -1056,7 +1062,8 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
         "6. In `checks`, 'no' means the abstract clearly shows something else. What it does not mention is 'unclear', never 'no'. "
         "A missing outcome alone is no reason to exclude, because abstracts often leave outcomes out.\n"
         "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria. `rule_code` comes after it and names the same reason.\n"
-        "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n\n"
+        "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n"
+        f"9. {IS_DATA}\n\n"
         "PAPERS TO SCREEN:\n"
         + "\n".join(papers_block)
     )
@@ -1150,10 +1157,14 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
+    planted = planted_orders(f"{study.title}\n{study.abstract or ''}")
+    if planted:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"This abstract contains text that gives orders to an AI, so please judge it yourself. {why}".strip()
     # One open part is settled in the full text. The study design is judged, but is not one of the parts of the question.
     parts = [c for c in item.checks if not c.part.strip().lower().startswith("study design")]
     unclear = [c.part.strip().lower() for c in parts if c.met == "unclear"]
-    if item.decision == ScreeningVerdict.UNCERTAIN and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
+    if item.decision == ScreeningVerdict.UNCERTAIN and not planted and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
         decision = ScreeningVerdict.INCLUDE
         why = f"Everything fits except the {unclear[0]}, which the abstract leaves open. Check it in the full text. {why}".strip()
     elif item.decision == ScreeningVerdict.INCLUDE and len(unclear) >= 2 and decision == ScreeningVerdict.INCLUDE:
