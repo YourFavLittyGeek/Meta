@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { message, TYPES, type AutoVariable, type Plan, type SentencePart } from './api'
+import { message, TYPES, type AutoVariable, type Plan, type PlanCheck, type Rule, type SentencePart } from './api'
 import { SETS } from './sets'
 import { framework, FRAMEWORKS } from './frameworks'
 import { recall, remember } from './store'
@@ -14,6 +14,7 @@ const GOALS: Record<Plan['goal'], [string, string]> = {
 interface Props {
   pid: string
   plan: Plan
+  check: PlanCheck
   sentence: SentencePart[]
   locked: boolean
   closed: boolean
@@ -24,7 +25,7 @@ interface Props {
 }
 
 /** The plan. Everything on it can be changed where it stands. */
-export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChange, onFramework, onConfirm }: Props) {
+export function PlanCard({ pid, plan, check, sentence, locked, closed, needName, onChange, onFramework, onConfirm }: Props) {
   const about = framework(plan.framework)
   const [name, setName] = useState(recall('reviewer-name'))
   const [error, setError] = useState('')
@@ -52,6 +53,8 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
         <FrameworkMenu id={plan.framework} onPick={onFramework} />
         <p className="sentence">{sentence.map((s, i) => s.field ? <button key={i} type="button" data-missing={s.missing || undefined} title={`Change ${s.text}`} onClick={() => show(s.field!)}>{s.text}<sup>{s.letter}</sup></button> : <span key={i}>{s.text}</span>)}</p>
       </div>
+      {!closed && plan.goal !== 'analysis' && <Ready plan={plan} check={check} onOpen={(field) => set({ open: [...plan.open, field] })} onFill={show} />}
+      {check.stop && <p className="notice">{check.stop}</p>}
       <div className="parts">
         {about.elements.map((e) => (
           <div className="part-row" key={e.field} data-field={e.field}>
@@ -76,7 +79,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
           <Rules title="Exclude if" kind="no" rows={plan.exclusion} onChange={(exclusion) => set({ exclusion })} />
         </div>
       )}
-      {about.pools ? (
+      {check.pools ? (
         <div>
           <h3 aria-level={2}>Results to pool</h3>
           {plan.outcomes.map((o, i) => {
@@ -91,7 +94,7 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
           })}
           <Adder label="Add a result" onAdd={(n) => set({ outcomes: [...plan.outcomes, { name: n, type: about.single ? 'proportion' : 'binary' }] })} />
         </div>
-      ) : <p className="muted">Studies of this kind are described and compared, not pooled into one number.</p>}
+      ) : !check.stop && <p className="muted">Studies of this kind are described and compared, not pooled into one number.</p>}
       {plan.goal !== 'analysis' && (
         <div>
           <h3 aria-level={2}>Collected from each paper <span className="muted">Click one to change it</span></h3>
@@ -123,6 +126,28 @@ export function PlanCard({ pid, plan, sentence, locked, closed, needName, onChan
           {error && <p className="error" role="alert">{error}</p>}
         </form>
       )}
+    </section>
+  )
+}
+
+/** Whether the plan is complete. Worked out by rules, so it does not depend on the AI. */
+function Ready({ plan, check, onOpen, onFill }: { plan: Plan; check: PlanCheck; onOpen: (field: string) => void; onFill: (field: string) => void }) {
+  const search = plan.goal === 'review'
+  const clash = check.points.filter((p) => p.state === 'conflict')
+  const missing = search ? check.points.filter((p) => p.state === 'missing' && p.required) : []
+  const open = check.points.filter((p) => p.state === 'open').map((p) => p.label.toLowerCase())
+  const stops = clash.length + missing.length
+  return (
+    <section className="ready" aria-label="Is the plan complete?" aria-live="polite">
+      <p><i className="bead" data-state={stops ? 'check' : 'verified'} /><strong>{stops ? (search ? 'Not ready to search' : 'Not ready') : search ? 'Ready to search' : 'Ready'}</strong>
+        <span className="muted">{[clash.length && `${clash.length} ${clash.length === 1 ? 'contradiction' : 'contradictions'}`, missing.length && `${missing.length} of ${check.essential} essential points open`, !stops && 'All essential points are settled'].filter(Boolean).join(', ')}</span></p>
+      {clash.map((p) => <p className="error" key={p.text}>{p.text} Change one of them below.</p>)}
+      {missing.map((p) => (
+        <div className="row" key={p.field}><span className="grow">{p.label} is not set.</span>
+          <button type="button" onClick={() => onFill(p.field)}>Fill it in</button><button type="button" onClick={() => onOpen(p.field)}>Any {p.label.toLowerCase()}</button></div>
+      ))}
+      {check.points.filter((p) => p.state === 'suggested').map((p) => <p className="muted" key={p.label}>{p.label}: {p.text}.</p>)}
+      {(open.length > 0 || check.added > 0) && <p className="muted">{open.length > 0 && `Left open: ${open.join(', ')}. `}{check.added > 0 && `DALIL suggested ${check.added} of the rules below. Going on approves them.`}</p>}
     </section>
   )
 }
@@ -194,14 +219,15 @@ function Year({ label, none, value, onChange }: { label: string; none: string; v
   }} onBlur={() => setText(value ? String(value) : '')} />
 }
 
-function Rules({ title, kind, rows, onChange }: { title: string; kind: 'yes' | 'no'; rows: { text: string }[]; onChange: (rows: { text: string }[]) => void }) {
+function Rules({ title, kind, rows, onChange }: { title: string; kind: 'yes' | 'no'; rows: Rule[]; onChange: (rows: Rule[]) => void }) {
   return (
     <div>
       <h3 aria-level={2}>{title}</h3>
       <ul className={`marks ${kind}`}>
         {rows.map((r, i) => (
           <li key={i}>
-            <textarea className="inline" rows={1} aria-label={`${title}, rule ${i + 1}`} value={r.text} onChange={(e) => onChange(rows.map((x, n) => (n === i ? { ...x, text: e.target.value.replace(/\n/g, ' ') } : x)))} />
+            <textarea className="inline" rows={1} aria-label={`${title}, rule ${i + 1}`} value={r.text} aria-describedby={r.added ? `by-dalil-${kind}-${i}` : undefined} onChange={(e) => onChange(rows.map((x, n) => (n === i ? { text: e.target.value.replace(/\n/g, ' ') } : x)))} />
+            {r.added && <small className="by-dalil" id={`by-dalil-${kind}-${i}`} title="You did not write this. Change or remove it if it is not right.">suggested</small>}
             <button type="button" className="x" aria-label={`Remove ${r.text}`} onClick={() => onChange(rows.filter((_, n) => n !== i))}>×</button>
           </li>
         ))}

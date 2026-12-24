@@ -102,6 +102,7 @@ function Judge({ data, paper, pid, reviewerId, onSaved }: { data: RobData; paper
       }}
     >
       <section>
+        {data.missing_tool && <p className="notice">{data.missing_tool}</p>}
         <label>Tool
           <select value={toolId} onChange={(e) => {
             const t = data.tools.find((x) => x.id === e.target.value)!

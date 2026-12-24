@@ -45,7 +45,7 @@ from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import dependencies
+from meta_engine.web import dependencies, design
 from meta_engine.web.common import NotFound, file_name, require_project
 
 MEASURES = {
@@ -65,7 +65,7 @@ def _columns(kind: OutcomeType) -> list[dict[str, str]]:
 
 def get_analysis(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    require_project(db, pid)
+    project = require_project(db, pid)
     fields = db.list_extraction_fields(pid)
     names = {f.name for f in fields}
     history = list_analysis_history(db, pid)
@@ -76,7 +76,7 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
             if all(f"{outcome}: {label}" in names for label, _ in roles.values()):
                 outcomes.append({"name": outcome, "type": kind.value})
     return {
-        "outcomes": outcomes,
+        "stop": design.cannot(db, project), "outcomes": outcomes,
         "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES],
         "standalone": len(list_standalone_reports(db, pid)),
         "history": [
@@ -150,7 +150,9 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
 
 def run_analysis(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
-    require_project(db, pid)
+    stop, reason = design.cannot(db, require_project(db, pid)), " ".join(str(body.get("reason") or "").split())[:500]
+    if stop and len(reason) < 10:
+        raise ValueError(f"{stop['text']} If these numbers answer a question of their own, write down why this analysis is right for them.")
     outcome, kind = str(body.get("outcome") or "").strip(), OutcomeType(body.get("type"))
     if not outcome:
         raise ValueError("Name the outcome.")
@@ -180,6 +182,8 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
         zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
     )
     result = run_meta_analysis(studies, config, project_id=pid)
+    if stop:
+        result.warnings.append(f"This review is planned as: {stop['name'].lower()}. {stop['text'].partition('. ')[0]}. Run all the same, because: {reason}")
     save_analysis_result(db, pid, result)
     return {"id": result.analysis_id}
 

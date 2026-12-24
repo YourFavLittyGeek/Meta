@@ -67,6 +67,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [settled, setSettled] = useState(0)
+  const [reason, setReason] = useState('')
   const chosen = type.measures.includes(measure) ? measure : type.measures[0]
   const method = outcome.type !== 'binary' || model !== 'fixed' || (fixedMethod === 'PETO' && chosen !== 'OR') ? 'FE' : fixedMethod
 
@@ -87,7 +88,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
       const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
       const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
       const { id } = await api.analyse(pid, {
-        outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, rows: typed ? clean : null,
+        outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, reason, rows: typed ? clean : null,
       })
       onDone(id)
     } catch (e) {
@@ -109,6 +110,13 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   return (
     <form className="setup wide" onSubmit={(e) => { e.preventDefault(); void run() }}>
       <h2>New analysis</h2>
+      {data.stop && (
+        <section className="sheet">
+          <h3>This review is planned as: {data.stop.name.toLowerCase()}</h3>
+          <p>{data.stop.text}</p>
+          <label>If these numbers answer a question of their own, say why this analysis is right for them. It is saved with the result.<textarea rows={2} value={reason} placeholder="for example: only the trials that compare drug A with placebo" onChange={(e) => setReason(e.target.value)} /></label>
+        </section>
+      )}
       <section className="sheet">
       <h3>What to calculate</h3>
       <div className="pair">
@@ -168,7 +176,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
       )}
       </section>
       {error && <p className="error" role="alert">{error}</p>}
-      <div><button className="primary" disabled={busy || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
+      <div><button className="primary" disabled={busy || (!!data.stop && reason.trim().length < 10) || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
     </form>
   )
 }

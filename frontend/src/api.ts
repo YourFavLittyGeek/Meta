@@ -135,14 +135,32 @@ export interface Keywords {
 export interface Plan {
   goal: 'review' | 'extraction' | 'analysis'
   framework: string
+  design: string
+  /** Parts that are open on purpose */
+  open: string[]
   elements: Record<string, string>
   said: Record<string, { text: string; terms: string }>
   start_year: number | null
   end_year: number | null
-  inclusion: { text: string }[]
-  exclusion: { text: string }[]
+  inclusion: Rule[]
+  exclusion: Rule[]
   outcomes: { name: string; type: string }[]
   variables: AutoVariable[]
+}
+
+/** `added`: suggested by DALIL, not said by the person */
+export interface Rule { text: string; added?: boolean }
+
+/** What rules, not the AI, say about the plan */
+export interface PlanCheck {
+  name: string
+  pools: boolean
+  stop: string
+  points: { field: string; label: string; state: 'given' | 'open' | 'missing' | 'suggested' | 'conflict'; text: string; required: boolean }[]
+  added: number
+  ready: boolean
+  essential: number
+  missing: number
 }
 
 export interface SentencePart {
@@ -156,7 +174,9 @@ export interface ChatState {
   title: string
   draft: boolean
   messages: { role: 'user' | 'assistant'; text: string; changes?: string[] }[]
-  questions: { about: string; ask: string; options: string[] }[]
+  questions: { about: string; ask: string; options: string[]; words?: string[] }[]
+  /** Complete once there is a plan */
+  check: PlanCheck
   plan: Plan | null
   sentence: SentencePart[]
   framework: string | null
@@ -214,6 +234,8 @@ export interface SearchData {
 }
 
 export interface AnalysisData {
+  /** This kind of review needs a method that DALIL does not have */
+  stop: { name: string; text: string } | null
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
   standalone: number
@@ -295,6 +317,8 @@ export interface RobPaper {
 export interface RobData {
   tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
   default_tool: string
+  /** Why none of the tools fits this kind of review. Empty when one does */
+  missing_tool: string
   figures: string[]
   papers: RobPaper[]
 }

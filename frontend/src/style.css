@@ -654,6 +654,12 @@ aside > :nth-child(1 of :not(.tabs, .assistant)) { padding-top: 0; }
 .question { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 10px 13px 13px; display: grid; gap: 8px; }
 .question h2 { font-size: 15px; font-weight: 500; }
 .question .link { font-size: 13px; min-height: 26px; color: var(--soft); }
+.your-words { display: grid; gap: 4px; font-size: 13px; }
+.your-words q { overflow-wrap: anywhere; }
+.ready { display: grid; gap: 7px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 14px; font-size: 13px; }
+.ready > p:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; }
+.ready .row { gap: 6px; }
+.by-dalil { flex: none; color: var(--soft); font-size: 12px; padding-top: 7px; }
 .answers { display: grid; gap: 5px; }
 .answers button { justify-content: flex-start; text-align: left; gap: 10px; min-height: 36px; padding: 6px 10px; }
 .answers .other { background: none; color: var(--soft); }

@@ -26,7 +26,7 @@ from meta_engine.analysis.engine import is_high_risk, list_analysis_history
 from meta_engine.analysis.models import Estimator, MetaAnalysisResult, OutcomeType
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
-from meta_engine.web import analysis, dependencies
+from meta_engine.web import analysis, dependencies, design
 from meta_engine.web.common import NotFound, require_project
 
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -61,7 +61,7 @@ def get_rob(db: Database, request: Request, body: Any) -> Any:
     used = [v.tool for v in judged.values()]
     return {
         "tools": [{"id": t.id, "name": t.name, "use": t.use, "answers": t.answers, "overall": t.overall, "items": t.items} for t in TOOLS.values()],
-        "default_tool": used[-1] if used else ("jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"),
+        "missing_tool": design.missing_tool(db, project), "default_tool": used[-1] if used else ("jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"),
         "figures": [t for t in TOOLS if t in used],
         "papers": [
             {
