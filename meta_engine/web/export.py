@@ -18,7 +18,8 @@ from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.ocr import saved_pages
 from meta_engine.pipeline.results import WHOLE, list_results
 from meta_engine.web.autopilot import _cell
-from meta_engine.web.common import require_project, surname
+from meta_engine.core.normalize import surname
+from meta_engine.web.common import require_project
 
 _KINDS = {
     FieldDataType.STRING: "text", FieldDataType.FLOAT: "number", FieldDataType.INTEGER: "whole number",

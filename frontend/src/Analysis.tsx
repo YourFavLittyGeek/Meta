@@ -23,7 +23,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
         {itemKey === 'summary' ? <Summary pid={project.id} /> : itemKey && itemKey !== 'new' ? (
           <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
         ) : (
-          data && <NewAnalysis pid={project.id} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
+          data && <NewAnalysis pid={project.id} reviewerId={reviewerId} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
         )}
       </main>
       <aside aria-label="Project status">
@@ -47,7 +47,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
 
 type Row = Record<string, string>
 
-function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; onDone: (id: string) => void }) {
+function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerId: string; data: AnalysisData; onDone: (id: string) => void }) {
   const [from, setFrom] = useState(data.outcomes.length ? '0' : TYPED)
   const typed = from === TYPED
   const [name, setName] = useState('')
@@ -57,7 +57,8 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   const [measure, setMeasure] = useState('')
   const [model, setModel] = useState('random')
   const [interval, setInterval] = useState('hksj')
-  const [zero, setZero] = useState('exclude')
+  const [zero, setZero] = useState('continuity_0.5')
+  const [fixedMethod, setFixedMethod] = useState('MH')
   const [standalone, setStandalone] = useState(false)
   const [choices, setChoices] = useState<Record<string, string[]>>({})
   const [dataset, setDataset] = useState<Dataset | null>(null)
@@ -65,7 +66,9 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [settled, setSettled] = useState(0)
   const chosen = type.measures.includes(measure) ? measure : type.measures[0]
+  const method = outcome.type !== 'binary' || model !== 'fixed' || (fixedMethod === 'PETO' && chosen !== 'OR') ? 'FE' : fixedMethod
 
   useEffect(() => {
     if (typed) return setDataset(null)
@@ -75,7 +78,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
     return () => {
       live = false
     }
-  }, [pid, typed, outcome.name, outcome.type, standalone, choices])
+  }, [pid, typed, outcome.name, outcome.type, standalone, choices, settled])
 
   const run = async () => {
     setBusy(true)
@@ -84,13 +87,22 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
       const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
       const { id } = await api.analyse(pid, {
-        outcome: outcome.name, type: outcome.type, measure: chosen, model, ci_method: interval, zero_events: zero, standalone, choices, checked, rows: typed ? clean : null,
+        outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, rows: typed ? clean : null,
       })
       onDone(id)
     } catch (e) {
       setError(message(e))
     }
     setBusy(false)
+  }
+  const settle = async (a: string, b: string, same: boolean) => {
+    setError('')
+    try {
+      await api.samePeople(pid, a, b, same, reviewerId)
+      setSettled(settled + 1)
+    } catch (e) {
+      setError(message(e))
+    }
   }
   const columns = type.columns.filter((c) => typed || dataset?.rows.some((r) => r[c.id] !== null))
   const verified = dataset?.rows.filter((r) => r.human_verified).length ?? 0
@@ -111,7 +123,8 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
         <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
         <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>
         {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
-        {outcome.type === 'binary' && <label>Studies with no events in a group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="exclude">Leave out</option><option value="continuity_0.5">Add 0.5 to each count</option></select></label>}
+        {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
+        {outcome.type === 'binary' && method === 'FE' && <label>Studies with no events in one group<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
       </div>
       </section>
       <section className="sheet">
@@ -126,6 +139,22 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       ) : dataset && (
         <>
           {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
+          {dataset.ask.map((q) => (
+            <div className="ask-people" key={q.a.id + q.b.id}>
+              <p><strong>Do {q.a.label} and {q.b.label} report the same people?</strong> {q.why} People may count only once.</p>
+              <div className="row"><button type="button" onClick={() => void settle(q.a.id, q.b.id, true)}>Same people</button><button type="button" onClick={() => void settle(q.a.id, q.b.id, false)}>Different people</button></div>
+            </div>
+          ))}
+          {dataset.trials.map((t) => (
+            <div className="row" key={t.used}>
+              <label className="row">{t.papers.map((p) => p.label).join(' and ')} report the same people. Use the numbers of
+                <select className="auto" value={t.used} onChange={(e) => setChoices({ ...choices, ...Object.fromEntries(t.papers.map((p) => [p.id, p.id === e.target.value ? [] : ['-']])) })}>
+                  {t.papers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+              </label>
+              <button type="button" className="link" onClick={() => void t.papers.filter((p) => p.id !== t.used).reduce((done, p) => done.then(() => settle(t.used, p.id, false)), Promise.resolve())}>They are different people</button>
+            </div>
+          ))}
           {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
           {dataset.rows.length ? (
             <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
@@ -139,7 +168,7 @@ function NewAnalysis({ pid, data, onDone }: { pid: string; data: AnalysisData; o
       )}
       </section>
       {error && <p className="error" role="alert">{error}</p>}
-      <div><button className="primary" disabled={busy || (!typed && !verified)}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
+      <div><button className="primary" disabled={busy || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
     </form>
   )
 }

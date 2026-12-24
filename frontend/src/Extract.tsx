@@ -155,6 +155,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 }}
               />
             </Suspense>
+            {!!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. DALIL is told not to follow it, but check every value with care.</p>}
             {data && !fields.length && <div className="blank"><h2>Nothing to extract yet</h2><p>Add an outcome or your own variables in the panel. They appear here for every paper.</p></div>}
             {data && fields.length > 0 && (
               <Fields

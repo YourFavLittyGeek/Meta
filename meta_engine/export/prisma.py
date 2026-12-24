@@ -29,6 +29,7 @@ from meta_engine.core.models import (
     ScreeningVerdict,
     SearchRunStatus,
 )
+from meta_engine.pipeline import trials
 from meta_engine.pipeline.screener import ScreeningState, derive_screening_state
 
 _COMPLETED_INCLUDE_STATES = {ScreeningState.HUMAN_INCLUDE, ScreeningState.ADJUDICATED_INCLUDE}
@@ -462,6 +463,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
     not_retrieved_reasons: Counter[str] = Counter()
     excluded_fulltext = 0
     included_final = 0
+    included_ids: list[str] = []
     pending_fulltext = 0
     reports_not_retrieved = 0
     reports_pending_retrieval = 0
@@ -497,6 +499,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
             excluded_reasons[reason] += 1
         elif verdict == ScreeningVerdict.INCLUDE:
             included_final += 1
+            included_ids.append(sid)
         elif human_reviewed or retrieval == RetrievalStatus.RETRIEVED:
             pending_fulltext += 1
         else:
@@ -572,7 +575,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
         pending_fulltext=pending_fulltext,
         excluded_fulltext=excluded_fulltext,
         excluded_fulltext_by_reason=dict(sorted(excluded_reasons.items())),
-        included_final=included_final,
+        included_final=trials.count_studies(db, project_id, included_ids),  # papers of one trial are one study
         reports_of_included_studies=included_final,
         reconciles=reconciles,
         is_complete=is_complete,

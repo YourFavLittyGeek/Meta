@@ -13,12 +13,23 @@ from PIL import Image, ImageDraw, ImageFont
 
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Project
+from meta_engine.core.models import (
+    CanonicalStudy,
+    ExtractionField,
+    FieldDataType,
+    Project,
+)
+from meta_engine.core.normalize import surname
 from meta_engine.pipeline import extractor, ocr, tables
 from meta_engine.pipeline.pdf_parser import parse_pdf
-from meta_engine.web.common import surname
 from meta_engine.web.export import column_names
-from tests.test_phase18_autopilot import QUOTE, SEARCH, _done, _project, auto  # noqa: F401
+from tests.test_phase18_autopilot import (  # noqa: F401
+    QUOTE,
+    SEARCH,
+    _done,
+    _project,
+    auto,
+)
 
 
 def _scan(path: Path) -> Path:

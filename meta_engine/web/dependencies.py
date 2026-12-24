@@ -13,13 +13,15 @@ from typing import Any
 from starlette.requests import Request
 
 from meta_engine.analysis.dataset import (
+    LEFT_OUT,
     OUTCOME_ROLES,
     build_study_inputs,
     guess_field_map,
     list_standalone_reports,
+    people,
 )
 from meta_engine.analysis.engine import list_analysis_history
-from meta_engine.analysis.models import MetaAnalysisResult
+from meta_engine.analysis.models import MetaAnalysisResult, StudyInput
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
     ProtocolVersion,
@@ -27,6 +29,7 @@ from meta_engine.core.models import (
     ScreeningStage,
     SearchMethod,
 )
+from meta_engine.pipeline import trials
 from meta_engine.pipeline.results import list_results
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web.common import require_project
@@ -160,6 +163,7 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
     for report_id, further in list_results(db, pid).items():
         for x in further:
             parents[x.id] = study_of.get(report_id, report_id)
+    groups = trials.linked(db, pid)
     built: dict[str, list[dict[str, Any]] | None] = {}
     found: dict[str, list[str]] = {}
     for r in results:
@@ -171,6 +175,10 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
             for key in old:
                 if key in parents:
                     choices[parents[key]].append(key)
+            owners = {parents.get(key, key) for key in old}
+            for group in groups:
+                if len(group & owners) == 1:  # a person chose which paper of a trial gives the numbers
+                    choices |= {i: [LEFT_OUT] for i in group - owners}
             settings = json.dumps([r.config.outcome_name, kind.value, bool(alone & (old.keys() | choices.keys())), choices], sort_keys=True)
             if settings not in built:
                 mapping = guess_field_map(fields, r.config.outcome_name, kind)
@@ -203,6 +211,21 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
         if why:
             found[r.analysis_id] = why
     return found
+
+
+def same_people(db: Database, pid: str, result: MetaAnalysisResult) -> list[dict[str, Any]]:
+    """Papers in this result that may be about the same people, which nobody has judged."""
+    parents = {x.id: rid for rid, further in list_results(db, pid).items() for x in further}
+    study_of = {r.report_id: study_id for study_id, r in db.map_study_reports(pid).items()}
+    papers: dict[str, dict[str, Any]] = {}
+    for row in result.input_snapshot:
+        key = str(row["study_id"])
+        if key.startswith("typed-"):
+            continue
+        rid = parents.get(key)
+        entry = papers.setdefault(study_of.get(rid, rid) if rid else key, {"label": str(row["label"]).partition(": ")[0], "sizes": []})
+        entry["sizes"] += people(StudyInput.model_validate(row))
+    return trials.open_pairs(db, pid, papers)
 
 
 def outdated_now(db: Database, pid: str) -> tuple[list[MetaAnalysisResult], dict[str, list[str]]]:

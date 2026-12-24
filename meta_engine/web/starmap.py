@@ -26,7 +26,8 @@ from meta_engine.pipeline.deduplicator import deduplicate_project
 from meta_engine.pipeline.fulltext import keep_pdf, list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
-from meta_engine.web.common import require_project, surname
+from meta_engine.core.normalize import surname
+from meta_engine.web.common import require_project
 from meta_engine.web.shelf import visible
 
 _AT_ONCE = 50

@@ -73,7 +73,7 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     results = list_analysis_history(db, pid)
     old = dependencies.outdated(db, pid, results)
     # The same outcome in another measure or model is a result of its own, and not an earlier run
-    same = {r.analysis_id: (r.config.outcome_name.strip().lower(), r.config.effect_measure, r.config.estimator) for r in results}
+    same = {r.analysis_id: (r.config.outcome_name.strip().lower(), r.config.effect_measure, r.config.estimator, r.config.fixed_method) for r in results}
     latest = {same[r.analysis_id]: r.analysis_id for r in results}
     # The newest ones get the plain file names
     results = sorted(results, key=lambda r: latest[same[r.analysis_id]] != r.analysis_id)

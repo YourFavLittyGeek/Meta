@@ -25,6 +25,7 @@ from meta_engine.pipeline.screener import (
     submit_adjudication,
     submit_human_screening_decision,
 )
+from meta_engine.pipeline.trials import note_paper
 
 _SELECTED_STATUSES = {StudyStatus.NEEDS_FULLTEXT, StudyStatus.INCLUDED, StudyStatus.EXCLUDED_FULLTEXT}
 _UNREADABLE_KINDS = {"corrupt", "encrypted", "failed"}
@@ -104,9 +105,11 @@ def store_report_pdf(db: Database, report_id: str, content: bytes, *, reviewer_i
         if not existed:
             target.unlink()
         raise ValueError(f"This PDF could not be read ({info['kind']}): {'; '.join(info.get('errors', []))}")
-    return db.update_report_retrieval_status(
+    report = db.update_report_retrieval_status(
         report_id, RetrievalStatus.RETRIEVED, reason="", pdf_path=relative.as_posix(), actor_reviewer_id=reviewer_id
     )
+    note_paper(db, report, target)
+    return report
 
 
 def add_study_pdf(db: Database, project_id: str, study_id: str, content: bytes, *, reviewer_id: str | None = None) -> Report:

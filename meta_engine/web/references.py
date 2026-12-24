@@ -401,7 +401,7 @@ def get_pdfs(db: Database, request: Request, body: Any) -> Response:
 
 def file_name(about: Any, used: set[str]) -> str:
     """Smith 2020 - Salt reduction in adults.pdf"""
-    from meta_engine.web.common import surname
+    from meta_engine.core.normalize import surname
 
     who = surname(about.authors[0]) if about.authors else ""
     title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", about.title)

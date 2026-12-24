@@ -21,7 +21,12 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields, list_standalone_reports
+from meta_engine.analysis.appraisal import list_risk_of_bias
+from meta_engine.analysis.dataset import (
+    OUTCOME_ROLES,
+    create_outcome_fields,
+    list_standalone_reports,
+)
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.core import network
@@ -41,10 +46,11 @@ from meta_engine.core.models import (
     ScreeningVerdict,
 )
 from meta_engine.export.prisma import compute_prisma_counts
+from meta_engine.pipeline import ocr
 from meta_engine.pipeline.checks import check_numbers, compare_readings, second_readings
 from meta_engine.pipeline.extractor import (
-    classify_value_state,
     ValueState,
+    classify_value_state,
     extract_report_data,
     find_exact_quote,
     record_human_verification,
@@ -59,13 +65,46 @@ from meta_engine.pipeline.fulltext import (
     resolve_pdf_path,
     settle,
 )
-from meta_engine.pipeline import ocr
-from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
-from meta_engine.pipeline.results import Result, add_result, get_result, list_results, remove_result
+from meta_engine.pipeline.pdf_parser import (
+    ParsedDocument,
+    PDFProcessingError,
+    parse_pdf,
+)
+from meta_engine.pipeline.planted import planted_orders
+from meta_engine.pipeline.results import (
+    Result,
+    add_result,
+    get_result,
+    list_results,
+    remove_result,
+)
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
-from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, conversations, dependencies, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, projects, references, setup, starmap, today,
+    analysis,
+    appraisal,
+    assistant,
+    autopilot,
+    citations,
+    conversations,
+    dependencies,
+    dropbox,
+    export,
+    files,
+    final_check,
+    keywords,
+    known,
+    libraries,
+    licences,
+    local_ai,
+    paper_check,
+    planner,
+    practice,
+    preferences,
+    projects,
+    references,
+    setup,
+    starmap,
+    today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -302,6 +341,7 @@ def get_paper(db: Database, request: Request, body: Any) -> Any:
         "results": [{"id": r.id, "name": r.name, "separate": r.separate} for r in list_results(db, pid).get(rid, [])],
         "pages": doc.total_pages,
         "scanned_pages": doc.ocr_needed_pages,
+        "orders": planted_orders(doc.full_markdown()),
         "fields": [view for _, _, view in _views(db, pid, rid, result, doc)],
     }
 
@@ -653,6 +693,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/risk-of-bias", appraisal.save_rob, "POST"),
             route(p + "/risk-of-bias/suggest", appraisal.suggest_rob, "POST"),
             route(p + "/final-check", final_check.get),
+            route(p + "/same-people", analysis.settle_trial, "POST"),
             route(p + "/still-fits", dependencies.still_fits, "POST"),
             route(p + "/final-check/papers", paper_check.check, "POST"),
             route(p + "/files", files.get_files),

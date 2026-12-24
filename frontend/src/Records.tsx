@@ -62,10 +62,11 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
 
 /** A retracted paper and a preprint are told apart from the others. Neither is decided by it. */
 export function Status({ record: r, short }: { record: StudyRecord; short?: boolean }) {
-  if (!r.retracted?.length && !r.preprint) return null
+  if (!r.retracted?.length && !r.preprint && !r.orders?.length) return null
   return (
     <span className="tags">
       {!!r.retracted?.length && <span className="tag" data-alert>Retracted{!short && `, according to ${r.retracted.join(' and ')}`}</span>}
+      {!!r.orders?.length && <span className="tag" data-alert title={r.orders.join('\n')}>{short ? 'Speaks to an AI' : `Contains text that gives orders to an AI: “${r.orders[0]}”. Judge this paper yourself.`}</span>}
       {r.preprint && <span className="tag" title="No journal has checked it yet">{short ? 'Preprint' : 'Preprint, not checked by a journal yet'}</span>}
     </span>
   )

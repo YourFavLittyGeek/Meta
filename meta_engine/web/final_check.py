@@ -166,6 +166,8 @@ def _results(db: Database, pid: str, results: list[Any], excluded: set[str], old
             g.add(True, f"{name}: uses {_n(len(gone), 'study', 'studies')} you excluded since", "Run this analysis again.", view, gone)
         if r.analysis_id in old and not (gone and len(old[r.analysis_id]) == 1):
             g.add(True, f"{name}: out of date", f"{' '.join(old[r.analysis_id])} Run this analysis again.", view)
+        for pair in dependencies.same_people(db, pid, r):
+            g.add(pair["sure"], f"{name}: {pair['a']['label']} and {pair['b']['label']} may be about the same people", f"{pair['why']} If they are, they count twice. Answer the question on the page of a new analysis.", "analysis/new")
         if r.k_included == 1:
             g.add(False, f"{name}: rests on one study", "That is no pooled result. Say so clearly.", view)
         elif r.k_included < 5:

@@ -131,6 +131,7 @@ def parse_efetch_xml(
                 raw_payload={
                     "pmid": pmid, "doi": doi, "source": "pubmed_efetch",
                     "volume": _inner_text(article.find(".//JournalIssue/Volume")), "issue": _inner_text(article.find(".//JournalIssue/Issue")),
+                    "registry": [_inner_text(x) for x in article.findall(".//DataBankList/DataBank/AccessionNumberList/AccessionNumber")],
                     "pages": _inner_text(article.find(".//Pagination/MedlinePgn")),
                 },
             )

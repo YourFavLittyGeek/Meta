@@ -7,12 +7,19 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
-from meta_engine.analysis.models import OutcomeType, StudyInput
-from meta_engine.analysis.engine import contradiction
-from meta_engine.core.db import Database
 from meta_engine.analysis.appraisal import list_risk_of_bias
-from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Report, StudyStatus
+from meta_engine.analysis.engine import contradiction
+from meta_engine.analysis.models import OutcomeType, StudyInput
+from meta_engine.core.db import Database
+from meta_engine.core.models import (
+    CanonicalStudy,
+    ExtractionField,
+    FieldDataType,
+    Report,
+    StudyStatus,
+)
 from meta_engine.core.normalize import extract_first_author_surname
+from meta_engine.pipeline import trials
 from meta_engine.pipeline.results import Result, list_results
 
 _INT, _FLOAT, _TEXT = FieldDataType.INTEGER, FieldDataType.FLOAT, FieldDataType.STRING
@@ -46,12 +53,16 @@ OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
     "risk_of_bias": ("Risk of bias", _TEXT),
 }
 
+LEFT_OUT = "-"  # in `choices`: do not use this paper
+
 
 @dataclass
 class DatasetBuild:
     studies: list[StudyInput] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
     papers: list[dict[str, object]] = field(default_factory=list)  # those with more than one result to choose from
+    trials: list[dict[str, object]] = field(default_factory=list)  # papers about the same people, and which one is used
+    ask: list[dict[str, object]] = field(default_factory=list)  # pairs that may be about the same people
 
 
 def field_name(outcome: str, label: str) -> str:
@@ -109,6 +120,40 @@ def list_standalone_reports(db: Database, project_id: str) -> list[Report]:
     return [r for r in db.list_reports(project_id) if r.report_id not in linked and r.pdf_path and not db.get_records_for_report(r.report_id, active_only=False)]
 
 
+def people(study: StudyInput) -> list[int]:
+    if study.total_treat is not None and study.total_ctrl is not None:
+        return [study.total_treat, study.total_ctrl]
+    if study.n_treat is not None and study.n_ctrl is not None:
+        return [study.n_treat, study.n_ctrl]
+    return [n for n in (study.total, study.n) if n is not None]
+
+
+def _one_paper_for_each_trial(
+    db: Database, project_id: str, build: DatasetBuild, labels: dict[str, str], owner: dict[str, str], required: list[str],
+) -> None:
+    for group in trials.linked(db, project_id):
+        here = [i for i in labels if i in group]
+        rows = {i: [s for s in build.studies if owner[s.study_id] == i] for i in here}
+        found = [i for i in here if rows[i]]
+        if len(here) < 2 or not found:
+            continue
+
+        def worth(i: str) -> tuple[bool, int]:  # complete and checked first, then most people
+            return all(s.human_verified and all(getattr(s, r) is not None for r in required) for s in rows[i]), sum(sum(people(s)) for s in rows[i])
+
+        used = max(found, key=worth)
+        others = [i for i in here if i != used]
+        build.studies = [s for s in build.studies if owner[s.study_id] not in others]
+        # What is missing in a paper that is not used does not matter
+        build.issues = [x for x in build.issues if not any(x.startswith(f"{labels[i]}:") for i in others)]
+        build.trials.append({"used": used, "papers": [{"id": i, "label": labels[i]} for i in here]})
+    sizes: dict[str, dict[str, object]] = {}
+    for s in build.studies:
+        entry = sizes.setdefault(owner[s.study_id], {"label": labels[owner[s.study_id]], "sizes": []})
+        entry["sizes"] = [*entry["sizes"], *people(s)]  # type: ignore[misc]
+    build.ask = trials.open_pairs(db, project_id, sizes)
+
+
 def build_study_inputs(
     db: Database,
     project_id: str,
@@ -121,8 +166,9 @@ def build_study_inputs(
 ) -> DatasetBuild:
     """One row per included study. Unverified or incomplete rows are kept but flagged, so nothing drops silently.
 
-    `choices` picks other results of a paper than the whole study, by study id. Two results of one
-    paper are only pooled together when they are about different people, or those would count twice.
+    `choices` picks other results of a paper than the whole study, by study id, or leaves the paper out with "-".
+    Two results of one paper are only pooled together when they are about different people, or those would count
+    twice. For the same reason only one of the papers about one trial is used.
     """
     required = OUTCOME_ROLES[outcome_type]
     missing_roles = [required[r][0] for r in required if r not in field_map]
@@ -141,11 +187,16 @@ def build_study_inputs(
     results = list_results(db, project_id)
     whole_values, result_values = db.map_effective_extraction_values(project_id), db.map_result_values(project_id)
     rows: list[tuple[str, str, Report | None, Result | None]] = []
+    labels: dict[str, str] = {}
+    owner: dict[str, str] = {}  # the paper of each row
     for (study_id, _, report), label in zip(sources, _distinct([_label(src) for _, src, _ in sources])):
         available = {r.id: r for r in results.get(report.report_id, [])} if report else {}
         if available:
             build.papers.append({"id": study_id, "label": label, "results": [{"id": r.id, "name": r.name, "separate": r.separate} for r in available.values()]})
+        labels[study_id] = label
         chosen = list(dict.fromkeys((choices or {}).get(study_id) or [""]))
+        if chosen == [LEFT_OUT]:
+            continue
         if any(c and c not in available for c in chosen):
             raise ValueError(f"{label}: a chosen result is not in the paper any more. Choose again.")
         if len(chosen) > 1 and not all(c and available[c].separate for c in chosen):
@@ -154,6 +205,7 @@ def build_study_inputs(
         if len(chosen) > 1:
             build.issues.append(f"{label}: gives {len(chosen)} separate groups, each counted as a study.")
     for study_id, label, report, result in rows:
+        owner[result.id if result else study_id] = study_id
         values: dict[str, object] = {}
         versions: list[str] = []
         absent: list[str] = []
@@ -206,5 +258,6 @@ def build_study_inputs(
             )
         except ValidationError as exc:
             build.issues.append(f"{label}: left out because {exc.errors()[0]['msg'].removeprefix('Value error, ')}")
+    _one_paper_for_each_trial(db, project_id, build, labels, owner, list(required))
     build.issues += [f"{s.label}: will be left out. {wrong}" for s in build.studies if (wrong := contradiction(s))]
     return build

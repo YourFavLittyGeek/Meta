@@ -1018,3 +1018,4 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 
 .opinions ul { display: grid; gap: 4px; margin: 6px 0 10px; padding-left: 18px; }
 .saved .tag { justify-self: start; align-self: flex-start; }
+.ask-people { border: 1px solid var(--amber); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }

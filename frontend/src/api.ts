@@ -30,6 +30,8 @@ export interface PaperResult {
 export interface PaperData {
   pages: number
   scanned_pages: number[]
+  /** Passages that give orders to an AI */
+  orders: string[]
   /** The result shown. Null is the whole study */
   result: string | null
   results: PaperResult[]
@@ -57,6 +59,8 @@ export type Verdict = 'include' | 'exclude' | 'uncertain'
 export interface StudyRecord {
   /** Who says that it was retracted */
   retracted: string[]
+  /** Passages that give orders to an AI */
+  orders: string[]
   preprint: boolean
   id: string
   title: string
@@ -208,6 +212,10 @@ export interface Dataset {
   rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
   issues: string[]
   papers: { id: string; label: string; results: PaperResult[] }[]
+  /** Papers about the same people, and which one gives the numbers */
+  trials: { used: string; papers: { id: string; label: string }[] }[]
+  /** Pairs that may be about the same people */
+  ask: { a: { id: string; label: string }; b: { id: string; label: string }; why: string; sure: boolean }[]
 }
 
 export interface KnownPaper {
@@ -561,6 +569,7 @@ export const api = {
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
   grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
+  samePeople: (pid: string, a: string, b: string, same: boolean, reviewer_id: string) => post<object>(`${project(pid)}/same-people`, { a, b, same, reviewer_id }),
   stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
