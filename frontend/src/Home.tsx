@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, message, type Preferences } from './api'
 import { Composer } from './Composer'
 import { Logo } from './Logo'
+import { Scene } from './Scene'
 import { anyQuote, QUOTES } from './quotes'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
@@ -68,6 +69,7 @@ export function Home() {
   }
   return (
     <main className="home">
+      <Scene />
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer

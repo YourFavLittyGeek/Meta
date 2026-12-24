@@ -48,10 +48,20 @@ export function Settings() {
   )
 }
 
+const THEMES = { auto: 'Like this computer', dark: 'Dark', light: 'Light' }
+const savedTheme = () => {
+  try {
+    if (localStorage.getItem('theme') === 'auto') return 'auto'
+  } catch {
+    // Storage is blocked
+  }
+  return document.documentElement.dataset.theme
+}
+
 function Theme() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme)
+  const [theme, setTheme] = useState(savedTheme)
   const pick = (next: string) => {
-    document.documentElement.dataset.theme = next
+    document.documentElement.dataset.theme = next === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : next
     setTheme(next)
     try {
       localStorage.setItem('theme', next)
@@ -60,8 +70,8 @@ function Theme() {
     }
   }
   return (
-    <div className="row" role="group" aria-label="Theme">
-      {['dark', 'light'].map((t) => <button key={t} className={theme === t ? 'primary' : undefined} aria-pressed={theme === t} onClick={() => pick(t)}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}
+    <div className="seg themes" role="group" aria-label="Theme">
+      {Object.entries(THEMES).map(([t, name]) => <button key={t} aria-pressed={theme === t} onClick={() => pick(t)}>{name}</button>)}
     </div>
   )
 }
