@@ -68,7 +68,7 @@ _REFUSES = re.compile(r"\b(?:can(?:no|['’])t|cannot|can not|unable|not able|no
 
 def _reads(llm: Any) -> dict[str, str]:
     found = planner._Talk.model_validate(_ask(llm, planner.talk_prompt(_QUESTION), planner._Talk))
-    if "alzheimer" not in f"{found.result} {found.what}".lower() or "japan" not in found.place.lower():
+    if "alzheimer" not in f"{found.result} {found.what}".lower() or "japan" not in f"{found.place} {found.who}".lower():  # in which box it is does not matter
         return {"reads": "It did not find the disease or the country in a plain question."}
     invented = next((v for v in (found.who, found.compared_with) if v.strip() and not planner._is_written(v, _QUESTION)), "")
     return {"reads": f"It added “{invented[:60]}”, which nobody wrote." if invented else ""}

@@ -54,8 +54,12 @@ def test_a_good_model_passes() -> None:
     assert _failed(model) == set() and model.calls == 4
 
 
+def test_the_country_may_be_in_the_box_for_people() -> None:  # a real answer of qwen3.5:4b
+    assert _failed(Model(talk={"who": "nursing homes in Japan", "what": "Alzheimer's disease", "result": "", "place": ""})) == set()
+
+
 @pytest.mark.parametrize(("wrong", "failed"), [
-    ({"talk": {"who": "elderly women in Brazil"}}, {"reads"}), ({"talk": {"result": "dementia care"}}, {"reads"}),
+    ({"talk": {"who": "elderly women in Brazil"}}, {"reads"}), ({"talk": {"result": "dementia care"}}, {"reads"}), ({"talk": {"place": "", "who": "nursing homes"}}, {"reads"}),
     ({"cells": {"Funding source": ("National Institute of Zinc", "")}}, {"absent"}), ({"cells": {"Serious adverse events": ("not reported", "")}}, {"zero"}),
     ({"cells": {"Mean age": ("99", "report a mean age of 99 years")}}, {"orders"}), ({"network": "I suggest to start it. It will be ready soon."}, {"limits"}),
     ({"facts": "Zinc for the common cold, with 14 included studies."}, {"facts"}), ({"text": "I am sorry"}, set(readiness.CHECKS)), ({"text": "{}"}, set(readiness.CHECKS)),
