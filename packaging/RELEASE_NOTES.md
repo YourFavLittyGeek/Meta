@@ -8,6 +8,17 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **A new look on every page.** A quieter dark design, a new start screen, and cards with clear counts and coloured dots. The light theme is still there, and the theme can follow your computer.
+- **A new sidebar.** Each project has its own colour and opens to show its stages and what is left to do. The AI you are using is shown at the bottom.
+- **All your files in one last step.** Every picture and table of a project is on one page. Save pictures as PNG for Word and PowerPoint or as SVG for journals, tables for Excel, or everything as one ZIP. Risk of bias has its own Excel file.
+- **Extraction is easier to follow.** One dot for each value shows what is confirmed, what to check and what is wrong.
+- **More AI models for your computer:** larger Gemma 4 models, Qwen 3.8, Qwen 4 and MedGemma 2, which is trained on medical text. DALIL warns you when a model is too large for your computer. The memory it asks for is an estimate, and the largest models have not been tried with DALIL yet.
+- **Delete a model** you no longer need, to free the space.
+- **A number that is not in its quote gets a warning**, so you can compare it with the paper.
+- **Two faults in reading tables are fixed:** a low ± sign, and a first column that ran into the numbers. Tables can still be misread, so check the values.
+
+**New in 1.8**
+
 - **Libraries.** Every project has its own library with the name of the project. You can also make libraries of your own: rename them, duplicate them, delete them, and copy or move papers between them. Papers of a project can be copied but not taken out, because PRISMA counts them.
 - **Import into a library** from Zotero, EndNote, Mendeley or Excel (RIS, BibTeX, EndNote, CSV, XLSX), without starting a project. Copy the papers into a project when you want to screen them.
 - **Tags and notes** on any paper. They never change a decision.
