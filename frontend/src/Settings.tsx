@@ -7,7 +7,7 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 export function Settings() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
-  const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
+  const load = useCallback(() => api.preferences().then((p) => { setData(p); dispatchEvent(new Event('ai-changed')) }, (e) => setError(message(e))), [])
   useEffect(() => {
     document.title = 'Settings · DALIL'
     void load()
@@ -141,6 +141,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
               <div>
                 <strong>{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
                 <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}</p>
+                {!here && !!ai.memory_gb && m.memory > ai.memory_gb && <p className="warn">Too large for this computer, which has {ai.memory_gb} GB. It may be very slow or not start.</p>}
                 {m.terms && <p className="muted">{m.note} By downloading it you accept <a href={m.terms} target="_blank" rel="noreferrer">Google's terms</a>.</p>}
               </div>
               {here && <button disabled={busy || working} aria-label={`Delete ${m.id}`} onClick={() => remove(m.id, m.bytes, using)}>Delete</button>}
