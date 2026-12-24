@@ -17,6 +17,8 @@ export interface Field {
   /** What does not fit about the value: another answer in the second reading, or sums that are wrong */
   checks: string[]
   read_twice: boolean
+  /** A mean or SD of one group can be calculated from a median, SE or interval. `n` is the saved number of people, or empty */
+  convertible: { n: string } | null
   /** The second reading did not find this number, which proves nothing either way */
   read_once: boolean
 }
@@ -684,6 +686,7 @@ export const api = {
     post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
   verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
+  convert: <T,>(pid: string, key: string, result: string | null, body: object) => post<T>(`${paper(pid, key)}/convert${shown(result)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
   screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
   fulltext: (pid: string, reviewer: string) => request<FullText[]>(`${project(pid)}/fulltext?reviewer=${reviewer}`),

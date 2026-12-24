@@ -88,6 +88,7 @@ from meta_engine.web import (
     backup,
     citations,
     conversations,
+    conversions,
     dependencies,
     double,
     dropbox,
@@ -325,12 +326,21 @@ def _views(
     ]
     sums = check_numbers(fields, mine, result=result, parts=parts)
     second = second_readings(db, pid).get(result.id if result else rid)
+    calculated = conversions.saved(db, pid)
     rows = []
     for f in fields:
         history = db.list_extraction_value_history(pid, f.field_id, report_id=rid, research_study_id=result.id if result else None)
         view = _field_view(f, history, doc)
         agrees, difference = compare_readings(mine.get(f.field_id), (second or {}).get(f.field_id))
         view["checks"] = [*([difference] if difference else []), *sums.get(f.field_id, [])]
+        group = conversions.group_of(f, fields)
+        people = mine.get(group["N"].field_id) if group else None
+        view["convertible"] = {"n": people.raw_value if people and people.normalized_value is not None else ""} if group else None
+        if (now := mine.get(f.field_id)) and (made := calculated.get(now.version_id)):
+            view["note"] = conversions.sentence(made)
+            view["checks"] = [c for c in view["checks"] if "gives a median" not in c]
+            if people and people.normalized_value is not None and float(people.normalized_value) != made["n"]:
+                view["checks"].append(f"This was calculated for {made['n']} people, but N is {people.raw_value} now. Calculate it again.")
         if view["status"] == "check" and view["page"] in doc.ocr_needed_pages and classify_value_state(view["value"]) == ValueState.PRESENT:
             lost = " A decimal point seems to be missing." if re.search(r"\b0\d{2,}\b", view["value"]) else ""
             view["checks"].append(f"Read from a scanned page. Compare it with the picture of the page.{lost}")
@@ -408,29 +418,33 @@ def get_pdf(db: Database, request: Request, body: Any) -> Response:
     return FileResponse(path, media_type="application/pdf")
 
 
+def grounded(doc: ParsedDocument, body: Any) -> tuple[str, int, ParsedDocument | None]:
+    """The quote as it stands on its page, the page, and the document unless that page is a scan that only the reviewer can read."""
+    quote, page = str(body.get("quote") or "").strip(), body.get("page")
+    if len(re.sub(r"\W", "", quote)) < 3:
+        raise ValueError("Select the sentence in the PDF that shows this value, then use it as the quote.")
+    if not isinstance(page, int) or not 1 <= page <= doc.total_pages:
+        raise ValueError(f"Enter a page from 1 to {doc.total_pages}.")
+    exact = find_exact_quote(doc.page_text(page) or "", quote)
+    if exact is not None:
+        return exact, page, doc
+    if page not in doc.ocr_needed_pages:
+        raise ValueError(f"This quote is not on page {page}. Select it in the PDF, or copy it exactly.")
+    if body.get("read_from_scan") is not True:
+        raise ValueError("This page is a scan, so the quote cannot be checked. Confirm that you read it on the page.")
+    return quote, page, None
+
+
 def verify(db: Database, request: Request, body: Any) -> Any:
     pid, rid = request.path_params["pid"], request.path_params["rid"]
     doc: ParsedDocument | None = _parse(str(_report_pdf(db, pid, rid)))
     result = _result(db, request)
     value = str(body.get("value") or "").strip()
-    quote = str(body.get("quote") or "").strip()
-    page = body.get("page")
+    quote, page = str(body.get("quote") or "").strip(), body.get("page")
     if not value:
         raise ValueError("Enter the value, or choose Not reported.")
     if value != "not reported":
-        if len(re.sub(r"\W", "", quote)) < 3:
-            raise ValueError("Select the sentence in the PDF that shows this value, then use it as the quote.")
-        if not isinstance(page, int) or not 1 <= page <= doc.total_pages:
-            raise ValueError(f"Enter a page from 1 to {doc.total_pages}.")
-        exact = find_exact_quote(doc.page_text(page) or "", quote)
-        if exact is not None:
-            quote = exact
-        elif page in doc.ocr_needed_pages:
-            if body.get("read_from_scan") is not True:
-                raise ValueError("This page is a scan, so the quote cannot be checked. Confirm that you read it on the page.")
-            doc = None
-        else:
-            raise ValueError(f"This quote is not on page {page}. Select it in the PDF, or copy it exactly.")
+        quote, page, doc = grounded(doc, body)  # type: ignore[arg-type]
     record_human_verification(
         db, pid, str(body.get("field_id")), str(body.get("reviewer_id")), report_id=rid, research_study_id=result.id if result else None, raw_value=value,
         source_quote=quote or None, page_number=page if quote else None, parsed_doc=doc,
@@ -773,6 +787,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/papers/{rid}/results", add_paper_result, "POST"),
             route(p + "/papers/{rid}/results/find", find_paper_results, "POST"),
             route(p + "/papers/{rid}/verify", verify, "POST"),
+            route(p + "/papers/{rid}/convert", conversions.convert, "POST"),
             route(p + "/papers/{rid}/propose", propose, "POST"),
             Route("/licences.txt", lambda _: Response(licences.full_text(), media_type="text/plain; charset=utf-8")),
             Mount("/", _Static(directory=STATIC, html=True, check_dir=False)),

@@ -18,6 +18,7 @@ from meta_engine.pipeline.extractor import ValueState, classify_value_state
 from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.ocr import saved_pages
 from meta_engine.pipeline.results import WHOLE, list_results
+from meta_engine.web import conversions
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import require_project
 
@@ -31,7 +32,7 @@ def rows(db: Database, pid: str) -> tuple[list[ExtractionField], list[dict[str, 
     """Every paper that was not excluded, and each further result of it, with what is known about each value."""
     fields = db.list_extraction_fields(pid)
     values = {**db.map_effective_extraction_values(pid), **db.map_result_values(pid)}
-    results = list_results(db, pid)
+    results, calculated = list_results(db, pid), conversions.saved(db, pid)
     out = []
     for item in list_fulltext_items(db, pid):
         if item.state.effective_decision == ScreeningVerdict.EXCLUDE or not item.report:
@@ -49,6 +50,8 @@ def rows(db: Database, pid: str) -> tuple[list[ExtractionField], list[dict[str, 
                 present = state == ValueState.PRESENT
                 if v is None:
                     status = "Not looked for yet"
+                elif v.version_id in calculated:
+                    status = f"Confirmed. {conversions.sentence(calculated[v.version_id])}"
                 elif v.is_human_verified:
                     status = "Confirmed" if present else "Not reported (confirmed)"
                 else:

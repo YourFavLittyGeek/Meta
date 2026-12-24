@@ -662,6 +662,10 @@ aside > :nth-child(1 of :not(.tabs, .assistant)) { padding-top: 0; }
 .question h2 { font-size: 15px; font-weight: 500; }
 .question .link { font-size: 13px; min-height: 26px; color: var(--soft); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.convert { font-size: 13px; }
+.convert[open] { display: grid; gap: 8px; }
+.convert .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 8px 0; }
+.convert p { margin: 6px 0; }
 .two { display: grid; gap: 10px; }
 .two h3 { font-size: 13px; font-weight: 600; }
 .two .plain { list-style: none; font-size: 13px; color: var(--soft); }

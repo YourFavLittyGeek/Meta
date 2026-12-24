@@ -31,6 +31,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Risk of bias for each outcome.** Give an outcome its own judgement when it needs one. Otherwise the judgement for all outcomes counts.
 - **Two assessors for risk of bias.** With two reviewers, each judges without seeing the other. They see both judgements side by side and save the one they agree on. Until then the study counts as not judged.
 - **Fixed:** pressing Enter on the home page right after it opened could do nothing. Your text is now sent as soon as the page is ready.
+- **Median, SE or confidence interval instead of a mean and SD.** Open the mean or SD of a group and choose what the paper gives. DALIL calculates both values with published methods (Luo, Wan and Shi for medians), which equal the R package metafor. It warns when the data look too skewed for them. The numbers from the paper, the method and the quote stay with the value, and each analysis names the studies whose values were calculated.
 
 **New in 1.10**
 

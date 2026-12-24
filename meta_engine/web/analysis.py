@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
+from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
     OPTIONAL_ROLES,
     OUTCOME_ROLES,
@@ -45,7 +46,7 @@ from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import dependencies, design
+from meta_engine.web import conversions, dependencies, design
 from meta_engine.web.common import NotFound, file_name, require_project
 
 MEASURES = {
@@ -148,6 +149,16 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
     return studies
 
 
+def calculated_values(db: Database, pid: str, studies: list[StudyInput]) -> list[str]:
+    """Studies whose mean or SD is not from the paper itself. A reader has to know."""
+    made = conversions.saved(db, pid)
+    kinds: dict[str, list[str]] = {}
+    for s in studies:
+        for kind in sorted({made[v]["kind"] for v in s.extraction_version_ids if v in made}):
+            kinds.setdefault(kind, []).append(s.label)
+    return [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items()]
+
+
 def run_analysis(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     stop, reason = design.cannot(db, require_project(db, pid)), " ".join(str(body.get("reason") or "").split())[:500]
@@ -182,6 +193,7 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
         zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
     )
     result = run_meta_analysis(studies, config, project_id=pid)
+    result.warnings += calculated_values(db, pid, studies)
     if stop:
         result.warnings.append(f"This review is planned as: {stop['name'].lower()}. {stop['text'].partition('. ')[0]}. Run all the same, because: {reason}")
     save_analysis_result(db, pid, result)
