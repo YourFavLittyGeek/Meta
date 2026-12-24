@@ -13,7 +13,7 @@ licences.write_text(python_text(), "utf-8")
 a = Analysis(
     ["launch.py"],
     pathex=[".."],
-    datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), (str(licences), "meta_engine/web"), *copy_metadata("meta-engine"), *collect_data_files("rapidocr")],
+    datas=[("../meta_engine/web/static", "meta_engine/web/static"), ("../meta_engine/core/frameworks.json", "meta_engine/core"), ("../meta_engine/ai/*.json", "meta_engine/ai"), ("../meta_engine/ai/prompts", "meta_engine/ai/prompts"), (str(licences), "meta_engine/web"), *copy_metadata("meta-engine"), *collect_data_files("rapidocr")],
     hiddenimports=[*collect_submodules("uvicorn"), *collect_submodules("rapidfuzz"), *collect_submodules("rapidocr"), "google.genai", *(["Vision", "objc"] if sys.platform == "darwin" else [])],
     excludes=["streamlit", "pyarrow", "matplotlib", "scipy", "tkinter", "pytest", "docling", "IPython", "altair"],
 )

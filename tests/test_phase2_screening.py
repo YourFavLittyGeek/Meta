@@ -115,6 +115,8 @@ class TestStateMachineAndDualReviewer:
             res1 = screen_abstracts(db, p.project_id, backend=b1, batch_size=10)
             assert res1.is_complete is True
             assert derive_screening_state(get_screening_history(db, p.project_id, study_id=s0.study_id)).state == ScreeningState.AI_PROPOSED_EXCLUDE
+            run = db.list_audit_events(p.project_id, entity_type="ai_run")[0].payload
+            assert set(run["studies"]) == {s0.study_id, s1.study_id} and run["prompts"][0]["name"] == "screening"  # which words led to these suggestions
 
             # Human overrides s0 -> INCLUDE
             _, st_after = submit_human_screening_decision(

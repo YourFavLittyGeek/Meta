@@ -23,10 +23,10 @@ def _short(text: str) -> str:
     return text if len(text) <= 90 else text[:88].rsplit(" ", 1)[0] + "…"
 
 
-def keep(db: Database, pid: str, chat: Any, question: str, reply: str, actions: list[dict[str, Any]]) -> str:
+def keep(db: Database, pid: str, chat: Any, question: str, reply: str, actions: list[dict[str, Any]], made_by: dict[str, Any] | None = None) -> str:
     """Save one question with its answer. Returns the conversation it belongs to, a new one when none is open."""
     cid = str(chat) if chat and chat in _chats(db, pid) else new_id()
-    db.append_audit_event(project_id=pid, entity_type=LOG, entity_id=cid, action="answered", payload={"text": question, "reply": reply, "actions": actions})
+    db.append_audit_event(project_id=pid, entity_type=LOG, entity_id=cid, action="answered", payload={"text": question, "reply": reply, "actions": actions, "made_by": made_by})
     return cid
 
 

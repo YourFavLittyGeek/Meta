@@ -137,7 +137,7 @@ def test_files_with_evidence(auto) -> None:  # noqa: F811
     seen = {f["id"]: f["value"] for f in client.get(f"{base}/auto/papers/{key}").json()["fields"]}
     client.post(f"{base}/auto/papers/{key}", json={"reviewer_id": rev, "seen": seen})
     book = load_workbook(io.BytesIO(client.get(f"{base}/extracted.xlsx").content))
-    assert book.sheetnames == ["Data", "Evidence", "Variables"]
+    assert book.sheetnames == ["Data", "Evidence", "Variables", "AI"]
     proof = {r[2]: r for r in book["Evidence"].iter_rows(min_row=2, values_only=True) if r[10] == "Hypertension among adults"}
     assert proof["Hypertension: Events"][3] == 12 and proof["Hypertension: Events"][5:8] == ("Confirmed", QUOTE, 2)
     assert proof["Hypertension: Total"][5] == "Suggested, not confirmed" and proof["Country"][5] == "Not reported (confirmed)"

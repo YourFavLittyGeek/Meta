@@ -94,6 +94,25 @@ def column_names(fields: list[ExtractionField]) -> list[str]:
     return names
 
 
+_AI_TASKS = {"screening": "Suggesting include or exclude", "extraction": "Reading values from papers", "subgroups": "Finding subgroups in papers", "plan_chat": "Planning the review", "assistant_chat": "Answering in the side panel"}
+
+
+def ai_use(db: Database, pid: str) -> list[list[Any]]:
+    """Which AI did what, with which instructions: one row for each combination, with how often and when."""
+    found: dict[tuple[Any, ...], list[Any]] = {}
+    for e in db.list_audit_events(pid):
+        made_by = e.payload if e.entity_type == "ai_run" else (e.payload or {}).get("made_by")
+        if not made_by or not made_by.get("prompts"):
+            continue
+        task = _AI_TASKS.get(e.action) or _AI_TASKS.get(e.entity_type, e.entity_type)
+        told = ", ".join(f"{p['name']} {p['version']} ({p['sha256'][:12]})" for p in made_by["prompts"])
+        key = (task, made_by["model"], (made_by["model_version"] or "")[:12] or None, made_by["app"], told)
+        row = found.setdefault(key, [*key, 0, e.created_at[:10], ""])
+        row[5] += len(made_by.get("studies") or [1])
+        row[7] = e.created_at[:10]
+    return list(found.values())
+
+
 def workbook(db: Database, pid: str) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -119,11 +138,15 @@ def workbook(db: Database, pid: str) -> bytes:
             ])
     for f, name in zip(fields, names):
         about.append([_cell(f.name), name, _KINDS[f.data_type], f.unit, _cell(f.description), _cell(", ".join(f.allowed_values or []))])
+    helped = book.create_sheet("AI")
+    helped.append(["What the AI did", "Model", "Version of the model", "Version of DALIL", "Instructions, with version and checksum", "Times (papers, for include or exclude)", "First", "Last"])
+    for line in ai_use(db, pid):
+        helped.append([_cell(v) if isinstance(v, str) else v for v in line])
     open_ones = PatternFill("solid", start_color="FFF4CC")
     for row in proof.iter_rows(min_row=2):
         if "not confirmed" in str(row[5].value) or row[5].value == "Not looked for yet":
             row[5].fill = open_ones
-    for sheet, widths in ((data, [18, 44, 8, 24, 20]), (proof, [18, 20, 32, 16, 10, 28, 70, 7, 14, 24, 44]), (about, [34, 30, 14, 12, 60, 40])):
+    for sheet, widths in ((data, [18, 44, 8, 24, 20]), (proof, [18, 20, 32, 16, 10, 28, 70, 7, 14, 24, 44]), (about, [34, 30, 14, 12, 60, 40]), (helped, [32, 28, 20, 18, 60, 22, 12, 12])):
         for n in range(1, sheet.max_column + 1):
             sheet.column_dimensions[get_column_letter(n)].width = widths[n - 1] if n <= len(widths) else 18
         for cell in sheet[1]:

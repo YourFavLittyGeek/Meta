@@ -19,6 +19,7 @@ from typing import Any, Callable, Literal, Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from meta_engine.ai import loader as prompts
 from meta_engine.core.config import CloudLLMConsentError, Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -1042,30 +1043,10 @@ def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str
             f"Abstract: {_no_headings(abstract_text)}\n"
         )
 
-    return (
-        "You are performing PRISMA 2020 Title & Abstract screening for a systematic review.\n\n"
-        f"Review Title: {project.title}\n"
-        f"Research Question: {project.research_question}\n\n"
-        f"{pico.framework_name} Protocol:\n"
-        + "".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements())
-        + "\n"
-        f"Inclusion Criteria:\n{inc_rules}\n\n"
-        f"Exclusion Criteria:\n{exc_rules}\n\n"
-        "STRICT RULES:\n"
-        "1. Use 3-state classification ONLY: 'include', 'exclude', or 'uncertain'. NEVER force binary include/exclude.\n"
-        "2. Bias heavily toward HIGH RECALL. Return 'include' when every part is met, and also when only ONE part is 'unclear' and none is 'no': the full text will settle it. "
-        "Return 'uncertain' when two or more parts are 'unclear' or the abstract is missing. Never exclude because something is not mentioned.\n"
-        "3. For every 'exclude', provide the exact `rule_code` from Exclusion Criteria and a verbatim `evidence_quote` copied from the title or abstract.\n"
-        "4. For 'include' or 'uncertain', copy a relevant verbatim `evidence_quote` when available.\n"
-        f"5. First fill `checks`, one entry for each of: {', '.join(parts)}. `finding` is one factual sentence of at most 25 words with the details the abstract gives "
-        "(who and how many, dose, comparator, length, design). Never add facts that are not in the text.\n"
-        "6. In `checks`, 'no' means the abstract clearly shows something else. What it does not mention is 'unclear', never 'no'. "
-        "A missing outcome alone is no reason to exclude, because abstracts often leave outcomes out.\n"
-        "7. `rationale` is the conclusion in one or two full sentences: which parts decided it and how they relate to the criteria. `rule_code` comes after it and names the same reason.\n"
-        "8. Return a JSON object with a `decisions` array containing EXACTLY one entry per STUDY_ID below.\n"
-        f"9. {IS_DATA}\n\n"
-        "PAPERS TO SCREEN:\n"
-        + "\n".join(papers_block)
+    return prompts.text(
+        "screening", title=project.title, question=project.research_question, framework=pico.framework_name,
+        elements="".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements()), include=inc_rules, exclude=exc_rules,
+        parts=", ".join(parts), is_data=IS_DATA, papers="\n".join(papers_block),
     )
 
 
@@ -1340,6 +1321,11 @@ def screen_abstracts(
         if isinstance(llm, OllamaBackend):
             batch_size = min(batch_size, LOCAL_BATCH_SIZE)
         total_batches = (len(pending) + batch_size - 1) // batch_size
+        provider = "ollama" if isinstance(llm, OllamaBackend) else "gemini" if isinstance(llm, GeminiBackend) else "custom"
+        made_by = {
+            "provider": provider, "model": str(getattr(llm, "model", "unknown")), "model_version": llm.model_version() if isinstance(llm, OllamaBackend) else None,
+            "app": prompts.app_version(), "prompts": prompts.prompts_used("screening"),
+        }
         for batch_idx in range(total_batches):
             batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
             remaining_ids = [s.study_id for s in batch]
@@ -1384,6 +1370,9 @@ def screen_abstracts(
                     summary.newly_screened += 1
                     if effective is not None:
                         summary.verdicts[effective.value] = summary.verdicts.get(effective.value, 0) + 1
+
+                if done := [*val.valid_items, *rescued]:
+                    db.append_audit_event(project_id=project_id, entity_type="ai_run", entity_id=done[0], action="screening", payload=made_by | {"studies": done})
 
                 for uid in val.unexpected_ids:
                     if uid not in summary.unexpected_ids:
