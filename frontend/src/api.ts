@@ -542,6 +542,13 @@ export interface FinalCheckData {
 }
 
 /** A picture or table that can be saved. `path` is below the address of the project */
+export interface DraftPart { text: string; source?: string; analysis?: string | null }
+export interface DraftData {
+  /** The last saved Word file, and what is different now */
+  saved: { date: string; changed: { name: string; old: string | null; new: string | null }[] } | null
+  lines: { style: string; parts?: DraftPart[]; rows?: DraftPart[][][] }[]
+}
+
 export interface ProjectFile {
   kind: 'picture' | 'table'
   title: string
@@ -669,6 +676,7 @@ export const api = {
   robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
   finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
+  draft: (pid: string) => request<DraftData>(`${project(pid)}/draft`),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   double: (pid: string) => request<Double>(`${project(pid)}/double`),

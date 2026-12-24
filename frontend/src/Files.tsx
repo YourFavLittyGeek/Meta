@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api, message, type ProjectFile } from './api'
 import { drawPng, saveFrom, SavePicture } from './Picture'
+import { DraftPage } from './DraftPage'
 import { filesOpen } from './Journey'
 import type { ViewProps } from './Workspace'
 
 /** Every picture and table DALIL made for this project. */
-export function Files({ project, panel, revision }: ViewProps) {
+export function Files(props: ViewProps) {
+  return props.itemKey === 'draft' ? <DraftPage {...props} /> : <List {...props} />
+}
+
+function List({ project, panel, revision }: ViewProps) {
   const pid = project.id
   const [files, setFiles] = useState<ProjectFile[] | null>(null)
   const [error, setError] = useState('')
@@ -61,7 +66,7 @@ export function Files({ project, panel, revision }: ViewProps) {
               <h3>Tables</h3>
               <ul className="options">
                 {tables.map((f) => (
-                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div><a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : 'Excel'}</a></li>
+                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}<a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : 'Excel'}</a></li>
                 ))}
               </ul>
             </section>

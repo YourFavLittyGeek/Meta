@@ -23,6 +23,7 @@ from meta_engine.web import (
     appraisal,
     dependencies,
     double,
+    draft,
     export,
     protocol_report,
     search_report,
@@ -107,6 +108,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         for tool in (t for t in TOOLS if t in own):
             add("picture", f"Risk of bias for {outcome}: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg?outcome={quote(outcome, safe='')}", f"risk-of-bias-{file_name(tool, 'tool')}-{file_name(outcome, 'outcome')}", "svg")
 
+    if results or db.list_canonical_studies(pid):
+        add("table", "Draft of methods and results", "The numbers come from your saved analyses. No AI wrote it. Read it on its page first", "draft.docx", "draft-methods-results", "docx")
     add("table", "Protocol", "In the order of PRISMA-P, with the plan for the analysis and texts for PROSPERO. Open parts are marked", "protocol.docx", "protocol", "docx")
     if db.list_search_runs(pid):
         add("table", "Search report", "Every search in full, with dates and counts, for the appendix (PRISMA-S)", "search-report.docx", "search-report", "docx")
@@ -209,7 +212,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
-        "search-report.docx": search_report.get_report, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
+        "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])
 
 

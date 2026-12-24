@@ -41,7 +41,9 @@ def absolute_view(result: MetaAnalysisResult, chosen: dict[str, Any] | None) -> 
     if chosen:
         source = f"Baseline risk from: {chosen['source']}."
     elif own:
-        source = f"Baseline risk from the comparison groups of these studies: {own.events:,} of {own.total:,} people. It was {own.lowest * 1000:,.0f} to {own.highest * 1000:,.0f} per 1,000 in single studies."
+        source = f"Baseline risk from the comparison groups of these studies: {own.events:,} of {own.total:,} people."
+        if own.lowest != own.highest:
+            source += f" It was {own.lowest * 1000:,.0f} to {own.highest * 1000:,.0f} per 1,000 in single studies."
         if left := len(result.excluded_studies):
             source += f" {left} {'study' if left == 1 else 'studies'} left out of the analysis {'does' if left == 1 else 'do'} not count here. If nobody in {'it' if left == 1 else 'them'} had the outcome, the true risk is lower."
     else:
@@ -55,9 +57,10 @@ def absolute_view(result: MetaAnalysisResult, chosen: dict[str, Any] | None) -> 
     return {"words": in_words(made) if made else None, "source": source, "chosen": bool(chosen), "per": round(base * 1000, 3) if base is not None else None}
 
 
-def rows(db: Database, pid: str) -> list[dict[str, Any]]:
+def rows(db: Database, pid: str, only: set[str] | None = None) -> list[dict[str, Any]]:
+    """Every rated result, or only those with these analysis ids."""
     grades, chosen = list_grades(db, pid), chosen_baselines(db, pid)
-    history = [r for r in list_analysis_history(db, pid) if r.analysis_id in grades]
+    history = [r for r in list_analysis_history(db, pid) if r.analysis_id in grades and (only is None or r.analysis_id in only)]
     old = dependencies.outdated(db, pid, history)
     out = []
     for result in history:
@@ -130,9 +133,9 @@ def get_summary_file(db: Database, request: Request, body: Any) -> Response:
     return analysis._download(buffer.getvalue(), _XLSX, "summary-of-findings.xlsx")
 
 
-def lines(db: Database, pid: str) -> list[tuple[str, Any]]:
+def lines(db: Database, pid: str, only: set[str] | None = None) -> list[tuple[str, Any]]:
     """The table for Word, with the reasons as numbered notes under it. A result that is out of date is marked in its row."""
-    project, found = require_project(db, pid), rows(db, pid)
+    project, found = require_project(db, pid), rows(db, pid, only)
     if not found:
         raise NotFound("No result has been rated yet.")
     notes: list[str] = []

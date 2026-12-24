@@ -229,6 +229,10 @@ li button .tags .tag { padding: 0 6px; font-size: 12px; }
 .files h2 { font-size: 18px; font-weight: 500; }
 .files h3 { font-size: 14.5px; font-weight: 600; }
 .files section { display: grid; gap: 10px; }
+.draft { max-width: 760px; margin: 0 auto; padding: 6px 0 30px; display: grid; gap: 10px; line-height: 1.55; }
+.draft h2 { font-size: 19px; } .draft h3 { font-size: 17px; margin-top: 14px; } .draft h4 { font-size: 14.5px; margin: 6px 0 0; } .draft details ul { padding-left: 20px; }
+.draft [data-slot] { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.draft [data-blank] { color: var(--alert); }
 .files .options li { display: flex; align-items: center; gap: 13px; }
 .pictures { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 11px; }
 .pictures li { display: grid; grid-template-rows: auto 1fr; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }

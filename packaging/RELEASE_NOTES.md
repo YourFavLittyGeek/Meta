@@ -33,6 +33,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Fixed:** pressing Enter on the home page right after it opened could do nothing. Your text is now sent as soon as the page is ready.
 - **Median, SE or confidence interval instead of a mean and SD.** Open the mean or SD of a group and choose what the paper gives. DALIL calculates both values with published methods (Luo, Wan and Shi for medians), which equal the R package metafor. It warns when the data look too skewed for them. The numbers from the paper, the method and the quote stay with the value, and each analysis names the studies whose values were calculated.
 - **What a result means for 1,000 people.** The summary of findings now shows the risk without and with the intervention and the difference, with intervals. The baseline risk comes from the comparison groups of your studies, or you type another one with its source. The table is also a Word file, with the reasons for each rating as notes.
+- **Draft of methods and results.** On the Files page, DALIL puts together a Word draft from fixed sentences and the numbers of your project. Every number is tied to its saved analysis, and you can click it to go there. No AI writes it and it adds no references. Parts that only you know are marked. If a number changes after you saved the file, the page shows what is different.
 
 **New in 1.10**
 
