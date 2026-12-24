@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from meta_engine.ai import statements
+from meta_engine.core.config import get_settings
 from meta_engine.core.frameworks import FRAMEWORKS
 
 DESIGNS: dict[str, dict[str, Any]] = {d["id"]: d for d in json.loads((Path(__file__).parent / "designs.json").read_text(encoding="utf-8"))}
@@ -60,7 +61,7 @@ def first_questions(text: str, design: str, population: str = "") -> list[dict[s
         for n, c in enumerate(statements.contradictions(text, population))
     ][:1]  # settling one can settle the next
     about = DESIGNS[design]
-    if about.get("instead"):
+    if about.get("instead") and not turned_on(design):
         asked.append({"about": "design", "ask": "How do you want to go on?", "options": ["Plan it without pooling", about["instead"][0]]})
     elif design == "incidence":
         asked.append(MEASURE)
@@ -82,8 +83,17 @@ def answered(design: str, answers: dict[str, str]) -> str:
     return design
 
 
+def turned_on(design: str) -> bool:
+    """Whether this kind of review needs an advanced method, and somebody turned it on."""
+    method = DESIGNS[design].get("method")
+    return bool(method and getattr(get_settings(), f"method_{method}_enabled"))
+
+
 def stop_text(design: str) -> str:
+    """What to know before a review of this kind starts. For an advanced method that is on, how to use it."""
     about = DESIGNS[design]
+    if turned_on(design):
+        return str(about["how"])
     return f"{about['stop']} {about['can']}" if about.get("stop") else ""
 
 

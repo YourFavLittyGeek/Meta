@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
+import { Accuracy } from './Accuracy'
 import { Further } from './Further'
 import { Grade, Summary } from './Grade'
 import { Picture } from './Picture'
@@ -8,6 +9,7 @@ import type { ViewProps } from './Workspace'
 export const MEASURES: Record<string, string> = {
   PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
   MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio',
+  ACCURACY: 'Sensitivity and specificity',
 }
 const TYPED = 'typed'
 const EMPTY = 4
@@ -21,7 +23,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
     <div className="columns">
       <main>
         {error && <p className="error" role="alert">{error}</p>}
-        {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey && itemKey !== 'new' ? (
+        {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey?.startsWith('acc-') ? <Accuracy key={itemKey} pid={project.id} id={itemKey} /> : itemKey && itemKey !== 'new' ? (
           <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
         ) : (
           data && <NewAnalysis pid={project.id} reviewerId={reviewerId} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
@@ -55,6 +57,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const [typedType, setTypedType] = useState('proportion')
   const outcome = typed ? { name, type: typedType } : data.outcomes[Number(from)]
   const type = data.types.find((t) => t.id === outcome.type)!
+  const accuracy = outcome.type === 'accuracy'
   const [measure, setMeasure] = useState('')
   const [model, setModel] = useState('random')
   const [interval, setInterval] = useState('hksj')
@@ -130,11 +133,12 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
         {typed && <label>Outcome<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
         {typed && <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>}
         <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
-        <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>
-        {model === 'random' && chosen !== 'PLOGIT' && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
+        {!accuracy && <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>}
+        {model === 'random' && chosen !== 'PLOGIT' && !accuracy && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
         {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
         {['binary', 'rate', 'rate_ratio'].includes(outcome.type) && method === 'FE' && <label>{outcome.type === 'rate' ? 'Studies with no events' : 'Studies with no events in one group'}<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
       </div>
+      {accuracy && <p className="muted">Sensitivity and specificity are pooled together with the bivariate random-effects model. It needs at least 4 studies.</p>}
       </section>
       <section className="sheet">
       <h3>Numbers{!typed && dataset && dataset.rows.length > 0 && <small>{verified} of {dataset.rows.length} {dataset.rows.length === 1 ? 'study' : 'studies'} checked</small>}</h3>

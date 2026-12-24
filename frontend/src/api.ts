@@ -544,6 +544,13 @@ export interface FinalCheckData {
 }
 
 /** A picture or table that can be saved. `path` is below the address of the project */
+export interface AccuracyResult {
+  id: string; outcome: string; date: string; studies: number; people: [number, number]
+  sensitivity: string; specificity: string; positive_ratio: string; negative_ratio: string; odds_ratio: string
+  sd: [number, number]; correlation: number | null; warnings: string[]; excluded: { label: string; reason: string }[]; outdated: string[]
+  per_thousand: Record<'true_positive' | 'false_negative' | 'true_negative' | 'false_positive', string> | null
+}
+
 interface Rows<T> { rows: T[]; problem: string }
 /** Null for a method that is turned off or has no meaning for this analysis */
 export interface FurtherData {
@@ -676,6 +683,8 @@ export const api = {
     request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
+  accuracy: (pid: string, id: string, prevalence = '') => request<AccuracyResult>(`${project(pid)}/accuracy/${id}?prevalence=${encodeURIComponent(prevalence)}`),
+  accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
@@ -747,6 +756,7 @@ export const TYPES: Record<string, string> = {
   time_to_event: 'Hazard ratio',
   rate: 'Rate with person-years, one group',
   rate_ratio: 'Rates with person-years, two groups',
+  accuracy: 'Accuracy of a test',
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

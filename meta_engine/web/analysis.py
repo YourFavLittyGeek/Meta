@@ -46,9 +46,9 @@ from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import conversions, dependencies, design
+from meta_engine.web import accuracy, conversions, dependencies, design
 from meta_engine.web.common import NotFound, file_name, require_project
-from meta_engine.web.methods import need, offered
+from meta_engine.web.methods import need_for, offered
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -58,6 +58,7 @@ MEASURES = {
     OutcomeType.TIME_TO_EVENT: ["HR"],
     OutcomeType.RATE: ["IR"],
     OutcomeType.RATE_RATIO: ["IRR"],
+    OutcomeType.ACCURACY: ["ACCURACY"],
 }
 _FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -65,6 +66,15 @@ _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 def _columns(kind: OutcomeType) -> list[dict[str, str]]:
     return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}.items()]
+
+
+def _accuracy_history(db: Database, pid: str) -> list[dict[str, Any]]:
+    runs = accuracy.runs(db, pid)
+    old = accuracy.outdated(db, pid, runs)
+    return [
+        {"id": r["id"], "outcome": r["outcome"], "date": r["date"], "studies": len(r["result"]["studies"]), "estimate": accuracy.headline(r), "measure": "ACCURACY", "fixed": False, "outdated": r["id"] in old}
+        for r in reversed(runs)
+    ]
 
 
 def get_analysis(db: Database, request: Request, body: Any) -> Any:
@@ -83,7 +93,7 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
         "stop": design.cannot(db, project), "outcomes": outcomes,
         "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES if offered(k) or any(o["type"] == k.value for o in outcomes)],
         "standalone": len(list_standalone_reports(db, pid)),
-        "history": [
+        "history": _accuracy_history(db, pid) + [
             {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random"),
              "measure": r.config.effect_measure.value, "fixed": r.config.estimator == Estimator.FE, "outdated": r.analysis_id in old}
             for r in reversed(history)
@@ -170,8 +180,7 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
     outcome, kind = str(body.get("outcome") or "").strip(), OutcomeType(body.get("type"))
     if not outcome:
         raise ValueError("Name the outcome.")
-    if not offered(kind):
-        need("rates")
+    need_for(kind)
     rows = body.get("rows")
     if rows is not None:
         if body.get("checked") is not True:
@@ -186,6 +195,9 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
         studies = build.studies
     if not studies:
         raise ValueError("There are no studies to analyse yet.")
+    notes = [f"This review is planned as: {stop['name'].lower()}. {stop['text'].partition('. ')[0]}. Run all the same, because: {reason}"] if stop else []
+    if kind == OutcomeType.ACCURACY:
+        return {"id": accuracy.run(db, pid, outcome, studies, notes)}
     settings: dict[str, Any] = {}
     if body.get("model") == "fixed":
         settings["estimator"] = Estimator.FE
@@ -199,8 +211,7 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
     )
     result = run_meta_analysis(studies, config, project_id=pid)
     result.warnings += calculated_values(db, pid, studies)
-    if stop:
-        result.warnings.append(f"This review is planned as: {stop['name'].lower()}. {stop['text'].partition('. ')[0]}. Run all the same, because: {reason}")
+    result.warnings += notes
     save_analysis_result(db, pid, result)
     return {"id": result.analysis_id}
 

@@ -29,6 +29,7 @@ _KIND_NAMES = {
     OutcomeType.BINARY: "events in two groups", OutcomeType.CONTINUOUS: "a mean in two groups", OutcomeType.TIME_TO_EVENT: "time until an event",
     OutcomeType.PROPORTION: "a proportion in one group", OutcomeType.SINGLE_MEAN: "a mean in one group",
     OutcomeType.RATE: "events for the person-years of one group", OutcomeType.RATE_RATIO: "events for the person-years of two groups",
+    OutcomeType.ACCURACY: "true and false results of a test",
 }
 _MEASURE_NAMES = {
     "RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g",
@@ -50,6 +51,8 @@ def split_fields(fields: list[ExtractionField]) -> tuple[list[tuple[str, Outcome
 
 
 def _analysis_plan(kind: OutcomeType) -> str:
+    if kind == OutcomeType.ACCURACY:
+        return "Measures: sensitivity, specificity, likelihood ratios and the diagnostic odds ratio, with their 95% confidence intervals. Results are combined with the bivariate random-effects model with exact binomial counts, and shown in a summary ROC plot."
     first = analysis.MEASURES[kind][0]
     if first == "PLOGIT":
         model = "a random-effects logistic model (GLMM), which needs no correction for studies with no events"
@@ -64,7 +67,7 @@ def _stage(db: Database, pid: str) -> str:
     done = [
         (bool(db.list_search_runs(pid)), "searches"), (bool(db.list_screening_events(pid)), "screening"),
         (any(v.is_human_verified for v in db.map_effective_extraction_values(pid).values()), "data extraction"),
-        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid)), "data analysis"),
+        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid) or db.list_audit_events(pid, entity_type="accuracy_run")), "data analysis"),
     ]
     started = [name for yes, name in done if yes]
     return f"Already started when this file was made: {', '.join(started)}." if started else "When this file was made, neither the search nor any later step had started."
@@ -170,7 +173,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
     else:
         out.append(("Normal", f"Whether two reviewers assess independently, and how the result is used: {blank}"))
     out.append(("Heading2", "15. Data synthesis"))
-    pooled = not stop and about["pools"]
+    pooled = not stop and (about["pools"] or completeness.turned_on(about["id"]))
     if stop:
         out.append(("Normal", f"{stop['text']} The method, and the program for it: {blank}"))
     elif not pooled:

@@ -14,7 +14,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, SearchMethod, SourceDB
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import ValueState, classify_value_state, numbers_in
-from meta_engine.web import appraisal, dependencies, known, paper_check
+from meta_engine.web import accuracy, appraisal, dependencies, known, paper_check
 from meta_engine.web.common import require_project
 
 _NUMBERS = (FieldDataType.INTEGER, FieldDataType.FLOAT)
@@ -194,6 +194,18 @@ def _results(db: Database, pid: str, results: list[Any], excluded: set[str], old
     return g
 
 
+def _accuracy(db: Database, pid: str, g: _Group) -> None:
+    runs = accuracy.latest(db, pid)
+    old = accuracy.outdated(db, pid, runs)
+    for r in runs:
+        name, view, made = r["outcome"], f"analysis/{r['id']}", accuracy.result_of(r)
+        if r["id"] in old:
+            g.add(True, f"{name}: out of date", f"{' '.join(old[r['id']])} Run this analysis again.", view)
+        if len(made.studies) < 10:
+            g.add(False, f"{name}: only {len(made.studies)} studies for the bivariate model", "It has five unknowns, so the spread between the studies is estimated poorly.", view)
+        g.add(False, f"{name}: a biostatistician should look at it", "The bivariate model in DALIL equals R in tests, but no biostatistician has reviewed it. DALIL also has no GRADE rating for test accuracy.", view)
+
+
 def _bias(db: Database, pid: str) -> _Group:
     g = _Group("Risk of bias")
     judged = list_risk_of_bias(db, pid)
@@ -218,9 +230,15 @@ def get(db: Database, request: Request, body: Any) -> Any:
             used.setdefault(s.study_id, []).append(r.config.outcome_name)
             if s.report_id:
                 used.setdefault(s.report_id, []).append(r.config.outcome_name)
+    for run in accuracy.latest(db, pid):
+        for row in run["snapshot"]:
+            for key in filter(None, (row["study_id"], row.get("report_id"))):
+                used.setdefault(key, []).append(run["outcome"])
     papers, online = _papers(db, pid, used)
     excluded = {k for k, v in _verdicts(db, pid).items() if v == "exclude"}
-    groups = [_protocol(db, pid), _search(db, pid), papers, _bias(db, pid), _values(db, pid), _results(db, pid, results, excluded, old)]
+    found = _results(db, pid, results, excluded, old)
+    _accuracy(db, pid, found)
+    groups = [_protocol(db, pid), _search(db, pid), papers, _bias(db, pid), _values(db, pid), found]
     latest = db.get_latest_protocol_version(pid)
     fits = {"version": latest.version_number} if latest and dependencies.stages_to_check(db, pid) else None
     return {"online": online, "fits": fits, "groups": [g.view() for g in groups if g.items or g.passed]}

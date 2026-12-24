@@ -18,6 +18,7 @@ class OutcomeType(str, Enum):
     SINGLE_MEAN = "single_mean"  # single-arm mean
     RATE = "rate"  # single-arm: events per person-time
     RATE_RATIO = "rate_ratio"  # events per person-time in two groups
+    ACCURACY = "accuracy"  # a test against a reference standard: pooled in accuracy.py, not by the engine
 
 
 ONE_GROUP = (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN, OutcomeType.RATE)
@@ -106,6 +107,12 @@ class StudyInput(BaseModel):
     time: float | None = Field(default=None, gt=0)
     time_treat: float | None = Field(default=None, gt=0)
     time_ctrl: float | None = Field(default=None, gt=0)
+
+    # Accuracy of a test
+    tp: int | None = Field(default=None, ge=0)
+    fp: int | None = Field(default=None, ge=0)
+    fn: int | None = Field(default=None, ge=0)
+    tn: int | None = Field(default=None, ge=0)
 
     # Time-to-event outcome inputs
     hr: float | None = Field(default=None, gt=0)

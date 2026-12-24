@@ -60,7 +60,7 @@ def count_judged(papers: list[dict[str, Any]], judged: dict[str, RiskOfBias]) ->
 def default_tool(db: Database, project: Project) -> str:
     """The tool that was used last, or else the one that fits the question."""
     used = [v.tool for v in list_risk_of_bias(db, project.project_id).values()]
-    return used[-1] if used else "jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"
+    return used[-1] if used else "quadas2" if design.of_project(db, project) == "diagnostic" else "jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"
 
 
 def _outcomes(db: Database, pid: str) -> list[str]:

@@ -55,6 +55,7 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
     OutcomeType.RATE: {EffectMeasure.IR},
     OutcomeType.RATE_RATIO: {EffectMeasure.IRR},
+    OutcomeType.ACCURACY: set(),
 }
 
 

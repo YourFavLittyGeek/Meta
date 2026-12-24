@@ -57,6 +57,13 @@ TOOLS = {
                 "Missing data", "Measurement of the outcome", "Selection of the reported result",
             ),
         ),
+        Tool(
+            "quadas2", "QUADAS-2", "Studies of how accurate a test is", ("low", "high", "unclear"), ("low", "at risk"),
+            (
+                "Risk of bias: patient selection", "Risk of bias: index test", "Risk of bias: reference standard", "Risk of bias: flow and timing",
+                "Applicability: patient selection", "Applicability: index test", "Applicability: reference standard",
+            ),
+        ),
     )
 }
 
@@ -83,6 +90,8 @@ def suggest_overall(tool_id: str, answers: list[str]) -> str | None:
             if worst in answers:
                 return worst
         return "low"
+    if tool_id == "quadas2":  # the parts on applicability do not count as bias
+        return "low" if set(answers[:4]) == {"low"} else "at risk"
     return None
 
 
@@ -247,7 +256,7 @@ def list_grades(db: Database, project_id: str) -> dict[str, Grade]:
 # Symbols as well as colours, so that the figure also works in print and for colour-blind readers
 _MARKS = {
     "low": ("#1b7f4b", "+"), "yes": ("#1b7f4b", "+"), "some concerns": ("#d9a400", "–"), "moderate": ("#d9a400", "–"),
-    "high": ("#c0392b", "×"), "no": ("#c0392b", "×"), "serious": ("#c0392b", "×"), "critical": ("#7b1e14", "!"),
+    "high": ("#c0392b", "×"), "no": ("#c0392b", "×"), "serious": ("#c0392b", "×"), "critical": ("#7b1e14", "!"), "at risk": ("#c0392b", "×"),
     "unclear": ("#7f8c8d", "?"), "no information": ("#7f8c8d", "?"), "not applicable": ("#c8cdcf", ""),
 }
 

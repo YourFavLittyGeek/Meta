@@ -16,7 +16,7 @@ from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
 from meta_engine.export.prisma import compute_prisma_counts
-from meta_engine.web import analysis, appraisal, dependencies, design, double, export, planner, summary
+from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, summary
 from meta_engine.web.common import require_project
 from meta_engine.web.protocol_report import _MEASURE_NAMES, _eligibility
 from meta_engine.web.search_report import _BLANK, _NAMES
@@ -149,6 +149,34 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     return out
 
 
+def _accuracy_methods(runs: list[dict[str, Any]]) -> Line:
+    names = ", ".join(r["outcome"] for r in runs)
+    return "Normal", [Slot(names, "Outcome"), ": sensitivity and specificity were combined with the bivariate random-effects model with exact binomial counts, and are shown in a summary ROC plot."]
+
+
+def _accuracy_results(run: dict[str, Any], why_old: list[str]) -> list[Line]:
+    name, r = run["outcome"].strip(), accuracy.result_of(run)
+
+    def of(what: str, text: Any) -> Slot:
+        return Slot(f"{text:,}" if isinstance(text, int) else str(text), f"{name}: {what}", f"accuracy|{name.lower()}|{what}", run["id"])
+
+    out: list[Line] = [("Heading2", [of("name", name)])]
+    if why_old:
+        out.append(("Normal", ["OUT OF DATE. ", of("why it is out of date", " ".join(why_old)), " Run this analysis again before you use this paragraph."]))
+    ill, well = sum(s.tp + s.fn for s in r.studies), sum(s.fp + s.tn for s in r.studies)
+    out.append(("Normal", [
+        of("studies", len(r.studies)), " studies with ", of("people with the disease", ill), " people who have the disease and ", of("people without the disease", well), " who do not were combined. The pooled sensitivity was ",
+        of("sensitivity", accuracy.share(r.sensitivity)), " and the pooled specificity ", of("specificity", accuracy.share(r.specificity)), ". The likelihood ratio of a positive result was ", of("positive likelihood ratio", accuracy.ratio(r.positive_ratio)),
+        ", and of a negative result ", of("negative likelihood ratio", accuracy.ratio(r.negative_ratio)), ".",
+    ]))
+    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (DALIL has no GRADE rating for test accuracy)."]))
+    if run["excluded"]:
+        out.append(("Normal", ["Not in this analysis: ", of("studies left out", "; ".join(e["label"] for e in run["excluded"])), "."]))
+    if run["warnings"]:
+        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", of("warnings", " ".join(run["warnings"]))]))
+    return out
+
+
 def _selection(db: Database, pid: str) -> list[Line]:
     c = compute_prisma_counts(db, pid)
 
@@ -225,6 +253,7 @@ def lines(db: Database, pid: str) -> list[Line]:
     results = chosen(db, pid)
     count = [r.config.outcome_name.strip().lower() for r in results]
     of = {r.analysis_id: _Of(r, count.count(r.config.outcome_name.strip().lower()) - 1) for r in results}
+    tests = accuracy.latest(db, pid)
     old, grades = dependencies.outdated(db, pid, results), list_grades(db, pid)
     runs, audit = db.list_search_runs(pid), db.list_audit_events(pid)
     protocol = lambda text: Slot(text, "Protocol")  # noqa: E731
@@ -298,7 +327,9 @@ def lines(db: Database, pid: str) -> list[Line]:
                                f"The analyses were calculated with DALIL {__version__}. Which analyses were planned in the protocol, and which were added later: {_BLANK}"]))
         if any(count.count(n) > 1 for n in count):
             out.append(("Normal", [f"One outcome was analysed in more than one way. Which analysis is the main one, and why: {_BLANK}"]))
-    else:
+    if tests:
+        out.append(_accuracy_methods(tests))
+    if not results and not tests:
         stop = design.cannot(db, project)
         out.append(("Normal", [f"{stop['text'] + ' ' if stop else ''}How the results were combined or described: {_BLANK}"]))
 
@@ -310,7 +341,10 @@ def lines(db: Database, pid: str) -> list[Line]:
             grade = grades.get(r.analysis_id)
             out += _analysis_results(of[r.analysis_id], old.get(r.analysis_id, []), grade.certainty if grade else None)
         out += _table(db, pid, results, of)
-    else:
+    stale = accuracy.outdated(db, pid, tests)
+    for run in tests:
+        out += _accuracy_results(run, stale.get(run["id"], []))
+    if not results and not tests:
         out += [("Heading2", ["Results of the syntheses"]), ("Normal", [f"There is no saved analysis in this project: {_BLANK}"])]
     if studies:
         out += [("Heading1", ["Included studies"]), ("Normal", ["Only the studies of this project. Take the full references from your reference program."]), *(("Normal", [s]) for s in studies)]

@@ -30,7 +30,7 @@ from meta_engine.analysis.dataset import (
 )
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
-from meta_engine.web.methods import need, offered
+from meta_engine.web.methods import need_for, offered
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -82,6 +82,7 @@ from meta_engine.pipeline.results import (
 )
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.web import (
+    accuracy,
     analysis,
     appraisal,
     assistant,
@@ -189,7 +190,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
     counts = compute_prisma_counts(db, project_id)
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
-    analyses = len(list_analysis_history(db, project_id))
+    analyses = len(list_analysis_history(db, project_id)) + len(accuracy.runs(db, project_id))
     draft, goal = planner.is_draft(db, project_id), planner.goal(db, project_id)
     auto = autopilot.is_automatic(db, project_id)
     records = counts.records_remaining_for_screening
@@ -242,7 +243,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
             waits_for = stage["name"]
     stages[-1]["done"] = not stages[-1]["locked"] and not no_search
     again = dependencies.stages_to_check(db, project_id)
-    if analyses and (old := dependencies.outdated_now(db, project_id)[1]):
+    if analyses and (old := dependencies.outdated_now(db, project_id)[1] | accuracy.outdated_now(db, project_id)):
         again["Analysis"] = f"{len(old)} saved {'result is' if len(old) == 1 else 'results are'} out of date."
     return [{k: v for k, v in s.items() if k != "started"} | {"again": again.get(s["name"])} for s in stages]
 
@@ -562,8 +563,7 @@ def add_fields(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     if "variables" in body:
         return {"created": autopilot.add_variables(db, pid, body["variables"])}
-    if not offered(kind := OutcomeType(body.get("outcome_type"))):
-        need("rates")
+    need_for(kind := OutcomeType(body.get("outcome_type")))
     created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind)
     return {"created": len(created)}
 
@@ -773,6 +773,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/summary", summary.get_summary),
             route(p + "/summary.xlsx", summary.get_summary_file),
             route(p + "/summary.docx", summary.get_document),
+            route(p + "/accuracy/{aid}", accuracy.get),
+            route(p + "/accuracy/{aid}/{name}", accuracy.get_file),
             route(p + "/analysis/{aid}/further", further.get_further),
             route(p + "/analysis/{aid}/further.xlsx", further.get_file),
             route(p + "/analysis/{aid}/contour.svg", further.get_contour),

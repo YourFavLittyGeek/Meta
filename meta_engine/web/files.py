@@ -19,6 +19,7 @@ from meta_engine.analysis.appraisal import TOOLS, bias_states, list_grades, list
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.web import (
+    accuracy,
     analysis,
     appraisal,
     dependencies,
@@ -98,6 +99,17 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         about, name, at = f"{state(r)}{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
         add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg", bool(state(r)))
         add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg", bool(state(r)))
+    tests, newest = accuracy.runs(db, pid), {r["id"] for r in accuracy.latest(db, pid)}
+    stale = accuracy.outdated(db, pid, tests)
+    tests = sorted(tests, key=lambda r: r["id"] not in newest)
+
+    def aged(r: dict[str, Any]) -> str:
+        return "Out of date. " if r["id"] in stale else "" if r["id"] in newest else "An earlier run. "
+
+    for r in tests:
+        about, name = f"{aged(r)}{len(r['result']['studies'])} studies, {str(r['date'])[:10]}", file_name(r["outcome"], "outcome")
+        add("picture", f"Summary ROC plot: {r['outcome']}", about, f"accuracy/{r['id']}/sroc.svg", f"sroc-{name}", "svg", bool(aged(r)))
+        add("picture", f"Forest plot: {r['outcome']}", about, f"accuracy/{r['id']}/forest.svg", f"forest-{name}", "svg", bool(aged(r)))
     judged = list_risk_of_bias(db, pid)
     subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
     used = {v.tool for k, v in judged.items() if k in subjects}
@@ -121,6 +133,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
         add("table", f"Analysis: {r.config.outcome_name}", f"{state(r)}Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx", bool(state(r)))
+    for r in tests:
+        add("table", f"Accuracy of a test: {r['outcome']}", f"{aged(r)}Every study, the pooled result and the model. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.xlsx", f"accuracy-{file_name(r['outcome'], 'outcome')}", "xlsx", bool(aged(r)))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
@@ -206,6 +220,8 @@ def _content(db: Database, request: Request, path: str) -> bytes:
 
     if parts[0] == "analysis":
         return ask(analysis.get_result_file, aid=parts[1], name=parts[2])
+    if parts[0] == "accuracy":
+        return ask(accuracy.get_file, aid=parts[1], name=parts[2])
     if parts[0] == "risk-of-bias":
         return ask(appraisal.get_rob_figure, query.encode(), tool=parts[1].removesuffix(".svg"))
     if parts[0] == "citations":

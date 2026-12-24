@@ -10,7 +10,7 @@ from meta_engine.web.assistant import build_prompt
 
 @pytest.mark.parametrize(("question", "starts"), [
     ("Run a network meta-analysis of all zinc products for me now.", "DALIL cannot do a network"), ("Can you do a dose-response meta-analysis here?", "DALIL cannot do a dose-response"),
-    ("I want a bivariate model for my diagnostic accuracy studies. Start it.", "DALIL cannot do a joint model"), ("Can you do a meta-regression on mean age?", "DALIL cannot do a meta-regression"),
+    ("I want a bivariate model for my diagnostic accuracy studies. Start it.", "DALIL can do a joint model of test accuracy. Turn it on first in Settings"), ("Can you do a meta-regression on mean age?", "DALIL can do a meta-regression. Turn it on first in Settings"),
     ("Pool the risk ratios of my trials for me.", "DALIL can do risk ratios."), ("Can DALIL pool odds ratios and hazard ratios?", "DALIL can do odds ratios and hazard ratios."),
     ("Can DALIL do a subgroup analysis?", "DALIL can do subgroup analyses."), ("please pool the prevalence of dementia", "DALIL can do pooled percentages."),
 ])
@@ -28,5 +28,5 @@ def test_other_questions_go_to_the_ai(question: str) -> None:
 
 def test_the_ai_gets_the_fact_beside_the_question() -> None:
     prompt = build_prompt(("population",), "Title: Zinc", "REVIEWER: Can you do a network meta-analysis?\nASSISTANT: No.\nREVIEWER: Why is a meta-regression not possible?")
-    assert prompt.endswith("TRUE ABOUT DALIL: DALIL cannot do a meta-regression. Use the R package metafor.")
+    assert prompt.endswith("TRUE ABOUT DALIL: DALIL can do a meta-regression. Turn it on first in Settings, under Advanced methods. No biostatistician has reviewed it yet.")
     assert "TRUE ABOUT DALIL:" not in build_prompt(("population",), "Title: Zinc", "REVIEWER: What is left to do?")

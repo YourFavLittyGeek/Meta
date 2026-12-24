@@ -54,6 +54,7 @@ OUTCOME_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
         "events_ctrl": ("Events, control", _INT),
         "time_ctrl": ("Person-years, control", _FLOAT),
     },
+    OutcomeType.ACCURACY: {"tp": ("True positives", _INT), "fp": ("False positives", _INT), "fn": ("False negatives", _INT), "tn": ("True negatives", _INT)},
 }
 OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
     "subgroup": ("Subgroup", _TEXT),
@@ -130,6 +131,8 @@ def list_standalone_reports(db: Database, project_id: str) -> list[Report]:
 def people(study: StudyInput) -> list[int]:
     if study.total_treat is not None and study.total_ctrl is not None:
         return [study.total_treat, study.total_ctrl]
+    if study.tp is not None and study.fn is not None and study.fp is not None and study.tn is not None:
+        return [study.tp + study.fn, study.fp + study.tn]
     if study.n_treat is not None and study.n_ctrl is not None:
         return [study.n_treat, study.n_ctrl]
     return [n for n in (study.total, study.n) if n is not None]

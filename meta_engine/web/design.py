@@ -9,7 +9,6 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import Project
 
 _MISSING_TOOL = {
-    "diagnostic": "None of these tools is made for studies of test accuracy. The usual one, QUADAS-2, is not in DALIL yet.",
     "umbrella": "None of these tools is made for judging reviews. The usual one, AMSTAR 2, is not in DALIL yet.",
 }
 
@@ -28,7 +27,7 @@ def of_project(db: Database, project: Project) -> str:
 def cannot(db: Database, project: Project) -> dict[str, str] | None:
     """Why pooling is not right for this review. None when it is."""
     design = of_project(db, project)
-    if not (text := completeness.stop_text(design)):
+    if completeness.turned_on(design) or not (text := completeness.stop_text(design)):
         return None
     return {"name": str(completeness.DESIGNS[design]["name"]), "text": text}
 

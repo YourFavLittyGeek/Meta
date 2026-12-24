@@ -12,6 +12,7 @@ METHODS: dict[str, tuple[str, str]] = {
     "cumulative": ("Cumulative result", "The result as it stood after each year of publication."),
     "regression": ("Meta-regression", "Whether a feature of the studies, such as the mean age, explains why their results differ."),
     "rates": ("Rates with person-years", "Events for each 1,000 person-years in one group, or the rate ratio of two groups. Adds two types of result to extraction and analysis."),
+    "accuracy": ("Accuracy of a test", "Sensitivity and specificity pooled together with the bivariate model, and a summary ROC plot. Adds a type of result to extraction and analysis."),
 }
 
 
@@ -28,6 +29,16 @@ def need(name: str) -> None:
         raise ValueError(f"{METHODS[name][0]} is turned off. Turn it on in Settings, under Advanced methods.")
 
 
+def behind(kind: OutcomeType) -> str:
+    """The method that a type of result needs, or nothing."""
+    return "rates" if kind in RATES else "accuracy" if kind == OutcomeType.ACCURACY else ""
+
+
 def offered(kind: OutcomeType) -> bool:
     """Whether new results of this type can be made. Saved ones always stay readable."""
-    return kind not in RATES or is_on("rates")
+    return not behind(kind) or is_on(behind(kind))
+
+
+def need_for(kind: OutcomeType) -> None:
+    if method := behind(kind):
+        need(method)

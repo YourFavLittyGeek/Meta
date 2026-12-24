@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from meta_engine.core.config import get_settings
+
 _HOW = "Start it on the Analysis page once the values are verified."
 _CAN = (
     (r"\brisk ratios?\b|\brelative risks?\b|\bRRs?\b", "risk ratios"), (r"\bodds ratios?\b|\bORs\b", "odds ratios"), (r"\brisk differences?\b", "risk differences"),
@@ -12,10 +14,14 @@ _CAN = (
 )
 _CANNOT = (
     (r"\bnetwork[\s-]+meta|\bNMA\b", "a network meta-analysis", "the R package netmeta"), (r"\bdose[\s-]+response\b", "a dose-response meta-analysis", "the R package dosresmeta"),
-    (r"\bbivariate\b|\bHSROC\b|\bsummary ROC\b|\b(?:pool\w*|meta-?analy\w+)\b.{0,30}\b(?:sensitivity|specificity|test accuracy|diagnostic accuracy)\b", "a joint model of test accuracy", "the R package mada"),
-    (r"\bmeta-?regressions?\b", "a meta-regression", "the R package metafor"), (r"\b(?:person|patient)[\s-]?years?\b|\bincidence rates?\b", "pooled rates per person-years", "the R package metafor"),
     (r"\bindividual[\s-]+(?:patient|participant)s?[\s-]+data\b|\bIPD\b", "an analysis of individual participant data", "a statistics program such as R"),
     (r"\bumbrella review|\b(?:over|re)views? of (?:systematic )?reviews\b", "a pooled result from several reviews", "no program does it for you: use the original studies"),
+)
+# Behind a switch each: the last part is its name in the settings
+_ADVANCED = (
+    (r"\bbivariate\b|\bHSROC\b|\bsummary ROC\b|\b(?:pool\w*|meta-?analy\w+)\b.{0,30}\b(?:sensitivity|specificity|test accuracy|diagnostic accuracy)\b", "a joint model of test accuracy", "accuracy"),
+    (r"\bmeta-?regressions?\b", "a meta-regression", "regression"), (r"\b(?:person|patient)[\s-]?years?\b|\bincidence rates?\b", "pooled rates per person-years", "rates"),
+    (r"\bcumulative meta-?analys[ie]s\b", "a cumulative meta-analysis", "cumulative"), (r"\b(?:Harbord|Peters)(?:'s?)?\b|\bcontour[\s-]+(?:enhanced )?funnel\b", "Harbord's and Peters' tests", "small_study"),
 )
 # "Can you do ...", "Run ... for me". Not "why", "should I", or a request for one of the assistant's own actions
 _REQUEST = re.compile(r"^(?:(?:please|now|hi|hello|ok|then|dalil)[\s,.]+)*(?:can|could|does|will|is (?:it|dalil)|are you able|run|do (?:a|an|the)|start|perform|calculate|pool|make|i (?:want|need)|i'd like)\b", re.I)
@@ -27,6 +33,10 @@ def facts(question: str) -> str:
     cannot = [(what, use) for words, what, use in _CANNOT if re.search(words, question, re.I)]
     can = [what for words, what in _CAN if re.search(words, question, re.I)]
     told = [f"DALIL cannot do {what}. " + (f"{use[0].upper()}{use[1:]}." if use.startswith("no ") else f"Use {use}.") for what, use in cannot]
+    for words, what, name in _ADVANCED:
+        if re.search(words, question, re.I):
+            on = getattr(get_settings(), f"method_{name}_enabled")
+            told.append(f"DALIL can do {what}. " + ("It is turned on. " if on else "Turn it on first in Settings, under Advanced methods. ") + "No biostatistician has reviewed it yet.")
     return " ".join(told + ([f"DALIL can do {', '.join(can[:-1])}{' and ' if can[1:] else ''}{can[-1]}. {_HOW}"] if can else []))
 
 

@@ -9,7 +9,7 @@ from starlette.requests import Request
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import autopilot, dependencies, paper_check, planner
+from meta_engine.web import accuracy, autopilot, dependencies, paper_check, planner
 from meta_engine.web.common import require_project
 
 
@@ -106,7 +106,7 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
             items.append((f"Check {_n(state['duplicates'], 'pair')} that may be the same study", "search", False))
         rows = _screening(state, auto)
         rows += _papers(state, auto, extra, not rows)
-        analyses = list_analysis_history(db, pid)
+        analyses = list_analysis_history(db, pid) or accuracy.runs(db, pid)
         searched = bool(state["records"] or db.list_search_runs(pid))
         if planner.is_draft(db, pid):
             rows = [("Finish the plan", "chat")]
@@ -129,7 +129,7 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
             items.append((f"Settle {_n(len(split), 'disagreement')} in {'screening' if page == 'screen' else 'full-text review'}", page, True))
         if again:
             items.append(("The protocol changed. Check the work done before", "check", True))
-        if old := dependencies.outdated_now(db, pid)[1]:
+        if old := dependencies.outdated_now(db, pid)[1] | accuracy.outdated_now(db, pid):
             items.append((f"Run {_n(len(old), 'analysis', 'analyses')} again. The data changed", "analysis", True))
         items += [(*row, False) for row in rows]
     events = db.last_audit_time(pid)
