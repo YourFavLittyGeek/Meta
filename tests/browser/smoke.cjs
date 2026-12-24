@@ -26,11 +26,14 @@ const check = (ok, text) => {
     }
     check(!errors.length, `every page opens ${errors.join(' | ')}`)
 
-    // Two statements that cannot both be true are asked about before anything else
+    // Two statements that cannot both be true are asked about before anything else.
+    // The settings come late here: Enter must not be lost while the page still loads them
+    await page.route('**/api/settings', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue() })
     await page.goto(`${base}/#/`)
     await page.fill('main textarea', 'Effect of metformin on HbA1c in adults with type 2 diabetes. Include only children under 12.')
     await page.keyboard.press('Enter')
     await page.waitForSelector('.question')
+    await page.unroute('**/api/settings')
     check(!(await page.$('.question .link:has-text("Skip")')) && !(await page.$('.plan')), 'a contradiction has to be settled')
     await page.click('.answers button:has-text("Children under 12")')
     for (let i = 0; i < 12 && !(await page.$('.plan')); i++) {

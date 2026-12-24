@@ -42,11 +42,19 @@ export function Home() {
   const [ai, setAi] = useState<Preferences['ai'] | null>(null)
   const [agreed, setAgreed] = useState(recall(GEMINI) === '1')
   const [busy, setBusy] = useState(false)
+  // Enter came before it is known which AI would read the text. It is sent as soon as that is known, if it may be
+  const [early, setEarly] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     document.title = 'DALIL'
-    api.preferences().then((p) => setAi(p.ai), (e) => setError(message(e)))
+    api.preferences().then((p) => setAi(p.ai), (e) => { setError(message(e)); setEarly(false) })
   }, [])
+  const consent = !!ai?.ready && !ai.local && !agreed
+  useEffect(() => {
+    if (!ai || !early) return
+    setEarly(false)
+    if (!consent) void send()
+  }, [ai, early])
   const send = async () => {
     setBusy(true)
     setError('')
@@ -73,7 +81,7 @@ export function Home() {
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer
-          box={box} focus rows={3} text={text} onText={setText} onSend={() => void send()} disabled={busy} blocked={!ai || (ai.ready && !ai.local && !agreed)}
+          box={box} focus rows={3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent}
           label="Your question, and what to collect from each paper" behind={<Quote />}
           below={ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label>
             : ai?.ready ? <span className="muted">{ai.model}, on this computer</span>

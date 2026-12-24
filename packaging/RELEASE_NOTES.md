@@ -30,6 +30,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **The questions behind RoB 2.** Open a part to answer its questions, and the rules of RoB 2 give a judgement. The rules were checked against every row of the tables in the official guidance. You decide, and explain in the note when you judge differently. The questions are short descriptions in our own words for trials with parallel groups, with a link to the official text.
 - **Risk of bias for each outcome.** Give an outcome its own judgement when it needs one. Otherwise the judgement for all outcomes counts.
 - **Two assessors for risk of bias.** With two reviewers, each judges without seeing the other. They see both judgements side by side and save the one they agree on. Until then the study counts as not judged.
+- **Fixed:** pressing Enter on the home page right after it opened could do nothing. Your text is now sent as soon as the page is ready.
 
 **New in 1.10**
 

@@ -59,6 +59,8 @@ def test_every_item_is_there_and_open_ones_are_marked(made) -> None:
     assert "drug X" in _section(out, "8. Eligibility criteria") and f"Comparison: {BLANK}" in _section(out, "8. Eligibility criteria")
     assert "E1. Animal" in _section(out, "8. Eligibility criteria")
     text = _text(client.get(f"{b}/protocol.docx").content)
+    with zipfile.ZipFile(io.BytesIO(client.get(f"{b}/protocol.docx").content)) as z:
+        assert {i.date_time[0] for i in z.infolist()} == {1980}  # the same content gives the same file
     assert "PROSPERO" in text and "one reviewer decides" in text
     assert "protocol.docx" in [f["path"] for f in client.get(f"{b}/files").json()]
 
