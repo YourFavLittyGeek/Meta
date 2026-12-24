@@ -6,7 +6,16 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 | Mac with an Intel processor | `DALIL-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `DALIL-…-Windows-Setup.exe` |
 
-**New in this version**
+**Coming in the next version**
+
+- **DALIL tells you when a result is out of date.** If a value, an included paper, the risk of bias or the outcome changed after an analysis, the result, its files and the summary say so until you run it again. If you change the question or the reasons to include or exclude, the stages done before are marked, until you change them or confirm on the Final check page that they still fit.
+- **Settle a disagreement in DALIL.** When two reviewers decide differently, you see both decisions and choose the final one. Both stay in the history. A paper with a disagreement at full text no longer disappears from the list.
+- **Hartung-Knapp with equal effects is fixed.** When all studies had the same effect, the interval had no width and the p value was wrong, either almost 0 or exactly 1. DALIL now shows the standard interval and says so. Saved results are not changed: run such an analysis again.
+- **Numbers that cannot be right are left out.** A hazard ratio outside its own interval is not pooled. An SD that looks like a standard error, and an interval that is not centred on its hazard ratio, get a warning.
+- **The PRISMA diagram gives reasons in words,** not codes such as E1.
+- **Two more checks on the AI.** A paper is not suggested for exclusion only because the abstract does not name the outcome, unless your own reasons say so. A median given for a mean gets a warning.
+
+**New in 1.10**
 
 - **More fits on the screen.** Smaller text, buttons and panels on every page, and no more dotted glow.
 - **A rebuilt PDF viewer.** Selecting several lines, scrolling and zoom work as you expect, and you can search inside the PDF.

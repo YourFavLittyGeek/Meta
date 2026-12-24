@@ -38,14 +38,16 @@ def test_every_listed_file_can_be_saved_and_is_in_the_zip(web) -> None:  # noqa:
         assert len(z.namelist()) == len(listed) + len(pictures)
         for f in listed:
             alone = client.get(f"{base}/{f['path']}")
-            inside = z.read(("Pictures/" if f["kind"] == "picture" else "Tables/") + f["file"])
+            folder = ("Out of date or earlier/" if f["old"] else "") + ("Pictures/" if f["kind"] == "picture" else "Tables/")
+            assert f["old"] == ("-2." in f["file"])  # the first of two equal runs
+            inside = z.read(folder + f["file"])
             assert alone.status_code == 200 and inside
             if f["path"].startswith("analysis/"):
                 assert "htn-all" in alone.headers["content-disposition"]
             if not f["file"].endswith(".xlsx"):  # a workbook holds the time it was made
                 assert inside == alone.content
         for i, f in enumerate(pictures):
-            assert z.read("Pictures/" + f["file"].replace(".svg", ".png")) == PNG + str(i).encode()
+            assert z.read(("Out of date or earlier/" if f["old"] else "") + "Pictures/" + f["file"].replace(".svg", ".png")) == PNG + str(i).encode()
     assert client.get(f"{base}/files.zip?png={ids[0]}").status_code == 400
     assert client.get(f"{base}/files.zip?png={','.join(['gone'] * len(pictures))}").status_code == 404
     assert client.get("/api/projects/none/files").status_code == 404

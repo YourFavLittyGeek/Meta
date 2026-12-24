@@ -93,7 +93,7 @@ export function Summary({ pid }: { pid: string }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td><a href={`#/p/${pid}/analysis/${r.id}`}>{r.outcome}</a></td><td>{r.studies}</td><td>{r.people?.toLocaleString() ?? 'Not recorded'}</td>
+                  <td><a href={`#/p/${pid}/analysis/${r.id}`}>{r.outcome}</a>{r.outdated.length > 0 && <p className="warn">Out of date. {r.outdated.join(' ')} Run it again.</p>}</td><td>{r.studies}</td><td>{r.people?.toLocaleString() ?? 'Not recorded'}</td>
                   <td>{MEASURES[r.measure]} {r.result}</td><td>{r.certainty}</td><td>{r.reasons.map((x) => <p key={x}>{x}</p>)}</td>
                 </tr>
               ))}

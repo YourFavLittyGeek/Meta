@@ -57,6 +57,7 @@ from meta_engine.pipeline.fulltext import (
     list_fulltext_items,
     record_retrieval,
     resolve_pdf_path,
+    settle,
 )
 from meta_engine.pipeline import ocr
 from meta_engine.pipeline.pdf_parser import ParsedDocument, PDFProcessingError, parse_pdf
@@ -64,7 +65,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, conversations, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, projects, references, setup, starmap, today,
+    analysis, appraisal, assistant, autopilot, citations, conversations, dependencies, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, projects, references, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -188,7 +189,10 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
         if not waits_for and not stage["done"] and not stage["unused"] and stage["name"] != "Analysis":
             waits_for = stage["name"]
     stages[-1]["done"] = not stages[-1]["locked"] and not no_search
-    return [{k: v for k, v in s.items() if k != "started"} for s in stages]
+    again = dependencies.stages_to_check(db, project_id)
+    if analyses and (old := dependencies.outdated_now(db, project_id)[1]):
+        again["Analysis"] = f"{len(old)} saved {'result is' if len(old) == 1 else 'results are'} out of date."
+    return [{k: v for k, v in s.items() if k != "started"} | {"again": again.get(s["name"])} for s in stages]
 
 
 def get_project(db: Database, request: Request, body: Any) -> Any:
@@ -411,7 +415,11 @@ def propose(db: Database, request: Request, body: Any) -> Any:
     return get_paper(db, request, None)
 
 
-def _record_view(study: CanonicalStudy, state: DerivedScreeningState) -> dict[str, Any]:
+def _names(db: Database, pid: str) -> dict[str, str]:
+    return {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
+
+
+def _record_view(study: CanonicalStudy, state: DerivedScreeningState, names: dict[str, str]) -> dict[str, Any]:
     """A study with its human decision. AI proposals are kept apart, as they never count as decisions."""
     human = state.adjudication_event or (list(state.human_events_by_reviewer.values()) or [None])[-1]
     ai = state.ai_event
@@ -422,6 +430,10 @@ def _record_view(study: CanonicalStudy, state: DerivedScreeningState) -> dict[st
         "reason": human.rule_code if human else None,
         "note": human.rationale if human else None,
         "final": state.adjudication_event is not None,
+        "opinions": [
+            {"reviewer": names.get(e.reviewer_id or "", "A reviewer"), "decision": e.decision.value, "reason": e.rule_code, "note": e.rationale}
+            for e in state.human_events_by_reviewer.values()
+        ] if state.has_disagreement or state.adjudication_event else [],
         "ai": {"decision": ai.decision.value, "reason": ai.rule_code, "quote": ai.evidence_quote, "why": ai.rationale} if ai else None,
     }
 
@@ -434,8 +446,8 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
         if event.study_id:
             events.setdefault(event.study_id, []).append(event)
     studies = db.list_canonical_studies(pid)
-    mark = paper_check.marks(db, pid, studies)
-    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])))) for s in studies]
+    mark, names = paper_check.marks(db, pid, studies), _names(db, pid)
+    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names)) for s in studies]
 
 
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
@@ -443,9 +455,9 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     read, failed = autopilot.reading(db, pid)
     items = list_fulltext_items(db, pid)
-    mark = paper_check.marks(db, pid, [i.study for i in items])
+    mark, names = paper_check.marks(db, pid, [i.study for i in items]), _names(db, pid)
     return [
-        mark(_record_view(item.study, item.state))
+        mark(_record_view(item.study, item.state, names))
         | {
             "report": item.report.report_id if item.report else None,
             "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
@@ -467,13 +479,13 @@ def save_decision(db: Database, request: Request, body: Any) -> Any:
     reason = str(body.get("reason") or "").strip()
     if stage == ScreeningStage.FULLTEXT and decision == ScreeningVerdict.EXCLUDE and not reason:
         raise ValueError("Choose why this paper is excluded. PRISMA reports the reasons.")
-    state = decide(
+    state = (settle if body.get("settle") is True else decide)(
         db, pid, str(body.get("reviewer_id")), stage, decision, study_id,
         rule_code=reason or None, rationale=str(body.get("note") or "").strip() or None,
     )
     study = db.get_canonical_study(study_id)
     assert study is not None  # decide() refuses unknown studies
-    return _record_view(study, state)
+    return _record_view(study, state, _names(db, pid))
 
 
 def save_retrieval(db: Database, request: Request, body: Any) -> Any:
@@ -641,6 +653,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/risk-of-bias", appraisal.save_rob, "POST"),
             route(p + "/risk-of-bias/suggest", appraisal.suggest_rob, "POST"),
             route(p + "/final-check", final_check.get),
+            route(p + "/still-fits", dependencies.still_fits, "POST"),
             route(p + "/final-check/papers", paper_check.check, "POST"),
             route(p + "/files", files.get_files),
             route(p + "/files.zip", files.get_zip),

@@ -63,7 +63,7 @@ function Tree({ project, view, item, onGo }: { project: Project; view: string; i
   const here = view === 'files' ? 'Files' : stageOf(project, view, item)?.name
   const now = nextStage(project)
   const rows = [
-    ...project.stages.map((s) => ({ name: s.name, href: pageOf(project, s, view), wait: s.locked, state: s.done ? 'done' : s === now ? 'now' : undefined, count: s.unused ? '' : short(s.info) })),
+    ...project.stages.map((s) => ({ name: s.name, href: pageOf(project, s, view), wait: s.locked, state: s.again ? 'again' : s.done ? 'done' : s === now ? 'now' : undefined, count: s.unused ? '' : short(s.info) })),
     { name: 'Files', href: `#/p/${project.id}/files`, wait: filesOpen(project) ? null : 'Finish Analysis first', state: undefined, count: '' },
   ]
   return (

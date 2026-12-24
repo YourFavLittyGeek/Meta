@@ -40,12 +40,12 @@ export function Journey({ project, view, item }: { project: Project; view: strin
     <nav className="journey" aria-label="Stages of the review">
       <ol>
         {project.stages.map((s, i) => {
-          const inside = <><span className="dot">{s.done ? <Check /> : s.unused ? '–' : i + 1}</span><span className="name">{s.name}</span></>
+          const inside = <><span className="dot">{s.again ? '!' : s.done ? <Check /> : s.unused ? '–' : i + 1}</span><span className="name">{s.name}</span></>
           const passed = i > 0 && (project.stages[i - 1].done || project.stages[i - 1].unused) && (!s.locked || s.unused)
           return (
-            <li key={s.name} data-done={s.done || undefined} data-locked={!!s.locked || undefined} data-passed={passed || undefined} data-now={s === now || undefined} data-here={s.name === here || undefined}>
+            <li key={s.name} data-done={(s.done && !s.again) || undefined} data-again={!!s.again || undefined} data-locked={!!s.locked || undefined} data-passed={passed || undefined} data-now={s === now || undefined} data-here={s.name === here || undefined}>
               {s.locked ? <button type="button" aria-disabled="true" title={s.locked} aria-label={`${s.name}, locked. ${s.locked}`} onClick={() => setAsked(asked === s.name ? '' : s.name)}>{inside}</button>
-                : <a href={pageOf(project, s, view)} title={s.info} aria-current={s.name === here ? 'step' : undefined}>{inside}</a>}
+                : <a href={pageOf(project, s, view)} title={s.again ? `Check again. ${s.again}` : s.info} aria-label={s.again ? `${s.name}, check again. ${s.again}` : undefined} aria-current={s.name === here ? 'step' : undefined}>{inside}</a>}
             </li>
           )
         })}
@@ -92,6 +92,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
     <section className="now">
       <h2>{stage.name}</h2>
       <p className="muted">Stage {at + 1} of {project.stages.length} · {stage.info}</p>
+      {stage.again && <p className="warn">Check this again. {stage.again} <a href={`#/p/${project.id}/check`}>What to do</a></p>}
       {!stage.done && !stage.unused && rule && <p>Done when {rule}.</p>}
       {['protocol', 'auto', 'analysis'].includes(view) && stage.done && after && !after.locked && <a className="button" href={pageOf(project, after, view)}>Next stage: {after.name}</a>}
       {both && (

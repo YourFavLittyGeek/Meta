@@ -32,7 +32,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
             <h2>Saved analyses</h2>
             <ul className="saved">
               {data.history.map((h) => (
-                <li key={h.id}><a href={`#/p/${project.id}/analysis/${h.id}`} aria-current={h.id === itemKey ? 'page' : undefined}><strong>{h.outcome}</strong><span className="muted">{h.estimate}, {h.studies} studies</span></a></li>
+                <li key={h.id}><a href={`#/p/${project.id}/analysis/${h.id}`} aria-current={h.id === itemKey ? 'page' : undefined}><strong>{h.outcome}</strong><span className="muted">{MEASURES[h.measure]} {h.estimate}, {h.studies} studies, {h.fixed ? 'fixed' : 'random'} effects, {new Date(h.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>{h.outdated && <span className="tag" data-alert>Out of date</span>}</a></li>
               ))}
             </ul>
             {itemKey && itemKey !== 'new' && <a className="button" href={`#/p/${project.id}/analysis/new`}>New analysis</a>}
@@ -243,6 +243,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         <h2>{r.outcome}</h2>
         <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
       </div>
+      {r.outdated.length > 0 && <p className="warn" role="status"><strong>This result is out of date.</strong> {r.outdated.join(' ')} <a href={`#/p/${pid}/analysis/new`}>Run it again</a></p>}
       <section className="sheet main-result">
       <p className="headline">{r.main}</p>
       <dl>

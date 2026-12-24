@@ -3,7 +3,7 @@ import { api, message, type FinalCheckData } from './api'
 import type { ViewProps } from './Workspace'
 
 /** The weak points of the review, found by fixed rules, so they can be fixed or reported before anyone else finds them. */
-export function FinalCheck({ project, panel, revision, reload }: ViewProps) {
+export function FinalCheck({ project, reviewerId, panel, revision, reload }: ViewProps) {
   const pid = project.id
   const [data, setData] = useState<FinalCheckData | null>(null)
   const [error, setError] = useState('')
@@ -14,6 +14,18 @@ export function FinalCheck({ project, panel, revision, reload }: ViewProps) {
     setError('')
     try {
       setData(await api.checkPapers(pid))
+      void reload()
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const fits = async (version: number) => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.stillFits(pid, version, reviewerId)
+      setData(await api.finalCheck(pid))
       void reload()
     } catch (e) {
       setError(message(e))
@@ -43,6 +55,16 @@ export function FinalCheck({ project, panel, revision, reload }: ViewProps) {
               <div className="row">
                 <button className={online.date && !online.waiting ? undefined : 'primary'} disabled={busy} onClick={() => void look()}>{busy ? 'Looking up…' : online.date ? 'Look up again' : `Look up ${online.numbered.toLocaleString()} ${online.numbered === 1 ? 'paper' : 'papers'}`}</button>
                 <span className="muted">Needs the internet. Only DOIs and PubMed numbers are sent.</span>
+              </div>
+            </section>
+          )}
+          {data?.fits && (
+            <section className="sheet" data-ask>
+              <h3>The protocol changed after work was done</h3>
+              <p>Look at the stages below. Change what no longer fits. If all of it still does, say so here, and it is kept under your name.</p>
+              <div className="row">
+                <button disabled={busy || !reviewerId} onClick={() => void fits(data.fits!.version)}>It all fits version {data.fits.version}</button>
+                {!reviewerId && <span className="muted">Enter your name in the panel first.</span>}
               </div>
             </section>
           )}

@@ -70,6 +70,8 @@ export interface StudyRecord {
   reason: string | null
   note: string | null
   final: boolean
+  /** What each reviewer decided, when they did not agree */
+  opinions: { reviewer: string; decision: Verdict; reason: string | null; note: string | null }[]
   ai: { decision: Verdict; reason: string | null; quote: string | null; why: string | null } | null
 }
 
@@ -112,8 +114,8 @@ export interface Project {
   /** The plan is still being talked about */
   draft: boolean
   planned: boolean
-  /** `locked` says why a stage cannot be opened yet. `unused` stages have no part in this project */
-  stages: { name: string; info: string; done: boolean; unused: boolean; locked: string | null }[]
+  /** `again` says why finished work may no longer fit. `locked` says why a stage cannot be opened yet. `unused` stages have no part in this project */
+  stages: { name: string; info: string; done: boolean; unused: boolean; locked: string | null; again: string | null }[]
   papers: Paper[]
   field_count: number
   reviewers: { id: string; name: string }[]
@@ -199,7 +201,7 @@ export interface AnalysisData {
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
   standalone: number
-  history: { id: string; outcome: string; date: string; studies: number; estimate: string }[]
+  history: { id: string; outcome: string; date: string; studies: number; estimate: string; measure: string; fixed: boolean; outdated: boolean }[]
 }
 
 export interface Dataset {
@@ -216,6 +218,8 @@ export interface KnownPaper {
 }
 
 export interface Result {
+  /** Why it no longer fits the project */
+  outdated: string[]
   id: string
   outcome: string
   measure: string
@@ -249,6 +253,7 @@ export interface GradeData {
 }
 
 export interface SummaryRow {
+  outdated: string[]
   id: string
   outcome: string
   studies: number
@@ -436,6 +441,8 @@ export interface AutoTable {
 }
 
 export interface FinalCheckData {
+  /** Set when work was done under an earlier version of the protocol */
+  fits: { version: number } | null
   /** `waiting` papers were added after the last look */
   online: { date: string | null; asked: string[]; failed: string[]; waiting: number; numbered: number }
   groups: { name: string; items: { must: boolean; text: string; why: string; view: string | null; papers: string[] }[]; passed: string[] }[]
@@ -448,6 +455,7 @@ export interface ProjectFile {
   about: string
   path: string
   file: string
+  old: boolean
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -553,6 +561,7 @@ export const api = {
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
   grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),
+  stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
   rob: (pid: string) => request<RobData>(`${project(pid)}/risk-of-bias`),

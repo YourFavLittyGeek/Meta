@@ -8,13 +8,13 @@ from typing import Any
 from starlette.requests import Request
 
 from meta_engine.analysis.appraisal import list_grades, list_risk_of_bias
-from meta_engine.analysis.engine import is_high_risk, list_analysis_history
+from meta_engine.analysis.engine import is_high_risk
 from meta_engine.analysis.models import Estimator, OutcomeType
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, SearchMethod, SourceDB
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import ValueState, classify_value_state, numbers_in
-from meta_engine.web import appraisal, known, paper_check
+from meta_engine.web import appraisal, dependencies, known, paper_check
 from meta_engine.web.common import require_project
 
 _NUMBERS = (FieldDataType.INTEGER, FieldDataType.FLOAT)
@@ -69,6 +69,16 @@ def _search(db: Database, pid: str) -> _Group:
     return g
 
 
+_PAGES = {"Search": "search", "Screening": "screen", "Full text": "fulltext", "Extraction": "extract"}
+
+
+def _protocol(db: Database, pid: str) -> _Group:
+    g = _Group("Protocol")
+    for stage, why in dependencies.stages_to_check(db, pid).items():
+        g.add(True, f"{stage}: look at it again", f"{why} Change what no longer fits, or confirm above that it all still does.", _PAGES[stage])
+    return g
+
+
 def _papers(db: Database, pid: str, used: dict[str, list[str]]) -> tuple[_Group, dict[str, Any]]:
     """`used` names the results each study is part of."""
     g = _Group("Papers")
@@ -85,6 +95,8 @@ def _papers(db: Database, pid: str, used: dict[str, list[str]]) -> tuple[_Group,
             wrong = any(d["what"] == "Title" for d in for_doi)
             g.add(wrong, f"Its details do not fit its {'DOI' if row['doi'] else 'PubMed number'}: {row['title']}",
                   " ".join(f"{d['what']} here: {d['here']}. There: {d['there']}." for d in for_doi) + (" The number may belong to another paper." if wrong else ""), None)
+    for page, split in dependencies.disagreements(db, pid).items():
+        g.add(True, f"The reviewers disagree on {_n(len(split), 'paper')} in {'screening' if page == 'screen' else 'full-text review'}", "Settle it there, so that every paper has one decision.", page, split)
     early = paper_check.preprints(db, pid)
     unreviewed = [r["title"] for r in kept if r["id"] in early]
     if unreviewed:
@@ -139,7 +151,7 @@ def _values(db: Database, pid: str) -> _Group:
     return g
 
 
-def _results(db: Database, pid: str, results: list[Any], excluded: set[str]) -> _Group:
+def _results(db: Database, pid: str, results: list[Any], excluded: set[str], old: dict[str, list[str]]) -> _Group:
     g = _Group("Results")
     grades = list_grades(db, pid)
     for r in results:
@@ -152,6 +164,8 @@ def _results(db: Database, pid: str, results: list[Any], excluded: set[str]) -> 
         gone = [labels[s] for s in weight if s in excluded]
         if gone:
             g.add(True, f"{name}: uses {_n(len(gone), 'study', 'studies')} you excluded since", "Run this analysis again.", view, gone)
+        if r.analysis_id in old and not (gone and len(old[r.analysis_id]) == 1):
+            g.add(True, f"{name}: out of date", f"{' '.join(old[r.analysis_id])} Run this analysis again.", view)
         if r.k_included == 1:
             g.add(False, f"{name}: rests on one study", "That is no pooled result. Say so clearly.", view)
         elif r.k_included < 5:
@@ -190,17 +204,12 @@ def _bias(db: Database, pid: str) -> _Group:
     return g
 
 
-def latest_results(db: Database, pid: str) -> list[Any]:
-    """The last analysis of each outcome. Earlier tries are not what gets published."""
-    return list({r.config.outcome_name.strip().lower(): r for r in list_analysis_history(db, pid)}.values())
-
-
 def get(db: Database, request: Request, body: Any) -> Any:
     from meta_engine.web.starmap import _verdicts
 
     pid = request.path_params["pid"]
     require_project(db, pid)
-    results = latest_results(db, pid)
+    results, old = dependencies.outdated_now(db, pid)
     used: dict[str, list[str]] = {}
     for r in results:
         for s in r.included_studies:
@@ -209,5 +218,7 @@ def get(db: Database, request: Request, body: Any) -> Any:
                 used.setdefault(s.report_id, []).append(r.config.outcome_name)
     papers, online = _papers(db, pid, used)
     excluded = {k for k, v in _verdicts(db, pid).items() if v == "exclude"}
-    groups = [_search(db, pid), papers, _bias(db, pid), _values(db, pid), _results(db, pid, results, excluded)]
-    return {"online": online, "groups": [g.view() for g in groups if g.items or g.passed]}
+    groups = [_protocol(db, pid), _search(db, pid), papers, _bias(db, pid), _values(db, pid), _results(db, pid, results, excluded, old)]
+    latest = db.get_latest_protocol_version(pid)
+    fits = {"version": latest.version_number} if latest and dependencies.stages_to_check(db, pid) else None
+    return {"online": online, "fits": fits, "groups": [g.view() for g in groups if g.items or g.passed]}

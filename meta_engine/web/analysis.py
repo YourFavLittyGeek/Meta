@@ -19,7 +19,7 @@ from meta_engine.analysis.dataset import (
     guess_field_map,
     list_standalone_reports,
 )
-from meta_engine.analysis.engine import list_analysis_history, run_meta_analysis, save_analysis_result
+from meta_engine.analysis.engine import contradiction, list_analysis_history, run_meta_analysis, save_analysis_result
 from meta_engine.analysis.export import export_meta_excel
 from meta_engine.analysis.models import (
     CIMethod,
@@ -35,6 +35,7 @@ from meta_engine.analysis.plots import format_effect, render_forest_plot_svg, re
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
+from meta_engine.web import dependencies
 from meta_engine.web.common import NotFound, file_name, require_project
 
 MEASURES = {
@@ -56,6 +57,8 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     fields = db.list_extraction_fields(pid)
     names = {f.name for f in fields}
+    history = list_analysis_history(db, pid)
+    old = dependencies.outdated(db, pid, history)
     outcomes = []
     for outcome in dict.fromkeys(f.name.rpartition(": ")[0] for f in fields if ": " in f.name):
         for kind, roles in OUTCOME_ROLES.items():
@@ -66,8 +69,9 @@ def get_analysis(db: Database, request: Request, body: Any) -> Any:
         "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES],
         "standalone": len(list_standalone_reports(db, pid)),
         "history": [
-            {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random")}
-            for r in reversed(list_analysis_history(db, pid))
+            {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random"),
+             "measure": r.config.effect_measure.value, "fixed": r.config.estimator == Estimator.FE, "outdated": r.analysis_id in old}
+            for r in reversed(history)
         ],
     }
 
@@ -112,6 +116,8 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
             continue
         try:
             studies.append(StudyInput(study_id=f"typed-{n}", label=name, human_verified=True, outcome_name=outcome, **values))
+            if wrong := contradiction(studies[-1]):
+                problems.append(f"{name}: {wrong}")
         except ValidationError as exc:
             error = exc.errors()[0]
             where = allowed[error["loc"][0]][0] + ": " if error["loc"] and error["loc"][0] in allowed else ""
@@ -202,6 +208,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         "subgroup_p": result.subgroups.p_between if result.subgroups else None,
         "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
         "warnings": result.warnings,
+        "outdated": dependencies.outdated(db, request.path_params["pid"], [result]).get(result.analysis_id, []),
     }
 
 

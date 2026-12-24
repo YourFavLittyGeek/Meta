@@ -509,6 +509,9 @@ class Database:
     # Search Runs (expanded provenance)
     # ------------------------------------------------------------------
     def create_search_run(self, run: SearchRun) -> SearchRun:
+        if run.protocol_version_id is None:
+            latest = self.get_latest_protocol_version(run.project_id)
+            run = run.model_copy(update={"protocol_version_id": latest.protocol_version_id if latest else None})
         self.conn.execute(
             """
             INSERT INTO search_runs (

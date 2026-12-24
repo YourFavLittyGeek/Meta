@@ -16,7 +16,7 @@ from starlette.responses import Response
 from meta_engine.analysis.appraisal import TOOLS, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import analysis, appraisal, export
+from meta_engine.web import analysis, appraisal, dependencies, export
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
 
@@ -61,20 +61,30 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     taken: set[str] = set()
 
-    def add(kind: str, title: str, about: str, path: str, name: str, ending: str) -> None:
+    def add(kind: str, title: str, about: str, path: str, name: str, ending: str, old: bool = False) -> None:
         base, n = name, 2
         while f"{name}.{ending}" in taken:
             name, n = f"{base}-{n}", n + 1
         taken.add(f"{name}.{ending}")
-        found.append({"kind": kind, "title": title, "about": about, "path": path, "file": f"{name}.{ending}"})
+        found.append({"kind": kind, "title": title, "about": about, "path": path, "file": f"{name}.{ending}", "old": old})
 
     if db.list_canonical_studies(pid):
         add("picture", "PRISMA flow diagram", "The counts so far: found, left out and included", "prisma.svg", "prisma", "svg")
     results = list_analysis_history(db, pid)
+    old = dependencies.outdated(db, pid, results)
+    # The same outcome in another measure or model is a result of its own, and not an earlier run
+    same = {r.analysis_id: (r.config.outcome_name.strip().lower(), r.config.effect_measure, r.config.estimator) for r in results}
+    latest = {same[r.analysis_id]: r.analysis_id for r in results}
+    # The newest ones get the plain file names
+    results = sorted(results, key=lambda r: latest[same[r.analysis_id]] != r.analysis_id)
+
+    def state(r: Any) -> str:
+        return "Out of date. " if r.analysis_id in old else "An earlier run. " if latest[same[r.analysis_id]] != r.analysis_id else ""
+
     for r in results:
-        about, name, at = f"{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
-        add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg")
-        add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg")
+        about, name, at = f"{state(r)}{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
+        add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg", bool(state(r)))
+        add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg", bool(state(r)))
     judged = list_risk_of_bias(db, pid)
     subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
     used = {v.tool for k, v in judged.items() if k in subjects}
@@ -84,7 +94,7 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     if db.list_extraction_fields(pid):
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
-        add("table", f"Analysis: {r.config.outcome_name}", f"Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx")
+        add("table", f"Analysis: {r.config.outcome_name}", f"{state(r)}Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx", bool(state(r)))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     if appraisal._summary(db, pid):
@@ -161,10 +171,15 @@ def get_zip(db: Database, request: Request, body: Any) -> Response:
     pictures = [f for f in files if f["kind"] == "picture"]
     if drawn and len(drawn) != len(pictures):
         raise ValueError("The files of this project changed. Open this page again.")
+
+    def folder(f: dict[str, Any]) -> str:
+        kind = "Pictures" if f["kind"] == "picture" else "Tables"
+        return f"Out of date or earlier/{kind}" if f["old"] else kind
+
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
-            z.writestr(f"{'Pictures' if f['kind'] == 'picture' else 'Tables'}/{f['file']}", _content(db, request, f["path"]))
+            z.writestr(f"{folder(f)}/{f['file']}", _content(db, request, f["path"]))
         for key, f in zip(drawn, pictures):
-            z.writestr(f"Pictures/{f['file'].removesuffix('.svg')}.png", _picture(key))
+            z.writestr(f"{folder(f)}/{f['file'].removesuffix('.svg')}.png", _picture(key))
     return export._file(out.getvalue(), "application/zip", f"{file_name(project.title, 'project')}-files.zip")

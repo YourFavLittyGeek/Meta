@@ -84,6 +84,9 @@ export function Citation({ record: r }: { record: StudyRecord }) {
   )
 }
 
+/** A decision on this record ends a disagreement, or replaces the one that ended it. */
+export const isSettled = (r: StudyRecord) => r.decision === 'conflict' || r.final
+
 interface DecideProps {
   record: StudyRecord
   exclusion: Criterion[]
@@ -96,7 +99,7 @@ interface DecideProps {
 /** Decision buttons with keyboard shortcuts: I, U, E, and 1 to 9 for exclusion reasons. */
 export function Decide({ record, exclusion, needReason, blocked, onDecide, onBack }: DecideProps) {
   const [error, setError] = useState('')
-  const [note, setNote] = useState(record.note ?? '')
+  const [note, setNote] = useState(record.decision === 'conflict' ? '' : (record.note ?? '')) // the note of one reviewer is not that of the final decision
   const [own, setOwn] = useState(exclusion.length ? '' : (record.reason ?? ''))
   const busy = useRef(false)
   const decide = async (decision: Verdict, reason: string | null = null) => {
@@ -106,6 +109,7 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
     busy.current = false
   }
   const freeReason = needReason && !exclusion.length
+  const settling = isSettled(record)
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
@@ -114,7 +118,7 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
     const key = e.key.toLowerCase()
     const reason = exclusion[Number(key) - 1]
     if (key === 'i') void decide('include')
-    else if (key === 'u') void decide('uncertain')
+    else if (key === 'u' && !settling) void decide('uncertain')
     else if (key === 'e' && !needReason) void decide('exclude')
     else if (key === 'b' && onBack) onBack()
     else if (reason && Number(key) <= 9) void decide('exclude', reason.code)
@@ -130,10 +134,16 @@ export function Decide({ record, exclusion, needReason, blocked, onDecide, onBac
   const pressed = (d: Verdict, reason?: string) => record.decision === d && (reason === undefined || record.reason === reason)
   return (
     <section className="decide" aria-label="Decision">
-      {record.decision === 'conflict' && <p className="warn">Reviewers disagree on this record. Settle it in the original app.</p>}
-      {record.final && record.decision !== 'conflict' && <p className="muted">A final decision was recorded in the original app, so a new one here won't change the result.</p>}
+      {settling && (
+        <div className="opinions">
+          <p className={record.final ? 'muted' : 'warn'}>{record.final ? 'The reviewers disagreed, and it was settled. A new choice here replaces the final one.' : 'The reviewers disagree. Talk it over, then choose here. Your choice ends the disagreement, and both decisions stay in the history.'}</p>
+          <ul>{record.opinions.map((o, i) => (
+            <li key={i}><strong>{o.reviewer}</strong>: {DECISION[o.decision]}{o.reason && `, ${exclusion.find((c) => c.code === o.reason)?.text ?? o.reason}`}{o.note && <span className="muted"> “{o.note}”</span>}</li>
+          ))}</ul>
+        </div>
+      )}
       <div className="row">
-        <Verdicts keys label="Decision" value={record.decision} disabled={!!blocked} only={needReason ? ['include', 'uncertain'] : undefined} onChoose={(v) => void decide(v)} />
+        <Verdicts keys label={settling ? 'Final decision' : 'Decision'} value={record.decision} disabled={!!blocked} only={settling ? (needReason ? ['include'] : ['include', 'exclude']) : needReason ? ['include', 'uncertain'] : undefined} onChoose={(v) => void decide(v)} />
         {onBack && <button className="link" onClick={onBack}>Back to the last one <kbd>B</kbd></button>}
       </div>
       {exclusion.length > 0 && (

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
-import { Citation, Decide, decisionText, nextOpen, RecordList, Status } from './Records'
+import { Citation, Decide, decisionText, isSettled, nextOpen, RecordList, Status } from './Records'
 import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
 const BLIND = 'screen-blind'
-const todo = (r: StudyRecord) => r.decision === null
+const todo = (r: StudyRecord) => r.decision === null || r.decision === 'conflict'
 
 export function Screen({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
   const [records, setRecords] = useState<StudyRecord[] | null>(null)
@@ -53,7 +53,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
               onBack={trail.length ? () => { open(trail[trail.length - 1]); setTrail(trail.slice(0, -1)) } : null}
               onDecide={async (decision, reason, note) => {
                 try {
-                  const saved = await api.decide(project.id, { study_id: record.id, stage: 'abstract', decision, reason, note, reviewer_id: reviewerId })
+                  const saved = await api.decide(project.id, { study_id: record.id, stage: 'abstract', decision, reason, note, reviewer_id: reviewerId, settle: isSettled(record) })
                   const updated = records.map((r) => (r.id === saved.id ? { ...r, ...saved } : r))
                   setRecords(updated)
                   setTrail([...trail, record.id])

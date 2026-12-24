@@ -3,13 +3,13 @@ import { api, message, type FullText, type Job } from './api'
 import { Marked, Why } from './Evidence'
 import { Expand } from './icons'
 import { Reader } from './Reader'
-import { Citation, Decide, decisionText, nextOpen, Status } from './Records'
+import { Citation, Decide, decisionText, isSettled, nextOpen, Status } from './Records'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
 const PdfPane = lazy(() => import('./PdfPane').then((m) => ({ default: m.PdfPane })))
 
-const todo = (r: FullText) => r.decision === null && r.retrieval !== 'not_retrieved'
+const todo = (r: FullText) => (r.decision === null || r.decision === 'conflict') && r.retrieval !== 'not_retrieved'
 const FILTERS: [string, string, (r: FullText) => boolean][] = [
   ['all', 'All', () => true], ['todo', 'To decide', todo], ['include', 'Included', (r) => r.decision === 'include'], ['uncertain', 'Unsure', (r) => r.decision === 'uncertain'],
   ['exclude', 'Excluded', (r) => r.decision === 'exclude'], ['nopdf', 'Needs PDF', (r) => !r.has_pdf && r.retrieval !== 'not_retrieved' && r.decision !== 'exclude'],
@@ -85,7 +85,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
                 onBack={trail.length ? () => { open(trail[trail.length - 1]); setTrail(trail.slice(0, -1)) } : null}
                 onDecide={async (decision, reason, note) => {
                   try {
-                    const saved = await api.decide(project.id, { study_id: record.id, stage: 'fulltext', decision, reason, note, reviewer_id: reviewerId })
+                    const saved = await api.decide(project.id, { study_id: record.id, stage: 'fulltext', decision, reason, note, reviewer_id: reviewerId, settle: isSettled(record) })
                     const updated = records!.map((r) => (r.id === record.id ? { ...r, ...saved } : r))
                     setRecords(updated)
                     setTrail([...trail, record.id])

@@ -80,6 +80,7 @@ input[type='checkbox'] { width: 18px; min-height: 18px; flex: none; accent-color
 .tree svg { width: 16px; }
 .tree [data-state='done'] svg { color: var(--yes-ink); }
 .tree [data-state='now'] svg { color: var(--amber-ink); }
+.tree [data-state='again'] svg { color: var(--amber); }
 .side-card { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 5px 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 12.5px; flex: none; }
 .ring { transform: rotate(-90deg); fill: none; stroke-width: 4; }
 .ring circle { stroke: var(--button); }
@@ -766,6 +767,7 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .journey .dot { transition: background .3s, color .3s, box-shadow .3s; }
 .journey li[data-here] > a { color: var(--ink); font-weight: 600; }
 .journey li[data-now]:not([data-here]) .dot { box-shadow: inset 0 0 0 1.5px var(--amber); color: var(--ink); }
+.journey li[data-again] .dot { background: none; box-shadow: inset 0 0 0 1.5px var(--amber); color: var(--amber); font-weight: 700; }
 .journey li[data-locked] > button { cursor: not-allowed; }
 .journey li[data-locked] > button:hover { color: var(--soft); }
 .journey li[data-locked] .dot { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
@@ -1013,3 +1015,6 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
   .papers { position: static; height: 330px; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) { .now-paper i { animation: none; } progress.live::-webkit-progress-value { transition: none; } }
+
+.opinions ul { display: grid; gap: 4px; margin: 6px 0 10px; padding-left: 18px; }
+.saved .tag { justify-self: start; align-self: flex-start; }
