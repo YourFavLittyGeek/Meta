@@ -217,6 +217,11 @@ def _project_info(db: Database, request: Request) -> dict[str, Any]:
     return get_project(db, request, None)
 
 
+def build_prompt(elements: tuple[str, ...], facts: str, talk: str) -> str:
+    rules = prompts.text("assistant", elements=", ".join(elements), outcome_types=", ".join(o.value for o in OUTCOME_ROLES), screen=SCREEN_AT_ONCE)
+    return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}"
+
+
 def ask(db: Database, request: Request, body: Any) -> Any:
     project = require_project(db, request.path_params["pid"])
     settings = get_settings()
@@ -229,10 +234,9 @@ def ask(db: Database, request: Request, body: Any) -> Any:
     if not settings.llm_stays_local and body.get("consent") is not True:
         raise ValueError(f"Agree to send this to {provider_name()} first.")
     info = _project_info(db, request)
-    rules = prompts.text("assistant", elements=", ".join(_elements(project)), outcome_types=", ".join(o.value for o in OUTCOME_ROLES), screen=SCREEN_AT_ONCE)
     names = {"user": "REVIEWER", "assistant": "ASSISTANT", "event": "WHAT HAPPENED"}
     talk = "\n".join(f"{names.get(role, 'WHAT HAPPENED')}: {text}" for role, text in turns)
-    prompt = f"{rules}\nPROJECT\n{_facts(db, request, project, info, body)}\nEND OF PROJECT\n\nCONVERSATION\n{talk}"
+    prompt = build_prompt(_elements(project), _facts(db, request, project, info, body), talk)
     try:
         backend = build_extraction_backend(settings, cloud_consent_granted=body.get("consent") is True)
         try:

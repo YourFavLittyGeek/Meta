@@ -173,6 +173,10 @@ def _questions(framework: str, parts: dict[str, str], own: list[_Question] | Non
     return asked[:3]
 
 
+def talk_prompt(message: str) -> str:
+    return f"{prompts.text('plan_talk')}\nMESSAGE\n{message}\nEND OF MESSAGE"
+
+
 def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
     text = chat.words[-MAX_TEXT:]
     listed = statements.take_apart(text)
@@ -181,7 +185,7 @@ def _talk(chat: _Chat, settings: Any, consent: bool) -> dict[str, Any]:
     found: _Talk | None = None
     if settings:
         try:
-            found = autopilot._ai_call(settings, consent, f"{prompts.text('plan_talk')}\nMESSAGE\n{text}\nEND OF MESSAGE", _Talk)
+            found = autopilot._ai_call(settings, consent, talk_prompt(text), _Talk)
         except ValueError as exc:
             if "could not be read" not in str(exc) or not wants_plan(text):
                 raise

@@ -170,6 +170,17 @@ export interface SentencePart {
   missing?: string
 }
 
+export interface ReadyResult { model: string; date: string; seconds: number; checks: { id: string; name: string; ok: boolean; why: string }[] }
+
+export interface Ready {
+  lines: { id: string; name: string; state: 'working' | 'ok' | 'warn' | 'problem' | 'none'; text: string }[]
+  running: boolean
+  show: boolean
+  result: ReadyResult | null
+  can_test: boolean
+  local: boolean
+}
+
 export interface ChatState {
   title: string
   draft: boolean
@@ -586,6 +597,8 @@ export const api = {
   preferences: () => request<Preferences>('/api/settings'),
   savePreferences: (body: object) => post<Preferences>('/api/settings', body),
   localAi: () => request<LocalAi>('/api/local-ai'),
+  ready: () => request<Ready>('/api/ready'),
+  changeReady: (action: 'test' | 'stop', consent = false) => post<Ready>('/api/ready', { action, consent }),
   changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),

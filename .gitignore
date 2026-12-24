@@ -18,6 +18,7 @@ data/*.db-shm
 data/backups/
 data/pdfs/
 data/exports/
+model-check.json
 
 # Frontend dependencies (the built app in meta_engine/web/static is committed)
 node_modules/

@@ -7,6 +7,7 @@ import './style.css'
 import { HistoryPage } from './History'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
+import { Preparing } from './Preparing'
 import { ReferencesPage } from './References'
 import { Settings } from './Settings'
 import { Sidebar } from './Sidebar'
@@ -27,6 +28,7 @@ function App() {
   const [fresh, setFresh] = useState(0)
   return (
     <div className="shell">
+      <Preparing />
       <Sidebar area={area === 'p' ? pid : (area ?? '')} view={area === 'p' ? (view ?? '') : ''} item={item ?? null} inProject={(area === 'p' && !!view && view !== 'chat') || area === 'papers'} onNew={() => setFresh((n) => n + 1)} />
       <div className="stage">
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />

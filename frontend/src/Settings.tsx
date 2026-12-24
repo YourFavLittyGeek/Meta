@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
 
@@ -27,6 +28,7 @@ export function Settings() {
             <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
             <Local provider={data.ai.provider} onChanged={load} />
             <Gemini data={data} onSaved={setData} />
+            <ModelTest />
           </section>
           <section>
             <h2>Internet connection</h2>
