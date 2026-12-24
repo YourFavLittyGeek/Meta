@@ -1,0 +1,61 @@
+{
+ "model": "qwen3.5:4b",
+ "scores": {
+  "class": "25/44",
+  "conflict": "0/6",
+  "no conflict": "1/1",
+  "given": "16/17"
+ },
+ "failed": {
+  "audit-a": [
+   "reads population"
+  ],
+  "audit-d": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "audit-f": [
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "audit-g": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "audit-h": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "audit-i": [
+   "design",
+   "asks: measure"
+  ],
+  "audit-l": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "class-incidence-rate": [
+   "design",
+   "says it cannot pool this",
+   "plans no pooled result"
+  ],
+  "conflict-ages": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-design": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "conflict-years": [
+   "asks about the conflict first",
+   "conflict stops the plan"
+  ],
+  "given-prevalence": [
+   "does not ask again: start_year"
+  ]
+ }
+}

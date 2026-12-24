@@ -15,6 +15,7 @@ import httpx
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
+from meta_engine.ai import abilities
 from meta_engine.ai import loader as prompts
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
@@ -219,7 +220,8 @@ def _project_info(db: Database, request: Request) -> dict[str, Any]:
 
 def build_prompt(elements: tuple[str, ...], facts: str, talk: str) -> str:
     rules = prompts.text("assistant", elements=", ".join(elements), outcome_types=", ".join(o.value for o in OUTCOME_ROLES), screen=SCREEN_AT_ONCE)
-    return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}"
+    true = abilities.facts(talk.rpartition("REVIEWER: ")[2])
+    return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}" + (f"\n\nTRUE ABOUT DALIL: {true}" if true else "")
 
 
 def ask(db: Database, request: Request, body: Any) -> Any:
@@ -231,6 +233,8 @@ def ask(db: Database, request: Request, body: Any) -> Any:
     ]
     if not turns or turns[-1][0] != "user" or not turns[-1][1]:
         raise ValueError("Type a question first.")
+    if known := abilities.answer(turns[-1][1]):  # a fact about DALIL, so no AI is asked
+        return {"reply": known, "actions": [], "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], known, [], {"provider": "rules"})}
     if not settings.llm_stays_local and body.get("consent") is not True:
         raise ValueError(f"Agree to send this to {provider_name()} first.")
     info = _project_info(db, request)
