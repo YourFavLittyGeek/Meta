@@ -30,6 +30,7 @@ class SourceDB(str, Enum):
     SCOPUS = "scopus"
     WOS = "wos"
     EMBASE = "embase"
+    EUROPEPMC = "europepmc"
     LIBRARY = "library"  # a Zotero, EndNote or Mendeley library, which mixes databases
 
 

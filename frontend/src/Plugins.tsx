@@ -6,6 +6,7 @@ import { SourceTile } from './Tile'
 const ABOUT: Record<string, string> = {
   pubmed: 'Free. A key is optional and makes large searches faster.',
   openalex: 'Free. Without a key, only the first 25 records are saved.',
+  europepmc: 'Free, no key. Adds preprints and papers that PubMed does not have.',
   scopus: 'Needs a key from Elsevier, usually through your university.',
   wos: 'Needs a key from Clarivate, usually through your university.',
   embase: 'Needs a key from Elsevier, usually through your university.',
@@ -38,7 +39,7 @@ export function Plugins() {
                 <div className="grow"><strong>{SOURCES[p.id]}</strong><p className="muted">{ABOUT[p.id]}</p></div>
                 <input type="checkbox" role="switch" className="switch" aria-label={`Search ${SOURCES[p.id]}`} checked={p.on} onChange={(e) => turn(p.id, e.target.checked)} />
               </label>
-              {p.on && <KeyForm name={SOURCES[p.id]} setting={`${p.id}_api_key`} has={p.has_key} onSaved={setData} />}
+              {p.on && p.takes_key && <KeyForm name={SOURCES[p.id]} setting={`${p.id}_api_key`} has={p.has_key} onSaved={setData} />}
               {p.on && !p.active && <p className="warn">Add a key before you can search here.</p>}
             </li>
           ))}

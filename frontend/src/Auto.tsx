@@ -7,6 +7,7 @@ import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
 import { FullTextReview } from './FullTextReview'
 import { Working } from './Working'
+import { Status } from './Records'
 import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
 
@@ -138,7 +139,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
     api.search(project.id).then((d) => {
       setData(d)
       setKnown((k) => k || d.known.text)
-      setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+      setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex', 'europepmc'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
     }, (e) => setError(message(e)))
   }, [project.id, state.records.length])
   const set = (i: number, change: object) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)))
@@ -245,6 +246,7 @@ function Row({ record: r, project, choice, onChoose }: { record: StudyRecord; pr
     <li>
       <div>
         <strong><Marked text={r.title || 'Untitled'} words={words} /></strong>
+        <Status record={r} />
         <p className="muted">{[r.authors[0], r.journal, r.year].filter(Boolean).join(', ')}</p>
         {r.abstract ? <details><summary>Abstract</summary><p><Marked text={r.abstract} words={words} /></p></details> : <p className="muted">No abstract</p>}
       </div>

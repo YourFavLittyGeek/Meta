@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
+from meta_engine.connectors.europepmc import EuropePMCClient
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
 from meta_engine.connectors.openalex import KEYLESS_PREVIEW_LIMIT, OpenAlexClient
@@ -38,6 +39,7 @@ MAX_RECORDS = 10_000
 _CLIENTS = {
     SourceDB.PUBMED: PubMedClient,
     SourceDB.OPENALEX: OpenAlexClient,
+    SourceDB.EUROPEPMC: EuropePMCClient,
     SourceDB.SCOPUS: ScopusConnector,
     SourceDB.WOS: WoSConnector,
     SourceDB.EMBASE: EmbaseConnector,

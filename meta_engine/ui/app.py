@@ -21,6 +21,7 @@ import streamlit.components.v1 as components
 
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
+from meta_engine.connectors.europepmc import EuropePMCClient
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation
@@ -250,6 +251,9 @@ def _render_tab_search(db: Database, project: Project) -> None:
                     elif src == SourceDB.OPENALEX:
                         with OpenAlexClient(settings=settings) as oa:
                             run, recs = oa.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    elif src == SourceDB.EUROPEPMC:
+                        with EuropePMCClient(settings=settings) as ep:
+                            run, recs = ep.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
                     elif src == SourceDB.SCOPUS:
                         with ScopusConnector(settings=settings) as conn:
                             run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))

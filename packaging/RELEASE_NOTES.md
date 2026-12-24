@@ -9,6 +9,11 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 **New in this version**
 
 - **A new look on every page.** A quieter dark design, a new start screen, and cards with clear counts and coloured dots. The light theme is still there, and the theme can follow your computer.
+- **Retracted papers get a red mark.** Press the button on the Final check page and DALIL asks OpenAlex and PubMed. Only DOIs and PubMed numbers are sent. It only warns, and it cannot know about a retraction that neither of them has recorded.
+- **Final check.** One page lists what a strict reader would ask before you publish: few studies, one study that decides the result, numbers without a quote, missing decisions. It uses fixed rules, not AI.
+- **Details that do not fit a DOI get a warning:** another title, year or first author.
+- **Search Europe PMC** for preprints and papers that PubMed does not have. It is free and needs no key. Preprints are marked. Turn it off in Plugins if you do not want it.
+- **The star map finds more citations.** One DOI in a wrong form could hide the citations of other papers.
 - **A new sidebar.** Each project has its own colour and opens to show its stages and what is left to do. The AI you are using is shown at the bottom.
 - **All your files in one last step.** Every picture and table of a project is on one page. Save pictures as PNG for Word and PowerPoint or as SVG for journals, tables for Excel, or everything as one ZIP. Risk of bias has its own Excel file.
 - **Extraction is easier to follow.** One dot for each value shows what is confirmed, what to check and what is wrong.

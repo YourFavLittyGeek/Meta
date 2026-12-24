@@ -9,7 +9,7 @@ from starlette.requests import Request
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import autopilot, planner
+from meta_engine.web import autopilot, paper_check, planner
 from meta_engine.web.common import require_project
 
 
@@ -121,6 +121,9 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
                 rows.append((f"Judge the risk of bias of {_n(unjudged, 'paper')}", "rob"))
             elif not analyses and len(included) + len(extra) > 1:
                 rows.append(("Run the analysis", "analysis"))
+        kept = {p["id"]: p["title"] for p in paper_check.papers(db, pid) if p["verdict"] != "open"}
+        if gone := paper_check.retracted(db, pid, kept):
+            items.append((f"Look at {_n(len(gone), 'retracted paper')} in this review", "check", True))
         items += [(*row, False) for row in rows]
     events = db.last_audit_time(pid)
     return {

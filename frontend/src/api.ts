@@ -55,6 +55,9 @@ export interface Criterion {
 export type Verdict = 'include' | 'exclude' | 'uncertain'
 
 export interface StudyRecord {
+  /** Who says that it was retracted */
+  retracted: string[]
+  preprint: boolean
   id: string
   title: string
   authors: string[]
@@ -308,7 +311,7 @@ export interface Preferences {
   folder: string
   ai: { provider: 'gemini' | 'ollama'; gemini_key: boolean; model: string; ready: boolean; local: boolean }
   proxy: { typed: string; in_use: string | null }
-  plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; has_key: boolean }[]
+  plugins: { id: string; on: boolean; active: boolean; needs_key: boolean; takes_key: boolean; has_key: boolean }[]
 }
 
 export interface Connection {
@@ -420,6 +423,12 @@ export interface AutoTable {
   rows: { key: string; result: string | null; name: string; title: string; author: string; year: number | null; cells: ({ value: string; quote: string | null; page: number | null } | null)[] }[]
 }
 
+export interface FinalCheckData {
+  /** `waiting` papers were added after the last look */
+  online: { date: string | null; asked: string[]; failed: string[]; waiting: number; numbered: number }
+  groups: { name: string; items: { must: boolean; text: string; why: string; view: string | null; papers: string[] }[]; passed: string[] }[]
+}
+
 /** A picture or table that can be saved. `path` is below the address of the project */
 export interface ProjectFile {
   kind: 'picture' | 'table'
@@ -522,6 +531,8 @@ export const api = {
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
   suggestRob: (pid: string, body: object) => post<{ overall: string | null }>(`${project(pid)}/risk-of-bias/suggest`, body),
   robFigure: (pid: string, tool: string) => `${project(pid)}/risk-of-bias/${tool}.svg`,
+  finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
+  checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
@@ -559,7 +570,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',

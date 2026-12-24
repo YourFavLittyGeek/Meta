@@ -38,7 +38,7 @@ VIEWS = {
     "protocol": "Protocol", "search": "Search", "screen": "Screening", "fulltext": "Full text",
     "extract": "Extraction", "rob": "Risk of bias", "analysis": "Analysis", "prisma": "PRISMA",
 }
-SOURCES = {"pubmed": "PubMed", "openalex": "OpenAlex"}
+SOURCES = {"pubmed": "PubMed", "openalex": "OpenAlex", "europepmc": "Europe PMC"}
 
 
 class Action(BaseModel):
@@ -80,7 +80,7 @@ Actions, with the fields each one needs:
 - set_years: start_year and end_year, null for no limit
 - add_rule: rule, include or exclude, and text, one short criterion
 - add_outcome: outcome, a short name, and outcome_type, one of {outcome_types}
-- search: source, pubmed or openalex. Leave query null to use the search built from the protocol
+- search: source, pubmed, openalex or europepmc (preprints and papers PubMed lacks). Leave query null to use the search built from the protocol
 - read_paper: paper, its number in the list. AI fills in values for the reviewer to check. Needs a PDF and at least one outcome
 - suggest_screening: AI suggests include or exclude for up to {screen} unscreened abstracts, for the reviewer to decide
 """

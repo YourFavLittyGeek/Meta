@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
-import { Citation, Decide, decisionText, nextOpen, RecordList } from './Records'
+import { Citation, Decide, decisionText, nextOpen, RecordList, Status } from './Records'
 import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
@@ -40,6 +40,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
         {record && (
           <article className="abstract" key={record.id}>
             <h2><Marked text={record.title || 'Untitled'} words={words} /></h2>
+            <Status record={record} />
             <Citation record={record} />
             {record.abstract ? record.abstract.split(/\n+/).map((p, i) => <p key={i}><Marked text={p} words={words} /></p>) : <p className="warn">This record has no abstract. If the title isn't enough to exclude it, include it and decide from the full text.</p>}
             <Why record={record} rules={project.criteria.exclusion} words={words} ai={!blind || record.decision !== null} />
@@ -53,7 +54,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
               onDecide={async (decision, reason, note) => {
                 try {
                   const saved = await api.decide(project.id, { study_id: record.id, stage: 'abstract', decision, reason, note, reviewer_id: reviewerId })
-                  const updated = records.map((r) => (r.id === saved.id ? saved : r))
+                  const updated = records.map((r) => (r.id === saved.id ? { ...r, ...saved } : r))
                   setRecords(updated)
                   setTrail([...trail, record.id])
                   const next = nextOpen(updated, record.id, todo)

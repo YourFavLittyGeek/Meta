@@ -50,13 +50,24 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
             <button aria-current={r.id === current || undefined} onClick={() => onOpen(r.id)}>
               <i className="bead" data-verdict={r.decision ?? undefined} />
               <span className="record-title">{r.title || 'Untitled'}</span>
-              <span className="muted">{[r.authors[0]?.split(',')[0], r.year, status(r)].filter(Boolean).join(' · ')}</span>
+              <span className="muted">{[r.authors[0]?.split(',')[0], r.year, status(r)].filter(Boolean).join(' · ')}<Status record={r} short /></span>
             </button>
           </li>
         ))}
       </ul>
       {!shown.length && <p className="muted">No records match.</p>}
     </section>
+  )
+}
+
+/** A retracted paper and a preprint are told apart from the others. Neither is decided by it. */
+export function Status({ record: r, short }: { record: StudyRecord; short?: boolean }) {
+  if (!r.retracted?.length && !r.preprint) return null
+  return (
+    <span className="tags">
+      {!!r.retracted?.length && <span className="tag" data-alert>Retracted{!short && `, according to ${r.retracted.join(' and ')}`}</span>}
+      {r.preprint && <span className="tag" title="No journal has checked it yet">{short ? 'Preprint' : 'Preprint, not checked by a journal yet'}</span>}
+    </span>
   )
 }
 

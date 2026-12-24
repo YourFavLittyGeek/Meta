@@ -64,7 +64,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, export, files, keywords, known, libraries, licences, local_ai, planner, practice, preferences, setup, starmap, today,
+    analysis, appraisal, assistant, autopilot, citations, dropbox, export, files, final_check, keywords, known, libraries, licences, local_ai, paper_check, planner, practice, preferences, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -437,15 +437,19 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
     for event in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT):
         if event.study_id:
             events.setdefault(event.study_id, []).append(event)
-    return [_record_view(s, derive_screening_state(events.get(s.study_id, []))) for s in db.list_canonical_studies(pid)]
+    studies = db.list_canonical_studies(pid)
+    mark = paper_check.marks(db, pid, studies)
+    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])))) for s in studies]
 
 
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
     read, failed = autopilot.reading(db, pid)
+    items = list_fulltext_items(db, pid)
+    mark = paper_check.marks(db, pid, [i.study for i in items])
     return [
-        _record_view(item.study, item.state)
+        mark(_record_view(item.study, item.state))
         | {
             "report": item.report.report_id if item.report else None,
             "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
@@ -454,7 +458,7 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
             "read": bool(item.report and item.report.report_id in read),
             "failed": failed.get(item.report.report_id) if item.report else None,
         }
-        for item in list_fulltext_items(db, pid)
+        for item in items
     ]
 
 
@@ -625,6 +629,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/risk-of-bias", appraisal.get_rob),
             route(p + "/risk-of-bias", appraisal.save_rob, "POST"),
             route(p + "/risk-of-bias/suggest", appraisal.suggest_rob, "POST"),
+            route(p + "/final-check", final_check.get),
+            route(p + "/final-check/papers", paper_check.check, "POST"),
             route(p + "/files", files.get_files),
             route(p + "/files.zip", files.get_zip),
             route("/api/pictures", files.keep_picture, "POST", "image/png"),

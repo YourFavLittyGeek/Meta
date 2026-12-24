@@ -10,7 +10,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-DEFAULT_ON_CONNECTORS = ("pubmed", "openalex")
+DEFAULT_ON_CONNECTORS = ("pubmed", "openalex", "europepmc")
 GATED_CONNECTORS = ("scopus", "wos", "embase")
 ALL_CONNECTORS = DEFAULT_ON_CONNECTORS + GATED_CONNECTORS
 
@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     openalex_api_key: str | None = Field(default=None)
     openalex_email: str | None = Field(default=None)
 
+    europepmc_enabled: bool = Field(default=True)  # needs no key
+
     # --- Gated Institutional API Connectors (OFF by default) ---
     # Both *_enabled=True AND a non-empty *_api_key are required at runtime.
     scopus_enabled: bool = Field(default=False)
@@ -84,7 +86,7 @@ class Settings(BaseSettings):
         """Return True if the named API connector is allowed to run.
 
         Policy:
-        - PubMed and OpenAlex are ON by default (controlled by *_enabled).
+        - PubMed, OpenAlex and Europe PMC are ON by default (controlled by *_enabled).
         - Scopus, WoS, and Embase are gated: BOTH *_enabled=True AND a
           non-empty *_api_key must be set.
         """
@@ -93,6 +95,8 @@ class Settings(BaseSettings):
             return bool(self.pubmed_enabled)
         if key == "openalex":
             return bool(self.openalex_enabled)
+        if key == "europepmc":
+            return bool(self.europepmc_enabled)
         if key == "scopus":
             return bool(self.scopus_enabled and _has_non_empty_key(self.scopus_api_key))
         if key == "wos":
