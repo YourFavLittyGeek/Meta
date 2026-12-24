@@ -13,12 +13,12 @@ from starlette.responses import Response
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import ExtractionField, FieldDataType, ScreeningVerdict
+from meta_engine.core.normalize import surname
 from meta_engine.pipeline.extractor import ValueState, classify_value_state
 from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.ocr import saved_pages
 from meta_engine.pipeline.results import WHOLE, list_results
 from meta_engine.web.autopilot import _cell
-from meta_engine.core.normalize import surname
 from meta_engine.web.common import require_project
 
 _KINDS = {

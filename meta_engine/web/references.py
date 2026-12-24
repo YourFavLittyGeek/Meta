@@ -23,7 +23,12 @@ from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.core.db import Database
 from meta_engine.core.models import RawRecord, new_id, utc_now_iso
-from meta_engine.core.normalize import can_be_looked_up, normalize_doi, normalize_pmid, normalize_title
+from meta_engine.core.normalize import (
+    can_be_looked_up,
+    normalize_doi,
+    normalize_pmid,
+    normalize_title,
+)
 from meta_engine.export.citations import KINDS, NO_DETAILS
 from meta_engine.pipeline.pdf_parser import PDFProcessingError
 from meta_engine.web.common import NotFound, require_project

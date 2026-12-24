@@ -32,7 +32,7 @@ export function Files({ project, panel, revision }: ViewProps) {
       <main>
         <div className="files">
           <div className="files-top">
-            <h2>Pictures and Excel files</h2>
+            <h2>Pictures, tables and reports</h2>
             {!!files?.length && <button className="primary" disabled={drawn !== null} onClick={() => void all()}>{drawn === null ? 'Save everything as a ZIP' : pictures.length ? `Drawing picture ${drawn} of ${pictures.length}…` : 'Collecting…'}</button>}
           </div>
           {!filesOpen(project) && <p className="muted">Your analysis is not finished, so these files can still change.</p>}
@@ -57,7 +57,7 @@ export function Files({ project, panel, revision }: ViewProps) {
               <h3>Tables</h3>
               <ul className="options">
                 {tables.map((f) => (
-                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div><a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : 'Excel'}</a></li>
+                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div><a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : 'Excel'}</a></li>
                 ))}
               </ul>
             </section>

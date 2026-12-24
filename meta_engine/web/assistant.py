@@ -17,7 +17,7 @@ from starlette.requests import Request
 
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
-from meta_engine.connectors.query_builder import build_query_translation, translate_raw_query
+from meta_engine.connectors.query_builder import translate_raw_query
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -27,7 +27,7 @@ from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.extractor import build_extraction_backend
 from meta_engine.pipeline.screener import _call_with_retries, screen_abstracts
-from meta_engine.web import analysis, conversations, setup
+from meta_engine.web import analysis, conversations, search_words, setup
 from meta_engine.web.common import require_project
 
 MAX_TURNS = 12
@@ -170,7 +170,7 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
             raise ValueError("This database cannot be searched from here.")
         source = SourceDB(a.source)
         own = (a.query or "").strip()
-        query = own or build_query_translation(pico, source, include_controlled_vocab=False).translated_query
+        query = own or search_words.suggested(db, project, source)
         checked = translate_raw_query(query, source)
         if not checked.translated_query or not checked.is_valid:
             raise ValueError("The search is empty or has a mistake.")
@@ -294,9 +294,7 @@ def apply(db: Database, request: Request, body: Any) -> Any:
     except ValueError as exc:
         raise (exc if type(exc) is ValueError else ValueError("This suggestion cannot be used.")) from exc
     kind = card["type"]
-    if kind == "search" and action.get("from_protocol") and card["query"] != build_query_translation(
-        project.pico, SourceDB(card["source"]), include_controlled_vocab=False
-    ).translated_query:
+    if kind == "search" and action.get("from_protocol") and card["query"] != search_words.suggested(db, project, SourceDB(card["source"])):
         raise ValueError("The protocol has changed since this was suggested. Ask again.")
     if kind in ("set_terms", "set_years", "add_rule"):
         protocol = setup.get_protocol(db, request, None)
@@ -310,7 +308,7 @@ def apply(db: Database, request: Request, body: Any) -> Any:
         saved = setup.save_protocol(db, request, protocol | {"note": f"{what} (suggested by the assistant, approved by the reviewer)"})
         project = require_project(db, project.project_id)
         # Lets search cards that are still waiting show the search as it is now
-        searches = {s: build_query_translation(project.pico, SourceDB(s), include_controlled_vocab=False).translated_query for s in SOURCES}
+        searches = {s: search_words.suggested(db, project, SourceDB(s)) for s in SOURCES}
         return {"message": f"Saved as protocol version {saved['versions'][0]['number']}.", "searches": searches}
     if kind == "add_outcome":
         create_outcome_fields(db, project.project_id, card["outcome"], OutcomeType(card["outcome_type"]))

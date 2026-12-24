@@ -212,13 +212,22 @@ class PubMedClient:
         """A paced request that waits and tries again when PubMed says it is too busy."""
         for attempt in range(4):
             self._pace()
-            resp = self.client.get(url, params=params)
+            # A long search does not fit in an address
+            resp = self.client.get(url, params=params) if len(params.get("term", "")) < 1500 else self.client.post(url, data=params)
             if resp.status_code != 429 or attempt == 3:
                 break
             if self._sleep_enabled:
                 time.sleep(1.5 * (attempt + 1))
         resp.raise_for_status()
         return resp
+
+    def get_json(self, url: str, params: dict[str, str]) -> dict[str, Any]:
+        return self._get(url, {**self._base_params(), **params}).json()
+
+    def find_ids(self, database: str, term: str, *, retmax: int) -> list[str]:
+        """The first records of another NCBI database, such as MeSH."""
+        found = self.get_json(NCBI_ESEARCH_URL, {"db": database, "term": term, "retmode": "json", "retmax": str(retmax)})
+        return [str(i) for i in found.get("esearchresult", {}).get("idlist", [])]
 
     def esearch(
         self,

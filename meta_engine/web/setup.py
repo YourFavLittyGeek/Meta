@@ -17,21 +17,33 @@ from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
 from meta_engine.connectors.openalex import KEYLESS_PREVIEW_LIMIT, OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
-from meta_engine.connectors.query_builder import build_query_translation, translate_raw_query
+from meta_engine.connectors.query_builder import translate_raw_query
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.frameworks import FIELDS, FRAMEWORKS, fields_of
 from meta_engine.core.logging_utils import redact_secrets
-from meta_engine.core.models import DATABASES, PICO, Criteria, Criterion, Project, RawRecord, SearchMethod, SourceDB
-from meta_engine.core.services import create_project_with_protocol, update_project_protocol
+from meta_engine.core.models import (
+    DATABASES,
+    PICO,
+    Criteria,
+    Criterion,
+    Project,
+    RawRecord,
+    SearchMethod,
+    SourceDB,
+)
+from meta_engine.core.services import (
+    create_project_with_protocol,
+    update_project_protocol,
+)
 from meta_engine.pipeline.deduplicator import (
     confirm_duplicate_pair,
     deduplicate_project,
     find_open_duplicate_studies,
     reject_duplicate_pair,
 )
-from meta_engine.web import known
+from meta_engine.web import known, search_words
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import suggest_setup
 
@@ -171,14 +183,15 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
     if len(records) > len(db.list_dedup_log(project.project_id)):
         deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
     return {
+        "words": search_words.view(db, project),
         "place": project.pico.context if "context" in fields_of(project.pico.framework) else "",
         "sources": [
             {
                 "id": s.value,
                 "online": bool(active.get(s.value)),
                 "cap": KEYLESS_PREVIEW_LIMIT if s == SourceDB.OPENALEX and not (get_settings().openalex_api_key or "").strip() else None,
-                "query": build_query_translation(project.pico, s, include_controlled_vocab=False).translated_query,
-                "in_place": _in_place(project.pico, s, build_query_translation(project.pico, s, include_controlled_vocab=False).translated_query),
+                "query": (query := search_words.suggested(db, project, s)),
+                "in_place": _in_place(project.pico, s, query),
                 "last_query": next((r.query_string for r in reversed(runs) if r.source_db == s and r.method == SearchMethod.API), None),
             }
             for s in DATABASES

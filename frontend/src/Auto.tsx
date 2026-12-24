@@ -8,6 +8,7 @@ import { DropBox } from './DropBox'
 import { FullTextReview } from './FullTextReview'
 import { Working } from './Working'
 import { Status } from './Records'
+import { Words } from './Words'
 import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
 
@@ -137,11 +138,14 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   const [checked, setChecked] = useState<Checked>(null)
   useEffect(() => {
     api.search(project.id).then((d) => {
-      setData(d)
       setKnown((k) => k || d.known.text)
-      setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex', 'europepmc'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+      show(d)
     }, (e) => setError(message(e)))
   }, [project.id, state.records.length])
+  const show = (d: SearchData) => {
+    setData(d)
+    setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex', 'europepmc'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+  }
   const set = (i: number, change: object) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)))
   const inPlace = !!data && rows.some((r) => r.query === data.sources.find((s) => s.id === r.source)?.in_place)
   const searches = rows.filter((r) => r.on).map(({ source, query }) => ({ source, query }))
@@ -164,6 +168,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
       {error && <p className="error" role="alert">{error}</p>}
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
+      {data && rows.length > 0 && <Words pid={project.id} data={data} onChange={show} />}
       {rows.map((r, i) => (
         <section className="sheet" key={r.source}>
           <label className="option"><SourceTile id={r.source} name={SOURCES[r.source]} /><strong className="grow">{SOURCES[r.source]}</strong><input type="checkbox" role="switch" className="switch" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /></label>

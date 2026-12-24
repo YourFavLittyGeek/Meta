@@ -1,0 +1,122 @@
+"""How the search was done, as a Word file for the appendix of the review. Its order follows PRISMA-S.
+
+It only tells what DALIL recorded. What it cannot know, such as a second person who checked the search, is left for the reviewer.
+"""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from typing import Any
+from xml.sax.saxutils import escape
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from meta_engine import __version__
+from meta_engine.core.db import Database
+from meta_engine.core.models import SearchMethod, SourceDB
+from meta_engine.export.prisma import compute_prisma_counts
+from meta_engine.web.common import file_name, require_project
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_NAMES = {
+    SourceDB.PUBMED: ("PubMed", "NCBI E-utilities"), SourceDB.OPENALEX: ("OpenAlex", "OpenAlex API"), SourceDB.EUROPEPMC: ("Europe PMC", "Europe PMC REST API"),
+    SourceDB.SCOPUS: ("Scopus", "Elsevier API"), SourceDB.WOS: ("Web of Science", "Clarivate API"), SourceDB.EMBASE: ("Embase", "Elsevier API"),
+}
+_BLANK = "[to be filled in]"
+
+
+def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
+    """(style, text). The styles are Title, Heading1, Heading2, Normal and Code."""
+    project = require_project(db, pid)
+    pico = project.pico
+    runs, saved = db.list_search_runs(pid), {}
+    for record in db.list_raw_records(pid):
+        saved[record.run_id] = saved.get(record.run_id, 0) + 1
+    out = [("Title", "Search report"), ("Normal", project.title), ("Normal", f"Made with DALIL {__version__}. The items follow PRISMA-S. Complete the parts marked {_BLANK}.")]
+
+    out.append(("Heading1", "Sources and full searches"))
+    searches = [r for r in runs if r.method == SearchMethod.API]
+    for r in searches:
+        name, platform = _NAMES.get(r.source_db, (r.source_db.value, ""))
+        got = saved.get(r.run_id, 0)
+        out += [("Heading2", name), ("Normal", f"Platform: {platform}. Date: {str(r.executed_at)[:10]}. Records found: {r.raw_hit_count:,}. Records saved: {got:,}.")]
+        if got < r.raw_hit_count or r.is_partial:
+            out.append(("Normal", "This search is incomplete: not every record that was found was saved."))
+        out += [("Normal", "The search, exactly as it was run:"), ("Code", r.query_string or "not recorded")]
+    files = [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]
+    for r in files:
+        name = _NAMES.get(r.source_db, ("Reference library", ""))[0]
+        out += [
+            ("Heading2", f"{name}, imported file"), ("Normal", f"File: {r.source_filename or 'not recorded'}. Imported: {str(r.executed_at)[:10]}. Records: {saved.get(r.run_id, 0):,}."),
+            ("Normal", f"Platform, date and full text of this search: {r.query_string or _BLANK}"),
+        ]
+    if not searches and not files:
+        out.append(("Normal", "No database has been searched yet."))
+    if cited := [r for r in runs if r.method == SearchMethod.CITATIONS]:
+        out += [("Heading2", "Citation searching"), ("Normal", f"The reference lists of included papers and the papers that cite them were searched through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
+    out += [("Heading2", "Other sources"), ("Normal", f"Study registries, websites, and contact with authors: {_BLANK}")]
+
+    out.append(("Heading1", "Limits"))
+    if pico.start_year or pico.end_year:
+        out.append(("Normal", f"Years in the protocol: {pico.start_year or 'any'} to {pico.end_year or 'any'}. A limit applies to a search only if it is in its text above."))
+    else:
+        out.append(("Normal", "The protocol sets no limit on years. Limits on language or type of publication apply only if they are in the text of a search above."))
+
+    out.append(("Heading1", "How the search was made and checked"))
+    if looked := [e for e in db.list_audit_events(pid, entity_type="search_words") if e.payload["names"]]:
+        headings = sorted({n["heading"] for e in looked for n in e.payload["names"].values() if n})
+        out.append(("Normal", f"DALIL looked up other names for the terms of the protocol in MeSH on {looked[-1].payload['date']}. Headings found: {', '.join(headings) or 'none'}. The reviewer could change every search before it was run."))
+    known = db.list_audit_events(pid, entity_type="known_papers")
+    if known and known[-1].payload["papers"]:
+        papers = known[-1].payload["papers"]
+        out.append(("Normal", f"The search was tested with {len(papers)} known {'paper' if len(papers) == 1 else 'papers'}: {'; '.join(p['title'] or p['text'] for p in papers)}."))
+    out.append(("Normal", f"Peer review of the search, for example with the PRESS checklist: {_BLANK}"))
+
+    counts = compute_prisma_counts(db, pid)
+    out += [
+        ("Heading1", "Records and duplicates"),
+        ("Normal", f"Records found and saved: {counts.identified_total:,}. Duplicates removed: {counts.duplicates_removed:,}. Records screened or to be screened: {counts.records_remaining_for_screening:,}."),
+        ("Normal", "Records with the same DOI, PubMed number or other database number were joined automatically. Records with similar titles were joined only when a reviewer confirmed it."),
+    ]
+    return out
+
+
+def _docx(lines: list[tuple[str, str]]) -> bytes:
+    """A small Word file, so that no further library is needed."""
+    word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    clean = lambda t: escape("".join(c for c in t if c in "\t" or ord(c) >= 32))  # noqa: E731
+    body = "".join(
+        f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>' + "<w:r><w:br/></w:r>".join(f'<w:r><w:t xml:space="preserve">{clean(t)}</w:t></w:r>' for t in text.split("\n")) + "</w:p>"
+        for style, text in lines
+    )
+
+    def style(name: str, label: str, size: int, extra: str = "", font: str = "Calibri", level: str = "") -> str:
+        default = ' w:default="1"' if name == "Normal" else ""
+        return (
+            f'<w:style w:type="paragraph"{default} w:styleId="{name}"><w:name w:val="{label}"/><w:qFormat/><w:pPr><w:spacing w:before="{0 if name in ("Normal", "Code") else 240}" w:after="120"/>{level}</w:pPr>'
+            f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>{extra}<w:sz w:val="{size}"/></w:rPr></w:style>'
+        )
+
+    styles = (
+        style("Normal", "Normal", 22) + style("Title", "Title", 40, "<w:b/>") + style("Heading1", "heading 1", 30, "<w:b/>", level='<w:outlineLvl w:val="0"/>')
+        + style("Heading2", "heading 2", 25, "<w:b/>", level='<w:outlineLvl w:val="1"/>') + style("Code", "Code", 18, font="Courier New")
+    )
+    kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    main = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", f'{head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{main}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="{main}.styles+xml"/></Types>')
+        z.writestr("_rels/.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/officeDocument" Target="word/document.xml"/></Relationships>')
+        z.writestr("word/_rels/document.xml.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/styles" Target="styles.xml"/></Relationships>')
+        z.writestr("word/styles.xml", f"{head}<w:styles {word}>{styles}</w:styles>")
+        z.writestr("word/document.xml", f'{head}<w:document {word}><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>')
+    return out.getvalue()
+
+
+def get_report(db: Database, request: Request, body: Any) -> Response:
+    pid = request.path_params["pid"]
+    name = f"search-report-{file_name(require_project(db, pid).title, 'project')}.docx"
+    return Response(_docx(_lines(db, pid)), media_type=DOCX, headers={"Content-Disposition": f'attachment; filename="{name}"'})

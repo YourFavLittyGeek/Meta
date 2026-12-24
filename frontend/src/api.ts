@@ -191,7 +191,19 @@ export interface RawRecord {
   source: string
 }
 
+export interface SearchWords {
+  narrow: boolean
+  looked_up: string
+  wanted: boolean
+  blocks: { part: string; count: number | null; used: boolean }[]
+  total: number | null
+  left_out: string[]
+  unknown: string[]
+}
+
 export interface SearchData {
+  /** How the suggested search is built. The numbers are from PubMed */
+  words: SearchWords
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
   runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
@@ -554,6 +566,7 @@ export const api = {
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
+  searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
   importFile: (pid: string, source: string, file: File) =>
     request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {

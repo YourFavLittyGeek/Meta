@@ -270,7 +270,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
     <article className="result">
       <div>
         <h2>{r.outcome}</h2>
-        <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model.toLowerCase().replace(/\((.*)\)/, (_, m) => `(${m.toUpperCase()})`)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
+        <p className="muted">{MEASURES[r.measure]}, {r.studies} studies, {r.model[0].toLowerCase() + r.model.slice(1)}{r.hartung_knapp && ', Hartung-Knapp interval'}</p>
       </div>
       {r.outdated.length > 0 && <p className="warn" role="status"><strong>This result is out of date.</strong> {r.outdated.join(' ')} <a href={`#/p/${pid}/analysis/new`}>Run it again</a></p>}
       <section className="sheet main-result">
