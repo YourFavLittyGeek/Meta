@@ -64,7 +64,7 @@ from meta_engine.pipeline.results import Result, add_result, get_result, list_re
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.web import (
-    analysis, appraisal, assistant, autopilot, citations, dropbox, export, keywords, known, libraries, licences, local_ai, planner, practice, preferences, setup, starmap, today,
+    analysis, appraisal, assistant, autopilot, citations, dropbox, export, files, keywords, known, libraries, licences, local_ai, planner, practice, preferences, setup, starmap, today,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -625,6 +625,11 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/risk-of-bias", appraisal.get_rob),
             route(p + "/risk-of-bias", appraisal.save_rob, "POST"),
             route(p + "/risk-of-bias/suggest", appraisal.suggest_rob, "POST"),
+            route(p + "/files", files.get_files),
+            route(p + "/files.zip", files.get_zip),
+            route("/api/pictures", files.keep_picture, "POST", "image/png"),
+            route("/api/pictures/{key}/{name}", files.get_picture),
+            route(p + "/risk-of-bias.xlsx", files.get_rob_table),
             route(p + "/risk-of-bias/{tool}.svg", appraisal.get_rob_figure),
             route(p + "/summary", appraisal.get_summary),
             route(p + "/summary.xlsx", appraisal.get_summary_file),

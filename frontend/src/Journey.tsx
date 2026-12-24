@@ -7,7 +7,7 @@ const BY_HAND: Record<string, string> = { Protocol: 'protocol', Search: 'search'
 const WITH_DALIL: Record<string, string> = { Search: 'auto/search', Screening: 'auto/screen', 'Full text': 'auto/papers', Extraction: 'auto/values' }
 const AUTO_STEP: Record<string, string> = { search: 'Search', screen: 'Screening', papers: 'Full text', values: 'Extraction', table: 'Extraction' }
 
-/** The stage a page belongs to. The star map belongs to none. */
+/** The stage a page belongs to. The star map and the files belong to none. */
 export function stageOf(project: Project, view: string, item: string | null): Stage | undefined {
   const name = view === 'auto' ? AUTO_STEP[item ?? ''] : view === 'pdfs' ? (project.has_records ? 'Full text' : 'Extraction') : Object.keys(BY_HAND).find((n) => BY_HAND[n] === view)
   return project.stages.find((s) => s.name === name)
@@ -88,6 +88,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
           <a href={`#/p/${project.id}/${BY_HAND[stage.name]}`} aria-current={view !== 'auto' || undefined}>By hand</a>
         </div>
       )}
+      {view !== 'files' && <a className="next-link" href={`#/p/${project.id}/files`}>Pictures and Excel files</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
     </section>
   )

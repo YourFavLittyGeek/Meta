@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
 import { Stars, type Line, type Star, type Topic } from './stars'
+import { savePicture } from './Picture'
 import { Reader } from './Reader'
 import { Upload } from './Upload'
 
@@ -174,6 +175,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
             <select aria-label="Colour of the stars" value={colour} onChange={(e) => setColour(e.target.value as Colour)}><option value="topic">Colour: topic</option>{!pid && <option value="project">Colour: project</option>}<option value="decision">Colour: decision</option></select>
             <select aria-label="Papers to show" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">All papers ({data.papers.length})</option><option value="pdf">With a PDF ({data.papers.filter((p) => p.pdf).length})</option>{!pid && <option value="disagree">Decided differently ({split})</option>}</select>
             <button onClick={() => { choose(null); stars.current?.all() }}>Show everything</button>
+            <button onClick={() => { setError(''); void stars.current?.picture().then((p) => savePicture(p, 'library-map')).catch((e) => setError(message(e))) }}>Save as a picture</button>
           </div>
           <div className="sky">
             <div className="map" ref={box} role="img" aria-label={`Map of ${data.papers.length} papers. The search box finds the same papers as a list.`} />

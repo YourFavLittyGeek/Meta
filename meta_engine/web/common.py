@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from meta_engine.core.db import Database
 from meta_engine.core.models import Project
 
@@ -15,6 +17,11 @@ def require_project(db: Database, project_id: str) -> Project:
     if project is None:
         raise NotFound("This project no longer exists.")
     return project
+
+
+def file_name(text: str, fallback: str) -> str:
+    """A name every computer accepts, without its ending."""
+    return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-").lower()[:60].strip("-") or fallback
 
 
 def surname(name: str) -> str:

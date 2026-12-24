@@ -99,7 +99,7 @@ export function Summary({ pid }: { pid: string }) {
               ))}
             </tbody>
           </table></div>
-          <div><a className="button" href={api.summaryFile(pid)} download="summary-of-findings.xlsx">Download as Excel</a></div>
+          <div><a className="button" href={api.summaryFile(pid)} download="summary-of-findings.xlsx">Save as Excel</a></div>
         </>
       )}
     </article>

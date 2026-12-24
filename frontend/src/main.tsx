@@ -27,8 +27,10 @@ function App() {
   return (
     <div className="shell">
       <Sidebar area={area === 'p' ? pid : (area ?? '')} inProject={(area === 'p' && !!view && view !== 'chat') || area === 'papers'} onNew={() => setFresh((n) => n + 1)} />
+      <div className="stage">
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
         : area === 'settings' ? <Settings /> : area === 'plugins' ? <Plugins /> : area === 'today' ? <Today /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+      </div>
     </div>
   )
 }
