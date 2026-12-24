@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from collections.abc import Sequence
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -83,25 +84,40 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     return out
 
 
-def _docx(lines: list[tuple[str, str]]) -> bytes:
-    """A small Word file, so that no further library is needed."""
+def _docx(lines: Sequence[tuple[str, Any]], wide: bool = False) -> bytes:
+    """A small Word file, so that no further library is needed. The style Table takes rows of cells, the first with the headings."""
     word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     clean = lambda t: escape("".join(c for c in t if c in "\t" or ord(c) >= 32))  # noqa: E731
-    body = "".join(
-        f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>' + "<w:r><w:br/></w:r>".join(f'<w:r><w:t xml:space="preserve">{clean(t)}</w:t></w:r>' for t in text.split("\n")) + "</w:p>"
-        for style, text in lines
-    )
+    page = (16838, 11906) if wide else (11906, 16838)
+
+    def paragraph(style: str, text: str, bold: bool = False) -> str:
+        look = "<w:rPr><w:b/></w:rPr>" if bold else ""
+        return f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>' + "<w:r><w:br/></w:r>".join(f'<w:r>{look}<w:t xml:space="preserve">{clean(t)}</w:t></w:r>' for t in text.split("\n")) + "</w:p>"
+
+    def table(rows: list[list[Any]]) -> str:
+        width = (page[0] - 2600) // len(rows[0])
+        edges = "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
+        made = "".join(
+            "<w:tr><w:trPr><w:cantSplit/>" + ("" if n else "<w:tblHeader/>") + "</w:trPr>"
+            + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{paragraph("Cell", "" if c is None else str(c), bold=not n)}</w:tc>' for c in row) + "</w:tr>"
+            for n, row in enumerate(rows)
+        )
+        return (f'<w:tbl><w:tblPr><w:tblW w:w="{width * len(rows[0])}" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
+                f'<w:tblGrid>{f"""<w:gridCol w:w="{width}"/>""" * len(rows[0])}</w:tblGrid>{made}</w:tbl><w:p/>')
+
+    body = "".join(table(text) if style == "Table" else paragraph(style, text) for style, text in lines)
 
     def style(name: str, label: str, size: int, extra: str = "", font: str = "Calibri", level: str = "") -> str:
         default = ' w:default="1"' if name == "Normal" else ""
         return (
-            f'<w:style w:type="paragraph"{default} w:styleId="{name}"><w:name w:val="{label}"/><w:qFormat/><w:pPr><w:spacing w:before="{0 if name in ("Normal", "Code") else 240}" w:after="120"/>{level}</w:pPr>'
+            f'<w:style w:type="paragraph"{default} w:styleId="{name}"><w:name w:val="{label}"/><w:qFormat/><w:pPr><w:spacing w:before="{0 if name in ("Normal", "Code", "Cell") else 240}" w:after="120"/>{level}</w:pPr>'
             f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>{extra}<w:sz w:val="{size}"/></w:rPr></w:style>'
         )
 
     styles = (
         style("Normal", "Normal", 22) + style("Title", "Title", 40, "<w:b/>") + style("Heading1", "heading 1", 30, "<w:b/>", level='<w:outlineLvl w:val="0"/>')
         + style("Heading2", "heading 2", 25, "<w:b/>", level='<w:outlineLvl w:val="1"/>') + style("Code", "Code", 18, font="Courier New")
+        + style("Cell", "Table cell", 18).replace('w:after="120"', 'w:after="0"')
     )
     kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     main = "application/vnd.openxmlformats-officedocument.wordprocessingml"
@@ -112,7 +128,7 @@ def _docx(lines: list[tuple[str, str]]) -> bytes:
         z.writestr("_rels/.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/officeDocument" Target="word/document.xml"/></Relationships>')
         z.writestr("word/_rels/document.xml.rels", f'{head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="{kind}/styles" Target="styles.xml"/></Relationships>')
         z.writestr("word/styles.xml", f"{head}<w:styles {word}>{styles}</w:styles>")
-        z.writestr("word/document.xml", f'{head}<w:document {word}><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>')
+        z.writestr("word/document.xml", f'{head}<w:document {word}><w:body>{body}<w:sectPr><w:pgSz w:w="{page[0]}" w:h="{page[1]}"{' w:orient="landscape"' if wide else ""}/><w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr></w:body></w:document>')
     return out.getvalue()
 
 

@@ -104,12 +104,14 @@ from meta_engine.web import (
     practice,
     preferences,
     projects,
+    protocol_report,
     readiness,
     references,
     search_report,
     search_words,
     setup,
     starmap,
+    study_table,
     today,
 )
 from meta_engine.web.common import NotFound, require_project
@@ -754,6 +756,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/prisma.svg", analysis.get_prisma),
             route(p + "/fields", add_fields, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
+            route(p + "/protocol.docx", protocol_report.get_report),
+            route(p + "/included-studies.docx", study_table.get_table),
             route(p + "/double", double.get),
             route(p + "/double", double.change, "POST"),
             route(p + "/reviewers.xlsx", double.get_table),

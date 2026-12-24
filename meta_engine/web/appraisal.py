@@ -26,6 +26,7 @@ from meta_engine.analysis.engine import is_high_risk, list_analysis_history
 from meta_engine.analysis.models import Estimator, MetaAnalysisResult, OutcomeType
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
+from meta_engine.core.models import Project
 from meta_engine.web import analysis, dependencies, design
 from meta_engine.web.common import NotFound, require_project
 
@@ -54,6 +55,12 @@ def count_judged(papers: list[dict[str, Any]], judged: dict[str, RiskOfBias]) ->
     return sum(1 for p in papers if _subject(p) in judged)
 
 
+def default_tool(db: Database, project: Project) -> str:
+    """The tool that was used last, or else the one that fits the question."""
+    used = [v.tool for v in list_risk_of_bias(db, project.project_id).values()]
+    return used[-1] if used else "jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"
+
+
 def get_rob(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     project = require_project(db, pid)
@@ -61,7 +68,7 @@ def get_rob(db: Database, request: Request, body: Any) -> Any:
     used = [v.tool for v in judged.values()]
     return {
         "tools": [{"id": t.id, "name": t.name, "use": t.use, "answers": t.answers, "overall": t.overall, "items": t.items} for t in TOOLS.values()],
-        "missing_tool": design.missing_tool(db, project), "default_tool": used[-1] if used else ("jbi_prevalence" if project.pico.framework == "cocopop" else "robins_i" if project.pico.framework in ("peco", "pfo") else "rob2"),
+        "missing_tool": design.missing_tool(db, project), "default_tool": default_tool(db, project),
         "figures": [t for t in TOOLS if t in used],
         "papers": [
             {
