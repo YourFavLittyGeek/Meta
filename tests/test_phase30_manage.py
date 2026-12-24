@@ -127,6 +127,19 @@ def test_conversations_are_kept_and_can_be_opened_again(web, tmp_path) -> None:
     assert web.get("/api/conversations").json() == []
 
 
+def test_the_last_conversation_is_first_when_the_clock_stands_still(web, tmp_path, monkeypatch) -> None:
+    """The clock of Windows can give two events the same time."""
+    pid = _project(web)
+    monkeypatch.setattr("meta_engine.core.db.utc_now_iso", lambda: "2026-01-01T00:00:00+00:00")
+    with Database(tmp_path / "t.db") as db:
+        a = conversations.keep(db, pid, None, "First", "1", [])
+        b = conversations.keep(db, pid, None, "Second", "2", [])
+        order = lambda: [c["id"] for c in web.get(f"/api/projects/{pid}/conversations").json()]  # noqa: E731
+        assert order() == [b, a]
+        conversations.keep(db, pid, a, "Again", "3", [])
+        assert order() == [a, b]
+
+
 def test_the_first_message_of_a_plan_is_in_the_history(auto) -> None:  # noqa: F811
     client, ai, *_ = auto
     pid = client.post("/api/chats", json={"text": LAZY, "consent": True}).json()["id"]
