@@ -850,7 +850,7 @@ def submit_human_screening_decision(
     # Sync legacy screening_decisions / status when operating on canonical_studies
     if study_id is not None:
         if derived.has_disagreement:
-            db.update_study_status(study_id, StudyStatus.UNCERTAIN)
+            db.update_study_status(study_id, StudyStatus.UNCERTAIN if stage == ScreeningStage.ABSTRACT else StudyStatus.NEEDS_FULLTEXT)
         elif derived.effective_decision is not None and derived.adjudication_event is None:
             db.set_human_decision(
                 study_id=study_id,
@@ -878,12 +878,16 @@ def submit_adjudication(
     rule_code: str | None = None,
     rationale: str | None = None,
     protocol_version_id: str | None = None,
+    any_reviewer: bool = False,
 ) -> tuple[ScreeningEvent, DerivedScreeningState]:
-    """Record an adjudication decision while preserving both original reviewer events."""
+    """Record an adjudication decision while preserving both original reviewer events.
+
+    `any_reviewer`: the reviewers settle it among themselves, so nobody needs the role of adjudicator.
+    """
     if study_id is None and report_id is None and research_study_id is None:
         raise ValueError("One of study_id, report_id, or research_study_id must be provided.")
     reviewer = _require_reviewer(db, project_id, adjudicator_reviewer_id, disallow_ai=True)
-    if reviewer.role not in (ReviewerRole.ADJUDICATOR, ReviewerRole.ADMIN):
+    if not any_reviewer and reviewer.role not in (ReviewerRole.ADJUDICATOR, ReviewerRole.ADMIN):
         raise ValueError(
             f"Reviewer '{reviewer.display_name}' (role={reviewer.role.value}) is not authorized to adjudicate. "
             "Assign role 'adjudicator' or 'admin'."
@@ -1110,6 +1114,13 @@ def apply_human_override(
 # ------------------------------------------------------------------------------
 
 
+_OUTCOME_RULE = re.compile(r"\boutcomes?\b|\bendpoints?\b|\bdata\b|\breport(s|ed|ing)?\b", re.IGNORECASE)
+
+
+def _long_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3}
+
+
 _MET = {"yes": "met", "no": "not met", "unclear": "unclear"}
 
 
@@ -1117,10 +1128,11 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False) -> ScreeningResultItem:
+def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False, rule: str = "", outcome: str = "") -> ScreeningResultItem:
     """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part.
 
     `unlisted`: its rule_code is missing or is not in the protocol, even after a retry.
+    `rule` is the text of the reason it gives, and `outcome` the outcome in the protocol.
     """
     quote = item.evidence_quote.strip() if item.evidence_quote else ""
     if quote and _plain(quote) not in _plain(f"{study.title} {study.abstract or ''}"):
@@ -1130,6 +1142,11 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
         decision = ScreeningVerdict.UNCERTAIN
         why = f"DALIL would exclude it, but could not link it to one of your reasons to exclude, so please look at this one yourself. {why}".strip()
     against = [c.part.strip() for c in item.checks if c.met == "no"]
+    # A missing outcome alone is no reason to exclude, unless one of the reviewer's own rules says so
+    about_outcome = bool(_OUTCOME_RULE.search(rule)) or bool(_long_words(rule) & _long_words(outcome))
+    if decision == ScreeningVerdict.EXCLUDE and against and all(p.lower().startswith("outcome") for p in against) and not about_outcome:
+        decision = ScreeningVerdict.UNCERTAIN
+        why = f"DALIL would exclude it only because of the outcome, but the reason it chose is about something else, so please look at this one yourself. {why}".strip()
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
@@ -1304,6 +1321,7 @@ def screen_abstracts(
         pv = db.get_latest_protocol_version(project_id)
         pv_id = pv.protocol_version_id if pv else None
         inc_codes, exc_codes = _active_rule_codes(project)
+        rules = {c.code: c.description for c in project.criteria.exclusion}
 
         if llm is None:
             llm = build_screening_backend(cfg, cloud_consent_granted=cloud_consent_granted)
@@ -1348,7 +1366,7 @@ def screen_abstracts(
 
                 # Checkpoint all valid items atomically
                 for sid, item in (val.valid_items | rescued).items():
-                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued)
+                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome)
                     effective = _checkpoint_ai_item(
                         db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
                     )

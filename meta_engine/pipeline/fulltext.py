@@ -22,6 +22,7 @@ from meta_engine.pipeline.screener import (
     DerivedScreeningState,
     ScreeningState,
     derive_screening_state,
+    submit_adjudication,
     submit_human_screening_decision,
 )
 
@@ -60,8 +61,10 @@ def list_fulltext_items(db: Database, project_id: str) -> list[FullTextItem]:
         only_ai = abstract.ai_event is not None and not (
             abstract.human_events_by_reviewer or abstract.adjudication_event or fulltext_events
         )
-        if (study.status in _SELECTED_STATUSES and not only_ai) or human_uncertain:
-            fulltext = derive_screening_state(fulltext_events)
+        fulltext = derive_screening_state(fulltext_events)
+        # Older versions marked a full-text disagreement as unsure, which took the paper off this list
+        split = fulltext.has_disagreement and study.status == StudyStatus.UNCERTAIN and not abstract.has_disagreement
+        if (study.status in _SELECTED_STATUSES and not only_ai) or human_uncertain or split:
             items.append(FullTextItem(study, reports.get(study.study_id), fulltext))
     return items
 
@@ -173,6 +176,11 @@ def decide(
         study_id=study_id, rule_code=rule_code, rationale=rationale,
         supersedes_event_id=mine[-1].event_id if mine else None,
     )
+    _keep_fulltext(db, project_id, study_id, stage, state)
+    return state
+
+
+def _keep_fulltext(db: Database, project_id: str, study_id: str, stage: ScreeningStage, state: DerivedScreeningState) -> None:
     if stage == ScreeningStage.ABSTRACT and state.effective_decision == ScreeningVerdict.INCLUDE:
         # Re-confirming the abstract must not undo a finished full-text decision
         fulltext = derive_screening_state(
@@ -182,4 +190,29 @@ def decide(
             db.update_study_status(study_id, StudyStatus.INCLUDED)
         elif fulltext.effective_decision == ScreeningVerdict.EXCLUDE:
             db.update_study_status(study_id, StudyStatus.EXCLUDED_FULLTEXT)
+
+
+def settle(
+    db: Database,
+    project_id: str,
+    reviewer_id: str,
+    stage: ScreeningStage,
+    decision: ScreeningVerdict,
+    study_id: str,
+    *,
+    rule_code: str | None = None,
+    rationale: str | None = None,
+) -> DerivedScreeningState:
+    """End a disagreement. The decisions of both reviewers stay in the history."""
+    if decision == ScreeningVerdict.UNCERTAIN:
+        raise ValueError("Choose include or exclude, so that the disagreement ends.")
+    if stage == ScreeningStage.FULLTEXT:
+        _require_item(db, project_id, study_id)
+    now = derive_screening_state(db.list_screening_events(project_id, stage=stage, study_id=study_id))
+    if not now.has_disagreement and now.adjudication_event is None:
+        raise ValueError("The reviewers agree on this paper now. Reload the page.")
+    _, state = submit_adjudication(
+        db, project_id, reviewer_id, stage, decision, study_id=study_id, rule_code=rule_code, rationale=rationale, any_reviewer=True,
+    )
+    _keep_fulltext(db, project_id, study_id, stage, state)
     return state
