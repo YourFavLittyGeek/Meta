@@ -71,6 +71,7 @@ class PRISMAFlowCounts(BaseModel):
     pending_fulltext: int = 0
     excluded_fulltext: int = 0
     excluded_fulltext_by_reason: dict[str, int] = Field(default_factory=dict)
+    reason_names: dict[str, str] = Field(default_factory=dict)  # what each code in the protocol stands for
 
     # Inclusion (Unique Studies vs. Reports)
     included_final: int = 0  # Unique studies included in the review
@@ -580,7 +581,19 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
     )
 
 
+def _reason_names(db: Database, project_id: str) -> dict[str, str]:
+    """Also for reasons that a later version of the protocol dropped, because earlier decisions still use them."""
+    names = {c.code: " ".join(c.description.split()) for v in db.list_protocol_versions(project_id) for c in v.criteria.exclusion}
+    project = db.get_project(project_id)
+    return names | {c.code: " ".join(c.description.split()) for c in (project.criteria.exclusion if project else [])}
+
+
 def compute_prisma_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
+    """The counts of the flow diagram, with the words for its reasons."""
+    return _count(db, project_id).model_copy(update={"reason_names": _reason_names(db, project_id)})
+
+
+def _count(db: Database, project_id: str) -> PRISMAFlowCounts:
     """Compute exact PRISMA 2020 flow counts directly from SQLite.
 
     `canonical_studies` is what reviewers screen, so it is the counting unit whenever
@@ -707,7 +720,7 @@ def render_prisma_svg(
     )
     exc_ft_lines = _wrap_lines(
         [f"Reports excluded (n = {counts.excluded_fulltext})"]
-        + ([f"{k}: n = {v}" for k, v in counts.excluded_fulltext_by_reason.items()] or ["None excluded"]),
+        + ([f"{counts.reason_names.get(k) or k}: n = {v}" for k, v in counts.excluded_fulltext_by_reason.items()] or ["None excluded"]),
         width=48,
     )
 
