@@ -26,6 +26,7 @@ from starlette.requests import Request
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.web import model_rank
 from meta_engine.web.preferences import write_env
 
 # Pinned with the checksums published for this release, so a changed file is refused
@@ -54,6 +55,14 @@ MODELS = [
         "note": "For research, not for the diagnosis or treatment of patients.",
         "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
     },
+    {
+        "id": "medgemma:27b", "name": "MedGemma from Google, the older one, slower", "bytes": 17_397_223_635, "memory": 36,
+        "note": "For research, not for the diagnosis or treatment of patients.",
+        "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
+    },
+    # The older Qwen 3 did well on screening and extraction in arXiv 2609.05505. The large one was made to answer without thinking
+    {"id": "qwen3:14b", "name": "Qwen 3, medium", "bytes": 9_276_198_077, "memory": 24},
+    {"id": "qwen3:30b-instruct", "name": "Qwen 3, large, fast", "bytes": 18_556_698_692, "memory": 36},
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
@@ -375,8 +384,8 @@ def start_if_chosen() -> None:
 
 def get_status(db: Database, request: Request, body: Any) -> Any:
     ready, wanted, memory = _models(), _file(), memory_gb()
-    settings, apple = get_settings(), sys.platform == "darwin" and platform.machine() == "arm64"
-    space = folder().parent
+    settings, free, found = get_settings(), shutil.disk_usage(folder().parent).free, model_rank.device()
+    models = model_rank.rank(MODELS, memory, free, ready or [], found)
     return {
         "running": ready is not None,
         "program": _binary() is not None,
@@ -384,11 +393,12 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "can_install": wanted is not None or ready is not None or _binary() is not None,
         "installed": ready or [],
         "in_use": settings.ollama_screening_model if settings.llm_provider == "ollama" else None,
-        "models": MODELS,
-        # Without an Apple chip or a good graphics card the larger model takes minutes for each answer
-        "recommended": MODELS[1 if (memory or 0) >= 16 and apple else 0]["id"],
+        "models": models,
+        "recommended": model_rank.suggested(models, str(MODELS[1 if (memory or 0) >= 16 and found["chip"] else 0]["id"])),
+        "scores_from": model_rank.SOURCE,
+        "device": found,
         "memory_gb": memory,
-        "free_bytes": shutil.disk_usage(space).free,
+        "free_bytes": free,
         "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error},
     }
 

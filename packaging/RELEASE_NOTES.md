@@ -6,6 +6,11 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 | Mac with an Intel processor | `DALIL-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `DALIL-…-Windows-Setup.exe` |
 
+**Coming in the next version**
+
+- **Three more AI models:** Qwen 3 large and medium, and the older MedGemma 27B. DALIL suggests 36 GB of memory for the large ones and 24 GB for the medium one. They have not been tested with DALIL's own tasks yet, so run the test on the start screen first. Qwen 3 medium cannot read very long papers, and DALIL tells you when a paper is too long for it.
+- **AI models ranked for your computer.** Settings looks at your memory, Apple chip or NVIDIA card and free disk space, and puts the best model first. The order comes from the BRIDGE Medical Leaderboard, and slow models are placed lower. Models without a published score are listed without a place, and those that your computer cannot run come last. The scores are for clinical texts, not for research papers, so still run the test on the start screen.
+
 **New in 1.11**
 
 - **DALIL tells you when a result is out of date.** If a value, an included paper, the risk of bias or the outcome changed after an analysis, the result, its files and the summary say so until you run it again. If you change the question or the reasons to include or exclude, the stages done before are marked, until you change them or confirm on the Final check page that they still fit.

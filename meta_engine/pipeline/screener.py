@@ -71,6 +71,7 @@ logger = logging.getLogger(__name__)
 
 OLLAMA_ANSWER_TOKENS = 4096
 OLLAMA_MAX_CONTEXT = 65_536
+OLLAMA_SMALLER_CONTEXT = {"qwen3:14b": 40_960}  # models that cannot read as much as that
 PAPER_ENDS = "END OF THE DOCUMENT. Extract the requested fields strictly from it.\n"  # up to here, all questions about a paper are the same
 # Spaces and line breaks around the values are a quarter of an answer, and a model on this computer writes slowly
 ON_ONE_LINE = 'Write the JSON on one line, with no spaces or line breaks between its parts, like {"a":[{"b":"some text","c":1}]}.'
@@ -198,7 +199,8 @@ class OllamaBackend:
         schema_json = json.dumps(json_schema, separators=(",", ":"))
         # Ollama silently cuts off text beyond its context, which would hide part of a paper. Counts high on purpose.
         needed = (len(prompt) + len(schema_json)) // 3 + OLLAMA_ANSWER_TOKENS
-        if needed > OLLAMA_MAX_CONTEXT:
+        limit = OLLAMA_SMALLER_CONTEXT.get(self.model, OLLAMA_MAX_CONTEXT)
+        if needed > limit:
             raise PermanentLLMError("This text is too long for the AI model on this computer.")
         # Another context makes Ollama load the model again and forget the paper it has just read
         context, used = _in_memory.get((self.base_url, self.model), (0, 0.0))
@@ -207,6 +209,7 @@ class OllamaBackend:
         context = max(context, 8192)
         while context < needed:
             context *= 2
+        context = min(context, limit)
         payload = {
             "model": self.model,
             "messages": [
