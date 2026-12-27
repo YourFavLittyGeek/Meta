@@ -433,8 +433,10 @@ export interface LocalAi {
   can_install: boolean
   installed: string[]
   in_use: string | null
-  models: { id: string; name: string; bytes: number; memory: number; note?: string; terms?: string }[]
+  models: { id: string; name: string; bytes: number; memory: number; note?: string; terms?: string; group: 'ranked' | 'unranked' | 'no'; rank: number | null; score: [number, number] | null; speed: string; problem: 'memory' | 'disk' | null }[]
   recommended: string
+  scores_from: string
+  device: { chip: string; card: string; card_gb: number }
   memory_gb: number | null
   free_bytes: number
   job: { running: boolean; step: string; done: number; total: number; error: string }

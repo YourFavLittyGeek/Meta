@@ -26,6 +26,7 @@ from starlette.requests import Request
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.web import model_rank
 from meta_engine.web.preferences import write_env
 
 # Pinned with the checksums published for this release, so a changed file is refused
@@ -383,8 +384,8 @@ def start_if_chosen() -> None:
 
 def get_status(db: Database, request: Request, body: Any) -> Any:
     ready, wanted, memory = _models(), _file(), memory_gb()
-    settings, apple = get_settings(), sys.platform == "darwin" and platform.machine() == "arm64"
-    space = folder().parent
+    settings, free, found = get_settings(), shutil.disk_usage(folder().parent).free, model_rank.device()
+    models = model_rank.rank(MODELS, memory, free, ready or [], found)
     return {
         "running": ready is not None,
         "program": _binary() is not None,
@@ -392,11 +393,12 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "can_install": wanted is not None or ready is not None or _binary() is not None,
         "installed": ready or [],
         "in_use": settings.ollama_screening_model if settings.llm_provider == "ollama" else None,
-        "models": MODELS,
-        # Without an Apple chip or a good graphics card the larger model takes minutes for each answer
-        "recommended": MODELS[1 if (memory or 0) >= 16 and apple else 0]["id"],
+        "models": models,
+        "recommended": model_rank.suggested(models, str(MODELS[1 if (memory or 0) >= 16 and found["chip"] else 0]["id"])),
+        "scores_from": model_rank.SOURCE,
+        "device": found,
         "memory_gb": memory,
-        "free_bytes": shutil.disk_usage(space).free,
+        "free_bytes": free,
         "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error},
     }
 

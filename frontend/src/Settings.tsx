@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
@@ -87,6 +87,13 @@ function Theme() {
   )
 }
 
+const GROUPS: Record<string, [string, string]> = {
+  ranked: ['Ranked for this computer', 'Best first, by score. Slow models are placed lower. Speed is our estimate. The two scores, out of 100, are for clinical texts without and with examples, not for research papers, and come from the'],
+  unranked: ['Should run here, but not ranked', 'No published medical score was found for these, so DALIL gives them no place.'],
+  no: ['Not for this computer', 'They need more memory or disk space than it has.'],
+  own: ['Your other models', 'Already on this computer.'],
+}
+
 function Local({ provider, onChanged }: { provider: string; onChanged: () => unknown }) {
   const [ai, setAi] = useState<LocalAi | null>(null)
   const [error, setError] = useState('')
@@ -119,14 +126,15 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
   }
   if (!ai) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
   const { job } = ai
-  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0, note: undefined, terms: undefined }))
+  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0, note: undefined, terms: undefined, group: 'own', rank: null, score: null, speed: '', problem: null }))
   return (
     <ul className="options">
       <li>
         <div className="option">
           <div>
             <strong>Ollama, on this computer</strong>
-            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.{ai.memory_gb ? ` This computer has ${ai.memory_gb} GB of memory.` : ''}</p>
+            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.</p>
+            <p className="muted">This computer: {[ai.device.chip && `Apple ${ai.device.chip}`, ai.memory_gb && `${ai.memory_gb} GB of memory`, ai.device.card && `${ai.device.card} with ${ai.device.card_gb} GB`, `${gb(ai.free_bytes)} free on the disk`].filter(Boolean).join(', ')}. DALIL suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
           </div>
         </div>
         {!ai.can_install && <p className="warn">Install Ollama from ollama.com and start it. The models then appear here.</p>}
@@ -143,22 +151,26 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
         {(error || job.error) && <p className="error" role="alert">{error || job.error}</p>}
         {job.error && !working && <p className="muted">On a work or school network? <a href="#connection" onClick={(e) => { e.preventDefault(); document.getElementById('connection')?.scrollIntoView({ behavior: 'smooth' }) }}>Check the connection</a> to see what is blocked.</p>}
       </li>
-      {ai.can_install && [...ai.models, ...own].map((m) => {
+      {ai.can_install && [...ai.models, ...own].map((m, i, all) => {
         const here = ai.installed.includes(m.id)
         const using = ai.in_use === m.id
         return (
-          <li key={m.id}>
+          <Fragment key={m.id}>
+          {m.group !== all[i - 1]?.group && <li className="group"><h3>{GROUPS[m.group][0]}</h3><p className="muted">{GROUPS[m.group][1]}{m.group === 'ranked' && <> <a href={ai.scores_from} target="_blank" rel="noreferrer">BRIDGE Medical Leaderboard</a>.</>}</p></li>}
+          <li>
             <div className="option">
               <div>
-                <strong>{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
-                <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}</p>
-                {!here && !!ai.memory_gb && m.memory > ai.memory_gb && <p className="warn">Too large for this computer, which has {ai.memory_gb} GB. It may be very slow or not start.</p>}
+                <strong>{m.rank && `${m.rank}. `}{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
+                <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}{m.speed && m.group !== 'no' ? `, ${m.speed} here` : ''}{m.score ? `, score ${m.score[0].toFixed(0)} and ${m.score[1].toFixed(0)}` : ''}</p>
+                {m.problem === 'disk' && <p className="warn">Not enough free space on the disk.</p>}
+                {!here && m.problem === 'memory' && <p className="warn">Too large for this computer, which has {ai.memory_gb} GB. It may be very slow or not start.</p>}
                 {m.terms && <p className="muted">{m.note} By downloading it you accept <a href={m.terms} target="_blank" rel="noreferrer">Google's terms</a>.</p>}
               </div>
               {here && <button disabled={busy || working} aria-label={`Delete ${m.id}`} onClick={() => remove(m.id, m.bytes, using)}>Delete</button>}
               {using && here ? <span>In use</span> : <button className={m.id === ai.recommended ? 'primary' : undefined} disabled={busy || working} aria-label={`${here ? 'Use' : 'Download'} ${m.id}`} onClick={() => void run('set_up', m.id)}>{here ? 'Use' : 'Download'}</button>}
             </div>
           </li>
+          </Fragment>
         )
       })}
       {ai.can_install && (
