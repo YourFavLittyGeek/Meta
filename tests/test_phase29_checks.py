@@ -138,3 +138,33 @@ def test_every_listed_model_has_a_name_that_ollama_accepts_and_the_default_stays
     assert {"gemma4:e4b", "gemma4:12b-it-qat", "gemma4:26b-a4b-it-qat", "gemma4:31b-it-qat", "qwen3.8:27b", "qwen4:35b-a3b"} <= set(names) and len(names) == len(set(names))
     assert all(local_ai._NAME.fullmatch(n) for n in names)
     assert names[:2] == ["qwen3.5:4b", "qwen3.5:9b"]  # `recommended` takes one of the first two
+
+
+def test_a_model_that_reads_less_never_gets_a_paper_that_would_be_cut_off() -> None:
+    import json
+
+    import httpx
+    from pydantic import BaseModel
+
+    from meta_engine.pipeline.screener import OllamaBackend, PermanentLLMError
+
+    class Answer(BaseModel):
+        n: int
+
+    asked: list[int] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["options"]["num_ctx"])
+        return httpx.Response(200, json={"message": {"content": '{"n":1}'}})
+
+    def ask(model: str, letters: int) -> None:
+        OllamaBackend(model=model, http_client=httpx.Client(transport=httpx.MockTransport(reply))).generate_json("x" * letters, Answer)
+
+    ask("qwen3:14b", 105_000)
+    ask("qwen3:30b-instruct", 105_000)
+    assert asked == [40_960, 65_536]
+    with pytest.raises(PermanentLLMError, match="too long"):
+        ask("qwen3:14b", 120_000)
+    ask("qwen3:30b-instruct", 120_000)
+    assert asked == [40_960, 65_536, 65_536]
+    assert {"qwen3:14b", "qwen3:30b-instruct", "medgemma:27b"} <= {str(m["id"]) for m in local_ai.MODELS}

@@ -54,6 +54,14 @@ MODELS = [
         "note": "For research, not for the diagnosis or treatment of patients.",
         "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
     },
+    {
+        "id": "medgemma:27b", "name": "MedGemma from Google, the older one, slower", "bytes": 17_397_223_635, "memory": 36,
+        "note": "For research, not for the diagnosis or treatment of patients.",
+        "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
+    },
+    # The older Qwen 3 did well on screening and extraction in arXiv 2609.05505. The large one was made to answer without thinking
+    {"id": "qwen3:14b", "name": "Qwen 3, medium", "bytes": 9_276_198_077, "memory": 24},
+    {"id": "qwen3:30b-instruct", "name": "Qwen 3, large, fast", "bytes": 18_556_698_692, "memory": 36},
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
