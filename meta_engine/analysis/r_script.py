@@ -1,0 +1,253 @@
+"""An R script that repeats a saved analysis from the numbers of the studies, and shows R's results beside DALIL's.
+
+R calculates everything again: effects and intervals with the package metafor, the accuracy of a test with lme4.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Sequence
+from typing import Any
+
+from meta_engine import __version__
+from meta_engine.analysis.accuracy import Accuracy
+from meta_engine.analysis.models import (
+    CIMethod,
+    EffectMeasure,
+    Estimator,
+    MetaAnalysisResult,
+    PooledEstimate,
+    StudyEffect,
+)
+
+M = EffectMeasure
+_TWO = {"events_treat": "events1", "total_treat": "total1", "events_ctrl": "events2", "total_ctrl": "total2"}
+_MEANS = {"mean_treat": "mean1", "sd_treat": "sd1", "n_treat": "n1", "mean_ctrl": "mean2", "sd_ctrl": "sd2", "n_ctrl": "n2"}
+_COUNTS = "ai = events1 + add, bi = total1 - events1 + add, ci = events2 + add, di = total2 - events2 + add, add = 0, to = \"none\""
+_THREE = "m1i = mean1, sd1i = sd1, n1i = n1, m2i = mean2, sd2i = sd2, n2i = n2"
+# The columns of the table, and what turns them into an effect for each study
+_EFFECTS: dict[EffectMeasure, tuple[dict[str, str], str]] = {
+    M.OR: (_TWO, f'measure = "OR", {_COUNTS}'),
+    M.RR: (_TWO, f'measure = "RR", {_COUNTS}'),
+    M.RD: (_TWO, f'measure = "RD", {_COUNTS}'),
+    M.MD: (_MEANS, f'measure = "MD", {_THREE}'),
+    M.SMD: (_MEANS, f'measure = "SMD", correct = FALSE, {_THREE}'),
+    M.HEDGES_G: (_MEANS, f'measure = "SMD", {_THREE}'),
+    M.PLOGIT: ({"events": "events", "total": "total"}, 'measure = "PLO", xi = events + add, mi = total - events + add, add = 0, to = "none"'),
+    M.PFT: ({"events": "events", "total": "total"}, 'measure = "PFT", xi = events, ni = total, add = 0, to = "none"'),
+    M.MEAN: ({"mean": "mean", "sd": "sd", "n": "n"}, 'measure = "MN", mi = mean, sdi = sd, ni = n'),
+    M.IR: ({"events": "events", "time": "years"}, 'measure = "IRLN", xi = events + add, ti = years / 1000, add = 0, to = "none"'),
+    M.IRR: ({"events_treat": "events1", "time_treat": "years1", "events_ctrl": "events2", "time_ctrl": "years2"}, 'measure = "IRR", x1i = events1 + add, t1i = years1, x2i = events2 + add, t2i = years2, add = 0, to = "none"'),
+}
+_SHOW = {M.PLOGIT: "plogis(x)", M.PFT: "transf.ipft.hm(x, targs = list(ni = studies$total))"}
+_CORRECTED = (M.OR, M.RR, M.RD, M.PLOGIT, M.IR, M.IRR)
+
+
+def text(value: str) -> str:
+    """A string of R in plain ASCII. A name of a study can hold anything, and must never end the string."""
+    out = []
+    for c in value:
+        n = ord(c)
+        out.append("\\" + c if c in "\\\"" else " " if n < 32 or 127 <= n < 160 or 0xD800 <= n < 0xE000 else c if n < 127 else f"\\u{n:04x}" if n < 65536 else f"\\U{n:08x}")
+    return '"' + "".join(out) + '"'
+
+
+def _note(value: str) -> str:
+    """For a comment: one line, ASCII."""
+    return " ".join(value.split()).encode("ascii", "replace").decode()
+
+
+def number(value: Any) -> str:
+    return "NA" if value is None else repr(float(value)) if isinstance(value, float) else str(int(value))
+
+
+def _column(name: str, values: Iterable[str]) -> str:
+    """In lines of eight values: the R console cuts off very long ones."""
+    v = list(values)
+    return f"  {name} = c(" + ",\n    ".join(", ".join(v[i:i + 8]) for i in range(0, len(v), 8)) + ")"
+
+
+def _head(title: str, date: str, *packages: str) -> list[str]:
+    needed = ", ".join(text(p) for p in packages)
+    return [
+        f"# {_note(title)}", f"# Calculated by DALIL on {date[:10]}. Script written by DALIL {__version__}.",
+        "# R calculates everything again from the numbers of the studies. The last table shows its results beside DALIL's.",
+        f"# If R says that a package is missing, run this once: install.packages(c({needed}))", "", f"library({packages[0]})", "",
+    ]
+
+
+def _hazard(effects: Sequence[StudyEffect]) -> tuple[list[str], list[str]]:
+    """What each paper gave decides how its effect is calculated, in the same order as in the engine."""
+    columns: dict[str, list[str]] = {k: [] for k in ("hr", "low", "high", "log_hr", "se")}
+    for e in effects:
+        r = e.raw_inputs
+        known = r.get("se_log_hr") is not None
+        by_log = known and r.get("log_hr") is not None
+        columns["hr"].append(number(None if by_log else r.get("hr")))
+        columns["low"].append(number(None if known else r.get("ci_lower_hr")))
+        columns["high"].append(number(None if known else r.get("ci_upper_hr")))
+        columns["log_hr"].append(number(r.get("log_hr") if by_log else None))
+        columns["se"].append(number(r.get("se_log_hr") if known else None))
+    lines = [
+        "# The log of the hazard ratio, and its standard error from the 95% interval where the paper gave no other",
+        "studies$yi <- ifelse(is.na(studies$log_hr), log(studies$hr), studies$log_hr)",
+        "studies$vi <- ifelse(is.na(studies$se), (log(studies$high) - log(studies$low)) / (2 * qnorm(0.975)), studies$se)^2",
+    ]
+    return [_column(k, v) for k, v in columns.items()], lines
+
+
+def _table(result: MetaAnalysisResult) -> tuple[list[str], list[str]]:
+    effects, measure = result.included_studies, result.config.effect_measure
+    names = [_column("study", (text(e.label) for e in effects))]
+    if result.subgroups:
+        names.append(_column("subgroup", (text((e.subgroup or "").strip()) for e in effects)))
+    if measure == M.HR:
+        columns, how = _hazard(effects)
+        return names + columns, how
+    roles, call = _EFFECTS[measure]
+    if any(e.raw_inputs.get(k) is None for e in effects for k in roles):  # a very old result
+        return [*names, _column("yi", (number(e.estimate) for e in effects)), _column("vi", (number(e.variance) for e in effects))], [
+            "# The numbers of the studies were not saved with this old result, so the script starts from their effects (yi) and variances (vi)"]
+    columns = [_column(name, (number(e.raw_inputs[k]) for e in effects)) for k, name in roles.items()]
+    if result.config.fixed_method == Estimator.PETO:
+        return names + columns, ["# Peto odds ratio of each study", 'studies <- escalc(measure = "PETO", ai = events1, n1i = total1, ci = events2, n2i = total2, data = studies, add = 0, to = "none")']
+    how = []
+    if measure in _CORRECTED:
+        columns.append(_column("add", (number(e.continuity_correction_applied or 0) for e in effects)))
+        if any(e.continuity_correction_applied for e in effects):
+            how.append("# `add` is the 0.5 that is added to the counts of studies where a zero stops the calculation")
+    return names + columns, [*how, "# The effect (yi) and its variance (vi) for each study", f"studies <- escalc({call}, data = studies)"]
+
+
+def _models(result: MetaAnalysisResult) -> list[str]:
+    c = result.config
+    level = f"level = {number(100 * (1 - c.alpha))}"
+    settings = "control = list(stepadj = 0.5, threshold = 1e-10, maxiter = 10000)"
+    if c.estimator == Estimator.GLMM:
+        # metafor does not fit this model to one study. Then it is the logit of that study
+        call = f'if (nrow(d) == 1) rma(yi, vi, data = d, method = "EE", {level}) else ' + 'rma.glmm(measure = "PLO", xi = events, ni = total, data = d, nAGQ = {n}, method = "{m}", ' + level + ")"
+        common, mixed = call.format(n=1, m="EE"), call.format(n=15, m="ML")
+    else:
+        method = "DL" if c.estimator == Estimator.DL else "REML"
+        mixed = f'rma(yi, vi, data = d, method = "{method}", test = test, {level}, {settings})'
+        if c.fixed_method == Estimator.MH:
+            common = f'rma.mh(measure = "{c.effect_measure.value}", ai = events1, n1i = total1, ci = events2, n2i = total2, data = d, add = 0, to = "none", drop00 = FALSE, correct = FALSE, {level})'
+        else:
+            common = f'rma(yi, vi, data = d, method = "EE", {level})'
+    return [
+        "# The common (fixed) effect model, and the random-effects model",
+        f"common <- function(d) {common}",
+        f'random <- function(d, test = "z") {mixed}',
+    ]
+
+
+def _test(p: PooledEstimate) -> str:
+    return ', test = "knha"' if p.ci_method == CIMethod.HKSJ else ""
+
+
+def _compare(rows: Sequence[tuple[str, float | None, str]], close: float, note: str = "") -> list[str]:
+    kept = [(name, value, code) for name, value, code in rows if value is not None and math.isfinite(value)]
+    return [
+        "# ---- R beside DALIL ----", "check <- data.frame(",
+        _column("result", (text(n) for n, _, _ in kept)) + ",", _column("DALIL", (number(float(v)) for _, v, _ in kept)) + ",",  # type: ignore[arg-type]
+        "  R = c(" + ",\n    ".join(code for _, _, code in kept) + ")", ")",
+        *([f"# {note}"] if note else []),
+        f"check$same <- abs(check$DALIL - check$R) <= {close:g} * pmax(1, abs(check$DALIL))",
+        "print(format(check, digits = 6), row.names = FALSE)",
+        'cat(if (isTRUE(all(check$same))) "\\nR gives the same results as DALIL.\\n" else "\\nSome results differ. Look at the rows with FALSE.\\n")',
+    ]
+
+
+def write(result: MetaAnalysisResult) -> str:
+    c = result.config
+    glmm, fixed = c.estimator == Estimator.GLMM, c.estimator == Estimator.FE
+    columns, how = _table(result)
+    ratio = result.included_studies[0].on_log_scale
+    lines = _head(f"{c.outcome_name}: {c.effect_measure.value}, {result.k_included} studies", str(result.created_at), "metafor", *(["lme4"] if glmm else []))
+    lines += ["studies <- data.frame(", ",\n".join([*columns, "  stringsAsFactors = FALSE"]), ")"]
+    if result.excluded_studies:
+        lines += ["", "# Left out by DALIL:"] + [f"#   {_note(e.label)}: {_note(e.reason)}" for e in result.excluded_studies]
+    lines += ["", *how, "", *_models(result), "", "# From the scale of the calculation to the one of the report", f"show <- function(x) {'exp(x)' if ratio else _SHOW.get(c.effect_measure, 'x')}", ""]
+    main, name = (result.pooled_fixed, "common") if fixed else (result.pooled_random, "random")
+    lines += ["fit_common <- common(studies)", f"fit_random <- random(studies{_test(result.pooled_random)})", "print(fit_" + name + ")", ""]
+    rows: list[tuple[str, float | None, str]] = []
+
+    def add(what: str, p: PooledEstimate, fit: str) -> None:
+        rows.extend([
+            (what, p.display_estimate, f"show(c({fit}$beta))"), (f"{what}, CI low", p.display_ci_lower, f"show({fit}$ci.lb)"),
+            (f"{what}, CI high", p.display_ci_upper, f"show({fit}$ci.ub)"), (f"{what}, p value", p.p_value, f"{fit}$pval"),
+        ])
+
+    add("Random effects", result.pooled_random, "fit_random")
+    add("Common effect", result.pooled_fixed, "fit_common")
+    h, random = main.heterogeneity, result.pooled_random
+    rows.append(("tau2", random.heterogeneity.tau2, "fit_random$tau2"))
+    if result.k_included > 1:
+        centre = "c(fit_common$beta)" if c.fixed_method == Estimator.MH and fixed else "sum(studies$yi / studies$vi) / sum(1 / studies$vi)"
+        lines += ["# How much the studies differ", f"centre <- {centre}", "Q <- sum((studies$yi - centre)^2 / studies$vi)", "df <- nrow(studies) - 1", "I2 <- if (Q > 0) max(0, 100 * (Q - df) / Q) else 0", ""]
+        rows += [("Q", h.q, "Q"), ("Q, p value", h.q_pvalue, "pchisq(Q, df, lower.tail = FALSE)"), ("I2 (%)", h.i2, "I2")]
+    if random.display_pi_lower is not None:
+        lines += [
+            "# The range for a new study (Riley, Higgins and Deeks 2011)",
+            f"half <- qt(1 - {number(c.alpha)} / 2, nrow(studies) - 2) * sqrt(fit_random$tau2 + fit_random$se^2)", "range <- show(c(fit_random$beta) + c(-half, half))", "",
+        ]
+        rows += [("Prediction interval, low", random.display_pi_lower, "range[1]"), ("Prediction interval, high", random.display_pi_upper, "range[2]")]
+    if result.subgroups:
+        lines += ["# Subgroups, and the test for a difference between them", "groups <- list()"]
+        for i, g in enumerate(result.subgroups.subgroups, 1):
+            part, fit = (g.pooled_fixed, f"common(groups[[{i}]])") if fixed else (g.pooled_random, f"random(groups[[{i}]]{_test(g.pooled_random)})")
+            lines.append(f"groups[[{i}]] <- studies[studies$subgroup == {text(g.subgroup_name)}, ]")
+            # The double arcsine goes back with the sizes of the subgroup's own studies
+            shown = f"transf.ipft.hm(c({fit}$beta), targs = list(ni = groups[[{i}]]$total))" if c.effect_measure == M.PFT else f"show(c({fit}$beta))"
+            rows.append((f"Subgroup: {g.subgroup_name}", part.display_estimate, shown))
+        lines += ["parts <- lapply(groups, random)", 'between <- rma(sapply(parts, function(p) c(p$beta)), sei = sapply(parts, function(p) p$se), method = "EE")', ""]
+        rows.append(("Difference between subgroups, p value", result.subgroups.p_between, "between$QEp"))
+    bias = result.publication_bias
+    if bias.performed and bias.egger_p is not None:
+        lines += ["# Small-study effects: Egger's test, and trim-and-fill", 'egger <- regtest(fit_random, model = "lm")', 'filled <- trimfill(fit_random, estimator = "L0")', ""]
+        rows.append(("Egger's test, p value", bias.egger_p, "egger$pval"))
+        if bias.trim_and_fill_side is not None:  # older results were calculated in another way
+            rows += [("Trim-and-fill, studies added", float(bias.trim_and_fill_k0 or 0), "filled$k0"), ("Trim-and-fill, pooled", bias.trim_and_fill_adjusted_display, "show(c(filled$beta))")]
+    if result.leave_one_out:
+        lines += [
+            "# Without each study in turn", f"without <- sapply(seq_len(nrow(studies)), function(i) {{\n  left <- studies[-i, ]\n  c(random(left{_test(random)})$beta)\n}})",
+            "print(data.frame(without = studies$study, pooled = " + ("sapply(seq_along(without), function(i) transf.ipft.hm(without[i], targs = list(ni = studies$total[-i])))" if c.effect_measure == M.PFT else "show(without)") + "), digits = 4, row.names = FALSE)", "",
+        ] if not (glmm and len(result.leave_one_out) < result.k_included) else []
+    lines += _compare(rows, 0.005 if glmm else 1e-4, "R and DALIL look for the best model in different ways, so the last decimals can differ" if glmm else "")
+    lines += [
+        "", "# ---- Pictures ---- (with Rscript they go to the file Rplots.pdf)",
+        *(["# On the double arcsine scale: only the pooled value can be turned back into a share"] if c.effect_measure == M.PFT else []),
+        f"forest(fit_{name}, slab = studies$study" + (", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else "") + ', header = "Study")',
+        f"funnel(fit_{name}" + (", atransf = exp" if ratio else "") + ")", "", "sessionInfo()  # the versions of R and its packages, for your methods section", "",
+    ]
+    return "\n".join(lines)
+
+
+def write_accuracy(r: Accuracy, outcome: str, date: str) -> str:
+    """The bivariate model as a logistic model with two random effects for each study."""
+    s = r.studies
+    lines = _head(f"{outcome}: accuracy of a test, {len(s)} studies", date, "lme4") + [
+        "studies <- data.frame(",
+        ",\n".join([_column("study", (text(x.label) for x in s)), *(_column(k, (number(getattr(x, k)) for x in s)) for k in ("tp", "fp", "fn", "tn")), "  stringsAsFactors = FALSE"]), ")", "",
+        "# One row for the people with the disease and one for the others: right and wrong answers of the test",
+        "k <- nrow(studies)", "long <- data.frame(", "  study = factor(rep(seq_len(k), 2)),", '  group = factor(rep(c("sens", "spec"), each = k), levels = c("sens", "spec")),',
+        "  right = c(studies$tp, studies$tn),", "  wrong = c(studies$fn, studies$fp)", ")", "",
+        "# Bivariate model (Reitsma 2005, with the binomial likelihood of Chu and Cole 2006)",
+        "fit <- glmer(cbind(right, wrong) ~ 0 + group + (0 + group | study), data = long, family = binomial,",
+        '  control = glmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1e5, rhoend = 1e-8), tolPwrss = 1e-10))', "print(summary(fit))", "",
+        "centre <- unname(fixef(fit))", "se <- unname(sqrt(diag(as.matrix(vcov(fit)))))", 'spread <- unname(attr(VarCorr(fit)$study, "stddev"))',
+        "low <- plogis(centre - qnorm(0.975) * se)", "high <- plogis(centre + qnorm(0.975) * se)", "sens <- plogis(centre[1])", "spec <- plogis(centre[2])", "",
+    ]
+    rows: list[tuple[str, float | None, str]] = []
+    for i, (name, v) in enumerate((("Sensitivity", r.sensitivity), ("Specificity", r.specificity)), 1):
+        rows += [(name, v.value, f"plogis(centre[{i}])"), (f"{name}, CI low", v.low, f"low[{i}]"), (f"{name}, CI high", v.high, f"high[{i}]")]
+    rows += [
+        ("Likelihood ratio, positive", r.positive_ratio.value, "sens / (1 - spec)"), ("Likelihood ratio, negative", r.negative_ratio.value, "(1 - sens) / spec"),
+        ("SD between studies, sensitivity", r.sd[0], "spread[1]"), ("SD between studies, specificity", r.sd[1], "spread[2]"), ("Log-likelihood (higher is better)", r.log_likelihood, "as.numeric(logLik(fit))"),
+    ]
+    lines += _compare(rows, 0.005, "")
+    lines += [
+        "if (!isTRUE(all(check$same))) cat(", '  "lme4 can go wrong with a few difficult data sets. If its log-likelihood is below DALIL\'s, it stopped too early.\\n",',
+        '  "If only the intervals differ, its standard errors are often wrong. Ask a biostatistician before you use either result.\\n")',
+    ]
+    return "\n".join([*lines, "", "sessionInfo()  # the versions of R and its packages, for your methods section", ""])

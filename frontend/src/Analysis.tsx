@@ -316,6 +316,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
       <Further pid={pid} id={id} outcome={r.outcome} />
       <div className="row">
         <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>
+        <a className="button" href={file('analysis.R')} download="analysis.R">Save as R script</a>
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

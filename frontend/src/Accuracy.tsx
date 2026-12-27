@@ -52,6 +52,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
       </section>
       <div className="row">
         <a className="button" href={file('accuracy.xlsx')} download="accuracy.xlsx">Save the numbers as Excel</a>
+        <a className="button" href={file('accuracy.R')} download="accuracy.R">Save as R script</a>
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

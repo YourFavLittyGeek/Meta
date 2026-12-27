@@ -123,7 +123,7 @@ def test_in_the_app(web, on) -> None:  # noqa: F811
     book = openpyxl.load_workbook(io.BytesIO(client.get(f"{base}/accuracy/{aid}/accuracy.xlsx").content))
     assert book.sheetnames == ["Pooled", "Studies", "Model"] and book["Studies"]["A2"].value == "'=S0"
     paths = [f["path"] for f in client.get(f"{base}/files").json()]
-    assert sum(f"accuracy/{aid}" in p for p in paths) == 3
+    assert sum(f"accuracy/{aid}" in p for p in paths) == 4
     draft = client.get(f"{base}/draft").text
     assert "bivariate random-effects model" in draft and view["sensitivity"] in draft and "no saved analysis" not in draft
     check = client.get(f"{base}/final-check")
@@ -181,7 +181,7 @@ def test_from_the_values_of_the_papers(tmp_path, on) -> None:  # noqa: F811
     view = client.get(f"{base}/accuracy/{aid}").json()
     assert view["studies"] == 5 and not view["outdated"] and view["people"] == [218, 476]
     with zipfile.ZipFile(io.BytesIO(client.get(f"{base}/files.zip").content)) as z:
-        assert sum("ementia" in n for n in z.namelist()) == 3 and not any(n.startswith("Out of date") for n in z.namelist())
+        assert sum("ementia" in n for n in z.namelist()) == 4 and not any(n.startswith("Out of date") for n in z.namelist())
 
     fields = {f.name: f.field_id for f in db.list_extraction_fields(pid)}
     db.append_extraction_value_version(

@@ -133,8 +133,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
         add("table", f"Analysis: {r.config.outcome_name}", f"{state(r)}Every study with its weight, and the pooled result. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.xlsx", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "xlsx", bool(state(r)))
+        add("table", f"R script: {r.config.outcome_name}", f"{state(r)}R calculates it again and shows its numbers beside DALIL's. {str(r.created_at)[:10]}", f"analysis/{r.analysis_id}/analysis.R", f"analysis-{file_name(r.config.outcome_name, 'outcome')}", "R", bool(state(r)))
     for r in tests:
         add("table", f"Accuracy of a test: {r['outcome']}", f"{aged(r)}Every study, the pooled result and the model. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.xlsx", f"accuracy-{file_name(r['outcome'], 'outcome')}", "xlsx", bool(aged(r)))
+        add("table", f"R script: {r['outcome']}", f"{aged(r)}R calculates it again and shows its numbers beside DALIL's. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.R", f"accuracy-{file_name(r['outcome'], 'outcome')}", "R", bool(aged(r)))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
