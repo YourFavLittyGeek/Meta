@@ -3,6 +3,7 @@ import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
 import { Restore } from './Restore'
+import { ScreeningTest } from './ScreeningTest'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 
@@ -30,6 +31,7 @@ export function Settings() {
             <Local provider={data.ai.provider} onChanged={load} />
             <Gemini data={data} onSaved={setData} />
             <ModelTest />
+            <ScreeningTest />
           </section>
           <section>
             <h2>Advanced methods</h2>
