@@ -433,6 +433,44 @@ export interface Connection {
   proxy: string | null
 }
 
+export interface ScreeningResult {
+  id: string
+  model: string
+  date: string
+  seconds: number
+  app: string
+  old: boolean
+  found: number
+  right: number
+  interval: [number, number]
+  set_aside: number
+  wrong: number
+  unsure: number
+  none: number
+  reviews: { name: string; right: number; included: number; unsure: number; excluded: number; wrong: number; set_aside: number; none: number }[]
+  lost: { pmid: string; title: string; review: string; why: string[] }[]
+}
+
+export interface ScreeningTest {
+  running: boolean
+  model: string
+  step: string
+  done: number
+  total: number
+  left: number | null
+  waiting: boolean
+  stopping: boolean
+  error: string
+  results: ScreeningResult[]
+  started: Record<string, number>
+  models: string[]
+  gemini: boolean
+  local: boolean
+  source: string
+  papers: number
+  reviews: { name: string; cite: string; doi: string; right: number; wrong: number }[]
+}
+
 export interface LocalAi {
   running: boolean
   program: boolean
@@ -673,6 +711,8 @@ export const api = {
   savePreferences: (body: object) => post<Preferences>('/api/settings', body),
   localAi: () => request<LocalAi>('/api/local-ai'),
   ready: () => request<Ready>('/api/ready'),
+  screeningTest: () => request<ScreeningTest>('/api/screening-test'),
+  changeScreeningTest: (action: 'start' | 'stop', model: string, consent: boolean) => post<ScreeningTest>('/api/screening-test', { action, model, consent }),
   changeReady: (action: 'test' | 'stop', consent = false) => post<Ready>('/api/ready', { action, consent }),
   changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),

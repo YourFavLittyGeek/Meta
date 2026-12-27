@@ -6,9 +6,10 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 | Mac with an Intel processor | `DALIL-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `DALIL-…-Windows-Setup.exe` |
 
-**Coming in the next version**
+**New in 1.13**
 
 - **Papers and PDFs straight from Zotero.** On the Search page, choose a collection of the Zotero on your computer. Its papers come in with their PDFs, without an export file, and the collections inside it come along. Bring it in again later to get only what is new. DALIL only reads: nothing in Zotero changes, and everything stays on your computer. Zotero has to be open and must allow it: Settings, Advanced, "Allow other applications on this computer to communicate with Zotero". You need Zotero 7 or newer. We tried it with Zotero 11 on Linux.
+- **Test which AI finds the right papers.** In Settings, "Test on real reviews" lets an AI on your computer, or Google Gemini, screen 120 abstracts of three published reviews in the way it screens yours, and compares it with what the authors decided. You see how many of the 60 right papers it finds, how many of the 60 wrong ones it sets aside, which right papers it would have lost, and how long it took. You can stop and go on later, and your own work goes first. The abstracts come from PubMed, so you need the internet at the start. The decisions come from SYNERGY+, a free collection of finished reviews. A good result does not promise the same in your review: keep checking what the AI excludes.
 
 **New in 1.12**
 
