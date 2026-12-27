@@ -6,6 +6,10 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 | Mac with an Intel processor | `DALIL-…-Mac-Intel.dmg` |
 | Windows 10 or 11 | `DALIL-…-Windows-Setup.exe` |
 
+**Coming in the next version**
+
+- **Papers and PDFs straight from Zotero.** On the Search page, choose a collection of the Zotero on your computer. Its papers come in with their PDFs, without an export file, and the collections inside it come along. Bring it in again later to get only what is new. DALIL only reads: nothing in Zotero changes, and everything stays on your computer. Zotero has to be open and must allow it: Settings, Advanced, "Allow other applications on this computer to communicate with Zotero". You need Zotero 7 or newer. We tried it with Zotero 11 on Linux.
+
 **New in 1.12**
 
 - **An R script for every analysis.** Save it beside the Excel file, on the page of a result or under Files. It holds the numbers of your studies and calculates everything again in R, with the package metafor, or lme4 for the accuracy of a test. At the end it shows R's results beside DALIL's and says whether they are the same, so you, a statistician or a journal can check your review without DALIL. You need R, which is free. We ran the scripts of 476 made-up analyses with every measure and model: R gave the same results in all of them. For the accuracy of a test, 41 of 43 agreed. In the other two, lme4 had trouble with the data, and the script says so.

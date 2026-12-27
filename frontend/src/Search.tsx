@@ -3,6 +3,7 @@ import { api, message, SOURCES, type RawRecord, type SearchData } from './api'
 import { KnownPapers, type Checked } from './Known'
 import { SourceTile } from './Tile'
 import { Words } from './Words'
+import { Zotero } from './Zotero'
 import type { ViewProps } from './Workspace'
 
 export function Search({ project, reload, panel, revision }: ViewProps) {
@@ -30,6 +31,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
               <Words pid={project.id} data={data} onChange={setData} />
               {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} last={data.runs.find((r) => r.source === s.id && !r.file)} onDone={update} />)}
               <Known pid={project.id} data={data} />
+              <Zotero pid={project.id} onDone={update} />
               <Import pid={project.id} data={data} onDone={update} />
               {data.runs.length > 0 && (
                 <section className="sheet">
@@ -123,7 +125,7 @@ function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: 
   return (
     <section className="sheet">
       <h3>Import a file</h3>
-      <p className="muted">From another database: search on its own site and export the results. From Zotero, EndNote or Mendeley: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work.</p>
+      <p className="muted">From another database: search on its own site and export the results. From EndNote, Mendeley or the Zotero of another computer: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work.</p>
       <div className="row">
         <select className="auto" aria-label="Where the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
           {data.sources.map((s) => <option key={s.id} value={s.id}>{SOURCES[s.id]}</option>)}

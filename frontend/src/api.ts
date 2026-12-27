@@ -251,6 +251,13 @@ export interface SearchWords {
   unknown: string[]
 }
 
+export interface ZoteroCollection {
+  library: string
+  /** Empty for a whole library */
+  key: string
+  path: string
+}
+
 export interface SearchData {
   /** How the suggested search is built. The numbers are from PubMed */
   words: SearchWords
@@ -679,6 +686,11 @@ export const api = {
       headers: { 'Content-Type': 'application/octet-stream' },
       body: file,
     }),
+  zotero: () => request<{ collections: ZoteroCollection[] }>('/api/zotero'),
+  fromZotero: (pid: string, c: ZoteroCollection) =>
+    post<{ search: SearchData; added: number; already: number; alone: number; pdfs: { id: string; files: string[] }[] }>(`${project(pid)}/zotero`, { library: c.library, key: c.key }),
+  pdfFromZotero: (pid: string, library: string, paper: { id: string; files: string[] }) =>
+    post<{ state: 'added' | 'missing' | 'has' }>(`${project(pid)}/zotero/pdf`, { library, ...paper }),
   settlePair: (pid: string, a: string, b: string, same: boolean) => post<object>(`${project(pid)}/duplicates`, { a, b, same }),
   analysis: (pid: string) => request<AnalysisData>(`${project(pid)}/analysis`),
   dataset: (pid: string, outcome: string, type: string, standalone: boolean, choices: Record<string, string[]>) =>
