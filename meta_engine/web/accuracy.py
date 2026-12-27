@@ -10,7 +10,7 @@ from typing import Any
 from starlette.requests import Request
 from starlette.responses import Response
 
-from meta_engine.analysis import accuracy
+from meta_engine.analysis import accuracy, r_script
 from meta_engine.analysis.accuracy import Accuracy, Interval, StudyAccuracy
 from meta_engine.analysis.accuracy_plots import render_paired_forest_svg, render_summary_roc_svg
 from meta_engine.analysis.models import OutcomeType, StudyInput
@@ -122,6 +122,8 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
         return _download(render_paired_forest_svg(result_of(run), run["outcome"]).encode(), "image/svg+xml", saved)
     if name == "accuracy.xlsx":
         return _download(_workbook(run), _XLSX, saved)
+    if name == "accuracy.R":
+        return _download(r_script.write_accuracy(result_of(run), run["outcome"], run["date"]).encode(), "text/plain", saved)
     raise NotFound("There is no such file.")
 
 

@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
+from meta_engine.analysis import r_script
 from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
     OPTIONAL_ROLES,
@@ -297,6 +298,8 @@ def get_result_file(db: Database, request: Request, body: Any) -> Response:
     if name == "analysis.xlsx":
         with tempfile.TemporaryDirectory() as folder:
             return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, saved)
+    if name == "analysis.R":
+        return _download(r_script.write(result).encode(), "text/plain", saved)
     raise NotFound("There is no such file.")
 
 

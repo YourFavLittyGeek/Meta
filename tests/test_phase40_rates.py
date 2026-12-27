@@ -91,7 +91,7 @@ def test_in_the_app(web, on) -> None:  # noqa: F811
         assert view["bias_valid"] == (kind == "rate_ratio") == view["grade"]["comparative"]
         assert client.get(f"{a}/forest.svg").text.count("Rate") >= 2
         assert ">Rate [95% CI]<" in client.get(f"{a}/forest.svg").text or kind == "rate_ratio"  # a longer heading runs into the next one
-        assert client.get(f"{a}/analysis.xlsx").status_code == 200 and client.get(f"{a}/further.xlsx").status_code == 200
+        assert client.get(f"{a}/analysis.xlsx").status_code == 200 and "metafor" in client.get(f"{a}/analysis.R").text and client.get(f"{a}/further.xlsx").status_code == 200
         assert len(client.get(f"{a}/further").json()["cumulative"]["rows"]) == 5
     assert client.post(f"{base}/fields", json={"outcome": "Falls", "outcome_type": "rate_ratio"}).status_code == 200
     draft = client.get(f"{base}/draft").text
