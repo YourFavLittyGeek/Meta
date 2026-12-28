@@ -24,6 +24,7 @@ from meta_engine.analysis.single_arm import (
     harmonic_mean,
 )
 from meta_engine.analysis.models import (
+    RATES,
     CIMethod,
     EffectMeasure,
     Estimator,
@@ -44,7 +45,7 @@ from meta_engine.analysis.models import (
 )
 from meta_engine.core.db import Database
 
-_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR}
+_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IR, EffectMeasure.IRR}
 
 _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.BINARY: {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD},
@@ -52,6 +53,9 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.TIME_TO_EVENT: {EffectMeasure.HR},
     OutcomeType.PROPORTION: {EffectMeasure.PLOGIT, EffectMeasure.PFT},
     OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
+    OutcomeType.RATE: {EffectMeasure.IR},
+    OutcomeType.RATE_RATIO: {EffectMeasure.IRR},
+    OutcomeType.ACCURACY: set(),
 }
 
 
@@ -363,6 +367,34 @@ def compute_study_effect(
         direction = "Mean in a single arm (no comparison)."
         raw_inputs = {"mean": study.mean, "sd": study.sd, "n": study.n}
 
+    elif measure == EffectMeasure.IR:
+        if study.events is None or study.time is None:
+            return None, "Missing required inputs for a rate (events, person-years)."
+        x, cc_applied = float(study.events), None
+        if x == 0:
+            if zero_event_method == ZeroEventMethod.EXCLUDE:
+                return None, "Zero-event study excluded: a rate of 0 has no logarithm, and no correction was chosen."
+            x = cc_applied = 0.5
+        est = math.log(x / study.time * 1000.0)
+        var = 1.0 / x
+        direction = "Events for 1,000 person-years (single arm, no comparison)."
+        raw_inputs = {"events": study.events, "time": study.time}
+
+    elif measure == EffectMeasure.IRR:
+        if any(v is None for v in (study.events_treat, study.time_treat, study.events_ctrl, study.time_ctrl)):
+            return None, "Missing required inputs for a rate ratio (events and person-years of both groups)."
+        a, c, cc_applied = float(study.events_treat), float(study.events_ctrl), None  # type: ignore[arg-type]
+        if a == 0 and c == 0:
+            return None, "Double-zero events study excluded (uninformative for ratio measures)."
+        if a == 0 or c == 0:
+            if zero_event_method == ZeroEventMethod.EXCLUDE:
+                return None, "Zero-event cell excluded (zero_event_method='exclude'; no continuity correction invented)."
+            a, c, cc_applied = a + 0.5, c + 0.5, 0.5
+        est = math.log((a / study.time_treat) / (c / study.time_ctrl))  # type: ignore[operator]
+        var = 1.0 / a + 1.0 / c
+        direction = "Rate ratio > 1 indicates more events for the same person-time in treatment; < 1 fewer."
+        raw_inputs = {"events_treat": study.events_treat, "time_treat": study.time_treat, "events_ctrl": study.events_ctrl, "time_ctrl": study.time_ctrl}
+
     else:  # HR
         cc_applied = None
         if study.log_hr is not None and study.se_log_hr is not None:
@@ -434,11 +466,11 @@ def compute_study_effect(
 # ---------------------------------------------------------------------------
 
 
-def _compute_heterogeneity(yi: np.ndarray, vi: np.ndarray, tau2: float) -> HeterogeneityStats:
+def _compute_heterogeneity(yi: np.ndarray, vi: np.ndarray, tau2: float, center: float | None = None) -> HeterogeneityStats:
     k = len(yi)
     df = max(0, k - 1)
     w_fe = 1.0 / vi
-    mu_fe = float(np.sum(w_fe * yi) / np.sum(w_fe))
+    mu_fe = float(np.sum(w_fe * yi) / np.sum(w_fe)) if center is None else center
     q = float(np.sum(w_fe * (yi - mu_fe) ** 2))
     q_p = chi2_sf(q, df) if df > 0 else 1.0
     i2 = max(0.0, (q - df) / q * 100.0) if (df > 0 and q > 0.0) else 0.0
@@ -522,6 +554,53 @@ def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = N
     return opt
 
 
+def _no_spread(q: float, k: int) -> bool:
+    """All effects are the same up to rounding, so Hartung-Knapp has no spread to scale the standard error with."""
+    return q <= 1e-12 * k
+
+
+def _peto_effect(study: StudyInput, alpha: float) -> tuple[StudyEffect | None, str | None]:
+    """Observed minus expected events, over their hypergeometric variance. Zero events in one group need no correction."""
+    effect, reason = compute_study_effect(study, EffectMeasure.OR, zero_event_method=ZeroEventMethod.CONTINUITY_0_5, alpha=alpha)
+    if effect is None:
+        return None, reason
+    a, n1, c, n2 = (float(effect.raw_inputs[k]) for k in ("events_treat", "total_treat", "events_ctrl", "total_ctrl"))
+    n, events = n1 + n2, a + c
+    v = n1 * n2 * events * (n - events) / (n * n * (n - 1.0))
+    est, se = (a - n1 * events / n) / v, 1.0 / math.sqrt(v)
+    low, high = est - norm_ppf(1.0 - alpha / 2.0) * se, est + norm_ppf(1.0 - alpha / 2.0) * se
+    return effect.model_copy(update={
+        "estimate": est, "display_estimate": math.exp(est), "variance": 1.0 / v, "se": se, "ci_lower": low, "ci_upper": high,
+        "display_ci_lower": math.exp(low), "display_ci_upper": math.exp(high), "continuity_correction_applied": None,
+    }), None
+
+
+def _mantel_haenszel(effects: list[StudyEffect]) -> tuple[float, float, np.ndarray]:
+    """Pooled estimate, standard error and weights from the counts as they are.
+
+    Standard errors: Robins, Breslow and Greenland 1986 for the OR, Greenland and Robins 1985 for the RR, and
+    Sato, Greenland and Robins 1989 for the RD.
+    """
+    a, n1, c, n2 = (np.array([e.raw_inputs[k] for e in effects], dtype=float) for k in ("events_treat", "total_treat", "events_ctrl", "total_ctrl"))
+    b, d, n = n1 - a, n2 - c, n1 + n2
+    measure = effects[0].effect_measure
+    if measure == EffectMeasure.RD:
+        w = n1 * n2 / n
+        est = float(np.sum(a * n2 / n - c * n1 / n) / np.sum(w))
+        spread = est * np.sum(c * (n1 / n) ** 2 - a * (n2 / n) ** 2 + (n1 / n) * (n2 / n) * (n2 - n1) / 2) + np.sum(a * d / n + c * b / n) / 2
+        return est, math.sqrt(max(0.0, float(spread))) / float(np.sum(w)), w
+    r, s = (a * d / n, b * c / n) if measure == EffectMeasure.OR else (a * n2 / n, c * n1 / n)
+    top, bottom = float(np.sum(r)), float(np.sum(s))
+    if top <= 0.0 or bottom <= 0.0:
+        raise ValueError("Mantel-Haenszel cannot be calculated, because one group has no events in any study (or only events). Use the risk difference or the Peto odds ratio.")
+    if measure == EffectMeasure.OR:
+        p, q = (a + d) / n, (b + c) / n
+        var = float(np.sum(p * r)) / (2 * top**2) + float(np.sum(p * s + q * r)) / (2 * top * bottom) + float(np.sum(q * s)) / (2 * bottom**2)
+    else:
+        var = float(np.sum((n1 * n2 * (a + c) - a * c * n) / n**2)) / (top * bottom)
+    return math.log(top / bottom), math.sqrt(var), s
+
+
 def _pool_effects(
     effects: list[StudyEffect],
     *,
@@ -547,7 +626,7 @@ def _pool_effects(
         eff_model = model
     elif model == ModelType.FIXED or estimator == Estimator.FE:
         tau2 = 0.0
-        eff_estimator = Estimator.FE
+        eff_estimator = estimator if estimator in (Estimator.MH, Estimator.PETO) else Estimator.FE
         eff_model = ModelType.FIXED
     elif estimator == Estimator.DL:
         tau2 = _estimate_tau2_dl(yi, vi)
@@ -564,11 +643,15 @@ def _pool_effects(
     se = math.sqrt(1.0 / sw)
     if glmm is not None:
         mu, se = glmm[0], glmm[1]
+    weights = w
+    if eff_estimator == Estimator.MH:
+        mu, se, weights = _mantel_haenszel(effects)
     k = len(effects)
     # One study has no spread to estimate, so it keeps the normal interval
-    hksj = ci_method == CIMethod.HKSJ and glmm is None and eff_model == ModelType.RANDOM and k >= 2
+    spread = float(np.sum(w * (yi - mu) ** 2))
+    hksj = ci_method == CIMethod.HKSJ and glmm is None and eff_model == ModelType.RANDOM and k >= 2 and not _no_spread(spread, k)
     if hksj:
-        se *= math.sqrt(float(np.sum(w * (yi - mu) ** 2)) / (k - 1))
+        se *= math.sqrt(spread / (k - 1))
     crit = t_crit(alpha, k - 1) if hksj else z_crit
     ci_l = mu - crit * se
     ci_u = mu + crit * se
@@ -588,8 +671,8 @@ def _pool_effects(
     if eff_model == ModelType.RANDOM and len(effects) >= 3:
         half = t_crit(alpha, len(effects) - 2) * math.sqrt(tau2 + se * se)
         pi_l, pi_u = disp(mu - half), disp(mu + half)
-    het = _compute_heterogeneity(yi, vi, tau2)
-    weights_pct = [float(wi / sw * 100.0) for wi in w]
+    het = _compute_heterogeneity(yi, vi, tau2, center=mu if eff_estimator == Estimator.MH else None)
+    weights_pct = [float(wi / float(np.sum(weights)) * 100.0) for wi in weights]
 
     pooled = PooledEstimate(
         model=eff_model,
@@ -628,6 +711,7 @@ def _run_subgroup_analysis(
     effects: list[StudyEffect],
     *,
     estimator: Estimator,
+    fixed_method: Estimator = Estimator.FE,
     alpha: float,
     ci_method: CIMethod = CIMethod.NORMAL,
 ) -> SubgroupAnalysisResult | None:
@@ -645,7 +729,7 @@ def _run_subgroup_analysis(
         g_eff = grouped[name]
         if estimator == Estimator.GLMM and _glmm_undefined(g_eff):
             raise ValueError(f"Subgroup '{name}' has only 0% or only 100% studies, so its logit cannot be estimated. Turn subgroups off or combine it.")
-        fe_estimator = Estimator.GLMM if estimator == Estimator.GLMM else Estimator.FE
+        fe_estimator = Estimator.GLMM if estimator == Estimator.GLMM else fixed_method
         pf, _ = _pool_effects(g_eff, model=ModelType.FIXED, estimator=fe_estimator, alpha=alpha)
         pr, _ = _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha, ci_method=ci_method)
         wald_se.append(pr.se if pr.ci_method == CIMethod.NORMAL else _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha)[0].se)
@@ -799,6 +883,35 @@ def is_high_risk(judgement: str | None) -> bool:
     return (judgement or "").strip().lower() in ("high", "serious", "critical")
 
 
+def contradiction(study: StudyInput) -> str | None:
+    """Why the numbers of a study cannot all be right."""
+    if study.hr is not None and study.ci_lower_hr is not None and study.ci_upper_hr is not None and not study.ci_lower_hr <= study.hr <= study.ci_upper_hr:
+        return f"The hazard ratio {study.hr:g} is outside its interval, {study.ci_lower_hr:g} to {study.ci_upper_hr:g}. Check all three numbers."
+    return None
+
+
+def _odd_numbers(studies: list[StudyInput], included: set[str]) -> list[str]:
+    """Numbers that are possible but look like a common mistake. The result is still calculated."""
+    found = []
+    studies = [s for s in studies if s.study_id in included]
+    for s in studies:
+        if s.hr and s.ci_lower_hr and s.ci_upper_hr:
+            middle, width = (math.log(s.ci_lower_hr) + math.log(s.ci_upper_hr)) / 2, math.log(s.ci_upper_hr / s.ci_lower_hr)
+            if abs(math.log(s.hr) - middle) > 0.12 * width + 0.02:
+                found.append(f"{s.label}: the interval is not centred on the hazard ratio. Check all three numbers.")
+    for sd_name, n_name in (("sd_treat", "n_treat"), ("sd_ctrl", "n_ctrl"), ("sd", "n")):
+        rows = [(s, getattr(s, sd_name), getattr(s, n_name)) for s in studies if getattr(s, sd_name) and getattr(s, n_name)]
+        for s, sd, n in rows:
+            others = [o for x, o, _ in rows if x is not s]
+            if len(others) < 2:
+                continue
+            usual = float(np.median(others))
+            # A standard error is the SD divided by the square root of n
+            if sd < usual / 3 and usual / 2 <= sd * math.sqrt(n) <= usual * 2:
+                found.append(f"{s.label}: {sd:g} is much smaller than the SD of the other studies and may be a standard error. Check it in the paper.")
+    return list(dict.fromkeys(found))
+
+
 def run_meta_analysis(
     studies: list[StudyInput],
     config: MetaAnalysisConfig,
@@ -824,18 +937,25 @@ def run_meta_analysis(
 
     # The GLMM uses the raw counts; the 0.5 correction then only affects weights, Q and I²
     is_glmm = config.estimator == Estimator.GLMM
-    zero_method = ZeroEventMethod.CONTINUITY_0_5 if is_glmm else config.zero_event_method
+    # Mantel-Haenszel also pools the counts as they are: the correction only draws the study and gives Q and I²
+    zero_method = ZeroEventMethod.CONTINUITY_0_5 if is_glmm or config.fixed_method == Estimator.MH else config.zero_event_method
 
     for study in studies:
         if config.require_human_verified and not study.human_verified:
             excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason="Excluded: unverified extraction value (require_human_verified=True; set \"human_verified\": true once checked)."))
             continue
-        eff, err = compute_study_effect(
-            study,
-            config.effect_measure,
-            zero_event_method=zero_method,
-            alpha=config.alpha,
-        )
+        if wrong := contradiction(study):
+            excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason=wrong))
+            continue
+        if config.fixed_method == Estimator.PETO:
+            eff, err = _peto_effect(study, config.alpha)
+        else:
+            eff, err = compute_study_effect(
+                study,
+                config.effect_measure,
+                zero_event_method=zero_method,
+                alpha=config.alpha,
+            )
         if eff is None:
             excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason=err or "Invalid/missing inputs."))
         else:
@@ -845,9 +965,20 @@ def run_meta_analysis(
         reasons = "; ".join(sorted({e.reason for e in excluded}))
         raise ValueError(f"No eligible studies remain after validation and exclusions. {reasons}".strip())
 
+    warnings += _odd_numbers(studies, {e.study_id for e in included})
     if any("biases the pooled value" in e.reason for e in excluded):
         warnings.append("Studies with 0% or 100% were excluded, which biases the pooled proportion. The GLMM estimator keeps them.")
-    fe_estimator = Estimator.GLMM if is_glmm else Estimator.FE
+    dropped = [e.label for e in excluded if e.reason.startswith("Zero-event cell")]
+    if dropped:
+        warnings.append(f"Left out because one group had no events: {', '.join(dropped)}. This can bias the result, most of all for rare harms. Compare it with a result that keeps them.")
+    corrected = [e.label for e in included if e.continuity_correction_applied]
+    if none := [e.label for e in excluded if e.reason.startswith("Zero-event study")]:
+        warnings.append(f"Left out because there were no events: {', '.join(none)}. The pooled rate is then too high.")
+    if corrected and config.outcome_type in RATES:
+        warnings.append(f"0.5 was added to the events of studies with none: {', '.join(corrected)}. If this is more than a few, ask a biostatistician about a Poisson model.")
+    elif corrected and config.fixed_method == Estimator.FE and not is_glmm:
+        warnings.append(f"0.5 was added to the counts of studies with no events in a group: {', '.join(corrected)}. With rare events, compare it with the Mantel-Haenszel or Peto method.")
+    fe_estimator = Estimator.GLMM if is_glmm else config.fixed_method
     pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)
     re_estimator = Estimator.REML if config.estimator == Estimator.FE else config.estimator
     pooled_random, w_random = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
@@ -857,6 +988,8 @@ def run_meta_analysis(
         for e, wf, wr in zip(included, w_fixed, w_random)
     ]
 
+    if config.ci_method == CIMethod.HKSJ and len(included) >= 2 and pooled_random.ci_method == CIMethod.NORMAL:
+        warnings.append("All studies have the same effect, so the Hartung-Knapp interval cannot be calculated. The standard interval is shown.")
     if pooled_random.ci_method == CIMethod.HKSJ:
         wald, _ = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha)
         if pooled_random.ci_upper - pooled_random.ci_lower < wald.ci_upper - wald.ci_lower:
@@ -864,7 +997,7 @@ def run_meta_analysis(
         if len(included) == 2:
             warnings.append("With two studies the Hartung-Knapp interval is often too wide to be useful.")
 
-    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method) if config.subgroup_analysis else None
+    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, fixed_method=config.fixed_method, alpha=config.alpha, ci_method=config.ci_method) if config.subgroup_analysis else None
 
     leave_one_out: list[SensitivityEntry] = []
     if len(included) >= 3:
@@ -930,6 +1063,7 @@ def run_meta_analysis(
         "Statistical significance does not establish clinical importance; interpret pooled estimates alongside absolute risk/effect magnitude, confidence intervals, and heterogeneity.",
         *(["GLMM: study weights, Q and I² are inverse-variance approximations on the logit scale; the model itself uses exact binomial counts."] if is_glmm else []),
         *(["Freeman-Tukey back-transformation uses the harmonic mean sample size and can mislead when study sizes differ greatly; check it against the GLMM."] if config.effect_measure == EffectMeasure.PFT else []),
+        *(["The interval of a rate assumes that the events are independent. When one person can have the event several times, the true interval is wider."] if config.outcome_type in RATES else []),
         "Zero-event studies are handled strictly according to the configured zero_event_method; no continuity correction is applied unless explicitly requested.",
     ]
 

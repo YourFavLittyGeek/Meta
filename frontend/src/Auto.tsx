@@ -7,6 +7,9 @@ import { AbstractPractice, PaperPractice } from './Practice'
 import { DropBox } from './DropBox'
 import { FullTextReview } from './FullTextReview'
 import { Working } from './Working'
+import { Status } from './Records'
+import { Words } from './Words'
+import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
 
 type Step = AutoState['step']
@@ -100,15 +103,15 @@ export function Auto(props: ViewProps) {
               {([['values', 'Check the values'], ['table', 'Finished table']] as const).map(([id, name]) => can(id) ? <a key={id} href={`#/p/${pid}/auto/${id}`} aria-current={shown === id || undefined}>{name}</a> : <span key={id}>{name}</span>)}
             </div>
           )}
-          {!project.ai.ready && <p className="warn">Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p>}
-          {!reviewerId && <p className="warn">Enter your name in the panel first, so what you confirm is recorded under it.</p>}
+          {!project.ai.ready && <div className="notice"><p>Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p></div>}
+          {!reviewerId && <div className="notice"><p>Enter your name in the panel first, so what you confirm is recorded under it.</p></div>}
           {state?.job.running && (
             <Working job={state.job} paper={state.papers.find((p) => p.id === state.job.paper)?.title} onStop={() => act(() => api.autoStop(pid))} />
           )}
           {(error || (!running && state?.job.error)) && <p className="error" role="alert">{error || state?.job.error}</p>}
           {!state && !error && <p className="muted">Loading…</p>}
-          {state && !running && state.duplicates > 0 && shown !== 'search' && <p className="warn">{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p>}
-          {state && !running && state.known_missing.length > 0 && <p className="warn">{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p>}
+          {state && !running && state.duplicates > 0 && shown !== 'search' && <div className="notice"><p>{state.duplicates} {state.duplicates === 1 ? 'pair of papers looks' : 'pairs of papers look'} like the same study. <a href={`#/p/${pid}/search`}>Check them</a> before you go on, so that no study counts twice.</p></div>}
+          {state && !running && state.known_missing.length > 0 && <div className="notice"><p>{state.known_missing.length === 1 ? 'A paper you named is' : `${state.known_missing.length} papers you named are`} not among the results: {state.known_missing.join('; ')}. <a href={`#/p/${pid}/auto/search`}>Search again</a> with a higher limit or more words before you go on.</p></div>}
           {state && !running && shown === 'papers' && <Missed pid={project.id} when={state} />}
           {state && !running && ['papers', 'values', 'table'].includes(shown ?? '') && <NewVariables {...props} state={state} act={act} busy={busy} agreed={project.ai.local || agreed} consent={consent} />}
         </>
@@ -135,11 +138,14 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   const [checked, setChecked] = useState<Checked>(null)
   useEffect(() => {
     api.search(project.id).then((d) => {
-      setData(d)
       setKnown((k) => k || d.known.text)
-      setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+      show(d)
     }, (e) => setError(message(e)))
   }, [project.id, state.records.length])
+  const show = (d: SearchData) => {
+    setData(d)
+    setRows(d.sources.filter((s) => s.online && ['pubmed', 'openalex', 'europepmc'].includes(s.id)).map((s) => ({ source: s.id, query: s.last_query ?? s.in_place ?? s.query, limit: Math.min(200, s.cap ?? 200), on: !!(s.last_query ?? s.query) })))
+  }
   const set = (i: number, change: object) => setRows(rows.map((r, n) => (n === i ? { ...r, ...change } : r)))
   const inPlace = !!data && rows.some((r) => r.query === data.sources.find((s) => s.id === r.source)?.in_place)
   const searches = rows.filter((r) => r.on).map(({ source, query }) => ({ source, query }))
@@ -162,9 +168,10 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
       {error && <p className="error" role="alert">{error}</p>}
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
+      {data && rows.length > 0 && <Words pid={project.id} data={data} onChange={show} />}
       {rows.map((r, i) => (
-        <section key={r.source}>
-          <label className="confirm"><input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /><strong>{SOURCES[r.source]}</strong></label>
+        <section className="sheet" key={r.source}>
+          <label className="option"><SourceTile id={r.source} name={SOURCES[r.source]} /><strong className="grow">{SOURCES[r.source]}</strong><input type="checkbox" role="switch" className="switch" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} /></label>
           {r.on && <textarea rows={3} aria-label={`${SOURCES[r.source]} search`} value={r.query} onChange={(e) => set(i, { query: e.target.value })} />}
           {r.on && <label className="row">Papers to get, at most<input className="limit" inputMode="numeric" value={r.limit || ''} onChange={(e) => set(i, { limit: parseInt(e.target.value, 10) || 0 })} />{data?.sources.find((s) => s.id === r.source)?.cap && <span className="muted">Up to {data.sources.find((s) => s.id === r.source)!.cap} without a <a href="#/plugins">free key</a></span>}</label>}
         </section>
@@ -183,7 +190,27 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
 const GROUPS = [['uncertain', 'DALIL is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
 
 function ScreenStep(props: StepProps) {
+  if (props.project.double) return <TwoDecide {...props} />
   return props.state.practice.status ? <AbstractPractice {...props} /> : <Suggestions {...props} />
+}
+
+/** Two people decide independently, so nothing is confirmed in one go here. */
+function TwoDecide({ project, state, act, busy, agreed, consent }: StepProps) {
+  const open = state.records.filter((r) => r.decision === null).length
+  return (
+    <>
+      <h2>{open ? 'Two reviewers decide' : 'Screening is done'}</h2>
+      <p>{open ? `${open} of ${state.records.length} papers still need a decision from one or both reviewers. Each of you judges them alone on the Screening page.` : 'Both reviewers have decided on every paper.'}</p>
+      {state.waiting > 0 && !busy && (
+        <section className="sheet">
+          <p>DALIL can suggest a decision for {state.waiting === 1 ? 'one paper' : `${state.waiting} papers`}. It is hidden until you have decided, unless you choose to see it.</p>
+          {consent}
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read {state.waiting === 1 ? 'it' : 'them'}</button></div>
+        </section>
+      )}
+      <div><a className="button primary" href={`#/p/${project.id}/screen`}>Open the Screening page</a></div>
+    </>
+  )
 }
 
 function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
@@ -209,10 +236,10 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
       <h2>Check DALIL's suggestions</h2>
       <p className="muted">Look through each group and change what is wrong. Papers left as Unsure are kept and read in full. Nothing counts until you confirm.</p>
       {state.waiting > 0 && !busy && (
-        <section>
-          <p>{state.waiting} papers have no suggestion yet.</p>
+        <section className="sheet">
+          <p>{state.waiting} {state.waiting === 1 ? 'paper has' : 'papers have'} no suggestion yet.</p>
           {consent}
-          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read them</button></div>
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read {state.waiting === 1 ? 'it' : 'them'}</button></div>
         </section>
       )}
       {GROUPS.map(([id, name]) => {
@@ -220,8 +247,8 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
         if (!rows.length) return null
         return (
           <section key={id}>
-            <h3>{name} ({rows.length})</h3>
-            <ul className="options">{rows.map((r) => <Row key={r.id} record={r} project={project} choice={choice(r)} onChoose={(v) => setChanges({ ...changes, [r.id]: v })} />)}</ul>
+            <h3 className="group-name"><i className="bead" data-verdict={id === 'none' ? undefined : id} />{name}<small>{rows.length}</small></h3>
+            <ul className="options judged">{rows.map((r) => <Row key={r.id} record={r} project={project} choice={choice(r)} onChoose={(v) => setChanges({ ...changes, [r.id]: v })} />)}</ul>
           </section>
         )
       })}
@@ -232,7 +259,7 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
           return next
         })}>Confirm {ready.length} and get the PDFs</button>
         {mayRead && <label className="confirm"><input type="checkbox" checked={ahead} onChange={(e) => setAhead(e.target.checked)} /><span>Then read them right away<span className="muted"> · No waiting later, but it skips the practice papers</span></span></label>}
-        <span className="muted">{count('include')} include, {count('uncertain')} unsure, {count('exclude')} exclude</span>
+        <span className="tally">{([['include', 'include'], ['uncertain', 'unsure'], ['exclude', 'exclude']] as const).map(([v, word]) => <span key={v}><i className="bead" data-verdict={v} />{count(v)} {word}</span>)}</span>
       </div>
     </>
   )
@@ -244,6 +271,7 @@ function Row({ record: r, project, choice, onChoose }: { record: StudyRecord; pr
     <li>
       <div>
         <strong><Marked text={r.title || 'Untitled'} words={words} /></strong>
+        <Status record={r} />
         <p className="muted">{[r.authors[0], r.journal, r.year].filter(Boolean).join(', ')}</p>
         {r.abstract ? <details><summary>Abstract</summary><p><Marked text={r.abstract} words={words} /></p></details> : <p className="muted">No abstract</p>}
       </div>
@@ -258,7 +286,7 @@ function Missed({ pid, when }: { pid: string; when: unknown }) {
   const [count, setCount] = useState(0)
   useEffect(() => { api.missed(pid).then((m) => setCount(m.count), () => {}) }, [pid, when])
   if (!count) return null
-  return <section className="ask"><p>{count} {count === 1 ? 'paper' : 'papers'} you may have missed: several of your papers cite {count === 1 ? 'it' : 'them'}, but the search did not find {count === 1 ? 'it' : 'them'}.</p><div><a className="button" href={`#/p/${pid}/map`}>Look at {count === 1 ? 'it' : 'them'} on the map</a></div></section>
+  return <section className="sheet"><p>{count} {count === 1 ? 'paper' : 'papers'} you may have missed: several of your papers cite {count === 1 ? 'it' : 'them'}, but the search did not find {count === 1 ? 'it' : 'them'}.</p><div><a className="button" href={`#/p/${pid}/map`}>Look at {count === 1 ? 'it' : 'them'} on the map</a></div></section>
 }
 
 /** Variables added after papers were read would otherwise stay empty in them. */
@@ -267,7 +295,7 @@ function NewVariables({ project, state, act, busy, agreed, consent }: Omit<StepP
   if (!waiting.length || ['fill', 'ready', 'compare'].includes(state.paper_practice.status)) return null
   const most = Math.max(...waiting.map((p) => p.new_fields))
   return (
-    <section className="ask">
+    <section className="sheet">
       <p>{most} {most === 1 ? 'variable has' : 'variables have'} not been looked for in {waiting.length} {waiting.length === 1 ? 'paper that was' : 'papers that were'} already read. Values you confirmed stay as they are.</p>
       {consent}
       <div><button disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read_new', { consent: agreed }))}>Collect {most === 1 ? 'it' : 'them'} from these papers</button></div>
@@ -339,19 +367,22 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
   return (
     <>
       <h2>Check the values</h2>
-      <label>Paper {read.indexOf(paper) + 1} of {read.length}, {read.filter((p) => !todo(p)).length} done
-        <select value={key} onChange={(e) => setChosen(e.target.value)}>{read.map((p) => <option key={p.key} value={p.key!}>{p.title}{p.year ? ` (${p.year})` : ''}{todo(p) ? '' : ' · done'}</option>)}</select>
-      </label>
+      <div>
+        <p className="muted">Paper {read.indexOf(paper) + 1} of {read.length}, {read.filter((p) => !todo(p)).length} done</p>
+        {read.length > 1 && <div className="beads" role="group" aria-label="Papers">{read.map((p) => <button key={p.key} type="button" title={p.title} aria-label={`${p.title}${todo(p) ? '' : ', done'}`} aria-current={p.key === key || undefined} data-state={todo(p) ? 'check' : 'verified'} onClick={() => setChosen(p.key)} />)}</div>}
+        <h3>{paper.title}{paper.year ? ` (${paper.year})` : ''}</h3>
+      </div>
       <p className="row"><a href={`/api/projects/${project.id}/papers/${key}/pdf`} target="_blank" rel="noreferrer">Open the PDF</a><a href={`#/p/${project.id}/extract/${key}`}>Correct values beside the PDF</a></p>
       <p className="muted">{results.length ? `Also has its own values for: ${results.join(', ')}. Check those beside the PDF.` : 'If the paper reports several groups or time points, add them beside the PDF.'}</p>
       {error && <p className="error" role="alert">{error}</p>}
       {!fields && !error && <p className="muted">Loading…</p>}
       {fields && (
-        <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
-          <thead><tr><th>Variable</th><th>Value</th><th>Quote from the paper</th><th>Status</th></tr></thead>
+        <div className="table" tabIndex={0} role="region" aria-label="Table"><table className="values">
+          <thead><tr><th aria-label="State" /><th>Variable</th><th>Value</th><th>Quote from the paper</th><th>Status</th></tr></thead>
           <tbody>
             {fields.map((f) => (
               <tr key={f.id}>
+                <td><i className="bead" data-state={f.status === 'verified' ? 'verified' : passed(f) ? 'check' : 'problem'} /></td>
                 <td>{f.name}</td>
                 <td><strong>{f.ready === 'absent' ? 'Not found' : (f.value ?? '')}</strong>{f.value && f.ready !== 'absent' && f.unit ? ` ${f.unit}` : ''}</td>
                 <td>{f.quote && f.ready !== 'absent' && <>“{f.quote}” <span className="muted">page {f.page}</span></>}</td>

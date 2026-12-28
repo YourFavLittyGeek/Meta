@@ -1,0 +1,1 @@
+- outcomes: the results to pool in the meta-analysis, usually one or two. type is one of: {types}. The app adds the numbers each type needs, so do not repeat them as variables.

@@ -62,7 +62,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
     clearTimeout(w.timer)
     waiting.current = null
     const saved = await api.sendChat(pid, { plan: w.plan })
-    if (!waiting.current) setChat((c) => c && { ...saved, plan: c.plan }) // what is typed stays, also a name that is empty for a moment
+    if (!waiting.current) setChat((c) => c && { ...saved, plan: c.plan && { ...c.plan, design: saved.plan?.design ?? c.plan.design } }) // what is typed stays, also a name that is empty for a moment
   }, [pid])
   useEffect(() => () => void save().catch(() => {}), [save])
   const edit = (plan: Plan) => {
@@ -128,7 +128,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
     <main className="chat" ref={page}>
       <div className="chat-top">
         <Title key={chat.title} title={chat.title} onSave={(name) => void act(() => api.sendChat(pid, { title: name })).then(() => { projectsChanged(); void reload() })} />
-        <span className="muted">{closed ? 'Plan confirmed' : 'Planning'}</span>
+        <span className="muted state"><i className="bead" data-state={closed ? 'verified' : 'check'} />{closed ? 'Plan confirmed' : 'Planning'}</span>
         <span className="grow" />
         {closed ? <a className="button" href={`#/p/${pid}/protocol`}>Open the protocol</a> : <Remove onRemove={() => void api.sendChat(pid, { remove: true }).then(() => { projectsChanged(); location.hash = '#/' }, (e) => setError(message(e)))} />}
       </div>
@@ -148,8 +148,9 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
               )}
               {i === last && question && (
                 <section className="question" aria-label={`Question ${at + 1} of ${chat.questions.length}`}>
-                  <div className="row"><span className="muted grow">Question {at + 1} of {chat.questions.length}</span>{at > 0 && <button className="link" onClick={() => setAt(at - 1)}>Back</button>}<button className="link" disabled={busy || locked} onClick={() => void send({ answers, skip: true })}>Skip, show me the plan</button></div>
+                  <div className="row"><span className="muted grow">Question {at + 1} of {chat.questions.length}</span>{at > 0 && <button className="link" onClick={() => setAt(at - 1)}>Back</button>}{!chat.questions.some((q) => q.about.startsWith('conflict') && !answers[q.about]) && <button className="link" disabled={busy || locked} onClick={() => void send({ answers, skip: true })}>Skip, show me the plan</button>}</div>
                   <h2>{question.ask}</h2>
+                  {!!question.words?.length && <div className="your-words"><span className="muted">You wrote</span>{question.words.map((w) => <q key={w}>{w}</q>)}</div>}
                   <div className="answers">
                     {question.options.map((o, n) => <button key={o} disabled={busy || locked} aria-pressed={answers[question.about] === o} onClick={() => answer(o)}><kbd>{n + 1}</kbd>{o}</button>)}
                     <button className="other" onClick={() => box.current?.focus()}><kbd>{question.options.length + 1}</kbd>Something else, let me type it</button>
@@ -159,10 +160,11 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             </div>
           </div>
         ))}
+        {closed && !chat.messages.length && !chat.plan && <div className="blank"><h2>This project was not planned in a chat</h2><p>Its question and rules are in the protocol.</p><a className="button primary" href={`#/p/${pid}/protocol`}>Open the protocol</a></div>}
         {chat.plan && (
           <div className="ai plan-row"><span /><div>
             <PlanCard
-              pid={pid} plan={chat.plan} sentence={chat.sentence} locked={closed || working} closed={closed} needName={!project.reviewers.length}
+              pid={pid} plan={chat.plan} check={chat.check} sentence={chat.sentence} locked={closed || working} closed={closed} needName={!project.reviewers.length}
               onChange={edit} onFramework={(id) => void act(() => api.sendChat(pid, { framework: id }))}
               onConfirm={async (name) => {
                 const plan = waiting.current?.plan ?? chat.plan!
@@ -176,7 +178,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             {!closed && !working && ai.ready && <div className="starters left">{['Suggest more search words', 'Only the last 10 years', `Why ${framework(chat.plan.framework).name}?`].map((s) => <button key={s} disabled={busy || locked} onClick={() => void send({ text: s })}>{s}</button>)}</div>}
           </div></div>
         )}
-        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} local={ai.local} /></div>}
+        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} /></div>}
         {chat.stuck && (
           <div className="ai"><Icon /><div>
             <p className={chat.error ? 'error' : ''} role={chat.error ? 'alert' : undefined}>{chat.error || 'DALIL was closed before the answer came.'}</p>

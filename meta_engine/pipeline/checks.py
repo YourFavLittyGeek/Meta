@@ -22,6 +22,8 @@ from meta_engine.pipeline.screener import ScreeningBackend
 
 NUMERIC = (FieldDataType.INTEGER, FieldDataType.FLOAT)
 _ONE_GROUP = re.compile(r"\b(sub)?group\b|\barm\b|\bcases\b|\bcontrols\b", re.IGNORECASE)
+_MEDIAN = re.compile(r"\bmedian\b", re.IGNORECASE)
+_MEAN = re.compile(r"\bmean\b|\baverage\b", re.IGNORECASE)
 _PERCENT = re.compile(r"(\d+(?:[.\u00b7]\d+)?)\s*%(?!\s*(?:CI|confidence))", re.IGNORECASE)
 
 
@@ -112,6 +114,11 @@ def check_numbers(
         if f.unit == "%" and n is not None and not 0 <= n <= 100:
             tell(f, "A percentage must be from 0 to 100.")
         about = f"{f.name} {f.description}"
+        quote = value.source_quote or ""
+        if _MEAN.search(about) and not _MEDIAN.search(about) and _MEDIAN.search(quote) and not _MEAN.search(quote):
+            tell(f, "The quote gives a median, not a mean.")
+        elif _MEDIAN.search(about) and not _MEAN.search(about) and _MEAN.search(quote) and not _MEDIAN.search(quote):
+            tell(f, "The quote gives a mean, not a median.")
         if not outcome and result is None and _ONE_GROUP.search(value.source_quote or "") and not _ONE_GROUP.search(about):
             tell(f, "The quote talks about one group. Check that the value is for the whole study.")
 

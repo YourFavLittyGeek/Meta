@@ -180,7 +180,9 @@ def test_a_test_question_names_the_test_and_the_disease(auto) -> None:  # noqa: 
     client.post(f"{base}/chat", json={"skip": True, "consent": True})
     chat = _chat(client, base)
     assert chat["plan"]["elements"]["intervention"] == "ultrasound, ultrasonography" and chat["plan"]["elements"]["outcome"] == "appendicitis" and "detect appendicitis" in "".join(p["text"] for p in chat["sentence"])
-    assert [o["name"] for o in chat["plan"]["outcomes"]] == ["Sensitivity", "Specificity"] and chat["plan"]["variables"] == []
+    # The two depend on each other, so nothing is pooled. The four numbers are collected for a program that can
+    assert chat["plan"]["outcomes"] == [] and "cannot pool how accurate a test is" in chat["messages"][-1]["text"]
+    assert [v["name"] for v in chat["plan"]["variables"]][:4] == ["True positives", "False positives", "False negatives", "True negatives"]
 
 
 def test_what_to_collect_is_not_the_topic(auto) -> None:  # noqa: F811

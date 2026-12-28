@@ -16,6 +16,13 @@ class OutcomeType(str, Enum):
     TIME_TO_EVENT = "time_to_event"
     PROPORTION = "proportion"  # single-arm: prevalence, incidence proportion, event rate
     SINGLE_MEAN = "single_mean"  # single-arm mean
+    RATE = "rate"  # single-arm: events per person-time
+    RATE_RATIO = "rate_ratio"  # events per person-time in two groups
+    ACCURACY = "accuracy"  # a test against a reference standard: pooled in accuracy.py, not by the engine
+
+
+ONE_GROUP = (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN, OutcomeType.RATE)
+RATES = (OutcomeType.RATE, OutcomeType.RATE_RATIO)
 
 
 class EffectMeasure(str, Enum):
@@ -29,6 +36,8 @@ class EffectMeasure(str, Enum):
     PLOGIT = "PLOGIT"  # logit-transformed proportion
     PFT = "PFT"  # Freeman-Tukey double-arcsine proportion
     MEAN = "MEAN"
+    IR = "IR"  # incidence rate for 1,000 person-years, on the log scale
+    IRR = "IRR"  # incidence rate ratio
 
 
 class ModelType(str, Enum):
@@ -40,6 +49,8 @@ class Estimator(str, Enum):
     FE = "FE"
     DL = "DL"
     REML = "REML"
+    MH = "MH"  # Mantel-Haenszel: fixed effect from the counts themselves, no correction for zero events
+    PETO = "PETO"  # Peto odds ratio: fixed effect, for rare events
     GLMM = "GLMM"  # binomial-normal random-intercept logistic model (PLOGIT only)
 
 
@@ -92,6 +103,17 @@ class StudyInput(BaseModel):
     sd: float | None = Field(default=None, gt=0)
     n: int | None = Field(default=None, gt=1)
 
+    # Person-years, with `events` or with `events_treat` and `events_ctrl`
+    time: float | None = Field(default=None, gt=0)
+    time_treat: float | None = Field(default=None, gt=0)
+    time_ctrl: float | None = Field(default=None, gt=0)
+
+    # Accuracy of a test
+    tp: int | None = Field(default=None, ge=0)
+    fp: int | None = Field(default=None, ge=0)
+    fn: int | None = Field(default=None, ge=0)
+    tn: int | None = Field(default=None, ge=0)
+
     # Time-to-event outcome inputs
     hr: float | None = Field(default=None, gt=0)
     log_hr: float | None = None
@@ -115,7 +137,7 @@ class StudyInput(BaseModel):
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "time", "time_treat", "time_ctrl",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)
@@ -247,6 +269,7 @@ class MetaAnalysisConfig(BaseModel):
     outcome_type: OutcomeType
     effect_measure: EffectMeasure
     estimator: Estimator = Estimator.REML
+    fixed_method: Estimator = Estimator.FE  # how the fixed effect is pooled: FE (inverse variance), MH or PETO
     ci_method: CIMethod = CIMethod.NORMAL  # stays the default so that saved analyses reproduce exactly
     zero_event_method: ZeroEventMethod = ZeroEventMethod.EXCLUDE
     require_human_verified: bool = True
@@ -257,6 +280,11 @@ class MetaAnalysisConfig(BaseModel):
 
     @model_validator(mode="after")
     def _resolve_estimator(self) -> MetaAnalysisConfig:
+        if self.fixed_method != Estimator.FE:
+            if self.estimator != Estimator.FE or self.fixed_method not in (Estimator.MH, Estimator.PETO):
+                raise ValueError("Mantel-Haenszel and Peto belong to the fixed-effect model.")
+            if self.effect_measure not in ((EffectMeasure.OR,) if self.fixed_method == Estimator.PETO else (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD)):
+                raise ValueError("Peto needs the odds ratio, and Mantel-Haenszel a measure for events in two groups.")
         if self.effect_measure == EffectMeasure.PLOGIT and "estimator" not in self.model_fields_set:
             self.estimator = Estimator.GLMM
         if self.estimator == Estimator.GLMM and self.effect_measure != EffectMeasure.PLOGIT:

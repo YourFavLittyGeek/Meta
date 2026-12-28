@@ -29,6 +29,7 @@ from meta_engine.core.models import (
     ScreeningVerdict,
     SearchRunStatus,
 )
+from meta_engine.pipeline import trials
 from meta_engine.pipeline.screener import ScreeningState, derive_screening_state
 
 _COMPLETED_INCLUDE_STATES = {ScreeningState.HUMAN_INCLUDE, ScreeningState.ADJUDICATED_INCLUDE}
@@ -71,6 +72,7 @@ class PRISMAFlowCounts(BaseModel):
     pending_fulltext: int = 0
     excluded_fulltext: int = 0
     excluded_fulltext_by_reason: dict[str, int] = Field(default_factory=dict)
+    reason_names: dict[str, str] = Field(default_factory=dict)  # what each code in the protocol stands for
 
     # Inclusion (Unique Studies vs. Reports)
     included_final: int = 0  # Unique studies included in the review
@@ -461,6 +463,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
     not_retrieved_reasons: Counter[str] = Counter()
     excluded_fulltext = 0
     included_final = 0
+    included_ids: list[str] = []
     pending_fulltext = 0
     reports_not_retrieved = 0
     reports_pending_retrieval = 0
@@ -496,6 +499,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
             excluded_reasons[reason] += 1
         elif verdict == ScreeningVerdict.INCLUDE:
             included_final += 1
+            included_ids.append(sid)
         elif human_reviewed or retrieval == RetrievalStatus.RETRIEVED:
             pending_fulltext += 1
         else:
@@ -571,7 +575,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
         pending_fulltext=pending_fulltext,
         excluded_fulltext=excluded_fulltext,
         excluded_fulltext_by_reason=dict(sorted(excluded_reasons.items())),
-        included_final=included_final,
+        included_final=trials.count_studies(db, project_id, included_ids),  # papers of one trial are one study
         reports_of_included_studies=included_final,
         reconciles=reconciles,
         is_complete=is_complete,
@@ -580,7 +584,19 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
     )
 
 
+def _reason_names(db: Database, project_id: str) -> dict[str, str]:
+    """Also for reasons that a later version of the protocol dropped, because earlier decisions still use them."""
+    names = {c.code: " ".join(c.description.split()) for v in db.list_protocol_versions(project_id) for c in v.criteria.exclusion}
+    project = db.get_project(project_id)
+    return names | {c.code: " ".join(c.description.split()) for c in (project.criteria.exclusion if project else [])}
+
+
 def compute_prisma_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
+    """The counts of the flow diagram, with the words for its reasons."""
+    return _count(db, project_id).model_copy(update={"reason_names": _reason_names(db, project_id)})
+
+
+def _count(db: Database, project_id: str) -> PRISMAFlowCounts:
     """Compute exact PRISMA 2020 flow counts directly from SQLite.
 
     `canonical_studies` is what reviewers screen, so it is the counting unit whenever
@@ -707,7 +723,7 @@ def render_prisma_svg(
     )
     exc_ft_lines = _wrap_lines(
         [f"Reports excluded (n = {counts.excluded_fulltext})"]
-        + ([f"{k}: n = {v}" for k, v in counts.excluded_fulltext_by_reason.items()] or ["None excluded"]),
+        + ([f"{counts.reason_names.get(k) or k}: n = {v}" for k, v in counts.excluded_fulltext_by_reason.items()] or ["None excluded"]),
         width=48,
     )
 

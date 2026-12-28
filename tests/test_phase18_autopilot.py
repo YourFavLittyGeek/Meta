@@ -138,7 +138,10 @@ def _project(client) -> str:
     base = f"/api/projects/{made.json()['id']}"
     assert _chat(client, base)["questions"]
     client.post(f"{base}/chat", json={"skip": True, "consent": True})
-    assert _chat(client, base)["plan"]
+    plan = _chat(client, base)["plan"]
+    assert plan and client.post(f"{base}/chat/confirm", json={"name": "R"}).json()["error"].startswith("Still open: population")
+    # "Any population", on purpose, and without what DALIL collects for every review of this kind
+    client.post(f"{base}/chat", json={"plan": plan | {"open": ["population"], "variables": [v for v in plan["variables"] if v["name"] in ("Country", "Design")]}})
     done = client.post(f"{base}/chat/confirm", json={"name": "R"})
     assert done.json() == {"view": "auto"}, done.text
     return base
@@ -307,6 +310,8 @@ def test_a_busy_site_is_tried_again(monkeypatch) -> None:
             return httpx.Response(200, json={})
         if "openalex" in str(request.url):
             return httpx.Response(200, json={"locations": [{"is_oa": True, "pdf_url": "https://x.org/a.pdf"}]})
+        if request.url.host != "x.org":
+            return httpx.Response(404)
         asked.append(1)
         return httpx.Response(503) if len(asked) == 1 else httpx.Response(200, content=b"%PDF-1.4 text")
 

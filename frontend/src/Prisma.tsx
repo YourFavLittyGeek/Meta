@@ -1,4 +1,5 @@
 import { api } from './api'
+import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
 export function Prisma({ project, panel }: ViewProps) {
@@ -6,10 +7,9 @@ export function Prisma({ project, panel }: ViewProps) {
     <div className="columns">
       <main>
         {project.has_records ? (
-          <div className="figure">
-            <img src={api.prismaUrl(project.id)} alt="PRISMA 2020 flow diagram with the current counts" />
-            <a className="button" href={api.prismaUrl(project.id)} download="prisma.svg">Download the diagram</a>
-          </div>
+          <article className="result"><div><h2>PRISMA flow diagram</h2><p className="muted">Drawn from your own records. It changes by itself when a decision changes.</p></div>
+            <Picture url={api.prismaUrl(project.id)} name="prisma" alt="PRISMA 2020 flow diagram with the current counts" />
+          </article>
         ) : (
           <div className="blank"><h2>No diagram yet</h2><p>The PRISMA diagram counts records from your searches.</p><a className="button primary" href={`#/p/${project.id}/search`}>Search</a></div>
         )}

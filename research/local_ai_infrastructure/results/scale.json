@@ -1,0 +1,20 @@
+{
+ "numpy 100000x768": {
+  "ms": 13.6,
+  "GB": 0.31
+ },
+ "numpy 400000x256": {
+  "ms": 19.8,
+  "GB": 0.41
+ },
+ "numpy 400000x768": {
+  "ms": 57.2,
+  "GB": 1.23
+ },
+ "fts5 build 400k passages s": 13.6,
+ "fts5 query ms median/max": [
+  49,
+  71
+ ],
+ "fts5 file GB": 0.44
+}

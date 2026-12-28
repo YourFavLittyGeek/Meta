@@ -6,7 +6,10 @@ import { Auto } from './Auto'
 import { Chat } from './Chat'
 import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
+import { Files } from './Files'
+import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
+import { OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Overview } from './Panel'
 import { Prisma } from './Prisma'
@@ -32,7 +35,7 @@ export interface ViewProps {
   onUnsaved: (unsaved: boolean) => void
 }
 
-const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map'] as const
+const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'check', 'files'] as const
 
 function startView(project: Project): string {
   if (project.draft) return 'chat'
@@ -44,11 +47,27 @@ function startView(project: Project): string {
 export function Workspace({ pid, view, itemKey }: { pid: string; view: string | null; itemKey: string | null }) {
   const [project, setProject] = useState<Project | null>(null)
   const [error, setError] = useState('')
-  const [reviewer, setReviewer] = useState('')
+  const [reviewer, choose] = useState(() => sessionStorage.getItem(`reviewer-${pid}`) ?? '')
+  const setReviewer = (id: string) => { sessionStorage.setItem(`reviewer-${pid}`, id); choose(id) }
   const [turns, setTurns] = useState<Turn[]>([])
+  const [chat, setChat] = useState('')
   const [revision, setRevision] = useState(0)
   const [unsaved, setUnsaved] = useState(false)
   const [tab, setTab] = useState<'overview' | 'ask'>('overview')
+  // The conversation goes on where it stopped, or the one chosen in Conversations opens
+  useEffect(() => {
+    let current = true
+    const wanted = sessionStorage.getItem(OPEN_CHAT)
+    sessionStorage.removeItem(OPEN_CHAT)
+    if (wanted) setTab('ask')
+    void (async () => {
+      const id = wanted ?? (await api.conversations(pid)).find((c) => c.kind === 'assistant')?.id
+      if (!id) return
+      const saved = await api.conversation(pid, id)
+      if (current) { setTurns((now) => (now.length ? now : saved.turns)); setChat((now) => now || saved.id) }
+    })().catch(() => {}) // the page works without its history
+    return () => { current = false }
+  }, [pid])
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const call = ++latest.current
@@ -63,7 +82,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   }, [pid])
   useEffect(() => void reload(), [reload])
   useEffect(() => {
-    if (project) document.title = `${project.title} · DALIL`
+    if (!project) return
+    document.title = `${project.title} · DALIL`
+    dispatchEvent(new CustomEvent('project-shown', { detail: project })) // the sidebar shows its stages
   }, [project])
 
   const known = VIEWS.find((v) => v === view)
@@ -82,9 +103,11 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   if (error && !project) return <main className="page"><p className="error" role="alert">{error}</p></main>
   if (!project || !known) return <main className="page"><p className="muted">Loading…</p></main>
   if (known === 'chat') return <Chat project={project} reload={reload} />
-  const reviewerId = reviewer || project.reviewers[0]?.id || ''
+  // With two reviewers nobody is chosen for them, or one would decide under the name of the other
+  const listed = project.reviewers.some((r) => r.id === reviewer) ? reviewer : ''
+  const reviewerId = project.double ? (project.double.includes(listed) ? listed : '') : listed || project.reviewers[0]?.id || ''
   const Current = {
-    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap,
+    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, check: FinalCheck, files: Files,
   }[known]
   const stage = stageOf(project, known, itemKey)
   // DALIL sends a paper it could not read to its own page, and adding PDFs early does no harm
@@ -97,7 +120,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
       </div>
       <Assistant
-        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} unsaved={unsaved}
+        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved}
         onChanged={() => { setRevision((r) => r + 1); void reload() }}
       />
       <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />

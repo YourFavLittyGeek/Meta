@@ -1,0 +1,34 @@
+{
+ "assistant": {
+  "version": 6,
+  "sha256": "200cdaa8c2a38d78ddcebf431f1938a83412ea2a6d86ce8f4a6bb48635bb08a0"
+ },
+ "extraction": {
+  "version": 1,
+  "sha256": "96bad5824b6c57f09ffa7d8ffaaf657e6b8df04fc7ad46110743ae7112e1cb2b"
+ },
+ "plan_change": {
+  "version": 1,
+  "sha256": "14cecfef414e4309c9a90e53d9535b1befb10335fe8fce08147228ec69b06006"
+ },
+ "plan_results": {
+  "version": 1,
+  "sha256": "717451422ffa6cb78f5b6bc08c0166a275bd032510d66d384f5085c8c837ae7f"
+ },
+ "plan_talk": {
+  "version": 1,
+  "sha256": "522f34a3561c200cf227c21d01bcd7e7c6143b34f2fc6dfd10411b803d62e620"
+ },
+ "plan_write": {
+  "version": 1,
+  "sha256": "fd7dc0ffcce2e1a349b1bc949129c588f8497f8db847f863aec5c2789f25f4bf"
+ },
+ "screening": {
+  "version": 1,
+  "sha256": "67c9ac6b858e61938b2d00b4396aadbdcbd53b9eabbf2c9258a2d324e07c19a8"
+ },
+ "subgroups": {
+  "version": 1,
+  "sha256": "61d8badc128d5c54be71ced1174a9b67dc73296d4da4b692d6fae1a30db3cb8a"
+ }
+}

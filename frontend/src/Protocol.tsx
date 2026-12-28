@@ -28,13 +28,13 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
         {draft && (
           <form className="setup" onSubmit={(e) => { e.preventDefault(); api.saveProtocol(project.id, { ...draft, note }).then((p) => { show(p); void reload() }, (x) => setError(message(x))) }}>
             <h2>Protocol</h2>
-            <label>Research question<textarea rows={2} value={draft.question} onChange={(e) => setDraft({ ...draft, question: e.target.value })} /></label>
-            <SetupForm value={draft} onChange={(next) => setDraft({ ...draft, ...next })} />
+            <SetupForm value={draft} onChange={(next) => setDraft({ ...draft, ...next })}>
+              <label>Research question<textarea rows={2} value={draft.question} onChange={(e) => setDraft({ ...draft, question: e.target.value })} /></label>
+            </SetupForm>
             {changed && (
-              <div className="ask">
-                {project.has_records && <p>Your searches and screening decisions stay as they are. If this change affects them, run the search again and recheck the records.</p>}
-                <label>Why does it change?<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
-                <div className="row"><button className="primary">Save as a new version</button><button type="button" onClick={() => saved && show(saved)}>Discard</button></div>
+              <div className="save-bar">
+                {project.has_records && <p className="muted">Your searches and screening decisions stay as they are. If this change affects them, run the search again and recheck the records.</p>}
+                <div className="row"><input className="grow" aria-label="Why does it change?" placeholder="Why does it change?" value={note} onChange={(e) => setNote(e.target.value)} /><button className="primary">Save as a new version</button><button type="button" onClick={() => saved && show(saved)}>Discard</button></div>
               </div>
             )}
           </form>
@@ -44,6 +44,8 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
       <aside aria-label="Project status">
         {saved && (
           <section>
+            <p><a className="button" href={`/api/projects/${project.id}/protocol.docx`} download>Save the protocol as Word</a></p>
+            <p className="muted">In the order of PRISMA-P, with a plan for the analysis and texts for PROSPERO. What only you know is marked.</p>
             <h2>Versions</h2>
             <ul className="criteria">{saved.versions.map((v) => <li key={v.number}><b>{v.number}</b> {v.note} <span className="muted">{new Date(v.date).toLocaleDateString()}</span></li>)}</ul>
           </section>

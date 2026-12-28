@@ -1,0 +1,10 @@
+{
+ "model": "no AI",
+ "scores": {
+  "class": "80/80",
+  "conflict": "22/22",
+  "no conflict": "9/9",
+  "given": "29/29"
+ },
+ "failed": {}
+}

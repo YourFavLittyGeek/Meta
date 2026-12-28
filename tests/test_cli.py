@@ -44,7 +44,7 @@ def test_cli_status_project_queries_import_dedup_export(tmp_path: Path, capsys) 
     # queries
     assert main(["--db", str(db_path), "queries", "--project-id", pid]) == 0
     queries = json.loads(capsys.readouterr().out)
-    assert set(queries.keys()) == {"pubmed", "openalex", "scopus", "wos", "embase"}
+    assert set(queries.keys()) == {"pubmed", "openalex", "europepmc", "scopus", "wos", "embase"}
     assert "TITLE-ABS-KEY" in queries["scopus"]
 
     # import

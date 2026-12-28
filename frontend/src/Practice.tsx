@@ -19,9 +19,11 @@ export function AbstractPractice({ project, state, act, busy, agreed, consent, r
     return (
       <>
         <h2>Practise first</h2>
+        <section className="sheet">
         <p>You and DALIL each judge the same 20 abstracts, without seeing the other's answers. Then you compare, and correct your rules before DALIL reads all {state.records.length.toLocaleString()}. Your decisions count, so this is no extra work.</p>
         {consent}
         <div className="row"><button className="primary" disabled={busy || !agreed || !project.ai.ready} onClick={() => void start()}>Start the practice round</button><button disabled={busy || !agreed || !project.ai.ready} onClick={() => void readAll(() => api.practice(pid, { action: 'skip' }))}>Skip it and let DALIL read them all</button></div>
+        </section>
       </>
     )
   }
@@ -33,9 +35,9 @@ export function AbstractPractice({ project, state, act, busy, agreed, consent, r
         <h2>Practice round: {practice.items.length - open.length + 1} of {practice.items.length}</h2>
         <progress value={practice.items.length - open.length} max={practice.items.length} aria-label="Abstracts decided" />
         <p className="muted">Decide as your rules say. DALIL's answers stay hidden until you are done.</p>
-        {current && <article className="practice"><h3><Marked text={current.title} words={project.keywords} /></h3><p className="muted">{[current.authors[0], current.journal, current.year].filter(Boolean).join(', ')}</p><p><Marked text={current.abstract ?? 'No abstract'} words={project.keywords} /></p></article>}
-        <Verdicts label="Your decision" value={null} onChoose={(v) => void act(() => api.practice(pid, { action: 'answer', id: open[0].id, decision: v }))} />
+        {current && <article className="sheet practice"><h3><Marked text={current.title} words={project.keywords} /></h3><p className="muted">{[current.authors[0], current.journal, current.year].filter(Boolean).join(', ')}</p><p><Marked text={current.abstract ?? 'No abstract'} words={project.keywords} /></p></article>}
         <Rules project={project} />
+        <div className="decide"><Verdicts label="Your decision" value={null} onChoose={(v) => void act(() => api.practice(pid, { action: 'answer', id: open[0].id, decision: v }))} /></div>
       </>
     )
   }
@@ -64,7 +66,7 @@ export function AbstractPractice({ project, state, act, busy, agreed, consent, r
             const rule = project.criteria.exclusion.find((c) => c.code === r?.ai?.reason)?.text
             return (
               <li key={i.id}>
-                <div><strong>{r?.title}</strong><p>You: {WORDS[i.mine!]}. DALIL: {WORDS[i.ai!]}</p><p className="reason muted">{[i.ai === 'exclude' && rule, reasons(r?.ai?.why ?? null).conclusion].filter(Boolean).join('. ')}</p><details><summary>Abstract</summary><p>{r?.abstract}</p></details></div>
+                <div><strong>{r?.title}</strong><p className="tally"><span><i className="bead" data-verdict={i.mine!} />You: {WORDS[i.mine!]}</span><span><i className="bead" data-verdict={i.ai!} />DALIL: {WORDS[i.ai!]}</span></p><p className="reason muted">{[i.ai === 'exclude' && rule, reasons(r?.ai?.why ?? null).conclusion].filter(Boolean).join('. ')}</p><details><summary>Abstract</summary><p>{r?.abstract}</p></details></div>
                 <div className="row"><span className="muted">Final decision</span><Verdicts label={`Final decision for ${r?.title}`} value={choice(i)} onChoose={(v) => setFinal({ ...final, [i.id]: v })} /></div>
               </li>
             )
@@ -100,7 +102,7 @@ export function PaperPractice({ project, state, act, busy, agreed, consent }: St
   const read = (label: string, primary = true) => <button className={primary ? 'primary' : ''} disabled={busy || !agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(pid, 'practice_read', { consent: agreed }))}>{label}</button>
   if (practice.status === 'offer') {
     return (
-      <section>
+      <section className="sheet">
         <h3>Practise on 3 papers first</h3>
         <p>You fill in 3 papers yourself. Then DALIL reads the same 3, and you see where it differs before it reads the rest. The values you fill in count.</p>
         <div className="row"><button className="primary" disabled={busy} onClick={() => void send({ action: 'start' })}>Start with 3 papers</button><button disabled={busy} onClick={() => void send({ action: 'skip' })}>Skip</button></div>
@@ -109,7 +111,7 @@ export function PaperPractice({ project, state, act, busy, agreed, consent }: St
   }
   if (practice.status !== 'compare') {
     return (
-      <section>
+      <section className="sheet">
         <h3>Practice: fill in these papers yourself</h3>
         <ul className="options">{practice.papers.map((p) => <li key={p.key}><div><strong>{p.title}</strong><p className="row"><a href={`#/p/${pid}/extract/${p.key}`}>{p.verified === field_count ? 'Look at the values' : 'Fill in the values'}</a><span className="muted">{p.verified} of {field_count} done</span></p></div></li>)}</ul>
         {practice.status === 'ready' ? <>{!busy && consent}<div>{read('Let DALIL read them, then compare')}</div></> : <p className="muted">Do not ask DALIL about these papers yet, or the comparison means little.</p>}
@@ -120,7 +122,7 @@ export function PaperPractice({ project, state, act, busy, agreed, consent }: St
   const exact = practice.rows.filter((r) => !r.text)
   const differ = practice.rows.filter((r) => !r.same)
   return (
-    <section>
+    <section className="sheet">
       <h3>{exact.length ? `DALIL gives your answer for ${exact.filter((r) => r.same).length} of ${exact.length} numbers and choices` : 'Compare your answers'}</h3>
       {differ.length ? <p className="muted">Where it is wrong, say more exactly what to look for. Every later paper is read with the new wording. Text often differs only in its words.</p> : <p>There are no differences. DALIL can read the rest.</p>}
       {differ.length > 0 && <ul className="options">{differ.map((r) => <Difference key={r.key + r.field_id} pid={pid} row={r} busy={busy} onSave={(description) => send({ action: 'describe', field_id: r.field_id, description })} />)}</ul>}

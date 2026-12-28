@@ -1,71 +1,242 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { message } from './api'
-import { Finder, type Hit } from './pdfFind'
-import { PdfPage } from './PdfPage'
-import { type Box, selectByMouse, textBoxes } from './pdfSelect'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
-/** Space between two pages */
-const GAP = 12
-const NO_HITS: Hit[] = []
+interface Size { width: number; height: number }
 
-interface Props {
-  url: string
-  page: number
-  /** Also called when another page is scrolled into view */
-  onPage: (page: number) => void
-  quote: string | null
-  quotePage: number | null
-  scanned: boolean
-  target: string | null
-  onUseQuote: (text: string, page: number) => void
-}
+const MOST_PIXELS = 24_000_000 // larger pictures stay empty in some browsers
 
-interface Size {
+/** In parts of the page, so it fits at every zoom */
+interface Box {
+  left: number
+  top: number
   width: number
   height: number
 }
 
-/** The page that is being read: the last one that begins above the upper third of the window. */
-function pageAt(places: { top: number; height: number }[], top: number, view: number): number {
-  let page = 1
-  places.forEach((p, i) => { if (p.top <= top + Math.min(view * 0.35, p.height / 2)) page = i + 1 })
-  return page
+const compact = (text: string) => text.normalize('NFKC').replace(/[\s\u00ad\u200b|]/g, '')
+
+/** Rectangles covering `quote` in the text layer. Spacing is ignored, as in the server's quote check. */
+function findQuote(layer: HTMLElement, quote: string): Box[] {
+  const needle = compact(quote).toLowerCase()
+  if (!needle) return []
+  let text = ''
+  const at: { node: Text; offset: number }[] = []
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    for (let offset = 0; offset < node.data.length; offset++) {
+      for (const ch of compact(node.data[offset])) {
+        text += ch.toLowerCase()[0]
+        at.push({ node, offset })
+      }
+    }
+  }
+  const start = text.indexOf(needle)
+  if (start < 0) return []
+  const base = layer.getBoundingClientRect()
+  const boxes: Box[] = []
+  // One range per text node: a range across nodes would also cover the gaps between columns
+  for (let i = start; i < start + needle.length; ) {
+    let end = i
+    while (end + 1 < start + needle.length && at[end + 1].node === at[i].node) end++
+    const range = document.createRange()
+    range.setStart(at[i].node, at[i].offset)
+    range.setEnd(at[end].node, at[end].offset + 1)
+    for (const r of range.getClientRects()) {
+      boxes.push({ left: (r.left - base.left) / base.width, top: (r.top - base.top) / base.height, width: r.width / base.width, height: r.height / base.height })
+    }
+    i = end + 1
+  }
+  return boxes
 }
 
-export function PdfPane({ url, page, onPage, quote, quotePage, scanned, target, onUseQuote }: Props) {
+interface Props {
+  url: string
+  page: number
+  onPage: (page: number) => void
+  quote: string | null
+  scanned: boolean
+  target: string | null
+  onUseQuote: (text: string, page: number) => void
+  /** More buttons for the bar */
+  children?: React.ReactNode
+}
+
+const GAP = 8 // between two pages
+const layerOf = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('.textLayer') ?? null
+
+/**
+ * Between the words of a PDF there is nothing, and a selection that crosses nothing jumps to the start or end of the page.
+ * An empty block that follows the last selected word catches it, as in the viewer that comes with pdf.js.
+ */
+function steadySelection(root: HTMLElement) {
+  let down = false
+  let before: Range | null = null
+  const rest = () => {
+    for (const layer of root.querySelectorAll<HTMLElement>('.textLayer.selecting')) {
+      layer.classList.remove('selecting')
+      const end = layer.querySelector<HTMLElement>('.endOfContent')
+      if (end) { end.removeAttribute('style'); layer.append(end) }
+    }
+    before = null
+  }
+  const press = (e: PointerEvent) => { down = true; layerOf(e.target as Node)?.classList.add('selecting') }
+  const release = () => { down = false; rest() }
+  const change = () => {
+    const selection = getSelection()
+    if (!down || !selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    for (const layer of root.querySelectorAll<HTMLElement>('.textLayer')) if (range.intersectsNode(layer)) layer.classList.add('selecting')
+    const atStart = !!before && (range.compareBoundaryPoints(Range.END_TO_END, before) === 0 || range.compareBoundaryPoints(Range.START_TO_END, before) === 0)
+    let word: Node | null = atStart ? range.startContainer : range.endContainer
+    if (word.nodeType === Node.TEXT_NODE) word = word.parentNode
+    if (!atStart && range.endOffset === 0) {
+      do {
+        while (word && !word.previousSibling && word !== root) word = word.parentNode
+        word = word === root ? null : (word?.previousSibling ?? null)
+      } while (word && !word.childNodes.length)
+    }
+    const layer = layerOf(word)
+    const end = layer?.querySelector<HTMLElement>('.endOfContent')
+    if (word && layer && end && word !== layer && word !== end && root.contains(layer)) {
+      end.style.cssText = `width:${layer.clientWidth}px;height:${layer.clientHeight}px;user-select:text;-webkit-user-select:text`
+      word.parentNode!.insertBefore(end, atStart ? word : word.nextSibling)
+    }
+    before = range.cloneRange()
+  }
+  root.addEventListener('pointerdown', press)
+  addEventListener('pointerup', release)
+  addEventListener('pointercancel', release)
+  addEventListener('blur', release)
+  document.addEventListener('selectionchange', change)
+  return () => {
+    root.removeEventListener('pointerdown', press)
+    removeEventListener('pointerup', release)
+    removeEventListener('pointercancel', release)
+    removeEventListener('blur', release)
+    document.removeEventListener('selectionchange', change)
+  }
+}
+
+interface PageProps {
+  doc: pdfjs.PDFDocumentProxy
+  number: number
+  size: Size
+  scale: number
+  near: boolean
+  quote: string | null
+  found: string
+  onSize: (number: number, size: Size) => void
+  onQuote: (top: number) => void
+  onFound: (number: number, top: number) => void
+  onError: (text: string) => void
+}
+
+/** One page: the picture while it is near, and its text to select, which stays once it is there. */
+function Page({ doc, number, size, scale, near, quote, found, onSize, onQuote, onFound, onError }: PageProps) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
+  const [boxes, setBoxes] = useState<{ quote: Box[]; found: Box[] }>({ quote: [], found: [] })
+  const seen = near || ready
+
+  useEffect(() => {
+    if (!near) {
+      if (canvas.current) canvas.current.width = canvas.current.height = 0 // gives the memory back
+      return
+    }
+    let live = true
+    let task: pdfjs.RenderTask | undefined
+    ;(async () => {
+      const p = await doc.getPage(number)
+      if (!live) return
+      const { width, height } = p.getViewport({ scale: 1 })
+      onSize(number, { width, height })
+      const viewport = p.getViewport({ scale })
+      const ratio = Math.min(devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / (viewport.width * viewport.height)))
+      // Drawn off screen first, so zooming does not flash white
+      const buffer = document.createElement('canvas')
+      buffer.width = Math.floor(viewport.width * ratio)
+      buffer.height = Math.floor(viewport.height * ratio)
+      task = p.render({ canvas: buffer, viewport, transform: [ratio, 0, 0, ratio, 0, 0] })
+      await task.promise
+      if (!live || !canvas.current) return
+      canvas.current.width = buffer.width
+      canvas.current.height = buffer.height
+      canvas.current.getContext('2d')!.drawImage(buffer, 0, 0)
+    })().catch((e) => { if (live && e?.name !== 'RenderingCancelledException') onError(message(e)) })
+    return () => { live = false; task?.cancel() }
+  }, [doc, number, scale, near, onSize, onError])
+
+  // Placed in parts of the page, so zooming only changes one number and a selection stays
+  useEffect(() => {
+    if (!seen || ready) return
+    let live = true
+    let text: pdfjs.TextLayer | undefined
+    ;(async () => {
+      const p = await doc.getPage(number)
+      const content = await p.getTextContent()
+      const box = layer.current
+      if (!live || !box) return
+      box.replaceChildren()
+      text = new pdfjs.TextLayer({ textContentSource: content, container: box, viewport: p.getViewport({ scale: 1 }) })
+      await text.render()
+      if (!live) return
+      const end = document.createElement('div')
+      end.className = 'endOfContent'
+      box.append(end)
+      setReady(true)
+    })().catch((e) => { if (live && e?.name !== 'AbortException') onError(message(e)) })
+    return () => { live = false; text?.cancel() }
+  }, [doc, number, seen, ready, onError])
+
+  useEffect(() => {
+    if (!ready || !layer.current) return
+    const next = { quote: quote ? findQuote(layer.current, quote) : [], found: found ? findQuote(layer.current, found) : [] }
+    setBoxes(next)
+    if (next.quote.length) onQuote(next.quote[0].top)
+    if (next.found.length) onFound(number, next.found[0].top)
+  }, [ready, quote, found, number, onQuote, onFound])
+
+  const share = (b: Box) => ({ left: `${b.left * 100}%`, top: `${b.top * 100}%`, width: `${b.width * 100}%`, height: `${b.height * 100}%` })
+  return (
+    <div className="pdf-page" data-page={number} style={{ width: size.width * scale, height: size.height * scale, '--total-scale-factor': scale } as React.CSSProperties}>
+      <canvas ref={canvas} />
+      {boxes.quote.map((b, i) => <div key={i} className="mark" style={share(b)} />)}
+      {boxes.found.map((b, i) => <div key={`f${i}`} className="mark" data-found style={share(b)} />)}
+      <div className="textLayer" ref={layer} />
+    </div>
+  )
+}
+
+export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote, children }: Props) {
   const [doc, setDoc] = useState<pdfjs.PDFDocumentProxy | null>(null)
-  const [sizes, setSizes] = useState<Size[]>([])
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(0)
   const [width, setWidth] = useState(0)
   const [zoom, setZoom] = useState(1)
-  const [view, setView] = useState({ top: 0, height: 0 })
-  const [selected, setSelected] = useState<{ text: string; boxes: Map<number, Box[]> } | null>(null)
+  const [sizes, setSizes] = useState<Size[]>([])
+  const [near, setNear] = useState<ReadonlySet<number>>(new Set())
+  const [selected, setSelected] = useState<{ text: string; page: number } | null>(null)
   const [finding, setFinding] = useState(false)
-  const [found, setFound] = useState<{ hits: Hit[]; at: number; readable: boolean } | null>(null)
+  const [found, setFound] = useState('')
+  const [hit, setHit] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
-  const sheets = useRef<HTMLDivElement>(null)
-  /** The page the parent knows from scrolling, so that hearing it back doesn't scroll again */
-  const told = useRef(0)
-  /** Where the pane itself scrolled to: at the end of a paper another page can be nearer to the top than the one asked for */
-  const sent = useRef(-1)
-  /** What still has to be scrolled to once its page is there */
-  const wanted = useRef<{ quote: boolean; hit: boolean; key: string; for: Hit | null }>({ quote: false, hit: false, key: '', for: null })
-  const tellPage = useRef(onPage)
-  tellPage.current = onPage
+  const here = useRef(0) // the page in view, to tell a jump from the person's own scrolling
+  const tell = useRef(onPage)
+  tell.current = onPage
 
   useEffect(() => {
     setDoc(null)
-    setSizes([])
     setError('')
     setLoaded(0)
+    setSizes([])
     setSelected(null)
-    setFound(null)
-    told.current = 0
+    setFound('')
+    here.current = 0
     const task = pdfjs.getDocument({
       url,
       wasmUrl: '/pdfjs/wasm/',
@@ -74,20 +245,12 @@ export function PdfPane({ url, page, onPage, quote, quotePage, scanned, target, 
     })
     let live = true
     task.onProgress = ({ loaded, total }: { loaded: number; total: number }) => { if (live && total) setLoaded(Math.min(1, loaded / total)) }
-    ;(async () => {
-      const d = await task.promise
-      const size = async (n: number) => {
-        const { width, height } = (await d.getPage(n)).getViewport({ scale: 1 })
-        return { width, height }
-      }
-      // Pages usually have one size, so the first page can be shown before the others are measured
-      const first = await size(1)
+    task.promise.then(async (d) => {
+      const { width, height } = (await d.getPage(1)).getViewport({ scale: 1 })
       if (!live) return
-      setSizes(Array.from({ length: d.numPages }, () => first))
+      setSizes(Array.from({ length: d.numPages }, () => ({ width, height }))) // corrected when a page comes near
       setDoc(d)
-      const all = await Promise.all(Array.from({ length: d.numPages }, (_, i) => size(i + 1)))
-      if (live && all.some((s) => s.width !== first.width || s.height !== first.height)) setSizes(all)
-    })().catch((e) => live && setError(message(e)))
+    }).catch((e) => live && setError(message(e)))
     return () => {
       live = false
       void task.destroy()
@@ -100,272 +263,190 @@ export function PdfPane({ url, page, onPage, quote, quotePage, scanned, target, 
     let timer = 0
     const observer = new ResizeObserver(() => {
       clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        setWidth(el.clientWidth)
-        setView({ top: el.scrollTop, height: el.clientHeight })
-      }, 80)
+      timer = window.setTimeout(() => setWidth(el.clientWidth), 80)
     })
     observer.observe(el)
+    const calm = steadySelection(el)
     return () => {
       clearTimeout(timer)
       observer.disconnect()
+      calm()
     }
   }, [])
 
-  const places = useMemo(() => {
-    let top = 0
-    return width ? sizes.map((s) => {
-      const scale = ((width - 2) / s.width) * zoom
-      const place = { top, scale, width: s.width * scale, height: s.height * scale }
-      top += place.height + GAP
-      return place
-    }) : []
-  }, [sizes, width, zoom])
-  const last = places.at(-1)
-  const tall = last ? last.top + last.height : 0
+  const fit = sizes.length && width ? Math.max(0.1, (width - 2) / sizes[0].width) : 0
+  const scale = fit * zoom
+  const total = doc?.numPages ?? 0
+  const sheet = (n: number) => scroller.current?.querySelector<HTMLElement>(`[data-page="${n}"]`) ?? null
 
-  const scrollTo = useCallback((top: number, left?: number) => {
+  // Only the pages in and beside the view are drawn
+  useEffect(() => {
+    const el = scroller.current
+    if (!doc || !scale || !el) return
+    const observer = new IntersectionObserver((entries) => setNear((now) => {
+      const next = new Set(now)
+      for (const e of entries) {
+        const n = Number((e.target as HTMLElement).dataset.page)
+        if (e.isIntersecting) next.add(n)
+        else next.delete(n)
+      }
+      return next
+    }), { root: el, rootMargin: '60% 0px' })
+    for (const p of el.querySelectorAll('[data-page]')) observer.observe(p)
+    return () => observer.disconnect()
+  }, [doc, !!scale]) // eslint-disable-line
+
+  // Zooming and resizing keep the same line in view
+  const was = useRef(0)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && was.current && scale && was.current !== scale) {
+      const by = scale / was.current
+      el.scrollTop = el.scrollTop * by
+      el.scrollLeft = (el.scrollLeft + el.clientWidth / 2) * by - el.clientWidth / 2
+    }
+    was.current = scale
+  }, [scale])
+
+  const jump = useCallback((n: number, top = 0) => {
+    const el = scroller.current
+    const p = sheet(n)
+    if (!el || !p) return
+    here.current = n
+    const at = p.offsetTop + top * p.offsetHeight
+    if (top && at > el.scrollTop + 20 && at < el.scrollTop + el.clientHeight - 60) return // already to be seen
+    el.scrollTop = Math.max(0, at - (top ? 90 : 0))
+  }, [])
+  useEffect(() => { if (doc && scale && page !== here.current && page >= 1 && page <= total) { shownQuote.current = ''; jump(page) } }, [doc, !!scale, page, total, jump]) // eslint-disable-line
+  const scrolled = () => {
+    const el = scroller.current
+    if (!el || !doc || !here.current) return
+    const line = el.scrollTop + el.clientHeight / 3
+    let now = 1
+    for (const p of el.querySelectorAll<HTMLElement>('[data-page]')) { if (p.offsetTop > line) break; now = Number(p.dataset.page) }
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2 && el.scrollTop > 0) now = Math.max(now, here.current)
+    if (now !== here.current) { here.current = now; tell.current(now) }
+  }
+
+  const learn = useCallback((n: number, size: Size) => setSizes((all) => (Math.abs(all[n - 1].width - size.width) + Math.abs(all[n - 1].height - size.height) < 0.5 ? all : all.map((s, i) => (i === n - 1 ? size : s)))), [])
+  const marked = useRef(page)
+  marked.current = page
+  const shownQuote = useRef('')
+  const wanted = useRef(quote)
+  wanted.current = quote
+  const toQuote = useCallback((top: number) => {
+    // Scrolling back to a page with a quote must not take over the person's own scrolling
+    if (marked.current === here.current && shownQuote.current === wanted.current) return
+    shownQuote.current = wanted.current ?? ''
+    jump(marked.current, top)
+  }, [jump])
+  const toFound = useCallback((n: number, top: number) => jump(n, top), [jump])
+
+  useEffect(() => {
+    let timer = 0
+    const update = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => { // not at every letter while the mouse moves
+        const s = getSelection()
+        const from = s && !s.isCollapsed ? layerOf(s.anchorNode) : null
+        const inside = from && scroller.current?.contains(from) && from === layerOf(s!.focusNode)
+        const text = inside ? s!.toString().normalize('NFKC').replace(/\s+/g, ' ').trim() : ''
+        setSelected((now) => (text ? (now?.text === text ? now : { text, page: Number((from!.parentElement as HTMLElement).dataset.page) }) : null))
+      }, 120)
+    }
+    document.addEventListener('selectionchange', update)
+    return () => { clearTimeout(timer); document.removeEventListener('selectionchange', update) }
+  }, [])
+
+  const size = (by: number) => setZoom((z) => Math.min(4, Math.max(0.5, Math.round((z + by) * 100) / 100)))
+  useEffect(() => { // a pinch on the trackpad arrives as a wheel with Ctrl
     const el = scroller.current
     if (!el) return
-    el.scrollTop = Math.max(0, top)
-    if (left !== undefined) el.scrollLeft = Math.max(0, left)
-    sent.current = el.scrollTop
-    setView({ top: el.scrollTop, height: el.clientHeight })
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      setZoom((z) => Math.min(4, Math.max(0.5, z * Math.exp(-e.deltaY / 200))))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
   }, [])
 
-  // Zooming, or a new width, keeps the same place of the paper at the top
-  const before = useRef(places)
-  useLayoutEffect(() => {
-    const was = before.current
-    before.current = places
-    const el = scroller.current
-    if (!el || !was.length || was.length !== places.length || was === places) return
-    const i = Math.max(0, was.filter((p) => p.top <= el.scrollTop).length - 1)
-    scrollTo(places[i].top + ((el.scrollTop - was[i].top) / was[i].height) * places[i].height)
-  }, [places, scrollTo])
-
-  // Another page was asked for
-  const ready = places.length > 0
-  useLayoutEffect(() => {
-    if (!ready || told.current === page) return
-    told.current = page
-    const place = before.current[page - 1]
-    if (place) scrollTo(place.top)
-  }, [page, ready, scrollTo])
-
-  const onScroll = () => {
-    const el = scroller.current!
-    setView({ top: el.scrollTop, height: el.clientHeight })
-    if (!ready || Math.abs(el.scrollTop - sent.current) < 2) return
-    sent.current = -1
-    const atEnd = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2
-    const now = atEnd ? places.length : pageAt(places, el.scrollTop, el.clientHeight)
-    if (now === told.current) return
-    told.current = now
-    tellPage.current(now)
-  }
-
-  const readSelection = useCallback(() => {
-    const s = document.getSelection()
-    const root = sheets.current
-    if (!s || s.isCollapsed || !s.rangeCount || !root?.contains(s.anchorNode)) return setSelected(null)
-    const range = s.getRangeAt(0)
-    const boxes = new Map<number, Box[]>()
-    for (const layer of root.querySelectorAll<HTMLElement>('.textLayer')) {
-      if (!range.intersectsNode(layer)) continue
-      const on = textBoxes(layer, range)
-      if (on.length) boxes.set(Number(layer.parentElement!.dataset.page), on)
-    }
-    const text = s.toString().trim()
-    setSelected(text && boxes.size ? { text, boxes } : null)
-  }, [])
-  useEffect(() => {
-    document.addEventListener('selectionchange', readSelection)
-    const stop = selectByMouse(scroller.current!, sheets.current!)
-    return () => {
-      stop()
-      document.removeEventListener('selectionchange', readSelection)
-    }
-  }, [readSelection])
-  useLayoutEffect(readSelection, [places, readSelection])
-
-  // The pages near the window are drawn. Those with selected text stay, or the browser would lose the selection.
-  const picked = selected ? [...selected.boxes.keys()] : []
-  const [firstPicked, lastPicked] = [Math.min(...picked), Math.max(...picked)]
-  const shown = places.flatMap((p, i) => {
-    const near = p.top < view.top + view.height * 1.75 && p.top + p.height > view.top - view.height * 0.75
-    return near || (i + 1 >= firstPicked && i + 1 <= lastPicked) ? [i + 1] : []
-  })
-
-  // Noted while rendering, because the pages report their places before the effects of the pane run
-  const hit = found?.hits[found.at] ?? null
-  const key = `${doc?.fingerprints[0]} ${quotePage} ${quote}`
-  if (wanted.current.key !== key) Object.assign(wanted.current, { key, quote: !!quote })
-  if (wanted.current.for !== hit) Object.assign(wanted.current, { for: hit, hit: !!hit })
-  useLayoutEffect(() => {
-    const place = hit && before.current[hit.page - 1]
-    if (!place || !scroller.current) return
-    const { scrollTop, clientHeight } = scroller.current
-    // Bring the page near, so that it is drawn. The exact place comes from the page.
-    if (place.top > scrollTop + clientHeight || place.top + place.height < scrollTop) scrollTo(place.top)
-    if (told.current !== hit.page) {
-      told.current = hit.page
-      tellPage.current(hit.page)
-    }
-  }, [hit, scrollTo])
-
-  const onPlace = (kind: 'quote' | 'hit', on: number, box: Box) => {
-    const el = scroller.current
-    const place = places[on - 1]
-    if (!el || !place || !wanted.current[kind]) return
-    wanted.current[kind] = false
-    if (on === page) told.current = on // the page itself needs no scrolling any more
-    const top = place.top + box.top
-    const across = box.left < el.scrollLeft || box.left + box.width > el.scrollLeft + el.clientWidth
-    if (top < el.scrollTop || top > el.scrollTop + el.clientHeight - 60 || across) scrollTo(top - 120, across ? box.left - 60 : undefined)
-  }
-
-  const total = places.length ? doc?.numPages ?? 0 : 0
-  const byPage = useMemo(() => {
-    const pages = new Map<number, Hit[]>()
-    for (const h of found?.hits ?? NO_HITS) pages.set(h.page, [...(pages.get(h.page) ?? []), h])
-    return pages
-  }, [found?.hits])
-  const onePage = selected?.boxes.size === 1
-
-  // Beside the end of the selected text, or above its beginning when there is no room below
-  const [dragging, setDragging] = useState(false)
-  useEffect(() => {
-    const stop = () => setDragging(false)
-    addEventListener('pointerup', stop)
-    addEventListener('pointercancel', stop)
-    return () => {
-      removeEventListener('pointerup', stop)
-      removeEventListener('pointercancel', stop)
-    }
-  }, [])
-  const beside = () => {
-    const last = selected!.boxes.get(lastPicked)!
-    const first = selected!.boxes.get(firstPicked)!
-    const end = places[lastPicked - 1].top + Math.max(...last.map((b) => b.top + b.height)) + 8
-    const start = places[firstPicked - 1].top + Math.min(...first.map((b) => b.top)) - 52
-    const low = view.top + view.height - 56
-    const left = Math.min(...last.map((b) => b.left))
-    return { top: end <= low ? end : start >= view.top ? start : low, left: Math.max(8, Math.min(left, width - 330)) }
-  }
   return (
-    <section className="pdf" aria-label="PDF">
+    <section className="pdf" aria-label="PDF" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); setFinding(true) } }}>
       <div className="pdf-bar">
-        <div className="tools">
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹</button>
         <PageBox page={page} total={total} onPage={onPage} />
         <button aria-label="Next page" disabled={!total || page >= total} onClick={() => onPage(page + 1)}>›</button>
-        </div>
         <span className="grow" />
-        <button className="pdf-find" aria-expanded={finding} disabled={!doc} onClick={() => setFinding(!finding)}>Find</button>
-        <div className="tools" role="group" aria-label="Zoom">
-        <button aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => setZoom(zoom - 0.25)}>−</button>
-        <span className="zoom">{Math.round(zoom * 100)}%</span>
-        <button aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}>+</button>
-        </div>
+        <button className="word" aria-expanded={finding} disabled={!doc} onClick={() => { setFinding(!finding); setFound('') }}>Find</button>
+        <button aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => size(-0.15)}>−</button>
+        <button className="word" title="Fit the page to the width" aria-label={`Zoom ${Math.round(zoom * 100)}%. Fit to the width`} onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+        <button aria-label="Zoom in" disabled={zoom >= 4} onClick={() => size(0.15)}>+</button>
+        {children}
       </div>
-      <FindBar doc={doc} open={finding} onOpen={setFinding} page={page} found={found} onFound={setFound} />
+      {finding && doc && <Find doc={doc} from={page} onGo={(text, n) => { setFound(text); setHit(n); if (n) jump(n); if (n) tell.current(n) }} onClose={() => { setFinding(false); setFound('') }} />}
       {scanned && <p className="hint">This page has little or no readable text, so it is probably a scan. Type the quote yourself.</p>}
       {!doc && !error && <progress aria-label="Opening the PDF" max={1} value={loaded} />}
       {error && <p className="error" role="alert">The PDF could not be shown: {error}</p>}
       {/* Focusable so the pages can be scrolled from the keyboard */}
-      <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`} onScroll={onScroll} onPointerDown={(e) => setDragging(!(e.target as Element).closest('button'))}>
-        <div className="sheets" ref={sheets} style={{ height: tall, width: Math.max(0, ...places.map((p) => p.width)) }}>
-          {doc && shown.map((n) => (
-            <PdfPage
-              key={`${doc.fingerprints[0]}-${n}`} doc={doc} number={n} {...places[n - 1]}
-              quote={n === quotePage ? quote : null} hits={byPage.get(n) ?? NO_HITS} hit={hit?.page === n ? hit : null}
-              selected={selected?.boxes.get(n)} onPlace={onPlace} onError={setError}
-            />
-          ))}
-          {selected && target && !dragging && places[lastPicked - 1] && (
-            <button
-              className="primary use-quote"
-              style={beside()}
-              disabled={!onePage}
-              onPointerDown={(e) => e.preventDefault()} // keeps the selection
-              onClick={() => {
-                onUseQuote(selected.text, picked[0])
-                document.getSelection()?.removeAllRanges()
-              }}
-            >
-              {onePage ? `Use as the quote for ${target}` : 'A quote has to be on one page'}
-            </button>
-          )}
-        </div>
+      <div className="pdf-scroll" role="region" ref={scroller} tabIndex={0} aria-label={`Page ${page}`} onScroll={scrolled}>
+        {doc && scale > 0 && (
+          <div className="pdf-pages" style={{ gap: GAP }}>
+            {sizes.map((s, i) => (
+              <Page
+                key={i} doc={doc} number={i + 1} size={s} scale={scale} near={near.has(i + 1)} quote={i + 1 === page ? quote : null} found={i + 1 === hit ? found : ''}
+                onSize={learn} onQuote={toQuote} onFound={toFound} onError={setError}
+              />
+            ))}
+          </div>
+        )}
       </div>
+      {selected && target && (
+        <button
+          className="primary use-quote"
+          onPointerDown={(e) => e.preventDefault()} // keeps the selection
+          onClick={() => {
+            onUseQuote(selected.text, selected.page)
+            getSelection()?.removeAllRanges()
+          }}
+        >
+          Use as the quote for {target}
+        </button>
+      )}
     </section>
   )
 }
 
-interface FindProps {
-  doc: pdfjs.PDFDocumentProxy | null
-  open: boolean
-  onOpen: (open: boolean) => void
-  page: number
-  found: { hits: Hit[]; at: number; readable: boolean } | null
-  onFound: (found: FindProps['found']) => void
-}
-
-function FindBar({ doc, open, onOpen, page, found, onFound }: FindProps) {
-  const [query, setQuery] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  const finder = useMemo(() => doc && new Finder(doc), [doc])
-  const now = useRef(page)
-  now.current = page
-
-  // The browser's own search would only see the pages that are drawn
-  useEffect(() => {
-    const listen = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return
-      e.preventDefault()
-      onOpen(true)
-      input.current?.select()
+/** Looks through the words of every page, one page after another. */
+function Find({ doc, from, onGo, onClose }: { doc: pdfjs.PDFDocumentProxy; from: number; onGo: (text: string, page: number) => void; onClose: () => void }) {
+  const [text, setText] = useState('')
+  const [said, setSaid] = useState('')
+  const pages = useRef<Promise<string>[]>([])
+  const last = useRef({ text: '', page: 0 })
+  const look = async (back: boolean) => {
+    const needle = compact(text).toLowerCase()
+    if (!needle) return
+    const total = doc.numPages
+    const again = last.current.text === needle
+    const start = again ? last.current.page + (back ? -1 : 1) : from
+    for (let i = 0; i < total; i++) {
+      const n = ((start - 1 + (back ? -i : i)) % total + total) % total + 1
+      pages.current[n] ??= doc.getPage(n).then((p) => p.getTextContent()).then((c) => compact(c.items.map((t) => ('str' in t ? t.str : '')).join('')).toLowerCase())
+      if ((await pages.current[n]).includes(needle)) {
+        last.current = { text: needle, page: n }
+        setSaid(`Page ${n}`)
+        return onGo(text, n)
+      }
     }
-    addEventListener('keydown', listen)
-    return () => removeEventListener('keydown', listen)
-  }, [onOpen])
-  useEffect(() => { if (open) input.current?.select() }, [open])
-
-  useEffect(() => {
-    if (!open || !finder || !query.trim()) return onFound(null)
-    let live = true
-    const timer = setTimeout(() => {
-      finder.find(query, () => live).then((r) => {
-        if (!live || !r) return
-        // Begin with the page that is open
-        onFound({ ...r, at: Math.max(0, r.hits.findIndex((h) => h.page >= now.current)) })
-      }, () => live && onFound({ hits: [], at: 0, readable: true }))
-    }, 200)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [finder, query, open, onFound])
-
-  if (!open) return null
-  const count = found?.hits.length ?? 0
-  const go = (by: number) => { if (found && count) onFound({ ...found, at: (found.at + by + count) % count }) }
+    setSaid('Not found')
+    onGo('', 0)
+  }
   return (
-    <div className="pdf-bar" role="search">
-      <input
-        ref={input} className="grow" aria-label="Find in this paper" placeholder="Find in this paper" value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1) }
-          if (e.key === 'Escape') { e.stopPropagation(); onOpen(false) }
-        }}
-      />
-      <span className="pdf-count" role="status">{!query.trim() || !found ? '' : count ? `${found.at + 1} of ${count}` : found.readable ? 'Not found' : 'No text: this is a scan'}</span>
-      <button aria-label="Previous result" disabled={!count} onClick={() => go(-1)}>‹</button>
-      <button aria-label="Next result" disabled={!count} onClick={() => go(1)}>›</button>
-      <button aria-label="Close search" onClick={() => onOpen(false)}>×</button>
-    </div>
+    <form className="pdf-find" onSubmit={(e) => { e.preventDefault(); void look(false) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      <input autoFocus type="search" aria-label="Find in this PDF" placeholder="Find in this PDF" value={text} onChange={(e) => { setText(e.target.value); setSaid('') }} />
+      <span className="muted" role="status">{said}</span>
+      <button type="button" disabled={!text.trim()} onClick={() => void look(true)}>Previous</button><button disabled={!text.trim()}>Next</button><button type="button" className="link" onClick={onClose}>Close</button>
+    </form>
   )
 }
 

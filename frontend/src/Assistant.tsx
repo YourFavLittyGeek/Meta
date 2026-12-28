@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, message, type AssistantAction, type Project } from './api'
+import { api, message, type AssistantAction, type Conversation, type Project } from './api'
 import { Composer } from './Composer'
+import { when } from './History'
 import { Thinking } from './Thinking'
 
 export interface Turn {
@@ -15,6 +16,9 @@ interface Props {
   item: string | null
   turns: Turn[]
   setTurns: React.Dispatch<React.SetStateAction<Turn[]>>
+  /** The saved conversation these turns belong to. Empty for a new one */
+  chat: string
+  setChat: (id: string) => void
   /** Set while the page has edits that an approved change would overwrite */
   unsaved: boolean
   onChanged: () => void
@@ -23,7 +27,7 @@ interface Props {
 const CONSENT = 'assistant-consent'
 
 /** Answers and suggests. Every change waits for a click on its card. */
-export function Assistant({ project, view, item, turns, setTurns, unsaved, onChanged }: Props) {
+export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, onChanged }: Props) {
   const { ai, id: pid } = project
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState('') // a question held back until the person agrees to send it
@@ -48,7 +52,8 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
     setBusy(true)
     setTurns(next)
     try {
-      const answer = await api.ask(pid, { messages: next.map(({ role, text: t }) => ({ role, text: t })), consent, view, item: view === 'extract' ? item : null })
+      const answer = await api.ask(pid, { messages: next.map(({ role, text: t }) => ({ role, text: t })), consent, chat, view, item: view === 'extract' ? item : null })
+      setChat(answer.chat)
       setTurns((all) => [...all, { role: 'assistant', text: answer.reply, actions: answer.actions }])
     } catch (e) {
       setTurns(turns)
@@ -65,6 +70,19 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
 
   const mark = (turn: number, index: number, change: object) =>
     setTurns((all) => all.map((t, n) => (n === turn ? { ...t, actions: t.actions?.map((a, i) => (i === index ? { ...a, ...change } : a)) } : t)))
+  /** What became of a suggestion is kept with the conversation */
+  const settle = (turn: number, index: number, state: 'done' | 'dismissed', said: string) => {
+    mark(turn, index, { state, error: '' })
+    setTurns((all) => [...all, { role: 'event', text: said }])
+    if (chat) void api.noteConversation(pid, chat, { turn, index, state, text: said }).catch(() => {}) // the change itself is saved
+  }
+  const [earlier, setEarlier] = useState<Conversation[] | null>(null)
+  const showEarlier = () => (earlier ? setEarlier(null) : void api.conversations(pid).then(setEarlier, (e) => setError(message(e))))
+  const reopen = (c: Conversation) => {
+    if (c.kind === 'planning') { location.hash = `#/p/${pid}/chat`; return }
+    void api.conversation(pid, c.id).then((r) => { setTurns(r.turns); setChat(r.id); setEarlier(null); setError('') }, (e) => setError(message(e)))
+  }
+  const fresh = () => { setTurns([]); setChat(''); setEarlier(null); setError('') }
   const approve = async (turn: number, index: number, action: AssistantAction) => {
     if (action.type === 'open') {
       location.hash = `#/p/${pid}/${action.view}`
@@ -92,8 +110,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
           }) })))
         }
       }
-      mark(turn, index, { state: 'done' })
-      setTurns((all) => [...all, { role: 'event', text: result }])
+      settle(turn, index, 'done', result)
       onChanged()
     } catch (e) {
       mark(turn, index, { state: undefined, error: message(e) })
@@ -115,9 +132,13 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
     <section className="assistant" aria-label="Assistant">
       <div className="assistant-head">
         <h2 className="grow">Ask about this project</h2>
-        {turns.length > 0 && !busy && <button className="link" onClick={() => { setTurns([]); setError('') }}>Clear</button>}
+        {!busy && <button className="link" aria-expanded={!!earlier} onClick={showEarlier}>History</button>}
+        {turns.length > 0 && !busy && <button className="link" onClick={fresh}>New</button>}
       </div>
-      {turns.length > 0 && (
+      {earlier && (earlier.length ? <ul className="earlier">{earlier.map((c) => (
+        <li key={c.kind + c.id}><button aria-current={c.id === chat && !!chat ? 'true' : undefined} onClick={() => reopen(c)}><span>{c.title}</span><small>{c.kind === 'planning' ? 'Planning' : when(c.last)}</small></button></li>
+      ))}</ul> : <p className="muted">There are no earlier conversations in this project.</p>)}
+      {!earlier && turns.length > 0 && (
         <ul className="talk" ref={list} aria-live="polite">
           {turns.map((t, n) => (
             <li key={n} className={t.role === 'user' ? 'user' : t.role === 'assistant' ? 'assistant-reply' : 'muted'}>
@@ -130,7 +151,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
                     <div className="row">
                       <button className="primary" disabled={a.state === 'busy'} onClick={() => void approve(n, i, a)}>{a.state === 'busy' ? 'Working…' : a.button}</button>
                       {a.type !== 'open' && a.state !== 'busy' && (
-                        <button onClick={() => { mark(n, i, { state: 'dismissed', error: '' }); setTurns((all) => [...all, { role: 'event', text: `Not used: ${a.title}` }]) }}>No</button>
+                        <button onClick={() => settle(n, i, 'dismissed', `Not used: ${a.title}`)}>No</button>
                       )}
                     </div>
                   )}
@@ -139,7 +160,7 @@ export function Assistant({ project, view, item, turns, setTurns, unsaved, onCha
               ))}
             </li>
           ))}
-          {busy && <li><Thinking local={ai.local} /></li>}
+          {busy && <li><Thinking /></li>}
         </ul>
       )}
       {waiting ? (

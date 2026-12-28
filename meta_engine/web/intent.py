@@ -9,15 +9,69 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from rapidfuzz import fuzz
+
+from meta_engine.ai import statements
+
+_WORK = r"(?:(?:systematic|scoping|literature|umbrella|rapid)\s+)?(?:reviews?(?:\s+(?:and|with|&)\s+(?:a\s+)?meta-?\s?a?nalys[ei]s)?|meta-?\s?a?nalys[ei]s|studies|study|thesis|paper|research)"
+_KIND_OF_PLAN = r"(?:(?:full|complete|detailed|short|good|pico[ts]?|peco|cocopop|prospero|prisma|research|study|review|search)\s+)*(?:protocol|plan|pico[ts]?|peco|cocopop|question|outline|proposal|search strategy|strategy)"
+_MAKE = r"do|make|run|start|write|conduct|perform|build|create|work on|begin|formulate|develop|design|draft|prepare|generate|give me|show me|plan|set up|suggest|propose|construct|find|define"
 _LEAD_IN = re.compile(
-    r"^\s*(?:(?:please|hi|hello)[\s,]+)*"
-    r"(?:(?:i|we)(?:'d| would)? (?:want|like|need|plan|am going|are going) to |(?:can|could) you |help me (?:to )?|let'?s )?"
-    r"(?:(?:do|make|run|start|write|conduct|perform|build|create|work on|begin)\s+)?"
+    r"^\s*(?:(?:please|hi|hello|hey|pls|plz)[\s,]+)*"
+    r"(?:(?:i|we)(?:'d| would)? (?:want|like|need|plan|am going|are going) (?:you )?(?:to )?|(?:can|could|would|will) you (?:please )?|help me (?:to )?|let'?s )?"
+    rf"(?:(?:{_MAKE})\s+)?(?:me\s+)?"
     r"(?:(?:a|an|the|my|new)\s+)*"
-    r"(?:(?:systematic|scoping|literature)\s+)?(?:review(?:\s+and\s+meta-?\s?analysis)?|meta-?\s?analysis)?"
-    r"(?:\s+from scratch)?(?:\s+(?:of|on|about|for|into|to (?:find|see|assess|estimate)))?\s*",
+    rf"(?:{_KIND_OF_PLAN}(?:\s+(?:for|of|about|on|regarding))?\s+)?(?:(?:a|an|the|my|new)\s+)*"
+    rf"(?:{_WORK}(?=\s|$))?"
+    r"(?:\s+from scratch)?(?:\s*(?:\b(?:of|on|about|for|into|regarding|to (?:find|see|assess|estimate))\b))?\s*",
     re.I,
 )
+_WANTS_PLAN = re.compile(rf"\b(?:{_MAKE}|need|want|like)\b[^.?!\n]{{0,40}}\b(?:protocol|plan|pico[ts]?|peco|cocopop|proposal|outline|search strategy)\b", re.I)
+# Words that decide what is asked, so a slip of the finger in them may not change the answer
+_KNOWN_WORDS = (
+    "prevalence", "incidence", "proportion", "frequency", "metaanalysis", "meta-analysis", "systematic", "protocol", "formulate", "sensitivity", "specificity", "accuracy", "diagnostic",
+    "randomised", "randomized", "effectiveness", "efficacy", "treatment", "compared", "patients", "association", "mortality", "children", "adults",
+)
+# Right as they are, and close to a word above
+_NEIGHBOURS = (
+    "diagnosis", "diagnosed", "sensitive", "associated", "associate", "compare", "comparing", "comparison", "randomly", "treating", "treated", "accurate", "frequent", "frequently", "incident",
+    "incidental", "effective", "efficient", "efficiency", "prevalent", "prevention", "preventive", "preventing", "systemic", "specific", "proportional", "metabolic", "metabolism", "metastasis", "metastatic",
+    "childhood", "adulthood", "protein", "formula", "formulation", "metanalysis", "metaanalyses", "meta-analyses", "effector", "accuracies", "incidences",
+)
+_SHORT_SLIPS = {"jn": "in", "ib": "in", "teh": "the", "fo": "of", "wiht": "with", "wtih": "with", "abotu": "about", "abuot": "about", "amoung": "among", "vrs": "versus"}
+_EMPTY_WORDS = set(
+    """a an and any are about anything be can could do does for from give good have hello help hey hi how i in is it know like let lets make me meta analysis metaanalysis morning my need new of on ok okay or our paper
+    please plan pico project protocol question research review reviews scoping search something start study studies systematic tell test testing thank thanks that the there this to topic us want we what which who why will with work would write you your""".split()
+)
+
+
+def tidy(text: str) -> str:
+    """The message with slips of the finger mended in the words that matter: "prevelancd of ad jn caa". Names and abbreviations stay."""
+
+    def mend(m: re.Match[str]) -> str:
+        word = m[0]
+        low = word.lower()
+        if low in _SHORT_SLIPS and word != word.upper():
+            return _SHORT_SLIPS[low]
+        if len(word) < 7 or low.rstrip("s") in _KNOWN_WORDS or low in _KNOWN_WORDS:
+            return word
+        best = max((*_KNOWN_WORDS, *_NEIGHBOURS), key=lambda k: fuzz.ratio(low, k))
+        near = best in _KNOWN_WORDS and abs(len(low) - len(best)) <= 2 and fuzz.ratio(low, best) >= (70 if low[:4] == best[:4] else 80 if low[0] == best[0] else 101)
+        return (best.capitalize() if word[0].isupper() else best) if near else word
+
+    return re.sub(r"[A-Za-z][A-Za-z-]*", mend, text)
+
+
+def wants_plan(text: str) -> bool:
+    """The person asks for the protocol itself, so it comes at once instead of questions."""
+    return bool(_WANTS_PLAN.search(tidy(text)))
+
+
+def content_words(text: str) -> list[str]:
+    """The words of a message that can be a topic. None for a greeting or "help me start a review"."""
+    return [w for w in re.findall(r"[A-Za-z][\w-]*", text) if w.lower() not in _EMPTY_WORDS]
+
+
 _ANALYSIS = re.compile(
     r"\b(?:forest plot|already have|have the (?:data|numbers|results)|my (?:own )?(?:data|numbers|spreadsheet|table)|analy[sz]e (?:my|the|these|this|numbers|data)|pool (?:my|the|these|this|numbers))\b",
     re.I,
@@ -36,6 +90,9 @@ def _clean(text: str) -> str:
 
 
 def _pico(text: str) -> dict[str, str]:
+    if m := _COMPARED.search(text) or _LINKED.search(text):
+        second = "comparison" if m.re is _COMPARED else "outcome"
+        return {"intervention": _clean(m["a"]), "comparison": "", "outcome": "", "population": _clean(m["who"] or "")} | {second: _clean(m["b"])}
     parts = _SPLIT.split(_EFFECT.sub("", text))
     found = {"intervention": _clean(parts[0]), "comparison": "", "outcome": "", "population": ""}
     if len(parts) == 1:  # nothing says which part this is, so leave it to the person
@@ -63,10 +120,40 @@ def _cocopop(text: str) -> dict[str, str]:
     return found
 
 
+# "Network meta-analysis of" says how, not what
+_KIND = re.compile(
+    r"^\W*(?:an?\s+|the\s+)?(?:(?:network|NMA)(?:\s+meta-?\s?analys[ei]s)?|(?:mixed|multiple)[\s-]+treatments?[\s-]+comparisons?|umbrella\s+reviews?|(?:over|re)views?\s+of\s+(?:the\s+)?(?:systematic\s+|published\s+)?(?:reviews|meta-?analyses)"
+    r"|(?:individual[\s-]+(?:patient|participant|person)[\s-]+data|IPD)(?:\s+meta-?\s?analys[ei]s)?|dose[\s-]+response(?:\s+(?:meta-?\s?analys[ei]s|relationship|relation|association|curve))?)\s*(?:(?:of|comparing|on|about|between|for|to compare)\s+)?",
+    re.I,
+)
+_YEARS = re.compile(
+    r",?\s*(?:\bpublished\s+)?(?:\b(?:in|over|during|within|from|for)\s+)?(?:\bthe\s+)?\b(?:last|past)\s+(?:\d+|five|ten|twenty)\s+years\b"
+    r"|,?\s*(?:\bpublished\s+)?(?:\b(?:from|between|since|after|before|until|up to)\s+)(?:19|20)\d\d\b(?:\s*(?:to|-|–|and|until)\s*(?:19|20)\d\d\b)?", re.I,
+)
+_LINKED = re.compile(r"\b(?:associations?|relationships?|links?|correlations?|relations?)\s+(?:between|of)\s+(?P<a>.+?)\s+(?:and|with|to)\s+(?P<b>.+?)(?:\s+(?:in|among)\s+(?P<who>.+))?$", re.I)
+_COMPARED = re.compile(r"^(?:to\s+)?compar(?:e|ing|ison of)\s+(?P<a>.+?)\s+(?:and|with|to|versus|vs\.?)\s+(?P<b>.+?)(?:\s+(?:in|among|for)\s+(?P<who>.+))?$", re.I)
+
+
+def topic_of(text: str) -> str:
+    """The question itself, without limits, background, years and the name of the method."""
+    asked = [p.body for p in statements.take_apart(text) if p.kind == "question"]
+    aims = [p.body for p in statements.take_apart(text) if p.kind == "question" and p.headed]
+    for body in aims or asked:
+        core = re.sub(r",\s*[^,]*\bonly\b[^,]*", "", _YEARS.sub("", body))
+        core = _KIND.sub("", re.sub(r"^(?:to\s+)?(?:assess|determine|estimate|evaluate|investigate|examine|find out|study)\s+", "", core.strip(), flags=re.I))
+        if content_words(core):
+            return core
+    return "" if statements.heading_values(statements.take_apart(text)) else text
+
+
 def suggest_setup(text: str) -> dict[str, object]:
     """Suggest the kind of work, a title and the question for a typed request."""
-    text = re.sub(r"\s+", " ", text).strip()
-    kind = "analysis" if _ANALYSIS.search(text) else "extraction" if _EXTRACTION.search(text) else "review"
+    headings = statements.heading_values(statements.take_apart(text))
+    whole = tidy(re.sub(r"\s+", " ", text).strip())
+    text = tidy(re.sub(r"\s+", " ", topic_of(text)).strip())
+    if not text:  # only headings, so they are the topic
+        text = " in ".join(v for v in (headings.get("intervention") or headings.get("condition") or headings.get("outcome"), headings.get("population")) if v) or whole
+    kind = "analysis" if _ANALYSIS.search(whole) else "extraction" if _EXTRACTION.search(whole) else "review"
     topic = _clean(text if kind != "review" else _LEAD_IN.sub("", text, count=1)) or _clean(text)
     single = bool(_SINGLE.search(topic))
     elements = _cocopop(topic) if single else _pico(topic)
@@ -100,6 +187,7 @@ def find_framework(text: str, guess: str) -> str:
 
     `guess` is the AI's choice, used where the words do not settle it.
     """
+    text = tidy(text)
     for name, pattern in _TYPES:
         if re.search(pattern, text, re.I):
             return name
@@ -116,7 +204,20 @@ def find_time(text: str) -> str:
 def find_design(text: str) -> str:
     if not (m := _DESIGN.search(text)):
         return ""
+    if " and " in (several := statements.designs(text)[1]):
+        return several
     return "randomised controlled trials" if re.match(r"randomi|rct", m[1], re.I) else m[1].lower()
+
+
+def read_test(text: str) -> dict[str, str]:
+    """Test, diagnosis, people and reference from "accuracy of ultrasound for appendicitis in children compared with surgery"."""
+    core = re.sub(r"^(?:how (?:accurate|good|sensitive|specific) (?:is|are)|(?:the )?(?:diagnostic |test )?(?:accuracy|sensitivity|specificity|performance)(?: and (?:accuracy|sensitivity|specificity))* of)\s+(?:the\s+)?", "", _clean(topic_of(text)), flags=re.I)
+    parts = re.split(r"\s+(for|to (?:detect|diagnose|find|identify)|in|among|compared (?:with|to)|against|versus|vs\.?)\s+", core, flags=re.I)
+    found = {"intervention": _clean(parts[0]), "outcome": "", "population": "", "comparison": ""}
+    for word, chunk in zip(parts[1::2], parts[2::2]):
+        role = "population" if word.lower() in ("in", "among") else "outcome" if re.match("for|to", word, re.I) else "comparison"
+        found[role] = found[role] or _clean(re.sub(r"^(?:the )?(?:diagnosis of|detecting|diagnosing)\s+", "", chunk, flags=re.I))
+    return found if len(parts) > 1 else dict.fromkeys(found, "")
 
 
 def find_diagnosis(text: str) -> str:
@@ -137,7 +238,12 @@ def find_years(text: str) -> tuple[int | None, int | None]:
             found = (min(int(m[2]), int(m[3])), max(int(m[2]), int(m[3])))
         else:
             word, y = m[4].lower(), int(m[5])
-            found = {"since": (y, None), "from": (y, None), "after": (y + 1, None), "before": (None, y - 1)}.get(word, (None, y))
+            if word in ("since", "from", "after"):
+                first = y + (word == "after")
+                found = (first, found[1] if found[1] and found[1] >= first else None)
+            else:
+                last = y - (word == "before")
+                found = (found[0] if found[0] and found[0] <= last else None, last)
     return found if (found[0] or 1800) >= 1800 else (None, None)
 
 
@@ -155,12 +261,14 @@ def is_open(answer: str) -> bool:
 
 
 def plain_terms(text: str) -> list[str]:
+    """ "SGLT2 inhibitors (dapagliflozin, empagliflozin)" gives three. "(primary)" is a remark."""
+    text = re.sub(r"\s*\((?:primary|main|secondary)[^)]*\)", "", text, flags=re.I).replace("(", ",").replace(")", ",")
     return [t for t in (_clean(p) for p in re.split(r",|;|\s+or\s+", text)) if t]
 
 
 def quick_name(text: str) -> str:
     """A name until the AI finds a better one."""
-    topic = str(suggest_setup(text[:2000].split("\n")[0])["title"]) or _clean(text.split("\n")[0])
+    topic = str(suggest_setup(text[:2000])["title"]) or _clean(text.split("\n")[0])
     topic = re.split(r"[.?!;]\s|[.?!;]$", topic)[0].strip() or "New project"
     if len(topic) > 60:
         topic = topic[:60].rsplit(" ", 1)[0]

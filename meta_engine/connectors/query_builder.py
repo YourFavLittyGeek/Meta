@@ -1,6 +1,6 @@
 """Translate a PICO protocol or raw query into database-specific Boolean search strings.
 
-Always ON for all 5 databases (PubMed, OpenAlex, Scopus, Web of Science, Embase),
+Always ON for all 6 databases (PubMed, OpenAlex, Europe PMC, Scopus, Web of Science, Embase),
 regardless of automated API connector gating flags.
 """
 
@@ -302,6 +302,20 @@ def build_openalex_query(pico: PICO) -> str:
     return query
 
 
+def build_europepmc_query(pico: PICO) -> str:
+    """Search titles and abstracts for what PubMed does not have, mainly preprints. Without the last part it finds the PubMed papers again."""
+    clauses = []
+    for terms in _pico_groups(pico):
+        parts = [t.strip() if _contains_boolean_group(t) else f"TITLE_ABS:{_quote_phrase(t, chr(34))}" for t in terms]
+        clauses.append("(" + " OR ".join(parts) + ")")
+    if not clauses:
+        return ""
+    query = " AND ".join(clauses)
+    if pico.start_year is not None or pico.end_year is not None:
+        query += f" AND PUB_YEAR:[{pico.start_year or 1800} TO {pico.end_year or 2100}]"
+    return query + " NOT SRC:MED"
+
+
 def build_scopus_query(pico: PICO) -> str:
     """Build a Scopus TITLE-ABS-KEY(...) Boolean search string."""
     groups = _pico_groups(pico)
@@ -375,6 +389,8 @@ def build_query(
         return build_pubmed_query(pico, include_mesh=include_controlled_vocab)
     if db == SourceDB.OPENALEX:
         return build_openalex_query(pico)
+    if db == SourceDB.EUROPEPMC:
+        return build_europepmc_query(pico)
     if db == SourceDB.SCOPUS:
         return build_scopus_query(pico)
     if db == SourceDB.WOS:
@@ -454,5 +470,5 @@ def translate_raw_query(query: str, source_db: SourceDB | str) -> QueryTranslati
 
 
 def build_all_queries(pico: PICO, *, include_controlled_vocab: bool = True) -> dict[SourceDB, str]:
-    """Generate Boolean queries for all 5 supported databases."""
+    """Generate Boolean queries for all 6 supported databases."""
     return {db: build_query(pico, db, include_controlled_vocab=include_controlled_vocab) for db in DATABASES}

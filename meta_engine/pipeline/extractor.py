@@ -14,8 +14,16 @@ from datetime import date
 from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema, create_model
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    create_model,
+)
 
+from meta_engine.ai import loader as prompts
 from meta_engine.core.config import Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
@@ -33,6 +41,7 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
+from meta_engine.pipeline.planted import IS_DATA
 from meta_engine.pipeline.screener import (
     PAPER_ENDS,
     GeminiBackend,
@@ -109,6 +118,7 @@ class CellValidationResult(BaseModel):
     normalized_value: str | None = None
     quote_verified: bool = False
     page_verified: bool = False
+    value_in_quote: bool | None = None  # only for a number that has a quote
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     conflict_with_verified: bool = False
@@ -210,6 +220,13 @@ def _locate_quote(cell: GroundedFieldValue, doc: ParsedDocument) -> GroundedFiel
         return cell  # too short to say which page it came from
     found = [(p.page_number, text) for p in doc.pages if (text := find_exact_quote(doc.page_text(p.page_number) or "", quote)) is not None]
     return cell.model_copy(update={"page_number": found[0][0], "source_quote": found[0][1]}) if len(found) == 1 else cell
+
+
+def numbers_in(text: str) -> set[float]:
+    """Every number in a text, also with the other sign: a minus is often lost or written as a dash."""
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("\u00b7", ".").replace("\u2212", "-"))
+    found = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
+    return found | {-n for n in found}
 
 
 def validate_extracted_cell(
@@ -382,6 +399,13 @@ def validate_extracted_cell(
         if not (source_quote and source_quote.strip()):
             warnings.append(f"Field '{field_def.name}' is missing supporting source_quote.")
 
+    # A warning and not an error: the paper can write a number as a word, and a person may confirm it
+    value_in_quote: bool | None = None
+    if dtype in (FieldDataType.INTEGER, FieldDataType.FLOAT) and normalized is not None and source_quote and source_quote.strip():
+        value_in_quote = float(normalized) in numbers_in(source_quote)
+        if not value_in_quote:
+            warnings.append(f"Field '{field_def.name}' value {cleaned} does not appear in the quote.")
+
     if errors:
         status = ValidationStatus.INVALID
     elif warnings:
@@ -398,6 +422,7 @@ def validate_extracted_cell(
         normalized_value=normalized if not errors else None,
         quote_verified=quote_verified,
         page_verified=page_verified,
+        value_in_quote=value_in_quote,
         errors=errors,
         warnings=warnings,
     )
@@ -489,24 +514,9 @@ def build_extraction_prompt(
         if focus
         else "When a field names a group, take the value of that group only. For every other field take the value for the whole study, and use null if only separate groups are reported.\n"
     )
-    return (
-        "You are an expert systematic-review data extractor.\n"
-        f"Review Title: {project.title}\n\n"
-        # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
-        "FULL-TEXT DOCUMENT:\n"
-        f"{parsed_doc.full_markdown()}\n\n"
-        f"{PAPER_ENDS}"
-        "RULES:\n"
-        "1. For every field, first find the passage or table row that answers it and copy it to `source_quote`, with the "
-        "`page_number` of its `[[PAGE N]]` marker. Then take only the requested value from that quote as `raw_value`.\n"
-        "2. Do NOT fabricate values. Use null if missing, 'not reported' if explicitly unreported, or 'N/A' if not applicable.\n"
-        "3. `source_quote` is ONE unbroken passage of the document: only the sentence that shows the value, not the ones around it. Never join separate sentences or add '...'. For a number in a table it is the whole row, copied exactly.\n"
-        f"4. {scope}"
-        "5. Preserve negative numbers, zeros, and false booleans verbatim.\n"
-        "6. In a [TABLE], | separates the columns. Count them, and take the number that stands under the right heading.\n"
-        "7. Return ONLY valid JSON matching the requested schema.\n\n"
-        "EXTRACTION SCHEMA:\n"
-        + "\n".join(schema_lines)
+    # The paper comes first: an AI on this computer then reads it once, and not again for each group of fields
+    return prompts.text(
+        "extraction", title=project.title, paper=parsed_doc.full_markdown(), paper_ends=PAPER_ENDS, scope=scope, is_data=IS_DATA, fields="\n".join(schema_lines),
     )
 
 
@@ -682,11 +692,16 @@ def extract_report_data(
                 research_study_id=research_study_id,
                 provider=provider,
                 model_name=str(model_name),
+                model_version=llm.model_version() if isinstance(llm, OllamaBackend) else None,
                 parser_name=parsed_doc.parser_name,
                 parser_version=parsed_doc.parser_version,
                 protocol_version_id=pv.protocol_version_id if pv else None,
                 status="running",
             )
+        )
+        db.append_audit_event(
+            project_id=project_id, entity_type="ai_run", entity_id=run.extraction_run_id, action="extraction",
+            payload={"provider": provider, "model": run.model_name, "model_version": run.model_version, "app": prompts.app_version(), "prompts": prompts.prompts_used("extraction")},
         )
 
         try:

@@ -10,7 +10,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-DEFAULT_ON_CONNECTORS = ("pubmed", "openalex")
+DEFAULT_ON_CONNECTORS = ("pubmed", "openalex", "europepmc")
 GATED_CONNECTORS = ("scopus", "wos", "embase")
 ALL_CONNECTORS = DEFAULT_ON_CONNECTORS + GATED_CONNECTORS
 
@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     proxy_url: str | None = Field(default=None)
 
     # --- Default-ON API Connectors ---
+    # Advanced methods, off until somebody turns them on in Settings
+    method_small_study_enabled: bool = Field(default=False)
+    method_influence_enabled: bool = Field(default=False)
+    method_cumulative_enabled: bool = Field(default=False)
+    method_regression_enabled: bool = Field(default=False)
+    method_rates_enabled: bool = Field(default=False)
+    method_accuracy_enabled: bool = Field(default=False)
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)
     pubmed_tool: str = Field(default="meta_engine")
@@ -68,6 +75,23 @@ class Settings(BaseSettings):
     openalex_enabled: bool = Field(default=True)
     openalex_api_key: str | None = Field(default=None)
     openalex_email: str | None = Field(default=None)
+
+    europepmc_enabled: bool = Field(default=True)  # needs no key
+
+    # --- Full text, beside PubMed Central and OpenAlex ---
+    unpaywall_enabled: bool = Field(default=True)  # works once there is an email, which the service asks for
+    unpaywall_email: str | None = Field(default=None)
+    semanticscholar_enabled: bool = Field(default=True)
+    semanticscholar_api_key: str | None = Field(default=None)
+    core_enabled: bool = Field(default=True)  # works once there is a free key
+    core_api_key: str | None = Field(default=None)
+    crossref_enabled: bool = Field(default=True)
+    preprints_enabled: bool = Field(default=True)
+    elsevier_enabled: bool = Field(default=True)  # both work once there is a key
+    elsevier_api_key: str | None = Field(default=None)
+    wiley_enabled: bool = Field(default=True)
+    wiley_api_key: str | None = Field(default=None)
+    library_link: str | None = Field(default=None)  # the user's university, with {doi} in it
 
     # --- Gated Institutional API Connectors (OFF by default) ---
     # Both *_enabled=True AND a non-empty *_api_key are required at runtime.
@@ -84,7 +108,7 @@ class Settings(BaseSettings):
         """Return True if the named API connector is allowed to run.
 
         Policy:
-        - PubMed and OpenAlex are ON by default (controlled by *_enabled).
+        - PubMed, OpenAlex and Europe PMC are ON by default (controlled by *_enabled).
         - Scopus, WoS, and Embase are gated: BOTH *_enabled=True AND a
           non-empty *_api_key must be set.
         """
@@ -93,6 +117,8 @@ class Settings(BaseSettings):
             return bool(self.pubmed_enabled)
         if key == "openalex":
             return bool(self.openalex_enabled)
+        if key == "europepmc":
+            return bool(self.europepmc_enabled)
         if key == "scopus":
             return bool(self.scopus_enabled and _has_non_empty_key(self.scopus_api_key))
         if key == "wos":

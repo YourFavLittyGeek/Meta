@@ -1,0 +1,154 @@
+{
+ "PMC10027732": {
+  "year": 2022,
+  "journal": "Front Public Health",
+  "title": "The therapeutic effects of attending a one-day outpatient service on patients with gestational diabetes and different pre-pregnancy body mass indices.",
+  "tables": 5,
+  "pdf_sha256": "8178f4c0244c73a22af4156deee650d8798f93a16ca1539e4691558f3f6f2f9f",
+  "xml_sha256": "98972a6d3e6bd89af2885183284ada761ba42c748b320b892d7d5a37515c98fe"
+ },
+ "PMC10390120": {
+  "year": 2022,
+  "journal": "Turk J Med Sci",
+  "title": "Detection method of intraoperative awareness: a randomized comparative study.",
+  "tables": 3,
+  "pdf_sha256": "fb646cd0703ec760ce5f1bf7cfa8fd1ca036ee4349be77d36888ac27a0765da8",
+  "xml_sha256": "8c9fc394657a515858e37965a5ccdd312fb642dbfe0ed712665af0f0ca475be7"
+ },
+ "PMC12643390": {
+  "year": 2025,
+  "journal": "J Med Internet Res",
+  "title": "Engagement With Text Messaging Improves Cardiovascular Medication Adherence: Secondary Analysis of a Randomized Controlled Trial.",
+  "tables": 2,
+  "pdf_sha256": "cbb7b67f6ad5e788814395a7e73794d3f03942b4a971e3044d1e8a8e668b0bb6",
+  "xml_sha256": "d6cbef032cab7d77c7d1c1c23f75fe104a3e48ac0dbcb2c4dfa0dee8640c59e1"
+ },
+ "PMC12699285": {
+  "year": 2025,
+  "journal": "J Glob Health",
+  "title": "Analysing concordance between MUAC, MUACZ, and WHZ in diagnosing acute malnutrition among children under five in Somalia.",
+  "tables": 3,
+  "pdf_sha256": "6d8648bfcbfefb090dcd1f46b9a1eba78e9329ef142a6e598abfcdb792db2f76",
+  "xml_sha256": "02e79394052ac53ef0abf226718cf2897f235469bff8bf38f0a138e3c4986e5a"
+ },
+ "PMC12699320": {
+  "year": 2025,
+  "journal": "Biomed Res Int",
+  "title": "Healing Oral Mucositis With &lt;i&gt;Arrabidaea chica&lt;/i&gt; Verlot Mucoadhesive Gel in Patients Undergoing Hematopoietic Stem Cell Transplantation: A Randomized Controlled Clinical Trial.",
+  "tables": 2,
+  "pdf_sha256": "bd7bb6e52535a0f0470a73576bbeaf5b0990eed7ac460c8b3fe9c61abd851564",
+  "xml_sha256": "a841473bc799683384ed4d0c195a0b22d1783ee37056cbf0d152063dfaffa63a"
+ },
+ "PMC12699659": {
+  "year": 2025,
+  "journal": "BMJ Paediatr Open",
+  "title": "Impact of biannual azithromycin on weight-for-age z-score among infants in the AVENIR cluster-randomised trial.",
+  "tables": 3,
+  "pdf_sha256": "4ee2bfcf0b028b49378ad1ed5e17887d144bc398c9906fc150c37dad1ccb3609",
+  "xml_sha256": "a6c24dc5263c6e67ce1b4cc6c10b50d932533ed52a2f39c457afe4df19819fe2"
+ },
+ "PMC12701029": {
+  "year": 2025,
+  "journal": "Support Care Cancer",
+  "title": "Impact of enteral Ecoimmunonutrition on immunological response, nutritional status and tolerance to treatment in gastrointestinal malignancy patients receiving chemotherapy.",
+  "tables": 2,
+  "pdf_sha256": "6c1f9f5c2fabe93716bfa2069721b33ca21cd2b6af493636606163df4fa7d787",
+  "xml_sha256": "1e5278abc66d9b7624c82e5d157c9a34c76e0b81274976a4b5592489fd134fe9"
+ },
+ "PMC12702800": {
+  "year": 2025,
+  "journal": "Arch Osteoporos",
+  "title": "Predictors of vertebral fractures in patients with severe osteoporosis: a sub-analysis of the Japanese Osteoporosis Intervention Trial-05 (JOINT-05).",
+  "tables": 7,
+  "pdf_sha256": "6217a07ab16a693d53f71b256aaeb4db5f0594350be3b25a6056f76a77e9e658",
+  "xml_sha256": "82dc82d18aad28483abb1b9a1650d2340bb083e105a25ba9076031ec948494c3"
+ },
+ "PMC12704141": {
+  "year": 2025,
+  "journal": "J Int Soc Sports Nutr",
+  "title": "Carbohydrate mouth-rinsing does not rescue simulated time trial performance in trained endurance cyclists following a 5-day ketogenic diet.",
+  "tables": 2,
+  "pdf_sha256": "dd3d6b0da9d66272bd525de0cf143d5e1ebf7697d92d60ff42f3f9f96fa52202",
+  "xml_sha256": "71d39873e7ad9cddd9c51547c0a2c083b8aea27bdc545a65d9822a3fa9b0f225"
+ },
+ "PMC4964271": {
+  "year": 2016,
+  "journal": "Daru",
+  "title": "Aspirin use and bleeding volume in skin cancer patients undergoing surgery: a randomized controlled trial.",
+  "tables": 2,
+  "pdf_sha256": "a3c855ac2bfab8ec74aed8e05755300fb34ee07b2960b5e782885cafbba50d5e",
+  "xml_sha256": "85a7d722fdf93d275361b80e9587b41a9fb130b51e227406aa8849cddfc67ada"
+ },
+ "PMC5106623": {
+  "year": 2016,
+  "journal": "Clin Infect Dis",
+  "title": "The Effect of Maternal Pertussis Immunization on Infant Vaccine Responses to a Booster Pertussis-Containing Vaccine in Vietnam.",
+  "tables": 2,
+  "pdf_sha256": "33ba9141b34733697aa7352e19a4bc1cbac5af99b786bb14ddf4ff181606ea44",
+  "xml_sha256": "616db47aac95f3ce219f16aa45225e8c73a5d2d0522170608fb7c5ab4113273d"
+ },
+ "PMC5126873": {
+  "year": 2016,
+  "journal": "Int J Behav Nutr Phys Act",
+  "title": "Dietary patterns in obese pregnant women; influence of a behavioral intervention of diet and physical activity in the UPBEAT randomized controlled trial.",
+  "tables": 4,
+  "pdf_sha256": "0f565e8b7a1f4f660d9f46c571e0088767bdb08d0fa32d8dd6315c507714d283",
+  "xml_sha256": "43d3b38800f92d4aa4ab547cb4fa1c7d84c4962bac21e88819875a3b7335e9f1"
+ },
+ "PMC5127005": {
+  "year": 2016,
+  "journal": "BMC Psychol",
+  "title": "Attentional and affective consequences of technology supported mindfulness training: a randomised, active control, efficacy trial.",
+  "tables": 2,
+  "pdf_sha256": "6fc08f34233a94ae1b446e85913633b518561232dbb81393850b040fb55e6764",
+  "xml_sha256": "9c06367eb6c8cf33fc2fd9ae47cad7caf92d93e3cfd5ec42c45761469cbdde69"
+ },
+ "PMC6442116": {
+  "year": 2019,
+  "journal": "Pharm Biol",
+  "title": "Effects of Phyllanthus amarus PHYLLPRO<sup>TM</sup> leaves on hangover symptoms: a randomized, double-blind, placebo-controlled crossover study.",
+  "tables": 5,
+  "pdf_sha256": "026c734f6d68e0ac2649ab5c627feb6c3e746f70795601adddd2b6406c849234",
+  "xml_sha256": "8788293c8fb8aba64c5ede6c9aca14c50bff0d141d72563dffa5530c11051380"
+ },
+ "PMC6844393": {
+  "year": 2019,
+  "journal": "Acta Orthop",
+  "title": "All-polyethylene versus metal-backed posterior stabilized total knee arthroplasty: similar 2-year results of a randomized radiostereometric analysis study.",
+  "tables": 2,
+  "pdf_sha256": "7498e9b2fe824e6b99d4bb4f44f3a26dd9e8cbbb84cece7819fed5eab680db90",
+  "xml_sha256": "b3feb944b7f4fd54785672a422aed5b9108049fc463ca93452ce97bbe27f4c55"
+ },
+ "PMC6852449": {
+  "year": 2019,
+  "journal": "Braz J Cardiovasc Surg",
+  "title": "Effect of Using Triclosan-Impregnated Polyglactin Suture to Prevent Infection of Saphenectomy Wounds in CABG: A Prospective, Double-Blind, Randomized Clinical Trial.",
+  "tables": 6,
+  "pdf_sha256": "9036e14ca6050bf878a721386d02fedd9457594af531df5308af434408e88987",
+  "xml_sha256": "d5d5b8bf51e038f9fc65874b0405e989d8d89af8edbfb24fc5cf8525821433a1"
+ },
+ "PMC6862531": {
+  "year": 2019,
+  "journal": "Int J Clin Pharmacol Ther",
+  "title": "Pharmacokinetics and exploratory efficacy biomarkers of bococizumab, an anti-PCSK9 monoclonal antibody, in hypercholesterolemic Japanese subjects\u2029.",
+  "tables": 2,
+  "pdf_sha256": "19607181e53353f25ea8e070151a7ed0b4f575a0f4539197d0d7d86cca13e78f",
+  "xml_sha256": "c44ac602dbf8818924132752916ab611e869a2c1993ab57ff8477a759dff3c0e"
+ },
+ "PMC6872511": {
+  "year": 2019,
+  "journal": "Neurocrit Care",
+  "title": "Effect of Phenylephrine and Ephedrine on Cerebral (Tissue) Oxygen Saturation During Carotid Endarterectomy (PEPPER): A Randomized Controlled Trial.",
+  "tables": 5,
+  "pdf_sha256": "5cc1306cddc52a58484a90dfcc11aa050192a8184405d8c23d71a68674f18e57",
+  "xml_sha256": "c7fb708fe9b99cbc680d702b139f741b0a9ff736f2f3b71d18cdd83d50a00be9"
+ },
+ "PMC6882234": {
+  "year": 2019,
+  "journal": "Crit Care",
+  "title": "Oral mucositis as a pathway for fatal outcome among critically ill patients exposed to chlorhexidine: post hoc analysis of a randomized clinical trial.",
+  "tables": 2,
+  "pdf_sha256": "ea4ff5fc9e8184a3f7706caed2b57006538ef37c3a1ccc3610e3dcf8e04ad4af",
+  "xml_sha256": "de3219c97e2056fb3aa24bf4e78ebd368e73d7d409286a43152dc30591c633c7"
+ }
+}

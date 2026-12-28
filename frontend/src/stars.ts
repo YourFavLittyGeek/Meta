@@ -120,6 +120,8 @@ export class Stars {
     this.go({ ...this.view, x: this.view.x + to.x - s.x, y: this.view.y + to.y - s.y })
     return to
   }
+  /** The map as it is now. */
+  picture() { this.draw(performance.now()); return new Promise<Blob>((done, fail) => this.canvas.toBlob((b) => (b ? done(b) : fail(new Error('The map could not be saved.'))), 'image/png')) }
   close() { cancelAnimationFrame(this.frame); this.stops.forEach((s) => s()); this.canvas.remove() }
 
   // --- Places --------------------------------------------------------------------------------------

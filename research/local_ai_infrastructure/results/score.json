@@ -1,0 +1,898 @@
+{
+ "summary": {
+  "dalil": {
+   "papers": 19,
+   "rows": 794,
+   "cells": 2879,
+   "cell_pct": [
+    62.0,
+    42.0,
+    82.1
+   ],
+   "row_pct": [
+    64.2,
+    43.6,
+    81.1
+   ],
+   "row_in_text_pct": [
+    97.4,
+    91.9,
+    100.0
+   ],
+   "silent_pct": [
+    15.5,
+    5.6,
+    28.3
+   ],
+   "missing_pct": [
+    17.3,
+    8.1,
+    31.3
+   ],
+   "sec_per_paper": 0.9
+  },
+  "pymupdf_lines": {
+   "papers": 19,
+   "rows": 794,
+   "cells": 2879,
+   "cell_pct": [
+    69.0,
+    42.2,
+    90.3
+   ],
+   "row_pct": [
+    75.9,
+    55.5,
+    89.8
+   ],
+   "row_in_text_pct": [
+    97.4,
+    91.9,
+    100.0
+   ],
+   "silent_pct": [
+    15.9,
+    5.5,
+    31.2
+   ],
+   "missing_pct": [
+    7.3,
+    2.2,
+    14.6
+   ],
+   "sec_per_paper": 5.7
+  },
+  "pymupdf_text": {
+   "papers": 19,
+   "rows": 794,
+   "cells": 2879,
+   "cell_pct": [
+    64.5,
+    38.5,
+    84.6
+   ],
+   "row_pct": [
+    64.6,
+    46.0,
+    78.0
+   ],
+   "row_in_text_pct": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "silent_pct": [
+    22.9,
+    12.0,
+    39.3
+   ],
+   "missing_pct": [
+    8.8,
+    3.3,
+    16.6
+   ],
+   "sec_per_paper": 6.2
+  },
+  "docling": {
+   "papers": 19,
+   "rows": 794,
+   "cells": 2879,
+   "cell_pct": [
+    86.2,
+    70.4,
+    97.6
+   ],
+   "row_pct": [
+    87.3,
+    74.6,
+    95.4
+   ],
+   "row_in_text_pct": [
+    91.9,
+    82.9,
+    97.8
+   ],
+   "silent_pct": [
+    5.8,
+    0.5,
+    13.2
+   ],
+   "missing_pct": [
+    3.0,
+    0.7,
+    7.1
+   ],
+   "sec_per_paper": 42.1
+  }
+ },
+ "per_paper": {
+  "dalil": {
+   "PMC10027732": {
+    "cells": 106,
+    "cell": 21,
+    "rows": 29,
+    "row": 0,
+    "text": 29,
+    "silent": 7,
+    "missing": 22,
+    "sec": 1.1686317920684814
+   },
+   "PMC10390120": {
+    "cells": 80,
+    "cell": 68,
+    "rows": 37,
+    "row": 31,
+    "text": 36,
+    "silent": 3,
+    "missing": 2,
+    "sec": 0.6299912929534912
+   },
+   "PMC12643390": {
+    "cells": 219,
+    "cell": 85,
+    "rows": 56,
+    "row": 23,
+    "text": 56,
+    "silent": 8,
+    "missing": 25,
+    "sec": 0.6975960731506348
+   },
+   "PMC12699285": {
+    "cells": 139,
+    "cell": 119,
+    "rows": 38,
+    "row": 32,
+    "text": 38,
+    "silent": 4,
+    "missing": 2,
+    "sec": 1.6050169467926025
+   },
+   "PMC12699320": {
+    "cells": 38,
+    "cell": 31,
+    "rows": 22,
+    "row": 19,
+    "text": 19,
+    "silent": 1,
+    "missing": 2,
+    "sec": 0.6767199039459229
+   },
+   "PMC12699659": {
+    "cells": 41,
+    "cell": 0,
+    "rows": 17,
+    "row": 0,
+    "text": 17,
+    "silent": 0,
+    "missing": 17,
+    "sec": 0.6168882846832275
+   },
+   "PMC12701029": {
+    "cells": 64,
+    "cell": 64,
+    "rows": 14,
+    "row": 12,
+    "text": 14,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.9048783779144287
+   },
+   "PMC12702800": {
+    "cells": 603,
+    "cell": 577,
+    "rows": 191,
+    "row": 182,
+    "text": 191,
+    "silent": 2,
+    "missing": 6,
+    "sec": 1.3957247734069824
+   },
+   "PMC12704141": {
+    "cells": 28,
+    "cell": 28,
+    "rows": 13,
+    "row": 13,
+    "text": 13,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.4949517250061035
+   },
+   "PMC4964271": {
+    "cells": 115,
+    "cell": 115,
+    "rows": 52,
+    "row": 35,
+    "text": 52,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.4286074638366699
+   },
+   "PMC5106623": {
+    "cells": 93,
+    "cell": 0,
+    "rows": 20,
+    "row": 0,
+    "text": 20,
+    "silent": 0,
+    "missing": 20,
+    "sec": 0.9026093482971191
+   },
+   "PMC5126873": {
+    "cells": 144,
+    "cell": 142,
+    "rows": 44,
+    "row": 42,
+    "text": 44,
+    "silent": 2,
+    "missing": 0,
+    "sec": 1.9229037761688232
+   },
+   "PMC5127005": {
+    "cells": 179,
+    "cell": 179,
+    "rows": 29,
+    "row": 29,
+    "text": 29,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.7234077453613281
+   },
+   "PMC6442116": {
+    "cells": 447,
+    "cell": 115,
+    "rows": 55,
+    "row": 11,
+    "text": 38,
+    "silent": 24,
+    "missing": 20,
+    "sec": 0.7744145393371582
+   },
+   "PMC6844393": {
+    "cells": 45,
+    "cell": 45,
+    "rows": 15,
+    "row": 15,
+    "text": 15,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.9596807956695557
+   },
+   "PMC6852449": {
+    "cells": 95,
+    "cell": 56,
+    "rows": 43,
+    "row": 21,
+    "text": 43,
+    "silent": 19,
+    "missing": 0,
+    "sec": 0.5431268215179443
+   },
+   "PMC6862531": {
+    "cells": 108,
+    "cell": 0,
+    "rows": 18,
+    "row": 0,
+    "text": 18,
+    "silent": 13,
+    "missing": 5,
+    "sec": 0.801116943359375
+   },
+   "PMC6872511": {
+    "cells": 262,
+    "cell": 68,
+    "rows": 79,
+    "row": 23,
+    "text": 79,
+    "silent": 40,
+    "missing": 16,
+    "sec": 1.2697689533233643
+   },
+   "PMC6882234": {
+    "cells": 73,
+    "cell": 73,
+    "rows": 22,
+    "row": 22,
+    "text": 22,
+    "silent": 0,
+    "missing": 0,
+    "sec": 0.713902473449707
+   }
+  },
+  "pymupdf_lines": {
+   "PMC10027732": {
+    "cells": 106,
+    "cell": 98,
+    "rows": 29,
+    "row": 27,
+    "text": 29,
+    "silent": 0,
+    "missing": 2,
+    "sec": 6.3140342235565186
+   },
+   "PMC10390120": {
+    "cells": 80,
+    "cell": 76,
+    "rows": 37,
+    "row": 36,
+    "text": 36,
+    "silent": 0,
+    "missing": 1,
+    "sec": 3.117342948913574
+   },
+   "PMC12643390": {
+    "cells": 219,
+    "cell": 206,
+    "rows": 56,
+    "row": 53,
+    "text": 56,
+    "silent": 0,
+    "missing": 3,
+    "sec": 2.6259021759033203
+   },
+   "PMC12699285": {
+    "cells": 139,
+    "cell": 133,
+    "rows": 38,
+    "row": 36,
+    "text": 38,
+    "silent": 2,
+    "missing": 0,
+    "sec": 5.825972557067871
+   },
+   "PMC12699320": {
+    "cells": 38,
+    "cell": 21,
+    "rows": 22,
+    "row": 9,
+    "text": 19,
+    "silent": 11,
+    "missing": 2,
+    "sec": 4.319257020950317
+   },
+   "PMC12699659": {
+    "cells": 41,
+    "cell": 8,
+    "rows": 17,
+    "row": 4,
+    "text": 17,
+    "silent": 13,
+    "missing": 0,
+    "sec": 4.748525857925415
+   },
+   "PMC12701029": {
+    "cells": 64,
+    "cell": 64,
+    "rows": 14,
+    "row": 14,
+    "text": 14,
+    "silent": 0,
+    "missing": 0,
+    "sec": 5.851561546325684
+   },
+   "PMC12702800": {
+    "cells": 603,
+    "cell": 595,
+    "rows": 191,
+    "row": 189,
+    "text": 191,
+    "silent": 2,
+    "missing": 0,
+    "sec": 8.455829381942749
+   },
+   "PMC12704141": {
+    "cells": 28,
+    "cell": 1,
+    "rows": 13,
+    "row": 1,
+    "text": 13,
+    "silent": 12,
+    "missing": 0,
+    "sec": 6.280906915664673
+   },
+   "PMC4964271": {
+    "cells": 115,
+    "cell": 115,
+    "rows": 52,
+    "row": 52,
+    "text": 52,
+    "silent": 0,
+    "missing": 0,
+    "sec": 2.2543065547943115
+   },
+   "PMC5106623": {
+    "cells": 93,
+    "cell": 25,
+    "rows": 20,
+    "row": 9,
+    "text": 20,
+    "silent": 0,
+    "missing": 11,
+    "sec": 5.25607705116272
+   },
+   "PMC5126873": {
+    "cells": 144,
+    "cell": 144,
+    "rows": 44,
+    "row": 44,
+    "text": 44,
+    "silent": 0,
+    "missing": 0,
+    "sec": 8.095040082931519
+   },
+   "PMC5127005": {
+    "cells": 179,
+    "cell": 179,
+    "rows": 29,
+    "row": 29,
+    "text": 29,
+    "silent": 0,
+    "missing": 0,
+    "sec": 7.671967267990112
+   },
+   "PMC6442116": {
+    "cells": 447,
+    "cell": 2,
+    "rows": 55,
+    "row": 0,
+    "text": 38,
+    "silent": 40,
+    "missing": 15,
+    "sec": 7.527596473693848
+   },
+   "PMC6844393": {
+    "cells": 45,
+    "cell": 0,
+    "rows": 15,
+    "row": 0,
+    "text": 15,
+    "silent": 15,
+    "missing": 0,
+    "sec": 4.068451881408691
+   },
+   "PMC6852449": {
+    "cells": 95,
+    "cell": 77,
+    "rows": 43,
+    "row": 27,
+    "text": 43,
+    "silent": 9,
+    "missing": 0,
+    "sec": 5.804020166397095
+   },
+   "PMC6862531": {
+    "cells": 108,
+    "cell": 60,
+    "rows": 18,
+    "row": 10,
+    "text": 18,
+    "silent": 0,
+    "missing": 8,
+    "sec": 9.889055252075195
+   },
+   "PMC6872511": {
+    "cells": 262,
+    "cell": 110,
+    "rows": 79,
+    "row": 41,
+    "text": 79,
+    "silent": 22,
+    "missing": 16,
+    "sec": 7.244786024093628
+   },
+   "PMC6882234": {
+    "cells": 73,
+    "cell": 73,
+    "rows": 22,
+    "row": 22,
+    "text": 22,
+    "silent": 0,
+    "missing": 0,
+    "sec": 3.0096168518066406
+   }
+  },
+  "pymupdf_text": {
+   "PMC10027732": {
+    "cells": 106,
+    "cell": 98,
+    "rows": 29,
+    "row": 27,
+    "text": 0,
+    "silent": 0,
+    "missing": 2,
+    "sec": 4.211004972457886
+   },
+   "PMC10390120": {
+    "cells": 80,
+    "cell": 75,
+    "rows": 37,
+    "row": 33,
+    "text": 0,
+    "silent": 0,
+    "missing": 2,
+    "sec": 3.0052669048309326
+   },
+   "PMC12643390": {
+    "cells": 219,
+    "cell": 200,
+    "rows": 56,
+    "row": 38,
+    "text": 0,
+    "silent": 6,
+    "missing": 3,
+    "sec": 3.281521797180176
+   },
+   "PMC12699285": {
+    "cells": 139,
+    "cell": 105,
+    "rows": 38,
+    "row": 27,
+    "text": 0,
+    "silent": 6,
+    "missing": 3,
+    "sec": 5.864504814147949
+   },
+   "PMC12699320": {
+    "cells": 38,
+    "cell": 21,
+    "rows": 22,
+    "row": 9,
+    "text": 0,
+    "silent": 11,
+    "missing": 2,
+    "sec": 4.555790901184082
+   },
+   "PMC12699659": {
+    "cells": 41,
+    "cell": 41,
+    "rows": 17,
+    "row": 15,
+    "text": 0,
+    "silent": 0,
+    "missing": 0,
+    "sec": 6.049398422241211
+   },
+   "PMC12701029": {
+    "cells": 64,
+    "cell": 64,
+    "rows": 14,
+    "row": 14,
+    "text": 0,
+    "silent": 0,
+    "missing": 0,
+    "sec": 5.377608060836792
+   },
+   "PMC12702800": {
+    "cells": 603,
+    "cell": 581,
+    "rows": 191,
+    "row": 165,
+    "text": 0,
+    "silent": 15,
+    "missing": 0,
+    "sec": 9.457572221755981
+   },
+   "PMC12704141": {
+    "cells": 28,
+    "cell": 1,
+    "rows": 13,
+    "row": 1,
+    "text": 0,
+    "silent": 12,
+    "missing": 0,
+    "sec": 6.431840658187866
+   },
+   "PMC4964271": {
+    "cells": 115,
+    "cell": 115,
+    "rows": 52,
+    "row": 52,
+    "text": 0,
+    "silent": 0,
+    "missing": 0,
+    "sec": 2.2285315990448
+   },
+   "PMC5106623": {
+    "cells": 93,
+    "cell": 25,
+    "rows": 20,
+    "row": 9,
+    "text": 0,
+    "silent": 0,
+    "missing": 11,
+    "sec": 6.305998086929321
+   },
+   "PMC5126873": {
+    "cells": 144,
+    "cell": 107,
+    "rows": 44,
+    "row": 31,
+    "text": 0,
+    "silent": 13,
+    "missing": 0,
+    "sec": 8.721936225891113
+   },
+   "PMC5127005": {
+    "cells": 179,
+    "cell": 98,
+    "rows": 29,
+    "row": 8,
+    "text": 0,
+    "silent": 13,
+    "missing": 8,
+    "sec": 7.961175918579102
+   },
+   "PMC6442116": {
+    "cells": 447,
+    "cell": 2,
+    "rows": 55,
+    "row": 0,
+    "text": 0,
+    "silent": 40,
+    "missing": 15,
+    "sec": 7.662127733230591
+   },
+   "PMC6844393": {
+    "cells": 45,
+    "cell": 0,
+    "rows": 15,
+    "row": 0,
+    "text": 0,
+    "silent": 15,
+    "missing": 0,
+    "sec": 4.1152849197387695
+   },
+   "PMC6852449": {
+    "cells": 95,
+    "cell": 26,
+    "rows": 43,
+    "row": 8,
+    "text": 0,
+    "silent": 35,
+    "missing": 0,
+    "sec": 8.27789855003357
+   },
+   "PMC6862531": {
+    "cells": 108,
+    "cell": 60,
+    "rows": 18,
+    "row": 10,
+    "text": 0,
+    "silent": 0,
+    "missing": 8,
+    "sec": 10.885773658752441
+   },
+   "PMC6872511": {
+    "cells": 262,
+    "cell": 164,
+    "rows": 79,
+    "row": 44,
+    "text": 0,
+    "silent": 16,
+    "missing": 16,
+    "sec": 9.720733165740967
+   },
+   "PMC6882234": {
+    "cells": 73,
+    "cell": 73,
+    "rows": 22,
+    "row": 22,
+    "text": 0,
+    "silent": 0,
+    "missing": 0,
+    "sec": 3.1720728874206543
+   }
+  },
+  "docling": {
+   "PMC10027732": {
+    "cells": 106,
+    "cell": 102,
+    "rows": 29,
+    "row": 27,
+    "text": 28,
+    "silent": 0,
+    "missing": 1,
+    "sec": 57.45269179344177
+   },
+   "PMC10390120": {
+    "cells": 80,
+    "cell": 61,
+    "rows": 37,
+    "row": 23,
+    "text": 36,
+    "silent": 9,
+    "missing": 1,
+    "sec": 50.01614689826965
+   },
+   "PMC12643390": {
+    "cells": 219,
+    "cell": 219,
+    "rows": 56,
+    "row": 55,
+    "text": 55,
+    "silent": 0,
+    "missing": 0,
+    "sec": 70.78460168838501
+   },
+   "PMC12699285": {
+    "cells": 139,
+    "cell": 139,
+    "rows": 38,
+    "row": 38,
+    "text": 38,
+    "silent": 0,
+    "missing": 0,
+    "sec": 52.491923570632935
+   },
+   "PMC12699320": {
+    "cells": 38,
+    "cell": 31,
+    "rows": 22,
+    "row": 19,
+    "text": 19,
+    "silent": 1,
+    "missing": 2,
+    "sec": 20.259629249572754
+   },
+   "PMC12699659": {
+    "cells": 41,
+    "cell": 41,
+    "rows": 17,
+    "row": 10,
+    "text": 17,
+    "silent": 0,
+    "missing": 0,
+    "sec": 20.06187677383423
+   },
+   "PMC12701029": {
+    "cells": 64,
+    "cell": 64,
+    "rows": 14,
+    "row": 14,
+    "text": 14,
+    "silent": 0,
+    "missing": 0,
+    "sec": 28.66370439529419
+   },
+   "PMC12702800": {
+    "cells": 603,
+    "cell": 581,
+    "rows": 191,
+    "row": 183,
+    "text": 185,
+    "silent": 2,
+    "missing": 5,
+    "sec": 85.68660688400269
+   },
+   "PMC12704141": {
+    "cells": 28,
+    "cell": 28,
+    "rows": 13,
+    "row": 13,
+    "text": 13,
+    "silent": 0,
+    "missing": 0,
+    "sec": 29.93842339515686
+   },
+   "PMC4964271": {
+    "cells": 115,
+    "cell": 115,
+    "rows": 52,
+    "row": 52,
+    "text": 52,
+    "silent": 0,
+    "missing": 0,
+    "sec": 18.916840314865112
+   },
+   "PMC5106623": {
+    "cells": 93,
+    "cell": 25,
+    "rows": 20,
+    "row": 9,
+    "text": 9,
+    "silent": 0,
+    "missing": 11,
+    "sec": 18.466581344604492
+   },
+   "PMC5126873": {
+    "cells": 144,
+    "cell": 144,
+    "rows": 44,
+    "row": 44,
+    "text": 44,
+    "silent": 0,
+    "missing": 0,
+    "sec": 74.9141731262207
+   },
+   "PMC5127005": {
+    "cells": 179,
+    "cell": 179,
+    "rows": 29,
+    "row": 29,
+    "text": 29,
+    "silent": 0,
+    "missing": 0,
+    "sec": 41.4496488571167
+   },
+   "PMC6442116": {
+    "cells": 447,
+    "cell": 206,
+    "rows": 55,
+    "row": 33,
+    "text": 33,
+    "silent": 18,
+    "missing": 4,
+    "sec": 106.62973928451538
+   },
+   "PMC6844393": {
+    "cells": 45,
+    "cell": 45,
+    "rows": 15,
+    "row": 15,
+    "text": 15,
+    "silent": 0,
+    "missing": 0,
+    "sec": 15.900141716003418
+   },
+   "PMC6852449": {
+    "cells": 95,
+    "cell": 60,
+    "rows": 43,
+    "row": 10,
+    "text": 24,
+    "silent": 16,
+    "missing": 0,
+    "sec": 29.300148725509644
+   },
+   "PMC6862531": {
+    "cells": 108,
+    "cell": 108,
+    "rows": 18,
+    "row": 18,
+    "text": 18,
+    "silent": 0,
+    "missing": 0,
+    "sec": 32.20331406593323
+   },
+   "PMC6872511": {
+    "cells": 262,
+    "cell": 262,
+    "rows": 79,
+    "row": 79,
+    "text": 79,
+    "silent": 0,
+    "missing": 0,
+    "sec": 37.50008273124695
+   },
+   "PMC6882234": {
+    "cells": 73,
+    "cell": 73,
+    "rows": 22,
+    "row": 22,
+    "text": 22,
+    "silent": 0,
+    "missing": 0,
+    "sec": 8.982807159423828
+   }
+  }
+ }
+}

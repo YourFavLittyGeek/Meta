@@ -66,10 +66,10 @@ from meta_engine.pipeline.screener import (
     derive_screening_state,
     screen_abstracts,
 )
-from meta_engine.web import assistant, known, practice, setup, starmap
+from meta_engine.web import assistant, known, paper_check, practice, setup, starmap
 from meta_engine.web.common import NotFound, require_project
 
-SOURCES = ("pubmed", "openalex")
+SOURCES = ("pubmed", "openalex", "europepmc")
 MAX_PER_DATABASE = 2000
 NOT_FREE = "No free PDF was found."
 TYPES = {
@@ -314,23 +314,24 @@ def _words(text: str) -> set[str]:
     return set(re.findall(r"[^\W\d_]{4,}", text.lower()))
 
 
-def _is_this_paper(title: str, doc: ParsedDocument) -> bool:
-    """Guards against a wrong link: most words of the title must be on the first pages. Scans cannot be checked."""
+def _is_this_paper(title: str, doc: ParsedDocument, unreadable: bool = True) -> bool:
+    """Guards against a wrong link: most words of the title must be on the first pages. Scans cannot be checked, so `unreadable` decides."""
     wanted = _words(title)
     text = " ".join(doc.page_text(n) or "" for n in range(1, min(doc.total_pages, 3) + 1)).lower()
     if not wanted or len(text) < 200:
-        return True
+        return unreadable
     squeezed = re.sub(r"[\W\d_]+", "", text)  # words broken at a line end still count
     return sum(w in squeezed for w in wanted) >= 0.6 * len(wanted)
 
 
-def _usable(title: str, content: bytes) -> bool:
-    """Checked before it is stored, so a wrong or damaged file never becomes part of the project."""
+def _usable(title: str, content: bytes, unreadable: bool = True) -> bool:
+    """Checked before it is stored, so a wrong or damaged file never becomes part of the project. With `unreadable` off, a scan is refused too."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "paper.pdf"
         path.write_bytes(content)
         try:
-            return _is_this_paper(title, parse_pdf(path))
+            doc = parse_pdf(path)
+            return _is_this_paper(title, doc) if unreadable else _is_this_paper(title, doc, False)
         except (ValueError, PDFProcessingError):
             return False
 
@@ -495,14 +496,17 @@ def _events(db: Database, pid: str) -> dict[str, list[ScreeningEvent]]:
 
 
 def get_state(db: Database, request: Request, body: Any) -> Any:
-    from meta_engine.web.server import _record_view
+    from meta_engine.web.server import _names, _record_view
 
     pid = request.path_params["pid"]
     require_project(db, pid)
     job = _jobs.get(_key(db, pid))
     running = bool(job and job.running)  # before the data, or a job ending in between would leave the page with old data
     events = _events(db, pid)
-    records = [_record_view(s, derive_screening_state(events.get(s.study_id, []))) for s in db.list_canonical_studies(pid)]
+    studies = db.list_canonical_studies(pid)
+    mark = paper_check.marks(db, pid, studies)
+    names = _names(db, pid)
+    records = [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names)) for s in studies]
     fields = db.list_extraction_fields(pid)
     values = db.map_effective_extraction_values(pid)
     read = _read(db, pid)
@@ -613,6 +617,8 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
     rows = body.get("decisions")
     if not isinstance(rows, list) or not rows:
         raise ValueError("There is nothing to confirm.")
+    if db.double_screening(pid):
+        raise ValueError("Two reviewers decide independently in this project. Do it on the Screening page, one by one.")
     ahead = body.get("read") is True
     consent = body.get("consent") is True
     if ahead:

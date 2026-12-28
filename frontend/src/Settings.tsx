@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
+import { Restore } from './Restore'
+import { ScreeningTest } from './ScreeningTest'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 
 export function Settings() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
-  const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
+  const load = useCallback(() => api.preferences().then((p) => { setData(p); dispatchEvent(new Event('ai-changed')) }, (e) => setError(message(e))), [])
   useEffect(() => {
     document.title = 'Settings · DALIL'
     void load()
@@ -27,6 +30,15 @@ export function Settings() {
             <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
             <Local provider={data.ai.provider} onChanged={load} />
             <Gemini data={data} onSaved={setData} />
+            <ModelTest />
+            <ScreeningTest />
+          </section>
+          <section>
+            <h2>Advanced methods</h2>
+            <p className="muted">Each one was compared with R on 200 data sets and gave the same numbers, except for the accuracy of a test: in 4 sets R stopped too early and its numbers differed. No biostatistician has reviewed them yet, so ask one before you publish. They appear on the page of a saved analysis.</p>
+            {data.methods.map((m) => (
+              <label key={m.id} className="confirm"><input type="checkbox" checked={m.on} onChange={(e) => api.savePreferences({ [`method_${m.id}_enabled`]: e.target.checked }).then(setData, (x) => setError(message(x)))} /><span><strong>{m.name}</strong><br /><span className="muted">{m.about}</span></span></label>
+            ))}
           </section>
           <section>
             <h2>Internet connection</h2>
@@ -34,7 +46,8 @@ export function Settings() {
           </section>
           <section>
             <h2>Your data</h2>
-            <p className="muted">Projects and PDFs are kept in this folder. Copy it to make a backup while DALIL is closed.</p>
+            <Restore />
+            <p className="muted">All projects and PDFs are kept in this folder. Copy it while DALIL is closed to save everything at once.</p>
             <code>{data.folder}</code>
           </section>
           <section>
@@ -48,10 +61,20 @@ export function Settings() {
   )
 }
 
+const THEMES = { auto: 'Like this computer', dark: 'Dark', light: 'Light' }
+const savedTheme = () => {
+  try {
+    if (localStorage.getItem('theme') === 'auto') return 'auto'
+  } catch {
+    // Storage is blocked
+  }
+  return document.documentElement.dataset.theme
+}
+
 function Theme() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme)
+  const [theme, setTheme] = useState(savedTheme)
   const pick = (next: string) => {
-    document.documentElement.dataset.theme = next
+    document.documentElement.dataset.theme = next === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : next
     setTheme(next)
     try {
       localStorage.setItem('theme', next)
@@ -60,10 +83,17 @@ function Theme() {
     }
   }
   return (
-    <div className="row" role="group" aria-label="Theme">
-      {['dark', 'light'].map((t) => <button key={t} className={theme === t ? 'primary' : undefined} aria-pressed={theme === t} onClick={() => pick(t)}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}
+    <div className="seg themes" role="group" aria-label="Theme">
+      {Object.entries(THEMES).map(([t, name]) => <button key={t} aria-pressed={theme === t} onClick={() => pick(t)}>{name}</button>)}
     </div>
   )
+}
+
+const GROUPS: Record<string, [string, string]> = {
+  ranked: ['Ranked for this computer', 'Best first, by score. Slow models are placed lower. Speed is our estimate. The two scores, out of 100, are for clinical texts without and with examples, not for research papers, and come from the'],
+  unranked: ['Should run here, but not ranked', 'No published medical score was found for these, so DALIL gives them no place.'],
+  no: ['Not for this computer', 'They need more memory or disk space than it has.'],
+  own: ['Your other models', 'Already on this computer.'],
 }
 
 function Local({ provider, onChanged }: { provider: string; onChanged: () => unknown }) {
@@ -91,16 +121,22 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
     }
     setBusy(false)
   }
+  const remove = (id: string, bytes: number, inUse: boolean) => {
+    const space = bytes ? ` This frees about ${gb(bytes)}.` : ''
+    const next = inUse ? ' DALIL uses this model now, so you will have to choose another AI.' : ''
+    if (confirm(`Delete ${id} from this computer for good?${space}${next} Other programs that use Ollama lose it too. Your projects stay as they are. To use it again you have to download it again.`)) void run('remove', id)
+  }
   if (!ai) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
   const { job } = ai
-  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0 }))
+  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0, note: undefined, terms: undefined, group: 'own', rank: null, score: null, speed: '', problem: null }))
   return (
     <ul className="options">
       <li>
         <div className="option">
           <div>
             <strong>Ollama, on this computer</strong>
-            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.{ai.memory_gb ? ` This computer has ${ai.memory_gb} GB of memory.` : ''}</p>
+            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.</p>
+            <p className="muted">This computer: {[ai.device.chip && `Apple ${ai.device.chip}`, ai.memory_gb && `${ai.memory_gb} GB of memory`, ai.device.card && `${ai.device.card} with ${ai.device.card_gb} GB`, `${gb(ai.free_bytes)} free on the disk`].filter(Boolean).join(', ')}. DALIL suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
           </div>
         </div>
         {!ai.can_install && <p className="warn">Install Ollama from ollama.com and start it. The models then appear here.</p>}
@@ -117,20 +153,26 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
         {(error || job.error) && <p className="error" role="alert">{error || job.error}</p>}
         {job.error && !working && <p className="muted">On a work or school network? <a href="#connection" onClick={(e) => { e.preventDefault(); document.getElementById('connection')?.scrollIntoView({ behavior: 'smooth' }) }}>Check the connection</a> to see what is blocked.</p>}
       </li>
-      {ai.can_install && [...ai.models, ...own].map((m) => {
+      {ai.can_install && [...ai.models, ...own].map((m, i, all) => {
         const here = ai.installed.includes(m.id)
         const using = ai.in_use === m.id
         return (
-          <li key={m.id}>
+          <Fragment key={m.id}>
+          {m.group !== all[i - 1]?.group && <li className="group"><h3>{GROUPS[m.group][0]}</h3><p className="muted">{GROUPS[m.group][1]}{m.group === 'ranked' && <> <a href={ai.scores_from} target="_blank" rel="noreferrer">BRIDGE Medical Leaderboard</a>.</>}</p></li>}
+          <li>
             <div className="option">
               <div>
-                <strong>{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
-                <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}</p>
+                <strong>{m.rank && `${m.rank}. `}{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
+                <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}{m.speed && m.group !== 'no' ? `, ${m.speed} here` : ''}{m.score ? `, score ${m.score[0].toFixed(0)} and ${m.score[1].toFixed(0)}` : ''}</p>
+                {m.problem === 'disk' && <p className="warn">Not enough free space on the disk.</p>}
+                {!here && m.problem === 'memory' && <p className="warn">Too large for this computer, which has {ai.memory_gb} GB. It may be very slow or not start.</p>}
+                {m.terms && <p className="muted">{m.note} By downloading it you accept <a href={m.terms} target="_blank" rel="noreferrer">Google's terms</a>.</p>}
               </div>
-              {here && m.bytes > 0 && <button disabled={busy || working} aria-label={`Remove ${m.id}`} onClick={() => void run('remove', m.id)}>Remove</button>}
+              {here && <button disabled={busy || working} aria-label={`Delete ${m.id}`} onClick={() => remove(m.id, m.bytes, using)}>Delete</button>}
               {using && here ? <span>In use</span> : <button className={m.id === ai.recommended ? 'primary' : undefined} disabled={busy || working} aria-label={`${here ? 'Use' : 'Download'} ${m.id}`} onClick={() => void run('set_up', m.id)}>{here ? 'Use' : 'Download'}</button>}
             </div>
           </li>
+          </Fragment>
         )
       })}
       {ai.can_install && (

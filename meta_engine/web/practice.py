@@ -101,6 +101,8 @@ def change_abstracts(db: Database, request: Request, body: Any) -> Any:
         if abstracts(db, pid, events, False)["status"] == "compare":
             raise ValueError("The answers are already being compared.")
         _log(db, pid, ABSTRACTS, "answered", {"id": body["id"], "decision": ScreeningVerdict(body.get("decision")).value})
+    elif action == "finish" and db.double_screening(pid):
+        raise ValueError("Two reviewers decide independently in this project. Do it on the Screening page, one by one.")
     elif action == "finish":
         final = body.get("decisions")
         if not isinstance(final, dict) or set(final) != set(now["ids"]):

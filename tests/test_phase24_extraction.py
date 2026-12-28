@@ -13,12 +13,23 @@ from PIL import Image, ImageDraw, ImageFont
 
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, ExtractionField, FieldDataType, Project
+from meta_engine.core.models import (
+    CanonicalStudy,
+    ExtractionField,
+    FieldDataType,
+    Project,
+)
+from meta_engine.core.normalize import surname
 from meta_engine.pipeline import extractor, ocr, tables
 from meta_engine.pipeline.pdf_parser import parse_pdf
-from meta_engine.web.common import surname
 from meta_engine.web.export import column_names
-from tests.test_phase18_autopilot import QUOTE, SEARCH, _done, _project, auto  # noqa: F401
+from tests.test_phase18_autopilot import (  # noqa: F401
+    QUOTE,
+    SEARCH,
+    _done,
+    _project,
+    auto,
+)
 
 
 def _scan(path: Path) -> Path:
@@ -126,7 +137,7 @@ def test_files_with_evidence(auto) -> None:  # noqa: F811
     seen = {f["id"]: f["value"] for f in client.get(f"{base}/auto/papers/{key}").json()["fields"]}
     client.post(f"{base}/auto/papers/{key}", json={"reviewer_id": rev, "seen": seen})
     book = load_workbook(io.BytesIO(client.get(f"{base}/extracted.xlsx").content))
-    assert book.sheetnames == ["Data", "Evidence", "Variables"]
+    assert book.sheetnames == ["Data", "Evidence", "Variables", "AI"]
     proof = {r[2]: r for r in book["Evidence"].iter_rows(min_row=2, values_only=True) if r[10] == "Hypertension among adults"}
     assert proof["Hypertension: Events"][3] == 12 and proof["Hypertension: Events"][5:8] == ("Confirmed", QUOTE, 2)
     assert proof["Hypertension: Total"][5] == "Suggested, not confirmed" and proof["Country"][5] == "Not reported (confirmed)"
@@ -160,7 +171,7 @@ def library(tmp_path: Path, monkeypatch):
     db = Database(path)
     pid, second = (db.create_project(Project(title=t)).project_id for t in ("P", "Q"))
     text = "Metformin and ovulation in polycystic ovary syndrome"
-    study = lambda n, p=pid: db.upsert_canonical_study(CanonicalStudy(project_id=p, title=f"Paper {n} about {text}", abstract=f"<p>UNLABELLED: {text}, where p < 0.05 and n > 3.</p>", doi=f"10.1/{n}", authors=["Haddad R", "Aziz M"], year=2000 + n)).study_id  # noqa: E731
+    study = lambda n, p=pid: db.upsert_canonical_study(CanonicalStudy(project_id=p, title=f"Paper {n} about {text}", abstract=f"<p>UNLABELLED: {text}, where p < 0.05 and n > 3.</p>", doi=f"10.1000/{n}", authors=["Haddad R", "Aziz M"], year=2000 + n)).study_id  # noqa: E731
     ids, twin = [study(n) for n in range(3)], study(0, second)
     verdicts = {pid: dict.fromkeys(ids[:2], "include"), second: {twin: "exclude"}}
     monkeypatch.setattr("meta_engine.web.starmap._verdicts", lambda db, p: verdicts[p])
@@ -169,7 +180,7 @@ def library(tmp_path: Path, monkeypatch):
     def answer(self, params):
         asked.append(params["filter"])
         if params["filter"].startswith("doi:"):
-            return {"results": [{"id": f"https://openalex.org/W{n}", "doi": f"https://doi.org/10.1/{n}", "referenced_works": (["https://openalex.org/W2"] if n == 0 else []) + ["https://openalex.org/W9"]} for n in range(3)]}
+            return {"results": [{"id": f"https://openalex.org/W{n}", "doi": f"https://doi.org/10.1000/{n}", "referenced_works": (["https://openalex.org/W2"] if n == 0 else []) + ["https://openalex.org/W9"]} for n in range(3)]}
         return {"results": [{"id": "https://openalex.org/W9", "title": "Landmark trial", "doi": None, "publication_year": 1998, "type": "article"}]}
 
     monkeypatch.setattr(OpenAlexClient, "_get_with_retry", answer)

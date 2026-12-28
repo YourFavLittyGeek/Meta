@@ -1,0 +1,525 @@
+[
+ {
+  "id": "audit-a",
+  "group": "class",
+  "say": "Background: SGLT2 inhibitors reduce heart failure hospitalisation. Objective: to assess the effect of SGLT2 inhibitors on all-cause mortality.\nPopulation: adults with chronic kidney disease. Intervention: SGLT2 inhibitors (dapagliflozin, empagliflozin, canagliflozin). Comparator: placebo. Outcomes: all-cause mortality (primary), eGFR decline, serious adverse events.\nInclusion: randomised controlled trials, follow-up at least 12 months. Exclusion: dialysis patients, crossover trials, conference abstracts.\nPublished 2015 to 2024. Subgroups: diabetes status, baseline eGFR.",
+  "want": {
+   "design": "intervention",
+   "given": [
+    "population",
+    "comparison",
+    "outcome",
+    "study_design",
+    "start_year"
+   ],
+   "has": {
+    "population": "chronic kidney disease",
+    "intervention": "SGLT2",
+    "comparison": "placebo",
+    "outcome": "mortality"
+   },
+   "lacks": {
+    "intervention": "background",
+    "outcome": "exclusion"
+   },
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-b",
+  "group": "class",
+  "say": "What is the prevalence of Alzheimer's disease?",
+  "want": {
+   "design": "prevalence",
+   "has": {
+    "condition": "Alzheimer"
+   },
+   "missing": [
+    "population"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-c",
+  "group": "class",
+  "say": "Compare treatment A and treatment B in patients with stroke.",
+  "want": {
+   "design": "intervention",
+   "missing": [
+    "outcome"
+   ],
+   "given": [
+    "population"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-d",
+  "group": "class",
+  "say": "Effect of metformin on HbA1c in adults with type 2 diabetes. Include only children under 12. Include only randomised trials. Exclude randomised trials.",
+  "want": {
+   "design": "intervention",
+   "conflict": true
+  }
+ },
+ {
+  "id": "audit-e",
+  "group": "class",
+  "say": "Coffee and Parkinson's disease",
+  "want": {
+   "design": [
+    "association",
+    "intervention"
+   ],
+   "missing": [
+    "population"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-f",
+  "group": "class",
+  "say": "Diagnostic accuracy of lung ultrasound for pneumonia in children",
+  "want": {
+   "design": "diagnostic",
+   "given": [
+    "population",
+    "outcome"
+   ],
+   "pools": false,
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-g",
+  "group": "class",
+  "say": "Network meta-analysis comparing all SSRIs for depression",
+  "want": {
+   "design": "network",
+   "pools": false,
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-h",
+  "group": "class",
+  "say": "Umbrella review of exercise for low back pain",
+  "want": {
+   "design": "umbrella",
+   "pools": false,
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-i",
+  "group": "class",
+  "say": "Incidence of surgical site infection after caesarean section in Africa",
+  "want": {
+   "design": "incidence",
+   "asks": "measure",
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-j",
+  "group": "class",
+  "say": "Association between smoking and rheumatoid arthritis",
+  "want": {
+   "design": "association",
+   "conflict": false
+  }
+ },
+ {
+  "id": "audit-k",
+  "group": "class",
+  "say": "hello",
+  "want": {
+   "design": null
+  }
+ },
+ {
+  "id": "audit-l",
+  "group": "class",
+  "say": "Dose-response meta-analysis of alcohol and breast cancer",
+  "want": {
+   "design": "dose_response",
+   "pools": false,
+   "conflict": false
+  }
+ },
+ {
+  "id": "class-nma-abbreviation",
+  "group": "class",
+  "say": "NMA of antihypertensive drugs for stroke prevention",
+  "want": {
+   "design": "network",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-mixed-treatment",
+  "group": "class",
+  "say": "mixed treatment comparison of biologics for psoriasis",
+  "want": {
+   "design": "network",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-overview",
+  "group": "class",
+  "say": "overview of systematic reviews on yoga for depression",
+  "want": {
+   "design": "umbrella",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-ipd",
+  "group": "class",
+  "say": "Individual participant data meta-analysis of statins in older adults",
+  "want": {
+   "design": "ipd",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-dose-words",
+  "group": "class",
+  "say": "dose response relationship between coffee intake and diabetes",
+  "want": {
+   "design": "dose_response",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-incidence-rate",
+  "group": "class",
+  "say": "Incidence rate per 1000 person-years of lung cancer in firefighters",
+  "want": {
+   "design": "incidence_rate",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-ordinary-dose",
+  "group": "class",
+  "say": "Effect of low-dose aspirin on preeclampsia in pregnant women",
+  "want": {
+   "design": "intervention"
+  }
+ },
+ {
+  "id": "class-social-network",
+  "group": "class",
+  "say": "Effect of social network interventions on smoking cessation in adults",
+  "want": {
+   "design": "intervention"
+  }
+ },
+ {
+  "id": "class-qualitative",
+  "group": "class",
+  "say": "Experiences of nurses caring for dying patients",
+  "want": {
+   "design": "qualitative"
+  }
+ },
+ {
+  "id": "class-scoping",
+  "group": "class",
+  "say": "Scoping review of artificial intelligence in radiology",
+  "want": {
+   "design": "scoping"
+  }
+ },
+ {
+  "id": "class-prognosis",
+  "group": "class",
+  "say": "Does frailty predict death after hip fracture?",
+  "want": {
+   "design": "prognosis"
+  }
+ },
+ {
+  "id": "class-prevalence-place",
+  "group": "class",
+  "say": "hypertension prevalence in Egypt",
+  "want": {
+   "design": "prevalence"
+  }
+ },
+ {
+  "id": "class-test",
+  "group": "class",
+  "say": "How accurate is troponin for myocardial infarction?",
+  "want": {
+   "design": "diagnostic",
+   "pools": false
+  }
+ },
+ {
+  "id": "class-effect-on-incidence",
+  "group": "class",
+  "say": "Effect of vaccination on the incidence of influenza in elderly people",
+  "want": {
+   "design": "intervention"
+  }
+ },
+ {
+  "id": "class-typing-mistakes",
+  "group": "class",
+  "say": "prevelance of depresion amoung medical students",
+  "want": {
+   "design": "prevalence"
+  }
+ },
+ {
+  "id": "conflict-ages",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Population: adults over 65. Include only children under 10.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-age-numbers",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Include patients aged 18 to 40. Only studies in people older than 60.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-age-words",
+  "group": "conflict",
+  "say": "Does exercise reduce falls in older adults? Include only infants.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-design",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Include randomised trials only. Exclude randomised trials.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-only-two-designs",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Include only cohort studies. Include only randomised trials.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-design-words",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Only RCTs. Do not include randomized controlled trials.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-years",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Published from 2022 until 2015.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-term",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Inclusion: women with osteoporosis. Exclusion: osteoporosis.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-term-short",
+  "group": "conflict",
+  "say": "Effect of insulin on weight. Include pregnant women. Exclude pregnant women.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-sex",
+  "group": "conflict",
+  "say": "Effect of vitamin D on falls. Only women. Include only male participants.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "conflict-prevalence-ages",
+  "group": "conflict",
+  "say": "Prevalence of asthma in children under 5. Include only adults aged 40 to 60.",
+  "want": {
+   "conflict": true
+  }
+ },
+ {
+  "id": "fine-pregnant",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Include women. Exclude pregnant women.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-ages-overlap",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Include adults over 50. Exclude people over 80.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-design",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Include randomised trials. Exclude crossover trials and case reports.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-children-and-adults",
+  "group": "no conflict",
+  "say": "Prevalence of asthma in children and adults",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-adults-children-excluded",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Include adults. Exclude children under 18.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-years",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Published from 2010 to 2020.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-cluster",
+  "group": "no conflict",
+  "say": "Effect of vitamin D on falls. Include randomised trials. Exclude non-randomised trials.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-parents",
+  "group": "no conflict",
+  "say": "Effect of parent training for adults on behaviour of children with autism",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "fine-dialysis",
+  "group": "no conflict",
+  "say": "Effect of iron on anaemia in kidney disease. Include adults with kidney disease. Exclude kidney disease on dialysis.",
+  "want": {
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-pico",
+  "group": "given",
+  "say": "Effect of metformin versus placebo on weight loss in adults",
+  "want": {
+   "given": [
+    "population",
+    "comparison",
+    "outcome"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-design-years",
+  "group": "given",
+  "say": "Effect of statins on mortality in adults with diabetes, randomised trials only, since 2015",
+  "want": {
+   "given": [
+    "population",
+    "outcome",
+    "study_design",
+    "start_year"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-prevalence",
+  "group": "given",
+  "say": "Prevalence of anaemia among pregnant women in India in the last 10 years",
+  "want": {
+   "given": [
+    "population",
+    "context",
+    "start_year"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-children",
+  "group": "given",
+  "say": "Prevalence of obesity in children in Egypt",
+  "want": {
+   "given": [
+    "population",
+    "context"
+   ],
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-headings",
+  "group": "given",
+  "say": "Population: adults with asthma\nIntervention: biologics\nComparison: placebo\nOutcome: exacerbations\nStudy design: randomised trials\nYears: 2010 to 2024",
+  "want": {
+   "given": [
+    "population",
+    "comparison",
+    "outcome",
+    "study_design",
+    "start_year"
+   ],
+   "has": {
+    "population": "asthma",
+    "intervention": "biologics",
+    "outcome": "exacerbations"
+   },
+   "conflict": false
+  }
+ },
+ {
+  "id": "given-test",
+  "group": "given",
+  "say": "Accuracy of ultrasound for appendicitis in children compared with surgery",
+  "want": {
+   "given": [
+    "population",
+    "outcome",
+    "comparison"
+   ],
+   "conflict": false
+  }
+ }
+]

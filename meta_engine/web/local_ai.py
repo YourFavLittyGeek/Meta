@@ -26,6 +26,7 @@ from starlette.requests import Request
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
+from meta_engine.web import model_rank
 from meta_engine.web.preferences import write_env
 
 # Pinned with the checksums published for this release, so a changed file is refused
@@ -39,7 +40,29 @@ _FILES = {
 MODELS = [
     {"id": "qwen3.5:4b", "name": "Qwen 3.5, small", "bytes": 3_400_000_000, "memory": 8},
     {"id": "qwen3.5:9b", "name": "Qwen 3.5, better answers, slower", "bytes": 6_600_000_000, "memory": 16},
-    {"id": "gemma4:e4b", "name": "Gemma 4 from Google", "bytes": 6_600_000_000, "memory": 16},
+    {"id": "gemma4:e4b", "name": "Gemma 4 from Google, small", "bytes": 6_600_000_000, "memory": 16},
+    # Trained for 4 bits, so little is lost. The large one writes faster than the medium one: it uses a part of itself for each word
+    {"id": "gemma4:12b-it-qat", "name": "Gemma 4 from Google, medium", "bytes": 7_150_000_000, "memory": 24},
+    {"id": "gemma4:26b-a4b-it-qat", "name": "Gemma 4 from Google, large", "bytes": 15_630_000_000, "memory": 32},
+    {"id": "gemma4:31b-it-qat", "name": "Gemma 4 from Google, largest, slower", "bytes": 18_850_000_000, "memory": 36},
+    {"id": "qwen3.8:27b", "name": "Qwen 3.8, large, slower", "bytes": 17_740_000_000, "memory": 36},
+    # Both use a small part of themselves for each word, so they write fast for their size
+    {"id": "inkling-2-mini:26b-a5b", "name": "Inkling 2 Mini from Thinking Machines, large", "bytes": 19_020_000_000, "memory": 36},
+    {"id": "qwen3.6:35b-a3b", "name": "Qwen 3.6, large, fast", "bytes": 22_620_000_000, "memory": 36},
+    {"id": "qwen4:35b-a3b", "name": "Qwen 4, very large", "bytes": 36_980_000_000, "memory": 64},
+    {
+        "id": "medgemma2:26b", "name": "MedGemma 2 from Google, trained on medical text", "bytes": 18_740_000_000, "memory": 36,
+        "note": "For research, not for the diagnosis or treatment of patients.",
+        "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
+    },
+    {
+        "id": "medgemma:27b", "name": "MedGemma from Google, the older one, slower", "bytes": 17_397_223_635, "memory": 36,
+        "note": "For research, not for the diagnosis or treatment of patients.",
+        "terms": "https://developers.google.com/health-ai-developer-foundations/terms",
+    },
+    # The older Qwen 3 did well on screening and extraction in arXiv 2609.05505. The large one was made to answer without thinking
+    {"id": "qwen3:14b", "name": "Qwen 3, medium", "bytes": 9_276_198_077, "memory": 24},
+    {"id": "qwen3:30b-instruct", "name": "Qwen 3, large, fast", "bytes": 18_556_698_692, "memory": 36},
     {"id": "llama3.1:8b", "name": "Llama 3.1 from Meta", "bytes": 5_000_000_000, "memory": 16},
     {"id": "gpt-oss:20b", "name": "gpt-oss from OpenAI, large", "bytes": 13_800_000_000, "memory": 24},
 ]
@@ -199,7 +222,8 @@ def start_program(wait: float = 60.0) -> None:
         if _process is None or _process.poll() is not None:
             address = urlparse(_base())
             _process_proxy = network.proxy_in_use()
-            env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}"}
+            # Without its cloud, Ollama cannot send a paper to a model on another computer
+            env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}", "OLLAMA_NO_CLOUD": "1"}
             log = folder()
             log.mkdir(parents=True, exist_ok=True)
             with (log / "ollama.log").open("wb") as output:
@@ -284,6 +308,31 @@ def _pull_problem(text: str) -> str:
     return f"The model could not be downloaded: {text}"
 
 
+def _full_name(model: str) -> str:
+    return model if ":" in model else f"{model}:latest"
+
+
+def _remove(model: str) -> None:
+    """Delete the files of a model for good. Ollama keeps only the parts that another model also uses."""
+    if not _is_local():
+        raise ValueError("The AI runs on another computer. Remove its models there.")
+    try:
+        start_program()  # only Ollama knows which files belong to the model
+    except (RuntimeError, OSError) as exc:
+        raise ValueError(f"The model was not removed. {exc}") from exc
+    if model not in (_models() or []):
+        raise ValueError("This model is not on this computer.")
+    try:
+        # Out of memory first: Windows cannot delete a file that is in use
+        httpx.post(f"{_base()}/api/generate", json={"model": model, "keep_alive": 0}, timeout=30.0, trust_env=False)
+        httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=60.0, trust_env=False).raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ValueError("The model could not be removed. Try again, or restart DALIL first.") from exc
+    left = _models()
+    if left is None or model in left:
+        raise ValueError("Ollama did not confirm that the model is gone. Look at the list again.")
+
+
 def _choose(model: str) -> None:
     write_env({"llm_provider": "ollama", "ollama_screening_model": model, "ollama_extraction_model": model})
 
@@ -335,8 +384,8 @@ def start_if_chosen() -> None:
 
 def get_status(db: Database, request: Request, body: Any) -> Any:
     ready, wanted, memory = _models(), _file(), memory_gb()
-    settings, apple = get_settings(), sys.platform == "darwin" and platform.machine() == "arm64"
-    space = folder().parent
+    settings, free, found = get_settings(), shutil.disk_usage(folder().parent).free, model_rank.device()
+    models = model_rank.rank(MODELS, memory, free, ready or [], found)
     return {
         "running": ready is not None,
         "program": _binary() is not None,
@@ -344,11 +393,12 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "can_install": wanted is not None or ready is not None or _binary() is not None,
         "installed": ready or [],
         "in_use": settings.ollama_screening_model if settings.llm_provider == "ollama" else None,
-        "models": MODELS,
-        # Without an Apple chip or a good graphics card the larger model takes minutes for each answer
-        "recommended": MODELS[1 if (memory or 0) >= 16 and apple else 0]["id"],
+        "models": models,
+        "recommended": model_rank.suggested(models, str(MODELS[1 if (memory or 0) >= 16 and found["chip"] else 0]["id"])),
+        "scores_from": model_rank.SOURCE,
+        "device": found,
         "memory_gb": memory,
-        "free_bytes": shutil.disk_usage(space).free,
+        "free_bytes": free,
         "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error},
     }
 
@@ -390,13 +440,8 @@ def change(db: Database, request: Request, body: Any) -> Any:
             except (RuntimeError, OSError) as exc:
                 raise ValueError(str(exc)) from exc
         elif action == "remove":
-            if model not in known:
-                raise ValueError("Only models from the list can be removed here.")
-            try:
-                httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=30.0, trust_env=not _is_local()).raise_for_status()
-            except httpx.HTTPError as exc:
-                raise ValueError("The model could not be removed. Start the local AI first.") from exc
-            if get_settings().llm_provider == "ollama" and get_settings().ollama_screening_model == model:
+            _remove(model)
+            if get_settings().llm_provider == "ollama" and _full_name(get_settings().ollama_screening_model) == _full_name(model):
                 write_env({"llm_provider": "gemini"})
         else:
             raise ValueError("Request refused.")

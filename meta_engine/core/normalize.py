@@ -98,3 +98,18 @@ def strip_code_fences(raw_text: str) -> str:
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
     return text.strip()
+
+
+def can_be_looked_up(doi: str | None) -> bool:
+    """One DOI in a wrong form makes OpenAlex leave out other papers of the same question, without saying so."""
+    return bool(doi and re.fullmatch(r"10\.\d{4,9}/[^\s|,\"]+", doi))
+
+
+def surname(name: str) -> str:
+    """The last name in 'Haddad, Rami', 'Haddad R', 'De Leo V' and 'Rami A. Haddad'."""
+    name = " ".join(name.split())
+    if "," in name:
+        return name.partition(",")[0].strip()
+    first, _, end = name.rpartition(" ")
+    initials = end.replace(".", "").replace("-", "")
+    return first if first and len(initials) <= 3 and initials.isupper() else end

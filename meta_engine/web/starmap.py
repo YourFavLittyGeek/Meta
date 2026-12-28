@@ -18,15 +18,38 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
-from meta_engine.connectors.openalex import OpenAlexClient, parse_openalex_work, reconstruct_abstract
+from meta_engine.connectors.openalex import (
+    OpenAlexClient,
+    parse_openalex_work,
+    reconstruct_abstract,
+)
 from meta_engine.core.db import Database
-from meta_engine.core.models import CanonicalStudy, Report, ScreeningVerdict, SearchMethod, SearchRun, SourceDB, utc_now_iso
-from meta_engine.core.normalize import normalize_doi, normalize_pmid, normalize_title
+from meta_engine.core.models import (
+    CanonicalStudy,
+    Report,
+    ScreeningVerdict,
+    SearchMethod,
+    SearchRun,
+    SourceDB,
+    utc_now_iso,
+)
+from meta_engine.core.normalize import (
+    can_be_looked_up,
+    normalize_doi,
+    normalize_pmid,
+    normalize_title,
+    surname,
+)
 from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.pipeline.fulltext import keep_pdf, list_fulltext_items, resolve_pdf_path
+from meta_engine.pipeline.fulltext import (
+    keep_pdf,
+    list_fulltext_items,
+    resolve_pdf_path,
+)
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import keywords
-from meta_engine.web.common import require_project, surname
+from meta_engine.web.common import require_project
+from meta_engine.web.shelf import visible
 
 _AT_ONCE = 50
 MOST_LOOKED_UP = 3000
@@ -146,7 +169,7 @@ def _saved(db: Database) -> dict[str, Any]:
 
 
 def _lookup_key(s: CanonicalStudy) -> str | None:
-    return next((k for k in _keys(s) if not k.startswith("title:") and not re.search(r"[|,\s]", k)), None)
+    return next((k for k in _keys(s) if k.startswith("pmid:") or can_be_looked_up(k.removeprefix("doi:"))), None)
 
 
 def _missed(papers: list[dict[str, Any]], works: dict[str, Any]) -> list[tuple[str, list[str]]]:
@@ -240,7 +263,7 @@ def _scope(db: Database, request: Request) -> list[str]:
     if pid:
         require_project(db, pid)
         return [pid]
-    return [p.project_id for p in db.list_projects()]
+    return [p.project_id for p in visible(db)]
 
 
 def get_library(db: Database, request: Request, body: Any) -> Any:
@@ -261,7 +284,7 @@ def get_library(db: Database, request: Request, body: Any) -> Any:
         {"id": w, "by": [place[x] for x in by], **{k: v for k, v in saved["about"][w].items() if k != "abstract"}}
         for w, by in _missed(papers, works) if saved["about"].get(w, {}).get("title")
     ]
-    names = {p.project_id: p.title for p in db.list_projects()}
+    names = {p.project_id: p.title for p in visible(db)}
     return {
         "projects": [{"id": pid, "title": names[pid]} for pid in projects],
         "papers": [{**{k: v for k, v in p.items() if k != "key"}, "terms": terms[i]} for i, p in enumerate(papers)],
