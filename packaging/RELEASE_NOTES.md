@@ -10,6 +10,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 - **The library map fills the page.** The search is a line on the sky, and the years are a band of small stars at the bottom, one for each paper. Drag along it, or press play. The map inside a project works the same way.
 - **One star opens everything on the map.** Point at the star at the bottom left to see your ideas. Choose one, and the map flies to it and keeps it in the middle while you turn it. Under "Map settings" are the lines, the colours, which papers to show, the papers you may have missed, and saving a picture.
+- **More room for the list in My papers.** The name of the library, the search, the filters and all buttons are one thin row of icons above the list.
 
 **New in 1.13**
 

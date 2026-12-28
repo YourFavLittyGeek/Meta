@@ -904,9 +904,32 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .add-many .nowrap { flex-wrap: nowrap; }
 .my-papers { display: grid; grid-template-columns: 226px minmax(0, 1fr); align-items: start; min-width: 0; }
 .my-papers[data-open] { grid-template-columns: 226px minmax(0, 1fr) 310px; }
-.my-papers > main { padding: 14px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-width: 0; }
-.my-papers h1 { font-size: 18px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.my-papers .map-bar select { max-width: 160px; }
+.my-papers > main { padding: 7px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; align-content: start; min-width: 0; }
+.my-papers h1 { font-size: 15px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.papers-bar { position: relative; display: flex; align-items: center; gap: 2px; min-height: 32px; min-width: 0; }
+.papers-bar > small { flex: none; margin-left: 7px; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tool, .tool.button { flex: none; width: 32px; min-height: 30px; padding: 0; border-radius: 9px; background: none; color: var(--soft); }
+.tool:is(:hover, [aria-expanded='true']):not(.primary) { background: var(--tint); color: var(--ink); }
+.tool[data-on] { color: var(--amber); }
+.tool.primary { color: var(--on-amber); background: var(--amber); margin-left: 5px; }
+/* The search has no box of its own: words in the row, until it is used */
+.quiet-find { display: flex; align-items: center; gap: 7px; width: 88px; min-height: 30px; padding: 0 9px; border-radius: 9px; color: var(--soft); cursor: text; transition: width .18s, background .18s; }
+.quiet-find svg { flex: none; }
+.quiet-find input { min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--ink); }
+.quiet-find input:focus-visible { outline: 0; }
+.quiet-find input::placeholder { color: var(--soft); opacity: 1; }
+.quiet-find:hover { background: var(--tint); }
+.quiet-find:is(:focus-within, :has(input:not(:placeholder-shown))) { flex: 0 40 260px; min-width: 110px; width: 260px; background: var(--tint); }
+.icon-menu { position: relative; flex: none; }
+.icon-menu .pop { position: absolute; right: 0; top: 35px; min-width: 170px; }
+.icon-menu .pop h2 { padding: 6px 9px 2px; color: var(--soft); font-size: 12px; font-weight: 400; }
+.icon-menu .pop :is(button, label) { white-space: nowrap; }
+.icon-menu .pop input[type='radio'] { accent-color: var(--amber); }
+.naming { max-width: 420px; justify-self: end; }
+.naming button { flex: none; }
+.papers-bar h1 { flex-shrink: .15; }
+.papers-bar .grow { flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .quiet-find { transition: none; } }
 .libs { position: sticky; top: 0; height: var(--room); overflow-y: auto; padding: 12px 8px; border-right: 1px solid var(--line); background: var(--panel); }
 .libs ul { list-style: none; }
 .libs ul ul { margin-left: 14px; padding-left: 6px; border-left: 1px solid var(--line); }
@@ -933,10 +956,6 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .pop :is(button, a), .pop > label { display: flex; align-items: center; color: inherit; text-decoration: none; min-height: 28px; padding: 0 9px; justify-content: flex-start; border-radius: 8px; background: none; font-size: 13px; }
 .pop :is(button, a):is(:hover, :focus-visible), .pop > label:hover { background: var(--hover); }
 .pop .danger { color: var(--alert); }
-.columns-pick { position: relative; }
-.columns-pick summary { list-style: none; }
-.columns-pick summary::-webkit-details-marker { display: none; }
-.columns-pick .pop { position: absolute; right: 0; top: 34px; min-width: 150px; }
 .pop > label { gap: 8px; cursor: pointer; }
 .pop > label input { width: 15px; min-height: 15px; }
 .ask-dialog { width: min(400px, 90vw); padding: 18px; border: 1px solid var(--edge); border-radius: 16px; background: var(--panel); color: var(--ink); }
@@ -1040,7 +1059,11 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .my-papers .ref-card { grid-row: 2; position: relative; height: auto; border-left: 0; border-bottom: 1px solid var(--line); }
 }
 @media (max-width: 760px) {
-  .my-papers > main { padding: 12px 11px 24px; }
+  .my-papers > main { padding: 8px 11px 24px; }
+  .papers-bar { flex-wrap: wrap; }
+  .papers-bar h1 { max-width: calc(100% - 90px); }
+  .papers-bar .grow { flex-basis: 40%; }
+  .papers-bar .quiet-find:is(label) { flex: 1 1 90px; }
   .picked { position: static; }
   .refs :is([data-col='journal'], [data-col='tags'], [data-col='added'], [data-col='doi'], [data-col='pmid'], [data-col='author']) { display: none; }
   .refs [data-col='title'] { width: auto; }

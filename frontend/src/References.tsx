@@ -6,6 +6,7 @@ import { Files } from './Export'
 import { FullTextFinder } from './FindText'
 import { Duplicates } from './Duplicates'
 import { EditReference } from './EditReference'
+import { IconMenu, ToolIcon } from './IconMenu'
 import { LibraryTree } from './LibraryTree'
 import { Reader } from './Reader'
 import { recall, remember } from './store'
@@ -160,7 +161,21 @@ export function ReferencesPage({ item }: { item: string | null }) {
         onSearch={(l) => { go(l.project ? { kind: 'project', id: l.project } : l.own ? { kind: 'own', id: l.own } : { kind: 'all' }); setFind(l.words ?? ''); setTag(l.tag ?? ''); setOnly((l.only ?? '') as typeof only); setPdf((l.pdf ?? '') as typeof pdf) }}
       />
       <main>
-        <Head key={`${scope.kind}${'id' in scope ? scope.id : ''}`} scope={scope} title={title} total={total} adding={adding} setAdding={setAdding} canAddPdfs={data.projects.length > 0} run={run} go={go} />
+        <Head key={`${scope.kind}${'id' in scope ? scope.id : ''}`} scope={scope} title={title} total={total} adding={adding} setAdding={setAdding} canAddPdfs={data.projects.length > 0} run={run} go={go} shown={rows.length}>
+          {total > 0 && scope.kind !== 'duplicates' && <>
+            <label className="quiet-find"><ToolIcon name="find" /><input type="search" aria-label="Find a paper" placeholder="Find" title="Title, author, journal, tag or note" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+            {tag && <button className="tag-on" onClick={() => setTag('')} aria-label={`Stop showing only the tag ${tag}`}>{tag} ×</button>}
+            {filtered && <button className="tool" aria-label="Save this search" title="Save this search" aria-expanded={naming !== null} onClick={() => setNaming(naming === null ? find.trim() || tag || title : null)}><ToolIcon name="save" /></button>}
+            <IconMenu icon="filter" label="Filter" on={!!(only || pdf)}>
+              {inProject && <><h2>Decision</h2>{(['', ...ORDER] as const).map((v) => <label key={v}><input type="radio" name="decision" checked={only === v} onChange={() => setOnly(v)} />{v ? SAY[v] : 'Any'}</label>)}</>}
+              <h2>PDF</h2>{([['', 'Any'], ['with', 'With a PDF'], ['without', 'Without a PDF']] as const).map(([v, label]) => <label key={v}><input type="radio" name="pdf" checked={pdf === v} onChange={() => setPdf(v)} />{label}</label>)}
+            </IconMenu>
+            <IconMenu icon="columns" label="Columns">{(Object.keys(COLUMNS) as Column[]).filter((c) => c !== 'title' && (c !== 'verdict' || inProject)).map((c) => <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(e) => choose(c, e.target.checked)} />{COLUMNS[c]}</label>)}</IconMenu>
+          </>}
+        </Head>
+        {naming !== null && <form className="row nowrap naming" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.saveSearch(naming, look); return `The search “${naming.trim()}” is saved on the left.` }).then((ok) => ok && setNaming(null)) }}>
+          <input autoFocus aria-label="Name of the search" maxLength={80} value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null) } }} /><button className="primary" disabled={!naming.trim()}>Save</button><button type="button" className="link" onClick={() => setNaming(null)}>Cancel</button>
+        </form>}
         <p className="muted said" role="status">{said}</p>
         {error && <p className="error" role="alert">{error}</p>}
         {adding === 'pdfs' && <AddMany projects={inProject ? data.projects.filter((p) => p.id === (scope as { id: string }).id) : data.projects} onAdded={load} onClose={() => setAdding('')} />}
@@ -173,19 +188,6 @@ export function ReferencesPage({ item }: { item: string | null }) {
           : <div className="blank"><h2>No papers yet</h2><p>Every paper you find or add in a project is listed here. You can also add your own.</p><div className="row"><button className="primary" onClick={() => setAdding('numbers')}>Add by DOI or PubMed number</button><a className="button" href={inProject ? `#/p/${(scope as { id: string }).id}` : '#/'}>{inProject ? 'Open the project' : 'Start a project'}</a></div></div>)}
         {total > 0 && (
           <>
-            <div className="map-bar">
-              <input type="search" aria-label="Find a paper" placeholder="Title, author, journal, tag or note" value={find} onChange={(e) => setFind(e.target.value)} />
-              {inProject && <select aria-label="Decision" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="">Any decision</option>{ORDER.map((v) => <option key={v} value={v}>{SAY[v]}</option>)}</select>}
-              <select aria-label="PDF" value={pdf} onChange={(e) => setPdf(e.target.value as typeof pdf)}><option value="">PDF or not</option><option value="with">With a PDF</option><option value="without">Without a PDF</option></select>
-              {tag && <button className="tag-on" onClick={() => setTag('')} aria-label={`Stop showing only the tag ${tag}`}>{tag} ×</button>}
-              {filtered && naming === null && <button className="link" onClick={() => setNaming(find.trim() || tag || title)}>Save this search</button>}
-              {naming !== null && <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.saveSearch(naming, look); return `The search “${naming.trim()}” is saved on the left.` }).then((ok) => ok && setNaming(null)) }}>
-                <input autoFocus aria-label="Name of the search" maxLength={80} value={naming} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNaming(null)} /><button className="primary" disabled={!naming.trim()}>Save</button><button type="button" className="link" onClick={() => setNaming(null)}>Cancel</button>
-              </form>}
-              <span className="grow" />
-              <span className="muted">{rows.length !== total ? `${rows.length.toLocaleString()} of ${count(total)}` : count(total)}</span>
-              <details className="columns-pick"><summary className="button">Columns</summary><div className="pop">{(Object.keys(COLUMNS) as Column[]).filter((c) => c !== 'title' && (c !== 'verdict' || inProject)).map((c) => <label key={c}><input type="checkbox" checked={columns.includes(c)} onChange={(e) => choose(c, e.target.checked)} />{COLUMNS[c]}</label>)}</div></details>
-            </div>
             {picked.length > 0 && <Picked papers={picked} data={data} scope={scope} tags={tags.map(([t]) => t)} name={name} run={run} onFind={setFinding} onClear={() => setPicks(new Set())} />}
             <div className="table refs" tabIndex={0} role="region" aria-label="Papers">
               <table>
@@ -246,7 +248,8 @@ function AddNumbers({ scope, title, run, onClose }: { scope: Scope; title: strin
 export type Run = (work: () => Promise<string>) => Promise<boolean>
 
 /** The name of the library and what can be done with the whole of it */
-function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go }: { scope: Scope; title: string; total: number; adding: string; setAdding: (what: '' | 'numbers' | 'pdfs') => void; canAddPdfs: boolean; run: Run; go: (s: Scope) => void }) {
+function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, shown, children }: { scope: Scope; title: string; total: number; adding: string; setAdding: (what: '' | 'numbers' | 'pdfs') => void; canAddPdfs: boolean; run: Run; go: (s: Scope) => void; shown: number; children: ReactNode }) {
+  const file = useRef<HTMLInputElement>(null)
   const [doing, setDoing] = useState<'' | 'rename' | 'duplicate' | 'delete' | 'export'>('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -263,29 +266,33 @@ function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go }: {
   }).then((ok) => ok && setDoing(''))
   return (
     <>
-      <div className="row">
-        <div className="grow"><h1>{title}</h1>{scope.kind === 'trash' && <p className="muted">Papers you deleted. Restore them, or delete them for good.</p>}</div>
-        <div className="act">
-          {project && <a className="button" href={`#/p/${id}`}>Open the project</a>}
-          {id && <><button aria-expanded={doing === 'rename'} onClick={() => start('rename')}>Rename</button><button aria-expanded={doing === 'duplicate'} onClick={() => start('duplicate')}>Duplicate</button></>}
-          {papers && total > 0 && <button aria-expanded={doing === 'export'} onClick={() => start('export')}>Export</button>}
-          {own && <button aria-expanded={doing === 'delete'} onClick={() => start('delete')}>Delete</button>}
-        </div>
-        {papers && <>
-          {canAddPdfs && !own && <button aria-expanded={adding === 'pdfs'} onClick={() => setAdding(adding === 'pdfs' ? '' : 'pdfs')}>Add PDFs</button>}
-          {!project && <div className="upload"><label className="button" data-busy={busy || undefined}>{busy ? 'Reading…' : 'Import a file'}
-            <input type="file" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" disabled={busy} onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              setBusy(true)
-              await run(async () => added(await api.importToLibrary(id, file), own ? title : 'My papers'))
-              setBusy(false)
-            }} />
-          </label></div>}
-          <button className="primary" aria-expanded={adding === 'numbers'} onClick={() => setAdding(adding === 'numbers' ? '' : 'numbers')}>Add by DOI or PubMed</button>
-        </>}
+      <div className="papers-bar">
+        <h1 title={title}>{title}</h1>
+        {scope.kind !== 'duplicates' && <small role="status">{busy ? 'Reading the file…' : shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}</small>}
+        <span className="grow" />
+        {children}
+        {papers && total > 0 && <button className="tool" aria-label="Export" title="Export" aria-expanded={doing === 'export'} onClick={() => start('export')}><ToolIcon name="export" /></button>}
+        {project && <a className="button tool" href={`#/p/${id}`} aria-label="Open the project" title="Open the project"><ToolIcon name="open" /></a>}
+        {id && <IconMenu icon="more" label="More">
+          <button onClick={() => start('rename')}>Rename</button>
+          <button onClick={() => start('duplicate')}>Duplicate</button>
+          {own && <button className="danger" onClick={() => start('delete')}>Delete the library</button>}
+        </IconMenu>}
+        {papers && <IconMenu icon="add" label="Add papers" primary>
+          <button onClick={() => setAdding('numbers')}>By DOI or PubMed number</button>
+          {!project && <button disabled={busy} onClick={() => file.current?.click()}>Import a file</button>}
+          {canAddPdfs && !own && <button onClick={() => setAdding('pdfs')}>Add PDFs</button>}
+        </IconMenu>}
+        <input ref={file} className="unseen" type="file" tabIndex={-1} aria-hidden="true" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" onChange={async (e) => {
+          const chosen = e.target.files?.[0]
+          e.target.value = ''
+          if (!chosen) return
+          setBusy(true)
+          await run(async () => added(await api.importToLibrary(id, chosen), own ? title : 'My papers'))
+          setBusy(false)
+        }} />
       </div>
+      {scope.kind === 'trash' && total > 0 && <p className="muted">Restore these papers, or delete them for good.</p>}
       {(doing === 'rename' || doing === 'duplicate') && (
         <form className="box" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <label>{doing === 'rename' ? 'New name' : 'Name of the copy'}<input autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
