@@ -4,6 +4,7 @@ import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import './style.css'
+import { bendLight } from './glass'
 import { HistoryPage } from './History'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
@@ -41,4 +42,5 @@ function App() {
 // A file dropped beside the drop box would otherwise replace the whole app
 for (const event of ['dragover', 'drop']) addEventListener(event, (e) => e.preventDefault())
 
+bendLight()
 createRoot(document.getElementById('root')!).render(<App />)
