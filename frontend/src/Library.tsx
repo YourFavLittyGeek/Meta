@@ -3,6 +3,7 @@ import louvain from 'graphology-communities-louvain'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
+import { Light, StarMenu, Years, type Group } from './MapControls'
 import { Stars, type Line, type Star, type Topic } from './stars'
 import { savePicture } from './Picture'
 import { Reader } from './Reader'
@@ -15,6 +16,7 @@ const SAY = { include: 'Included', screened: 'Passed screening', open: 'Not deci
 type Colour = 'topic' | 'project' | 'decision'
 
 const short = (p: { author: string; year: number | null; title: string }) => [p.author, p.year].filter(Boolean).join(' ') || p.title.slice(0, 30)
+const count = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
 const verdict = (p: LibraryPaper) => (['include', 'screened', 'open'] as const).find((v) => p.in.some((i) => i.verdict === v)) ?? 'exclude'
 const disagrees = (p: LibraryPaper) => p.in.some((i) => i.verdict === 'exclude') && p.in.some((i) => i.verdict === 'include' || i.verdict === 'screened')
 
@@ -73,6 +75,9 @@ export function LibraryMap({ pid }: { pid?: string }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [from, setFrom] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [idea, setIdea] = useState(-1)
+  const [menu, setMenu] = useState(false)
+  const [sheet, setSheet] = useState(false)
   const [reading, setReading] = useState<{ title: string; url: string } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const stars = useRef<Stars | null>(null)
@@ -139,6 +144,14 @@ export function LibraryMap({ pid }: { pid?: string }) {
     stars.current?.choose(id)
   }
   pick.current = choose
+  /** One idea fills the map, or all of them */
+  const goTo = (k: number) => {
+    setIdea(k)
+    setFind('')
+    choose(null)
+    if (k < 0) stars.current?.all()
+    else stars.current?.fly(k)
+  }
   const nameOf = (id: string) => { const p = data?.papers.find((x) => x.id === id) ?? data?.missed.find((x) => x.id === id); return p ? short(p) : '' }
 
   useEffect(() => {
@@ -147,10 +160,10 @@ export function LibraryMap({ pid }: { pid?: string }) {
     return () => clearInterval(t)
   }, [playing, years])
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (reading) setReading(null); else pick.current(null) }
+    const key = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (reading) setReading(null); else if (menu) setMenu(false); else if (sheet) setSheet(false); else if (chosen || from || note || find) { setFind(''); pick.current(null) } else goTo(-1) }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [reading])
+  })
 
   const lookUp = async () => {
     setBusy(true); setError('')
@@ -162,47 +175,68 @@ export function LibraryMap({ pid }: { pid?: string }) {
   const paper = data?.papers.find((p) => p.id === chosen)
   const ghost = data?.missed.find((m) => m.id === chosen)
 
+  const ideas = useMemo(() => {
+    const counts = topics.names.map(() => 0)
+    for (const s of sky.stars) if (!s.ghost && s.topic >= 0) counts[s.topic]++
+    return topics.names.map((name, k) => ({ name, color: COLORS[k], count: counts[k] }))
+  }, [topics, sky])
+  const dated = useMemo(() => data?.papers.flatMap((p, i) => ((p.year ?? 0) > 1900 ? [{ year: p.year!, color: colourOf(i) }] : [])) ?? [], [data, colourOf])
+  const groups: Group[] = data ? [
+    { name: 'Lines between papers', items: KINDS.map(([k, name]) => ({ name, on: kinds.includes(k) && (k !== 'cites' || !!data.date), off: k === 'cites' && !data.date ? 'Look up the citations first, under Papers you may have missed' : undefined, run: () => flip(k) })) },
+    { name: 'Colour', one: true, items: ([['topic', 'Topic'], ['project', 'Project'], ['decision', 'Decision']] as const).filter(([k]) => !pid || k !== 'project').map(([k, name]) => ({ name, on: colour === k, run: () => setColour(k) })) },
+    { name: 'Papers', one: true, items: [
+      { name: `All papers (${data.papers.length})`, on: only === 'all', run: () => setOnly('all') },
+      { name: `With a PDF (${data.papers.filter((p) => p.pdf).length})`, on: only === 'pdf', run: () => setOnly('pdf') },
+      ...(!pid && split > 0 ? [{ name: `Decided differently (${split})`, on: only === 'disagree', run: () => setOnly('disagree') }] : []),
+    ] },
+    { name: 'More', items: [
+      ...(data.missed.length ? [{ name: 'Show missed papers on the map', on: ghosts, run: () => setGhosts(!ghosts) }] : []),
+      { name: 'Papers you may have missed', run: () => { setMenu(false); choose(null); setSheet(true) } },
+      { name: 'Save as a picture', run: () => { setError(''); void stars.current?.picture().then((p) => savePicture(p, 'library-map')).catch((e) => setError(message(e))) } },
+    ] },
+  ] : []
+
   return (
-    <div className="library">
+    <div className="library sky" data-ready={ready || undefined}>
       {error && <p className="error" role="alert">{error}</p>}
       {!data && !error && <p className="muted">Drawing the map…</p>}
       {data && !ready && <div className="blank"><h2>No stars yet</h2><p>Papers appear here after your first search. {pid ? <a href={`#/p/${pid}/search`}>Go to the search</a> : <a href="#/">Start a project</a>}</p></div>}
       {ready && data && (
         <>
-          <div className="map-bar">
-            <input type="search" aria-label="Find a paper or an idea" placeholder="Find a paper or an idea" value={find} onChange={(e) => { setFind(e.target.value); if (chosen) choose(null) }} />
-            <div className="chips" role="group" aria-label="Lines">{KINDS.map(([k, label]) => <button key={k} aria-pressed={kinds.includes(k) && (k !== 'cites' || !!data.date)} disabled={k === 'cites' && !data.date} onClick={() => flip(k)}>{label}</button>)}</div>
-            <select aria-label="Colour of the stars" value={colour} onChange={(e) => setColour(e.target.value as Colour)}><option value="topic">Colour: topic</option>{!pid && <option value="project">Colour: project</option>}<option value="decision">Colour: decision</option></select>
-            <select aria-label="Papers to show" value={only} onChange={(e) => setOnly(e.target.value as typeof only)}><option value="all">All papers ({data.papers.length})</option><option value="pdf">With a PDF ({data.papers.filter((p) => p.pdf).length})</option>{!pid && <option value="disagree">Decided differently ({split})</option>}</select>
-            <span className="grow" />
-            <button onClick={() => { choose(null); stars.current?.all() }}>Show everything</button>
-            <button onClick={() => { setError(''); void stars.current?.picture().then((p) => savePicture(p, 'library-map')).catch((e) => setError(message(e))) }}>Save as a picture</button>
-          </div>
-          <div className="sky">
-            <div className="map" ref={box} role="img" aria-label={`Map of ${data.papers.length} papers. The search box finds the same papers as a list.`} />
-            {(from || note) && <p className="map-note" role="status">{from ? `Now press the paper you want to connect with ${nameOf(from)}.` : note} <button className="link" onClick={() => choose(null)}>Close</button></p>}
+          <div className="map" ref={box} role="img" aria-label={`Map of ${data.papers.length} papers. The search box finds the same papers as a list.`} onPointerDown={() => setMenu(false)} />
+          <div className="sky-find">
+            <label><Light /><input type="search" aria-label="Find a paper or an idea" placeholder="Find a paper or an idea" value={find} onChange={(e) => {
+              setFind(e.target.value)
+              if (chosen) choose(null)
+              if (idea >= 0) { setIdea(-1); stars.current?.all() }
+            }} /></label>
             {text.length > 1 && !chosen && (
-              <div className="map-list"><p className="muted">{matches.length} found</p><ul className="names">{matches.slice(0, 30).map((p) => <li key={p.id}><button className="link" onClick={() => choose(p.id)}>{p.title}</button> <span className="muted">{p.year}</span></li>)}</ul></div>
+              <ul>
+                {topics.names.map((name, k) => name.toLowerCase().includes(text) && <li key={name}><button style={{ color: COLORS[k] }} onClick={() => goTo(k)}><Light color={COLORS[k]} />{name}</button></li>)}
+                <li className="count" role="status">{count(matches.length)}</li>
+                {matches.slice(0, 30).map((p) => <li key={p.id}><button onClick={() => choose(p.id)}><Light color={colourOf(data.papers.indexOf(p))} /><span>{p.title}</span><small>{p.year}</small></button></li>)}
+              </ul>
             )}
-            {(paper || ghost) && <Card key={chosen} data={data} paper={paper} ghost={ghost} stars={stars.current} links={stars.current?.neighbours(chosen!).size ?? 0} colour={paper ? colourOf(data.papers.indexOf(paper)) : GREY}
-              onClose={() => choose(null)} onRead={setReading} onConnect={() => { setFrom(chosen); setChosen(null) }} onChanged={() => void load()} />}
           </div>
-          {years[1] > years[0] && (
-            <div className="map-time">
-              <button aria-label={playing ? 'Stop' : 'Play the years'} onClick={() => { if (!playing && !year) setYear(years[0]); setPlaying(!playing) }}>{playing ? '❚❚' : '▶'}</button>
-              <span>{years[0]}</span><input type="range" aria-label="Show papers up to this year" min={years[0]} max={years[1]} value={year ?? years[1]} onChange={(e) => { setPlaying(false); setYear(+e.target.value >= years[1] ? null : +e.target.value) }} /><span>{year ?? years[1]}</span>
-            </div>
+          <StarMenu ideas={ideas} idea={idea} total={data.papers.length} groups={groups} open={menu} setOpen={setMenu} onIdea={goTo}
+            help={`Drag to turn the map, scroll to zoom, and hold Shift to move it. Faint stars are excluded.${split > 0 ? ' White ring: included in one project, excluded in another.' : ''}${data.missed.length > 0 ? ' Dashed: papers you may have missed.' : ''}`} />
+          {years[1] > years[0] && <Years papers={dated} from={years[0]} to={years[1]} year={year ?? years[1]} playing={playing}
+            onYear={(y) => { setPlaying(false); setYear(y >= years[1] ? null : y) }} onPlay={() => { if (!playing && !year) setYear(years[0]); setPlaying(!playing) }} />}
+          {(from || note) && <p className="map-note" role="status">{from ? `Now press the paper you want to connect with ${nameOf(from)}.` : note} <button className="link" onClick={() => choose(null)}>Close</button></p>}
+          {sheet && (
+            <section className="map-sheet" aria-label="Papers you may have missed">
+              <button className="link close" aria-label="Close" onClick={() => setSheet(false)}>×</button>
+              <h2>Papers you may have missed</h2>
+              {!data.date && <p>DALIL can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
+              {data.date && !data.missed.length && <p className="muted">No other paper is cited by several of the papers that passed screening.</p>}
+              {data.missed.length > 0 && <><p className="muted">Several papers that passed screening cite these, but they are not in {pid ? 'this project' : 'your library'}. Check if they fit your question.</p>
+                <ul className="names">{data.missed.map((m) => <li key={m.id}><button className="link" onClick={() => { setSheet(false); setGhosts(true); setOnly('all'); setYear(null); setFind(''); setTimeout(() => choose(m.id), 60) }}>{m.title}</button> <span className="muted">{m.year} · cited by {m.by.length}{m.review ? ' · a review' : ''}</span></li>)}</ul></>}
+              {data.unknown > 0 && data.date && <p className="muted">OpenAlex does not know {data.unknown} of the papers.</p>}
+              {(data.new > 0 || !data.date) && <div><button className={data.date ? undefined : 'primary'} disabled={busy} onClick={() => void lookUp()}>{busy ? 'Looking up the citations…' : data.date ? `Look up ${data.new} new ${data.new === 1 ? 'paper' : 'papers'}` : 'Find the citations'}</button></div>}
+            </section>
           )}
-          <p className="muted map-help">Drag to turn the map, scroll to zoom, and hold Shift to move it. Bright: in your review or still open. Faint: excluded. {split > 0 && 'White ring: included in one project, excluded in another. '}{data.missed.length > 0 && <>Dashed: <button className="link same" onClick={() => setGhosts(!ghosts)}>{ghosts ? 'hide' : 'show'} the papers you may have missed</button>.</>}</p>
-          <section className="sheet missed">
-            <h2>Papers you may have missed</h2>
-            {!data.date && <p>DALIL can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
-            {data.date && !data.missed.length && <p className="muted">No other paper is cited by several of the papers that passed screening.</p>}
-            {data.missed.length > 0 && <><p className="muted">Several papers that passed screening cite these, but they are not in {pid ? 'this project' : 'your library'}. Check if they fit your question.</p>
-              <ul className="names">{data.missed.map((m) => <li key={m.id}><button className="link" onClick={() => { setGhosts(true); setOnly('all'); setYear(null); setFind(''); box.current?.scrollIntoView({ block: 'nearest' }); setTimeout(() => choose(m.id), 60) }}>{m.title}</button> <span className="muted">{m.year} · cited by {m.by.length}{m.review ? ' · a review' : ''}</span></li>)}</ul></>}
-            {data.unknown > 0 && data.date && <p className="muted">OpenAlex does not know {data.unknown} of the papers.</p>}
-            {(data.new > 0 || !data.date) && <div><button className={data.date ? undefined : 'primary'} disabled={busy} onClick={() => void lookUp()}>{busy ? 'Looking up the citations…' : data.date ? `Look up ${data.new} new ${data.new === 1 ? 'paper' : 'papers'}` : 'Find the citations'}</button></div>}
-          </section>
+          {(paper || ghost) && <Card key={chosen} data={data} paper={paper} ghost={ghost} stars={stars.current} links={stars.current?.neighbours(chosen!).size ?? 0} colour={paper ? colourOf(data.papers.indexOf(paper)) : GREY}
+            onClose={() => choose(null)} onRead={setReading} onConnect={() => { setFrom(chosen); setChosen(null) }} onChanged={() => void load()} />}
         </>
       )}
       {reading && <Reader {...reading} back="Back to the map" onClose={() => setReading(null)} />}
@@ -272,5 +306,5 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
 
 export function LibraryPage() {
   useEffect(() => { document.title = 'Library map · DALIL' }, [])
-  return <main className="library-page"><h1>Library map</h1><LibraryMap /></main>
+  return <main className="sky-page" aria-label="Library map"><LibraryMap /></main>
 }

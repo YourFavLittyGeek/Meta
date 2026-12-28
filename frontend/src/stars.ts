@@ -13,6 +13,7 @@ const INK = '232,238,255'
 const EYE = 1500 // how far away you stand
 const IDLE = 90_000
 const TILT = 0.16
+const BELOW = 84 // room for the years and the star at the bottom
 const ease = (x: number) => 1 - (1 - x) ** 3
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')
 /** The same number between 0 and 1 for the same text, so a paper has the same place each time */
@@ -44,6 +45,8 @@ export class Stars {
   private view = { yaw: 0, pitch: TILT, zoom: 1, x: 0, y: 0 }
   private goal: typeof this.view | null = null
   private moved = false
+  private held: number | null = null // the topic that stays in the middle while the map turns
+  private was = { yaw: 0, pitch: TILT }
   private spin = 1
   private sky: HTMLCanvasElement | null = null
   private bright = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random(), size: Math.random() ** 3, phase: Math.random() * 6.28, pace: 500 + Math.random() * 1400 }))
@@ -66,7 +69,7 @@ export class Stars {
       this.w = el.clientWidth; this.h = el.clientHeight
       this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr
       this.sky = null
-      if (!this.moved) { this.view = this.fitted(); this.goal = null }
+      if (!this.moved) { this.view = this.fitted(); this.goal = null } else if (this.held !== null) this.fly(this.held)
       this.wake()
     })
     size.observe(el)
@@ -86,6 +89,7 @@ export class Stars {
       this.counts = counts
       this.groups = this.arrange(counts)
       this.places.clear()
+      if (this.held !== null) { this.held = null; this.moved = false } // the topics are other ones now
     }
     this.topics = sky.topics
     this.near = new Map()
@@ -101,7 +105,17 @@ export class Stars {
   }
   light_up(found: Set<string> | null) { this.lit = found; this.wake() }
   connect(path: string[]) { this.path = path; this.since = performance.now(); this.wake() }
-  all() { this.moved = false; this.go(this.fitted()) }
+  all() { this.moved = false; this.held = null; this.go(this.fitted()) }
+  /** Goes to one topic, which then stays in the middle. */
+  fly(topic: number) {
+    const g = this.groups[topic]
+    if (!g || !this.w) return
+    this.held = topic
+    this.moved = true
+    const view = { yaw: 0, pitch: TILT, zoom: Math.min(5, Math.max(0.3, Math.min(this.w, this.h - 190) / (g.r * 2.5))), x: 0, y: 0 }
+    const [x, y] = this.middle(topic, view)
+    this.go({ ...view, x: -x, y: 6 - y })
+  }
   neighbours(of: string) { return this.near.get(of) ?? new Set<string>() }
   choose(star: string | null) {
     this.chosen = (star && this.byId.get(star)) || null
@@ -167,12 +181,28 @@ export class Stars {
     const g = this.groups.length ? this.groups : [{ at: [0, 0, 0] as P3, r: 150, spin: 0 }]
     const side = (k: 0 | 1, s: 1 | -1) => s * Math.max(...g.map((x) => s * x.at[k] + x.r))
     const [l, r, t, b] = [side(0, -1), side(0, 1), side(1, -1), side(1, 1)]
-    const zoom = Math.min(2.6, Math.max(0.05, Math.min((this.w - 70) / (r - l), (this.h - 100) / (b - t)) * 0.95))
-    return { yaw: 0, pitch: TILT, zoom, x: (-(l + r) / 2) * zoom, y: (-(t + b) / 2) * zoom + 14 }
+    const zoom = Math.min(2.6, Math.max(0.05, Math.min((this.w - 70) / (r - l), (this.h - 100 - BELOW) / (b - t)) * 0.95))
+    return { yaw: 0, pitch: TILT, zoom, x: (-(l + r) / 2) * zoom, y: (-(t + b) / 2) * zoom + 14 - BELOW / 2 }
   }
   private go(view: typeof this.view) { if (this.calm) this.view = view; else this.goal = view; this.wake() }
 
+  /** Where the middle of a topic is, before the map is moved */
+  private middle(topic: number, { yaw, pitch, zoom }: { yaw: number; pitch: number; zoom: number }) {
+    const [a, b, d] = this.groups[topic].at
+    const x = a * Math.cos(yaw) + d * Math.sin(yaw)
+    const z = d * Math.cos(yaw) - a * Math.sin(yaw)
+    const f = EYE / Math.max(200, EYE + z * Math.cos(pitch) + b * Math.sin(pitch))
+    return [x * f * zoom, (b * Math.cos(pitch) - z * Math.sin(pitch)) * f * zoom]
+  }
+
   private project() {
+    if (this.held !== null && !this.goal && (this.was.yaw !== this.view.yaw || this.was.pitch !== this.view.pitch)) {
+      const before = this.middle(this.held, { ...this.was, zoom: this.view.zoom })
+      const after = this.middle(this.held, this.view)
+      this.view.x += before[0] - after[0]
+      this.view.y += before[1] - after[1]
+    }
+    this.was = { yaw: this.view.yaw, pitch: this.view.pitch }
     const { yaw, pitch, zoom, x: px, y: py } = this.view
     const [cy, sy, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)]
     const turn = this.groups.map((g) => { const a = this.turned * g.spin; return [Math.cos(a), Math.sin(a)] })

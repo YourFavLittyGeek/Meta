@@ -770,23 +770,75 @@ textarea.inline { resize: none; field-sizing: content; }
 
 /* Library map */
 .library-page { max-width: none; padding: 21px 22px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; align-content: start; min-width: 0; }
-.library { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.map-page { display: flex; flex-direction: column; gap: 11px; }
+/* The map fills its page. Everything on it is made of the same things: points of light, thin lines and words on the sky */
+.sky-page { min-width: 0; height: var(--room); min-height: 420px; }
+.columns > main.map-page { padding: 0; min-height: 420px; position: relative; }
+.map-page > .sky { position: absolute; inset: 0; }
+.sky { position: relative; height: 100%; min-width: 0; overflow: hidden; }
+.sky[data-ready] { background: #02040a; }
+.sky:not([data-ready]) { padding: 21px 22px; }
+.sky > .error { position: absolute; z-index: 6; top: 62px; left: 22px; color: #ff9d7a; }
+.map { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.sky-find, .sky-hub, .sky-years { --dark: 0 0 4px #02040a, 0 0 4px #02040a, 0 0 10px #02040a; --words: #e6ebfa; --quiet: #96a1be; position: absolute; z-index: 3; color: var(--words); color-scheme: dark; font-family: 'IBM Plex Sans', sans-serif; text-shadow: var(--dark); }
+.sky-hub { z-index: 4; }
+:is(.sky-find, .sky-hub, .sky-years) button { background: none; padding: 0; justify-content: flex-start; color: inherit; font-size: 14px; text-shadow: inherit; }
+:is(.sky-find, .sky-hub, .sky-years) :is(button, input):focus-visible { outline: 1px solid #cfdcff; outline-offset: 2px; }
+.light { position: relative; flex: none; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, #fff 0 7%, var(--c) 13%, color-mix(in srgb, var(--c) 35%, transparent) 27%, color-mix(in srgb, var(--c) 9%, transparent) 48%, transparent 68%); }
+.light[data-off] { background: radial-gradient(circle, transparent 0 17%, rgb(150 161 190 / .9) 19% 24%, transparent 27%); }
+button:hover > .light::before, button:hover > .light::after { content: ''; position: absolute; left: 50%; top: 50%; width: 170%; height: 1px; translate: -50% -50%; background: linear-gradient(90deg, transparent, var(--c), transparent); opacity: .75; }
+button:hover > .light::after { rotate: 90deg; }
+.sky ul { list-style: none; }
+.sky-find { left: 24px; top: 14px; width: min(320px, calc(100% - 48px)); }
+.sky-find label { position: relative; display: flex; align-items: center; gap: 6px; height: 38px; }
+.sky-find label::after { content: ''; position: absolute; inset: auto 0 0; height: 1px; background: linear-gradient(90deg, rgb(210 222 255 / .75), rgb(190 205 255 / .22) 60%, transparent); transition: box-shadow .2s; }
+.sky-find:focus-within label::after { box-shadow: 0 0 10px 1px rgb(190 210 255 / .5); }
+.sky-find input { height: 100%; padding: 0; border: 0; border-radius: 0; background: none; font-size: 15px; text-shadow: inherit; }
+.sky-find input:focus-visible { outline: 0; }
+.sky-find input::placeholder { color: #b5bfd9; opacity: 1; }
+.sky-find ul { max-height: 50vh; overflow: auto; padding: 8px 0 22px; background: linear-gradient(90deg, rgb(2 4 10 / .85), rgb(2 4 10 / .7) 75%, transparent); scrollbar-width: none; -webkit-mask: linear-gradient(#000 85%, transparent); mask: linear-gradient(#000 85%, transparent); }
+.sky-find li button { width: 100%; gap: 7px; text-align: left; }
+.sky-find li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sky-find li small { margin-left: auto; padding-right: 14px; }
+.sky-find .count { padding: 3px 0 1px 25px; font-size: 13px; color: var(--quiet); }
+.sky-find small, .sky-hub small { color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sky-hub { left: 22px; bottom: 18px; }
+.sky-star { gap: 9px; min-height: 44px; }
+.sky-star b { font-weight: 500; color: color-mix(in srgb, var(--c) 80%, #fff); }
+.sky-star svg { color: var(--c); opacity: .8; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 55%, transparent)); transition: opacity .2s, filter .2s; }
+.sky-star:is(:hover, [aria-expanded='true']) svg { opacity: 1; filter: drop-shadow(0 0 7px var(--c)); }
+.sky-menu { position: absolute; left: 0; bottom: 100%; padding: 44px 80px 6px 4px; }
+.sky-menu::before { content: ''; position: absolute; inset: 0 0 0 -22px; background: #02040a; opacity: .92; pointer-events: none; -webkit-mask: linear-gradient(90deg, #000 65%, transparent), linear-gradient(transparent, #000 44px); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #000 65%, transparent), linear-gradient(transparent, #000 44px); mask-composite: intersect; }
+.sky-menu > div { position: relative; max-height: calc(100cqh - 124px); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; animation: sky-rise .22s ease-out; }
+@keyframes sky-rise { from { opacity: 0; transform: translateY(10px); } }
+.sky-menu li button { gap: 7px; min-height: 28px; white-space: nowrap; }
+.sky-menu li [aria-current] .light { scale: 1.5; }
+.sky-menu :is([aria-checked='false'], [aria-pressed='false']) { color: var(--quiet); }
+.sky-menu h2 { padding: 9px 0 1px 25px; font-size: 12px; font-weight: 400; color: var(--quiet); }
+.sky-menu p { max-width: 250px; padding: 10px 0 0 25px; font-size: 12px; color: var(--quiet); }
+.sky-menu .map-turn { margin: 8px 0 0 25px; min-height: 32px; font-size: 13px; color: var(--quiet); }
+.sky-menu .map-turn:hover { background: none; color: var(--words); }
+:is(.sky-find, .sky-hub, .sky-years) button:hover:not(:disabled) { background: none; }
+.sky-years { left: 50%; bottom: 12px; translate: -50%; width: min(620px, calc(100% - 340px)); display: flex; align-items: center; gap: 10px; }
+.sky-years > button { flex: none; justify-content: center; width: 30px; min-height: 44px; opacity: .7; }
+.sky-years > button:hover { opacity: 1; }
+.sky-years path { fill: #c9d4f0; stroke: #c9d4f0; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.sky-years > div { position: relative; flex: 1; min-width: 0; height: 62px; border-radius: 8px; }
+.sky-years > div:has(:focus-visible) { outline: 1px solid #cfdcff; }
+.sky-years canvas, .sky-years input { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sky-years input { margin: 0; opacity: 0; cursor: ew-resize; }
+@container (max-width: 760px) { .sky-years { width: calc(100% - 24px); bottom: 4px; } .sky-hub { left: 16px; bottom: 70px; } }
+.sky { container-type: size; }
+@media (max-width: 760px) { .sky-page { height: calc(100dvh - 48px); } }
 .map-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .map-bar input { flex: 1 1 200px; max-width: 320px; }
 .map-bar select { width: auto; max-width: 220px; }
-.sky { position: relative; }
-.map { height: min(72vh, 820px); min-height: 440px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: #02040a; touch-action: none; user-select: none; cursor: grab; }
-.map-note { position: absolute; left: 12px; bottom: 12px; max-width: min(620px, calc(100% - 24px)); padding: 8px 11px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
-.map-list { position: absolute; left: 12px; top: 12px; width: min(340px, calc(100% - 24px)); max-height: 60%; overflow: auto; padding: 10px 11px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
-.map-time { display: flex; align-items: center; gap: 10px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.map-time input { flex: 1; accent-color: var(--ink); min-width: 0; padding: 0; }
-.map-help .link { font-size: inherit; min-height: 0; padding: 0; }
-.missed { margin-top: 10px; }
-.star-card { position: absolute; left: 10px; bottom: 10px; width: min(380px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; display: grid; gap: 6px; align-content: start; padding: 13px; border: 1px solid; border-radius: 12px; background: var(--panel); animation: star-card 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.map-note { position: absolute; z-index: 5; left: 50%; bottom: 88px; translate: -50%; width: max-content; max-width: min(620px, calc(100% - 24px)); padding: 8px 11px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
+.map-sheet { position: absolute; z-index: 6; right: 12px; top: 12px; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; display: grid; gap: 10px; align-content: start; padding: 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); }
+.map-sheet h2 { padding-right: 21px; font-size: 15px; font-weight: 600; }
+.star-card { position: absolute; z-index: 6; left: 10px; bottom: 10px; width: min(380px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; display: grid; gap: 6px; align-content: start; padding: 13px; border: 1px solid; border-radius: 12px; background: var(--panel); animation: star-card 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .star-card[style*='top'] { bottom: auto; }
 .star-card h2 { font-size: 15px; line-height: 1.3; padding-right: 21px; }
-.star-card .close { position: absolute; right: 8px; top: 8px; font-size: 16px; text-decoration: none; }
+:is(.star-card, .map-sheet) .close { position: absolute; right: 8px; top: 8px; font-size: 16px; text-decoration: none; }
 .star-card .abstract { max-height: 210px; overflow: auto; font-size: 13px; }
 .star-card .where { font-size: 13px; }
 @keyframes star-card { from { opacity: 0; transform: scale(0.88); } }
@@ -801,7 +853,7 @@ textarea.inline { resize: none; field-sizing: content; }
 .pair > *, .variable { min-width: 0; }
 .pair select, .pair input { width: 100%; }
 aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-@media (prefers-reduced-motion: reduce) { .star-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .star-card, .sky-menu > div { animation: none; } }
 @media (max-width: 760px) { .library-page { padding: 11px 11px 26px; } .star-card { max-height: 64%; } .star-card .abstract { max-height: 130px; } }
 
 /* The stages, on every page of a project */
