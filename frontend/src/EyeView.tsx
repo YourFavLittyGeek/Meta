@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import '@fontsource/host-grotesk/latin-300.css'
+import '@fontsource/host-grotesk/latin-500.css'
+import type { Library } from './api'
+import { Eye, HOLE, type Part } from './eye'
+import { GO_TO, topicsOf } from './topics'
+
+interface Slice extends Part { share: number; kind: 'topic' | 'other' | 'more' }
+const TURN = Math.PI * 2
+
+/** The papers as an eye: the total in the pupil, and a part of the iris for every topic. */
+export default function EyeView({ data, pid, onFail }: { data: Library; pid: string; onFail: () => void }) {
+  const orb = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const eye = useRef<Eye | null>(null)
+  const [r, setR] = useState(0)
+  const [skip, setSkip] = useState(0) // topics already passed with "more topics"
+  const [on, setOn] = useState(-1)
+  const drawn = useRef('')
+  const named = r < 260 ? 4 : 7 // fewer in a small window, so the names keep clear of each other
+  const total = data.papers.length
+
+  const all = useMemo(() => {
+    const { of, names } = topicsOf(data)
+    const counts = names.map(() => 0)
+    let other = 0
+    for (const k of of) if (k >= 0) counts[k]++; else other++
+    const topics = names.map((name, k) => ({ name, papers: counts[k], kind: 'topic' as Slice['kind'] })).sort((a, b) => b.papers - a.papers)
+    return other ? [...topics, { name: names.length ? 'Other' : '', papers: other, kind: 'other' as const }] : topics
+  }, [data])
+  useEffect(() => setSkip(0), [all, named])
+
+  const slices = useMemo<Slice[]>(() => {
+    const left = all.slice(skip), rest = left.length > named + 1 ? left.slice(named) : []
+    const shown = rest.length ? [...left.slice(0, named), { name: `${rest.length} more topics`, papers: rest.reduce((a, t) => a + t.papers, 0), kind: 'more' as const }] : left
+    const sum = shown.reduce((a, t) => a + t.papers, 0)
+    let from = -Math.PI / 2 - .06
+    return shown.map((t) => { const wide = (t.papers / sum) * TURN, s = { ...t, from, wide, share: (t.papers / total) * 100 }; from += wide; return s })
+  }, [all, skip, named, total])
+  const inside = slices.reduce((a, s) => a + s.papers, 0)
+
+  useEffect(() => {
+    const el = orb.current!
+    try {
+      eye.current = new Eye(canvas.current!, matchMedia('(prefers-reduced-motion: reduce)').matches, (grown) => {
+        const open = 1 - (1 - grown) ** 3
+        el.toggleAttribute('data-shut', grown < .45)
+        for (const n of el.querySelectorAll<HTMLElement>('[data-to]')) {
+          const to = Number(n.dataset.to)
+          n.textContent = n.dataset.small ?? Math.round(to * open).toLocaleString('en')
+        }
+      })
+    } catch {
+      return onFail()
+    }
+    const lost = (e: Event) => { e.preventDefault(); onFail() }
+    const board = canvas.current!
+    board.addEventListener('webglcontextlost', lost)
+    // As large as the room above the question box allows
+    const home = el.closest('main')!, box = home.querySelector('.ask-box')!
+    const fit = () => {
+      const w = home.clientWidth, top = innerWidth <= 760 ? 50 : 12
+      const room = box.getBoundingClientRect().top - home.getBoundingClientRect().top - top - 14
+      const next = Math.round(Math.max(90, Math.min(w * .48, room / 2)))
+      Object.assign(el.style, { left: `${w / 2 - next}px`, top: `${top}px`, width: `${2 * next}px`, height: `${2 * next}px` })
+      el.style.setProperty('--r', `${next}px`)
+      setR(next)
+    }
+    const size = new ResizeObserver(fit)
+    size.observe(home)
+    size.observe(box)
+    return () => { size.disconnect(); board.removeEventListener('webglcontextlost', lost); eye.current?.close(); eye.current = null }
+  }, [])
+
+  useEffect(() => {
+    if (!r) return
+    // It opens again for other topics, but not when only the window changes
+    const what = slices.map((s) => `${s.name} ${s.papers}`).join()
+    setOn(-1)
+    eye.current?.show(slices, r, drawn.current !== what)
+    drawn.current = what
+  }, [slices, r])
+  useEffect(() => eye.current?.point(on), [on])
+
+  const go = (topic = '') => {
+    if (topic) sessionStorage.setItem(GO_TO, topic)
+    location.hash = pid ? `#/p/${pid}/map` : '#/library'
+  }
+  const open = (k: number) => { const s = slices[k]; if (s.kind === 'more') setSkip(skip + named); else go(s.kind === 'topic' ? s.name : '') }
+  const find = (e: React.PointerEvent) => {
+    eye.current?.wake()
+    const b = canvas.current!.getBoundingClientRect(), x = e.clientX - b.left - r, y = e.clientY - b.top - r, d = Math.hypot(x, y)
+    let a = Math.atan2(y, x)
+    while (a < (slices[0]?.from ?? 0)) a += TURN
+    return d > r || d < r * HOLE ? -1 : slices.findIndex((s) => a >= s.from && a <= s.from + s.wide)
+  }
+  return (
+    <div className="orb" ref={orb} data-on={on >= 0 || undefined} data-shut>
+      <div className="orb-glass" />
+      <canvas ref={canvas} aria-hidden="true" style={{ cursor: on >= 0 ? 'pointer' : undefined }} onPointerMove={(e) => setOn(find(e))} onPointerLeave={() => setOn(-1)} onClick={() => { if (on >= 0) open(on) }} />
+      {r > 0 && slices.map((s, k) => {
+        if (!s.name) return null
+        const thin = s.wide < .5, d = r * (thin ? (k % 2 ? .7 : .56) : .62), mid = s.from + s.wide / 2
+        const few = s.share < .95
+        return (
+          <button key={s.name} data-on={on === k || undefined} style={{ left: r + Math.cos(mid) * d, top: r + Math.sin(mid) * d, '--r': `${r * (thin ? .8 : 1)}px` } as React.CSSProperties}
+            aria-label={`${s.name}, ${s.papers} ${s.papers === 1 ? 'paper' : 'papers'}${s.kind === 'more' ? '' : '. Open on the library map'}`}
+            onPointerEnter={() => setOn(k)} onPointerLeave={() => setOn(-1)} onFocus={() => setOn(k)} onBlur={() => setOn(-1)} onClick={() => open(k)}>
+            <b><em data-to={s.share} data-small={few ? '<1' : undefined}>{few ? '<1' : Math.round(s.share)}</em><small>%</small></b><span>{s.name}</span><i>{s.papers.toLocaleString('en')} {s.papers === 1 ? 'paper' : 'papers'}</i>
+          </button>
+        )
+      })}
+      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : go())} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
+        <b data-to={inside} data-long={inside > 999 || undefined}>{inside.toLocaleString('en')}</b><span>{skip ? '‹ Back' : inside === 1 ? 'paper' : 'papers'}</span>
+      </button>}
+    </div>
+  )
+}

@@ -1110,7 +1110,7 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .desk .paper-review { flex: none; gap: 13px; }
 .abstract-box { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 11px 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .todo { display: grid; gap: 8px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
-.working { display: grid; gap: 7px; }
+.working { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
 .working h3 { font-size: 14px; font-weight: 600; }
 .working h3 .muted { font-weight: 400; }
 .working-head { display: flex; align-items: center; gap: 10px; }
@@ -1299,3 +1299,61 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-glass] :is(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide)::before, [data-glass] :is(.menu, .sky-find ul) { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--soft); }
 }
+
+/* The start page with papers in the library: an eye above the question box. It is as dark in the light themes as in the others */
+main.home[data-eye] { background: #020308; }
+[data-theme='light'] main.home[data-eye] { background: linear-gradient(180deg, #fbfcff, #eef3fc); }
+[data-glass] main.home[data-eye] { background: none; }
+.home[data-eye] h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.home[data-eye] .ask-box { position: relative; z-index: 2; align-self: end; margin-bottom: 0; padding-bottom: 0; gap: 10px; }
+.home[data-eye] .starters { flex-wrap: nowrap; }
+.home[data-eye] .starters button { padding: 0 11px; white-space: nowrap; }
+.no-papers { position: absolute; left: 0; right: 0; top: 30%; }
+.which { position: absolute; z-index: 3; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 190px; max-height: 45%; overflow: auto; scrollbar-width: none; }
+.which button { display: block; flex: none; max-width: 100%; text-align: left; min-height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.which button:hover { color: var(--ink); }
+.which button[aria-pressed='true'], .which button[aria-pressed='true']:hover:not(:disabled) { background: rgb(128 146 196 / .2); color: var(--ink); }
+.orb { position: absolute; z-index: 0; border-radius: 50%;
+  --inside: inset 0 0 26px rgb(74 102 190 / .3), inset 10px 26px 70px rgb(44 68 146 / .34);
+  --rim: conic-gradient(#b4caff, #94abe3 30deg, #3a4260 85deg, #34364e 135deg, #6e7ca6 180deg, #7084ba 225deg, #7f96d2 270deg, #a9c0fa 325deg, #b4caff); }
+.orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
+.orb-glass { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(168deg, rgb(40 58 112 / .5), rgb(10 16 40 / .42) 42%, rgb(0 1 6 / .5) 78%); box-shadow: var(--inside), 0 0 60px rgb(40 66 160 / .16); }
+/* On a light page the glass is closed, or the page would shine through */
+[data-theme='light'] .orb-glass { background: linear-gradient(168deg, #1b2850, #0a1028 42%, #02030a 78%); box-shadow: var(--inside); }
+/* The dark behind the words must not reach over the edge onto the light page */
+[data-theme='light'] .orb { overflow: hidden; box-shadow: 0 18px 60px rgb(16 32 84 / .28), 0 2px 10px rgb(16 32 84 / .2); }
+.orb-glass::before, .orb-glass::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--rim); -webkit-mask: var(--ring); mask: var(--ring); }
+.orb-glass::before { --ring: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px), #000 calc(100% - .8px), transparent); }
+.orb-glass::after { --ring: radial-gradient(closest-side, transparent 95.5%, rgb(0 0 0 / .12) 98%, rgb(0 0 0 / .7) 99.7%, transparent); opacity: .5; }
+.orb button { position: absolute; translate: -50% -50%; display: grid; justify-items: center; gap: calc(var(--r) * .012); min-height: 44px; max-width: max(120px, calc(var(--r) * .62)); padding: 6px 10px; border: 0; border-radius: 12px; background: none; box-shadow: none; font-family: 'Host Grotesk', 'IBM Plex Sans', sans-serif; line-height: 1.1; text-align: center; text-wrap: balance; }
+.orb[data-shut] button { visibility: hidden; }
+.orb button > * { opacity: .8; transition: opacity .35s; }
+/* The threads sink into the dark behind the words, as in fog */
+.orb button:hover:not(:disabled) { background: none; }
+.orb button::before { content: ''; position: absolute; z-index: -1; inset: -22% -26%; background: radial-gradient(closest-side, rgb(2 4 12 / .9), rgb(2 4 12 / .74) 50%, rgb(2 4 12 / 0)); }
+.orb b { font-size: calc(var(--r) * .118); font-weight: 300; letter-spacing: -.045em; line-height: .95; color: #fff; font-variant-numeric: tabular-nums; }
+.orb em { font-style: normal; }
+.orb b small { margin-left: .08em; font-size: .56em; letter-spacing: 0; color: #8f95a6; }
+.orb span { font-size: max(11px, calc(var(--r) * .032)); font-weight: 500; letter-spacing: .11em; text-transform: uppercase; color: #c3c7d2; }
+.orb i { font-size: max(11.5px, calc(var(--r) * .034)); font-style: normal; font-weight: 300; color: #8f95a6; }
+.orb[data-on] button > * { opacity: .62; }
+.orb button:is([data-on], :focus-visible) > *, .orb .total > * { opacity: 1; }
+.orb .total::before { display: none; }
+.orb .total b { font-size: calc(var(--r) * .128); }
+.orb .total b[data-long] { font-size: calc(var(--r) * .1); }
+.orb .total span { font-size: max(10.5px, calc(var(--r) * .029)); color: #a9b0c2; }
+@media (max-width: 1240px) { .which { max-width: 146px; } }
+@media (max-width: 760px) {
+  .home[data-eye] .starters { display: none; }
+  .side[data-small] .side-card.example { margin: 0; min-height: 34px; }
+  .side[data-small] .side-card.example { display: flex; flex: none; width: 40px; padding: 0; }
+  .side[data-small] .side-card.example svg { display: block; }
+  .which { left: 0; right: 0; top: 6px; flex-direction: row; max-width: none; padding: 0 8px; }
+  .which button { max-width: 170px; }
+}
+
+/* While the example library is shown, nobody should take it for real papers */
+.side .side-card.example { width: auto; min-height: 40px; margin-top: 6px; border-color: var(--amber); text-align: left; }
+.side .side-card.example > span { min-width: 0; display: grid; line-height: 1.35; }
+.side[data-small] .side-card.example > span { display: none; }
+.side .side-card.example svg { color: var(--amber-ink); flex: none; }

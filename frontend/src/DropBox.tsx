@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { FreePdfs } from './FreePdfs'
 import { api, message, type PdfMatch, type Project } from './api'
 import type { ViewProps } from './Workspace'
 
@@ -133,6 +134,7 @@ export function AddPdfs({ project, reload, panel }: ViewProps) {
       <main>
         <div className="setup wide">
           <h2>Add PDFs</h2>
+          {project.has_records && !project.automatic && <FreePdfs pid={project.id} onFound={reload} />}
           <DropBox project={project} onAdded={reload} />
           {waiting.length > 0 && (
             <section>

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type FullText, type Job } from './api'
 import { Marked, Why } from './Evidence'
+import { FreePdfs } from './FreePdfs'
 import { Expand } from './icons'
 import { Reader } from './Reader'
 import { Citation, Decide, decisionText, isSettled, nextOpen, Status } from './Records'
@@ -46,7 +47,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
 
-  const after = async () => { await Promise.all([load(), reload(), onChanged?.()]) }
+  const after = useCallback(async () => { await Promise.all([load(), reload(), onChanged?.()]) }, [load, reload, onChanged])
   const total = records?.length ?? 0
   const left = records?.filter((r) => todo(r) || (r.mine && r.decision === null)).length ?? 0
   const url = record?.has_pdf && record.report ? `${api.pdfUrl(project.id, record.report)}${version ? `?v=${version}` : ''}` : null
@@ -54,7 +55,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
     <div className="desk" data-side={side ?? undefined}>
       {records && total > 0 && <PaperList records={records} current={current ?? null} job={job} onOpen={open} />}
       <main>
-        {top}
+        {top ?? <FreePdfs pid={project.id} onFound={after} revision={revision} />}
         {error && <p className="error" role="alert">{error}</p>}
         {!records && !error && <p className="muted">Loading…</p>}
         {records && !total && <div className="blank"><h2>No papers to review yet</h2><p>Papers appear here when you include them in screening.</p></div>}
@@ -174,14 +175,19 @@ function PaperList({ records, current, job, onOpen }: { records: FullText[]; cur
 function Retrieve({ pid, record, onDone }: { pid: string; record: FullText; onDone: () => Promise<unknown> }) {
   const [reason, setReason] = useState(record.retrieval_reason ?? '')
   const [error, setError] = useState('')
+  const [library, setLibrary] = useState('')
+  useEffect(() => { api.preferences().then((p) => setLibrary(p.library_link), () => {}) }, [])
+  const page = record.doi ? `https://doi.org/${encodeURI(record.doi)}` : record.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(record.pmid)}/` : ''
   const save = (status: string, why = '') => api.retrieval(pid, record.id, status, why).then(onDone, (e) => setError(message(e)))
   const missing = record.retrieval === 'not_retrieved'
   return (
     <section className="retrieve">
-      <h3>{missing ? `Not retrieved: ${record.retrieval_reason}` : 'Add the full text to decide'}</h3>
+      <h3>{missing ? `Not retrieved: ${record.retrieval_reason}` : record.retrieval === 'sought' ? 'No free PDF was found. Add it yourself to decide' : 'Add the full text to decide'}</h3>
       <div className="row">
         <Upload label="Add the PDF" primary pid={pid} studyId={record.id} onDone={() => void onDone()} />
         <button onClick={() => void save('retrieved')}>I have it on paper</button>
+        {library && record.doi && <a className="button" href={library.replace('{doi}', encodeURIComponent(record.doi))} target="_blank" rel="noreferrer">Open through my library</a>}
+        {page && <a className="button" href={page} target="_blank" rel="noreferrer">Open the publisher's page</a>}
       </div>
       {!missing && (
         <form className="row" onSubmit={(e) => { e.preventDefault(); void save('not_retrieved', reason) }}>

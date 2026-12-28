@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
+import { remember } from './store'
 import { Restore } from './Restore'
 import { ScreeningTest } from './ScreeningTest'
 
@@ -34,6 +35,10 @@ export function Settings() {
             <ScreeningTest />
           </section>
           <section>
+            <h2>Example library</h2>
+            <Example on={data.example} />
+          </section>
+          <section>
             <h2>Advanced methods</h2>
             <p className="muted">Each one was compared with R on 200 data sets and gave the same numbers, except for the accuracy of a test: in 4 sets R stopped too early and its numbers differed. No biostatistician has reviewed them yet, so ask one before you publish. They appear on the page of a saved analysis.</p>
             {data.methods.map((m) => (
@@ -58,6 +63,36 @@ export function Settings() {
         </>
       )}
     </main>
+  )
+}
+
+/** Everything on the page belongs to the other library afterwards, so the page starts again */
+export const switchLibrary = async (on: boolean, again = false) => {
+  await api.showExample(on, again)
+  remember('has-papers', '')
+  sessionStorage.clear()
+  location.hash = '#/'
+  location.reload()
+}
+
+function Example({ on }: { on: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const go = async (to: boolean, again = false) => {
+    if (again && !confirm('Start the example again? What you changed in it is lost. Your own projects stay as they are.')) return
+    setBusy(true)
+    setError('')
+    try { await switchLibrary(to, again) } catch (e) { setError(message(e)); setBusy(false) }
+  }
+  return (
+    <>
+      <p className="muted">Four neurology reviews with made-up papers, PDFs, results and conversations, to try DALIL or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes.</p>
+      <div className="row">
+        <button className={on ? undefined : 'primary'} disabled={busy} onClick={() => void go(!on)}>{busy ? 'One moment…' : on ? 'Back to my projects' : 'Show the example library'}</button>
+        {on && <button disabled={busy} onClick={() => void go(true, true)}>Start the example again</button>}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
   )
 }
 

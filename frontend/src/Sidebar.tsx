@@ -3,6 +3,7 @@ import { api, type Preferences, type ListedProject, type Project } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
 import { Icon as Mark } from './Logo'
 import { ProjectMenu } from './ProjectMenu'
+import { switchLibrary } from './Settings'
 import { Tile } from './Tile'
 
 const ICONS = {
@@ -86,6 +87,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   const [shown, setShown] = useState<Project | null>(null) // the project that is open, as its page has it
   const [needs, setNeeds] = useState<Record<string, number>>({})
   const [ai, setAi] = useState<Preferences['ai'] | null>(null)
+  const [example, setExample] = useState(false)
   const [over, setOver] = useState(false) // opened inside a project: closes again after a choice
   const phone = matchMedia('(max-width: 760px)').matches
   const small = inProject || phone ? !over : choice === 'small'
@@ -98,7 +100,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   }, [area])
   useEffect(() => {
     const show = (e: Event) => setShown((e as CustomEvent<Project>).detail)
-    const ask = () => void api.preferences().then((p) => setAi(p.ai), () => {})
+    const ask = () => void api.preferences().then((p) => { setAi(p.ai); setExample(p.example) }, () => {})
     ask()
     addEventListener('project-shown', show)
     addEventListener('ai-changed', ask)
@@ -183,6 +185,11 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
           <svg className="ring" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10" pathLength="100" /><circle cx="13" cy="13" r="10" pathLength="100" strokeDasharray={`${share * 100} 100`} /></svg>
           <span>{done === parts.length ? 'All stages done' : 'Stages done'}</span><small>{done} of {parts.length}</small>
         </div>
+      )}
+      {example && (
+        <button type="button" className="side-card ai example" title="Back to my projects" onClick={() => void switchLibrary(false)}>
+          <Icon name="stars" /><span><b>Example, all made up</b><em>Back to my projects</em></span>
+        </button>
       )}
       {link('#/settings', 'sliders', 'Settings', area === 'settings')}
       {!small && ai && (

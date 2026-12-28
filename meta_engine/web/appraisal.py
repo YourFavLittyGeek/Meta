@@ -99,7 +99,7 @@ def _rob_view(db: Database, pid: str, outcome: str, reviewer: str) -> dict[str, 
         "missing_tool": design.missing_tool(db, project), "default_tool": default_tool(db, project),
         "outcomes": _outcomes(db, pid), "double": bool(double and double["bias"]),
         "figures": [t for t in TOOLS if t in {v.tool for v in counts.values()}],
-        "papers": [paper(p) for p in _papers(db, pid)],
+        "papers": [paper(p) for p in _papers(db, pid) if p["retrieval"] != "not_retrieved" or (_subject(p), outcome) in states],  # nothing to judge without the paper
     }
 
 
