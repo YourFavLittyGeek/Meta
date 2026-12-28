@@ -144,6 +144,7 @@ export function selectByMouse(scroller: HTMLElement, pages: HTMLElement): () => 
 
   scroller.addEventListener('mousedown', (e) => {
     finish()
+    if (e.target instanceof Element && e.target.closest('button')) return
     const box = scroller.getBoundingClientRect()
     const onScrollbar = e.clientX > box.left + scroller.clientLeft + scroller.clientWidth || e.clientY > box.top + scroller.clientTop + scroller.clientHeight
     if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.detail > 1 || onScrollbar) return
