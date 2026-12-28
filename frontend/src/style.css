@@ -906,6 +906,7 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .my-papers[data-open] { grid-template-columns: 226px minmax(0, 1fr) 310px; }
 .my-papers > main { padding: 7px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; align-content: start; min-width: 0; }
 .my-papers h1 { font-size: 15px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools { display: contents; }
 .papers-bar { position: relative; display: flex; align-items: center; gap: 2px; min-height: 32px; min-width: 0; }
 .papers-bar > small { flex: none; margin-left: 7px; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .tool, .tool.button { flex: none; width: 32px; min-height: 30px; padding: 0; border-radius: 9px; background: none; color: var(--soft); }
@@ -1140,3 +1141,161 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 .opinions ul { display: grid; gap: 4px; margin: 6px 0 10px; padding-left: 18px; }
 .saved .tag { justify-self: start; align-self: flex-start; }
 .ask-people { border: 1px solid var(--amber); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+
+/* ---------- Glass themes ----------
+   Glass is only for what floats: the sidebar, the menus, the tools of My papers and the controls on the map.
+   Everything that is read lies on a solid sheet. The words of the dark or light theme stay, and these colours go on top. */
+/* The sky of the map is always black, and light glass turns grey on it. So on the map, daylight glass is dark too */
+[data-glass='night'], [data-glass='day']:has(.sky-page), [data-glass='day'] .sky {
+  color-scheme: dark;
+  --ink: #f3f6ff; --soft: #b4bfd8; --line: #1d2740; --edge: #34405f; --frame: transparent; --ground: #0b1223; --panel: #101930; --tint: #1c2540;
+  --button: #212b49; --hover: #2e3a5e; --field: #0a0f1e; --glass: rgb(13 20 40 / .52); --shine: rgb(255 255 255 / .16); --accent: #fff; --alert: #ff9d7a; --amber-tint: #2b1f0a; --amber-ink: #f5c778; --quote: #f59a3c;
+  --yes: #173d27; --yes-ink: #a9e2bd; --maybe: #473a12; --maybe-ink: #efd88a; --no: #4d1d1d; --no-ink: #f3b5b0;
+  --menu: rgb(13 20 40 / .8); --blur: blur(20px) saturate(1.7); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(190 208 255 / .11); --press: rgb(190 208 255 / .2);
+  --rim: linear-gradient(135deg, rgb(255 255 255 / .55), rgb(255 255 255 / .1) 30%, rgb(255 255 255 / .06) 65%, rgb(255 255 255 / .34));
+  --lift: 0 10px 34px rgb(0 4 20 / .38), 0 1px 3px rgb(0 4 20 / .3);
+  --behind: radial-gradient(60% 55% at 4% 104%, #a85e1599, transparent 70%), radial-gradient(70% 70% at 78% -12%, #1f5fa8aa, transparent 70%), radial-gradient(50% 60% at 30% 20%, #0f3b6b88, transparent 75%), #081127;
+}
+[data-glass='clear'] {
+  --ink: #f5f8ff; --soft: #c3cfe9; --line: #1c2b52; --edge: #37497a; --frame: transparent; --ground: #0a1531; --panel: #0f1d40; --tint: #1b2a52;
+  --button: #22335f; --hover: #2f4274; --field: #081028; --glass: rgb(10 18 42 / .24);
+  --menu: rgb(10 18 42 / .74); --blur: blur(5px) saturate(1.5) brightness(.92); --menu-blur: blur(24px) saturate(1.6); --touch: rgb(200 216 255 / .13); --press: rgb(200 216 255 / .24);
+  --rim: linear-gradient(135deg, rgb(255 255 255 / .9), rgb(255 255 255 / .16) 28%, rgb(255 255 255 / .1) 66%, rgb(255 255 255 / .62));
+  --lift: 0 10px 34px rgb(0 4 20 / .38), 0 1px 3px rgb(0 4 20 / .3);
+  --behind: radial-gradient(55% 60% at 2% 100%, #a85a0ccc, transparent 68%), radial-gradient(75% 80% at 84% -8%, #2478c9, transparent 72%), radial-gradient(60% 70% at 26% 10%, #125089, transparent 75%), #0a1c42;
+}
+[data-glass='day'] {
+  --ink: #0b1630; --soft: #3f4c68; --line: #d8e2f0; --edge: #b3c2d8; --frame: transparent; --ground: #fdfeff; --panel: #fff; --tint: #e6eefb;
+  --button: #e3ecf9; --hover: #d3e0f4; --field: #fff; --glass: rgb(255 255 255 / .56);
+  --menu: rgb(255 255 255 / .84); --blur: blur(22px) saturate(1.8); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(0 40 120 / .08); --press: rgb(0 40 120 / .14);
+  --rim: linear-gradient(135deg, #fff, rgb(255 255 255 / .5) 35%, rgb(255 255 255 / .35) 65%, #fff);
+  --lift: 0 10px 34px rgb(0 28 80 / .16), 0 1px 3px rgb(0 28 80 / .14);
+  --behind: radial-gradient(60% 60% at 0% 104%, #ffcf8f, transparent 70%), radial-gradient(75% 80% at 85% -10%, #8fc3f5, transparent 72%), #dfeaf8;
+}
+[data-glass] { --spring: linear(0, .32 12%, .78 26%, 1.03 40%, 1.05 48%, 1.01 64%, .998 78%, 1); }
+[data-glass] body::before { content: ''; position: fixed; z-index: -1; inset: 0; background: var(--behind); }
+[data-glass] .sky { color: var(--ink); }
+
+/* One piece of glass: blur and tint on a layer behind, a fine light edge on one in front.
+   The layers keep the blur of a menu working inside other glass, where a filter on the piece itself would not see the page. */
+[data-glass] :where(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide) { --r: 16px; }
+[data-glass] :is(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide)::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; height: auto; border-radius: var(--r); background: var(--glass); box-shadow: var(--lift); pointer-events: none;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--lens, ) var(--blur);
+}
+[data-glass] :is(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide)::after {
+  content: ''; position: absolute; inset: 0; height: auto; padding: 1px; border-radius: var(--r); background: var(--rim); box-shadow: none; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* What scrolls cannot carry those layers, so it has the blur itself */
+[data-glass] :is(.menu, .sky-find ul) { background: var(--menu); -webkit-backdrop-filter: var(--menu-blur); backdrop-filter: var(--menu-blur); border-radius: 18px; box-shadow: var(--lift), inset 0 0 0 1px var(--shine); }
+
+/* On glass, a touched button is a lighter piece of the same glass */
+[data-glass] :is(.side, .tools, .pop, .menu, .libs, .sky-hub, .sky-find) { --tint: var(--touch); --hover: var(--press); }
+[data-glass] :is(.side a, .side button, .libs .lib, .pop :is(button, label)) { font-weight: 500; }
+[data-glass] :is(.side svg:not(.ring), .tool svg) { stroke-width: 1.9; }
+
+[data-glass] .side { background: none; isolation: isolate; }
+[data-glass] .side a[aria-current]:not(.brand, .new), [data-glass] .side a.new[aria-current] { background: var(--press); font-weight: 600; box-shadow: inset 0 1px 0 rgb(255 255 255 / .16); }
+[data-glass] .side .projects > li[data-open] > .line-of > a { background: none; box-shadow: none; }
+[data-glass] .side :is(a.new, .side-card, .side-card.ai) { border-color: transparent; background: none; }
+[data-glass] .side :is(a.new, .side-card.ai):hover { background: var(--touch); }
+@media (min-width: 761px) {
+  [data-glass] .shell { --beside: 246px; }
+  [data-glass] .shell:has(.side[data-small]) { --beside: 67px; }
+  [data-glass] .side { --r: 20px; margin: 10px 0 10px 10px; top: 10px; height: calc(100dvh - 20px); padding: 10px 8px; }
+  [data-glass] .side[data-small] { padding: 10px 6px; }
+  [data-glass] .side :is(a, button) { border-radius: 12px; }
+  [data-glass] .side > a { min-height: 32px; }
+  [data-glass] .stage { --room: calc(100dvh - 20px); height: calc(100dvh - 20px); margin: 10px; border: 0; border-radius: 20px; box-shadow: var(--lift); }
+  /* These pages lie on the glass theme's own background, without a sheet */
+  [data-glass] .stage:has(> main.home, > .sky-page) { background: none; box-shadow: none; }
+  /* So does the wave of colour on the start page */
+  [data-glass] .stage:has(> main.home) { --room: 100dvh; height: 100dvh; margin: 0; border-radius: 0; overflow: visible; }
+  [data-glass] main.home { overflow: visible; }
+  [data-glass] .home .scene { left: calc(-1 * var(--beside)); width: calc(100% + var(--beside)); }
+  /* The stars go on behind the sidebar. The map itself keeps the papers beside it. */
+  [data-glass] .stage:has(> .sky-page) { --room: 100dvh; height: 100dvh; margin: 0; border-radius: 0; overflow: visible; }
+  [data-glass] .sky-page > .sky { overflow: visible; background: none; }
+  [data-glass] .sky-page .map { left: calc(-1 * var(--beside)); }
+}
+@media (max-width: 760px) { [data-glass] .side { --r: 0px; --glass: var(--menu); --blur: var(--menu-blur); } }
+/* Opened over a project page, the text behind it must not disturb */
+@media (min-width: 761px) and (max-width: 1500px) {
+  [data-glass] .shell:has(.side[data-over]) { padding-left: 67px; }
+  [data-glass] .side[data-over] { --glass: var(--menu); --blur: var(--menu-blur); border: 0; border-radius: 20px; box-shadow: none; }
+}
+[data-glass] main.home { background: none; }
+
+/* Bars that float over the end of a long page */
+[data-glass] :is(.bar, .save-bar, .decide) { --r: 18px; --glass: var(--menu); --blur: var(--menu-blur); isolation: isolate; border-color: transparent; background: none; box-shadow: none; }
+[data-glass] .save-bar { border-color: var(--amber); }
+@media (max-width: 760px) { [data-glass] .decide { position: relative; } }
+
+/* My papers: the lists lie free, the papers on a solid sheet, and only the tools float over them */
+[data-glass] .tools { --r: 19px; position: relative; z-index: 1; display: flex; align-items: center; gap: 2px; min-width: 0; height: 38px; padding: 0 4px; }
+[data-glass] :is(.tool, .quiet-find) { border-radius: 15px; color: var(--ink); }
+[data-glass] .tool.primary { color: var(--on-amber); }
+[data-glass] .tool[data-on] { color: var(--amber-ink); }
+[data-glass] .libs .lib { border-radius: 10px; }
+[data-glass] .libs .lib:is([aria-current], [aria-pressed='true']) { background: var(--press); font-weight: 600; }
+@media (min-width: 1001px) {
+  [data-glass] .stage:has(> .my-papers) { background: none; box-shadow: none; overflow: hidden; border-radius: 0; margin: 10px 10px 10px 4px; }
+  [data-glass] .my-papers { column-gap: 10px; }
+  [data-glass] .libs { padding: 8px 4px 8px 8px; border: 0; background: none; }
+  [data-glass] .my-papers > main { height: var(--room); padding: 0 0 24px; gap: 0; overflow: auto; border-radius: 20px; background: var(--ground); box-shadow: var(--lift); }
+  [data-glass] .my-papers > main > :not(.papers-bar, .refs) { margin: 0 16px 10px; }
+  [data-glass] .my-papers > main > .said:empty { display: none; }
+  [data-glass] .papers-bar { position: sticky; z-index: 5; top: 0; min-height: 54px; padding: 8px 8px 8px 18px; }
+  [data-glass] .papers-bar::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 20px 20px 0 0; background: linear-gradient(var(--ground) 72%, transparent); }
+  [data-glass] .papers-bar h1 { font-size: 16px; }
+  [data-glass] .refs { border: 0; border-radius: 0; background: none; }
+  [data-glass] .picked { top: 58px; }
+  [data-glass] .my-papers > .ref-card { border: 0; border-radius: 20px; background: var(--ground); }
+}
+
+[data-glass] .pop { --r: 18px; --glass: var(--menu); --blur: var(--menu-blur); --lens: initial; isolation: isolate; padding: 7px; border: 0; background: none; box-shadow: none; animation: glass-grow .4s var(--spring); }
+[data-glass] .icon-menu .pop { top: 41px; transform-origin: calc(100% - 16px) 0; }
+[data-glass] .pop :is(button, a), [data-glass] .pop > label { min-height: 32px; border-radius: 11px; }
+@keyframes glass-grow { from { scale: .5; opacity: 0; } 40% { opacity: 1; } }
+
+/* The map: three pieces of glass over the stars, and the star button grows into its menu */
+[data-glass] :is(.sky-find, .sky-hub, .sky-years) { --words: var(--ink); --quiet: var(--soft); --dark: none; font-family: inherit; }
+[data-glass] .sky-find { left: 14px; top: 10px; }
+[data-glass] .sky-find label { --r: 21px; height: 42px; padding: 0 16px 0 12px; isolation: isolate; }
+[data-glass] .sky-find input::placeholder { color: var(--soft); }
+[data-glass] .sky-find ul { margin-top: 8px; padding: 8px; -webkit-mask: none; mask: none; }
+[data-glass] .sky-find li button { min-height: 32px; padding: 0 8px; border-radius: 11px; }
+[data-glass] .sky-hub { --r: 24px; left: 14px; bottom: 14px; isolation: isolate; }
+[data-glass] .sky-star { min-height: 48px; padding: 0 20px 0 12px; }
+[data-glass] .sky-star b { color: var(--ink); font-weight: 600; }
+[data-glass] .sky-hub:has(.sky-menu) { --r: 22px; --glass: var(--menu); --blur: var(--menu-blur); transform-origin: 30px 100%; animation: glass-open .44s var(--spring); }
+@keyframes glass-open { from { scale: .72; } }
+[data-glass] .sky-menu { position: relative; bottom: auto; padding: 12px 12px 0; }
+[data-glass] .sky-menu::before { display: none; }
+[data-glass] .sky-menu > div { animation: none; max-height: calc(100cqh - 150px); }
+[data-glass] .sky-menu li button { width: 100%; min-width: 206px; min-height: 32px; padding: 0 12px 0 8px; border-radius: 11px; font-weight: 500; }
+[data-glass] .sky-menu li button:not(:disabled) { color: var(--ink) !important; } /* the dot beside it has the colour of the idea */
+[data-glass] .sky-menu li button:is([aria-checked='false'], [aria-pressed='false']) { color: var(--soft) !important; }
+[data-glass] :is(.sky-menu, .sky-find) li button:hover:not(:disabled), [data-glass] .sky-menu li button[aria-current] { background: var(--touch); }
+[data-glass] .sky-menu li small { margin-left: auto; padding-left: 14px; }
+[data-glass] .sky-years { --r: 24px; left: auto; right: 14px; bottom: 14px; translate: none; height: 62px; padding: 0 16px 0 6px; isolation: isolate; }
+[data-glass] .sky-years > button { opacity: 1; }
+@container (max-width: 760px) {
+  [data-glass] .sky-years { left: 12px; right: 12px; bottom: 10px; width: auto; }
+  [data-glass] .sky-hub { left: 12px; bottom: 82px; }
+  [data-glass] .sky-menu > div { max-height: calc(100cqh - 220px); }
+}
+
+/* Pressed glass gives a little */
+[data-glass] :is(.tool, .sky-star, .sky-years > button, .side a) { transition: scale .4s var(--spring), background .15s; }
+[data-glass] :is(.tool, .sky-star, .sky-years > button):active { scale: 1.1; }
+[data-glass] .side a:active { scale: .97; }
+@media (prefers-reduced-motion: reduce) {
+  [data-glass] :is(.pop, .sky-hub:has(.sky-menu)) { animation: none; }
+  [data-glass] :is(.tool, .sky-star, .sky-years > button, .side a) { transition: none; scale: none !important; }
+}
+/* Who asks the computer for less transparency or more contrast gets solid pieces */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-glass] :is(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide)::before, [data-glass] :is(.menu, .sky-find ul) { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--soft); }
+}

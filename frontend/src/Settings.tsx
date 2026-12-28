@@ -61,20 +61,22 @@ export function Settings() {
   )
 }
 
-const THEMES = { auto: 'Like this computer', dark: 'Dark', light: 'Light' }
+const THEMES = { auto: 'Like this computer', dark: 'Dark', light: 'Light', 'glass-night': 'Night glass', 'glass-clear': 'Clear glass', 'glass-day': 'Daylight glass' }
+declare global { interface Window { showTheme: (name: string) => void } } // in public/theme.js
 const savedTheme = () => {
   try {
     if (localStorage.getItem('theme') === 'auto') return 'auto'
   } catch {
     // Storage is blocked
   }
-  return document.documentElement.dataset.theme
+  const { theme, glass } = document.documentElement.dataset
+  return glass ? `glass-${glass}` : theme
 }
 
 function Theme() {
   const [theme, setTheme] = useState(savedTheme)
   const pick = (next: string) => {
-    document.documentElement.dataset.theme = next === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : next
+    window.showTheme(next)
     setTheme(next)
     try {
       localStorage.setItem('theme', next)

@@ -270,6 +270,7 @@ function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, sho
         <h1 title={title}>{title}</h1>
         {scope.kind !== 'duplicates' && <small role="status">{busy ? 'Reading the file…' : shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}</small>}
         <span className="grow" />
+        <div className="tools">
         {children}
         {papers && total > 0 && <button className="tool" aria-label="Export" title="Export" aria-expanded={doing === 'export'} onClick={() => start('export')}><ToolIcon name="export" /></button>}
         {project && <a className="button tool" href={`#/p/${id}`} aria-label="Open the project" title="Open the project"><ToolIcon name="open" /></a>}
@@ -283,6 +284,7 @@ function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, sho
           {!project && <button disabled={busy} onClick={() => file.current?.click()}>Import a file</button>}
           {canAddPdfs && !own && <button onClick={() => setAdding('pdfs')}>Add PDFs</button>}
         </IconMenu>}
+        </div>
         <input ref={file} className="unseen" type="file" tabIndex={-1} aria-hidden="true" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" onChange={async (e) => {
           const chosen = e.target.files?.[0]
           e.target.value = ''

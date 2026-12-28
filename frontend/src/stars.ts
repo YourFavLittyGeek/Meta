@@ -47,6 +47,7 @@ export class Stars {
   private moved = false
   private held: number | null = null // the topic that stays in the middle while the map turns
   private was = { yaw: 0, pitch: TILT }
+  private beside = 0 // how much of the left side lies behind the glass sidebar. The papers stay beside it.
   private spin = 1
   private sky: HTMLCanvasElement | null = null
   private bright = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random(), size: Math.random() ** 3, phase: Math.random() * 6.28, pace: 500 + Math.random() * 1400 }))
@@ -67,6 +68,7 @@ export class Stars {
     const size = new ResizeObserver(() => {
       const dpr = Math.min(2, devicePixelRatio || 1) // sharper than this costs time and shows no difference
       this.w = el.clientWidth; this.h = el.clientHeight
+      this.beside = Math.max(0, -el.offsetLeft)
       this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr
       this.sky = null
       if (!this.moved) { this.view = this.fitted(); this.goal = null } else if (this.held !== null) this.fly(this.held)
@@ -112,7 +114,7 @@ export class Stars {
     if (!g || !this.w) return
     this.held = topic
     this.moved = true
-    const view = { yaw: 0, pitch: TILT, zoom: Math.min(5, Math.max(0.3, Math.min(this.w, this.h - 190) / (g.r * 2.5))), x: 0, y: 0 }
+    const view = { yaw: 0, pitch: TILT, zoom: Math.min(5, Math.max(0.3, Math.min(this.w - this.beside, this.h - 190) / (g.r * 2.5))), x: 0, y: 0 }
     const [x, y] = this.middle(topic, view)
     this.go({ ...view, x: -x, y: 6 - y })
   }
@@ -123,16 +125,16 @@ export class Stars {
     this.since = performance.now()
     this.wake()
   }
-  /** Where a star is on the page, after moving it into view if needed. */
+  /** Where a star is on the page beside the sidebar, after moving it into view if needed. */
   place(star: string, wide: boolean) {
     const s = this.byId.get(star)
     if (!s || !this.w) return null
     this.project()
-    const to = wide ? { x: this.w * 0.4, y: this.h / 2 } : { x: this.w / 2, y: this.h * 0.18 } // on a phone the window takes the lower part
-    if (wide && s.x > 20 && s.y > 20 && s.x < this.w - 20 && s.y < this.h - 20) return { x: s.x, y: s.y }
+    const to = wide ? { x: this.beside + (this.w - this.beside) * 0.4, y: this.h / 2 } : { x: this.w / 2, y: this.h * 0.18 } // on a phone the window takes the lower part
+    if (wide && s.x > this.beside + 20 && s.y > 20 && s.x < this.w - 20 && s.y < this.h - 20) return { x: s.x - this.beside, y: s.y }
     this.moved = true
     this.go({ ...this.view, x: this.view.x + to.x - s.x, y: this.view.y + to.y - s.y })
-    return to
+    return { x: to.x - this.beside, y: to.y }
   }
   /** The map as it is now. */
   picture() { this.draw(performance.now()); return new Promise<Blob>((done, fail) => this.canvas.toBlob((b) => (b ? done(b) : fail(new Error('The map could not be saved.'))), 'image/png')) }
@@ -181,7 +183,7 @@ export class Stars {
     const g = this.groups.length ? this.groups : [{ at: [0, 0, 0] as P3, r: 150, spin: 0 }]
     const side = (k: 0 | 1, s: 1 | -1) => s * Math.max(...g.map((x) => s * x.at[k] + x.r))
     const [l, r, t, b] = [side(0, -1), side(0, 1), side(1, -1), side(1, 1)]
-    const zoom = Math.min(2.6, Math.max(0.05, Math.min((this.w - 70) / (r - l), (this.h - 100 - BELOW) / (b - t)) * 0.95))
+    const zoom = Math.min(2.6, Math.max(0.05, Math.min((this.w - this.beside - 70) / (r - l), (this.h - 100 - BELOW) / (b - t)) * 0.95))
     return { yaw: 0, pitch: TILT, zoom, x: (-(l + r) / 2) * zoom, y: (-(t + b) / 2) * zoom + 14 - BELOW / 2 }
   }
   private go(view: typeof this.view) { if (this.calm) this.view = view; else this.goal = view; this.wake() }
@@ -214,7 +216,7 @@ export class Stars {
       ;[x, z] = [x * cy + z * sy, z * cy - x * sy]
       ;[y, z] = [y * cp - z * sp, z * cp + y * sp]
       const f = EYE / Math.max(200, EYE + z)
-      s.x = this.w / 2 + px + x * f * zoom
+      s.x = (this.w + this.beside) / 2 + px + x * f * zoom
       s.y = this.h / 2 + py + y * f * zoom
       s.z = z
       s.near = Math.max(0, Math.min(1, 0.5 - z / (2 * ((g?.r ?? 300) + 60)))) // 1 in front, 0 behind
@@ -278,7 +280,7 @@ export class Stars {
   private zoom(by: number, x: number, y: number) {
     const zoom = Math.max(0.08, Math.min(9, this.view.zoom * by))
     const k = zoom / this.view.zoom
-    const [mx, my] = [x - this.w / 2, y - this.h / 2]
+    const [mx, my] = [x - (this.w + this.beside) / 2, y - this.h / 2]
     this.view.x = mx - (mx - this.view.x) * k
     this.view.y = my - (my - this.view.y) * k
     this.view.zoom = zoom
