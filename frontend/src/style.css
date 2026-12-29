@@ -899,10 +899,15 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .journey *, .journey li::before, .journey li::after { transition: none !important; } }
 
 /* My papers */
-.add-many { display: grid; gap: 10px; max-width: 860px; padding: 13px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); }
-.add-many h2 { font-size: 15px; font-weight: 600; }
-.add-many .drop { position: relative; display: grid; justify-items: center; text-align: center; gap: 5px; padding: 21px 13px; border: 1px dashed var(--edge); border-radius: 10px; cursor: pointer; }
-.add-many .nowrap { flex-wrap: nowrap; }
+.add-panel { display: grid; gap: 10px; padding: 8px 10px 10px; border: 1px solid var(--edge); border-radius: 16px; background: var(--panel); }
+.add-panel .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.add-panel .ways button { background: none; color: var(--soft); }
+.add-panel .ways button[aria-pressed='true'] { background: var(--tint); color: var(--ink); }
+.add-panel form, .add-panel .drop-box { display: grid; gap: 8px; }
+.add-panel .nowrap { flex-wrap: nowrap; align-items: stretch; }
+.add-panel textarea { min-height: 0; resize: none; background: var(--field); border: 1px solid var(--edge); border-radius: 10px; }
+.add-panel .drop { position: relative; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 16px 13px; border: 1px dashed var(--edge); border-radius: 10px; cursor: pointer; }
+.papers-bar .find-pdfs { flex: none; }
 .my-papers { display: grid; grid-template-columns: 226px minmax(0, 1fr); align-items: start; min-width: 0; }
 .my-papers[data-open] { grid-template-columns: 226px minmax(0, 1fr) 310px; }
 .my-papers > main { padding: 7px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; align-content: start; min-width: 0; }
@@ -1421,3 +1426,8 @@ main.home[data-eye] { background: #020308; }
 .prisma-list .findings > li > .link { align-self: start; }
 .to-tips { display: none; }
 @media (max-width: 1180px) { .to-tips { display: inline-flex; flex: none; min-height: 28px; font-size: 13px; } }
+
+/* Settings, in four tabs */
+.set-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.set-tabs button, .set-tabs button:hover:not(:disabled) { background: none; color: var(--soft); border-radius: 0; box-shadow: inset 0 -2px transparent; font-weight: 500; }
+.set-tabs button[aria-selected='true'], .set-tabs button[aria-selected='true']:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 -2px var(--amber); }

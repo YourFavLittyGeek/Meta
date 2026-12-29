@@ -66,7 +66,7 @@ export function ReferencesPage({ item }: { item: string | null }) {
   const [sort, setSort] = useState<{ by: Column; down: boolean }>({ by: 'added', down: true })
   const [columns, setColumns] = useState(savedColumns)
   const [most, setMost] = useState(AT_ONCE)
-  const [adding, setAdding] = useState<'' | 'numbers' | 'pdfs'>('')
+  const [adding, setAdding] = useState<Adding>('')
   const [picks, setPicks] = useState<ReadonlySet<string>>(new Set())
   const [reading, setReading] = useState<Reference | null>(null)
   const [finding, setFinding] = useState<Reference[] | null>(null)
@@ -130,6 +130,7 @@ export function ReferencesPage({ item }: { item: string | null }) {
   const total = data.papers.filter((p) => within(p, scope)).length
   const pick = (id: string, on: boolean) => setPicks((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
   const shown = rows.slice(0, most)
+  const lacking = rows.filter((r) => !r.all.pdf).map((r) => r.all)
   const seenColumns = columns.filter((c) => c !== 'verdict' || inProject)
   const choose = (c: Column, on: boolean) => { const next = (Object.keys(COLUMNS) as Column[]).filter((k) => (k === c ? on : columns.includes(k))); setColumns(next); remember('paper-columns', next.join(',')) }
   const order = (c: Column) => setSort((now) => (now.by === c ? { by: c, down: !now.down } : { by: c, down: ['year', 'added', 'pdf', 'pmid'].includes(c) }))
@@ -161,9 +162,10 @@ export function ReferencesPage({ item }: { item: string | null }) {
         onSearch={(l) => { go(l.project ? { kind: 'project', id: l.project } : l.own ? { kind: 'own', id: l.own } : { kind: 'all' }); setFind(l.words ?? ''); setTag(l.tag ?? ''); setOnly((l.only ?? '') as typeof only); setPdf((l.pdf ?? '') as typeof pdf) }}
       />
       <main>
-        <Head key={`${scope.kind}${'id' in scope ? scope.id : ''}`} scope={scope} title={title} total={total} adding={adding} setAdding={setAdding} canAddPdfs={data.projects.length > 0} run={run} go={go} shown={rows.length}>
+        <Head key={`${scope.kind}${'id' in scope ? scope.id : ''}`} scope={scope} title={title} total={total} adding={adding} setAdding={setAdding} run={run} go={go} shown={rows.length}>
           {total > 0 && scope.kind !== 'duplicates' && <>
             <label className="quiet-find"><ToolIcon name="find" /><input type="search" aria-label="Find a paper" placeholder="Find" title="Title, author, journal, tag or note" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+            {lacking.length > 0 && scope.kind !== 'trash' && <button className="find-pdfs" title="Looks for a free full text of each paper listed that has none" onClick={() => setFinding(lacking)}>Find free PDFs ({lacking.length.toLocaleString()})</button>}
             {tag && <button className="tag-on" onClick={() => setTag('')} aria-label={`Stop showing only the tag ${tag}`}>{tag} ×</button>}
             {filtered && <button className="tool" aria-label="Save this search" title="Save this search" aria-expanded={naming !== null} onClick={() => setNaming(naming === null ? find.trim() || tag || title : null)}><ToolIcon name="save" /></button>}
             <IconMenu icon="filter" label="Filter" on={!!(only || pdf)}>
@@ -178,9 +180,8 @@ export function ReferencesPage({ item }: { item: string | null }) {
         </form>}
         <p className="muted said" role="status">{said}</p>
         {error && <p className="error" role="alert">{error}</p>}
-        {adding === 'pdfs' && <AddMany projects={inProject ? data.projects.filter((p) => p.id === (scope as { id: string }).id) : data.projects} onAdded={load} onClose={() => setAdding('')} />}
-        {adding === 'numbers' && <AddNumbers scope={scope} title={title} run={run} onClose={() => setAdding('')} />}
-        {finding && <FullTextFinder papers={finding} onChanged={load} onClose={() => setFinding(null)} onRead={(id) => setReading(data.papers.find((p) => p.id === id) ?? null)} />}
+        {adding && <AddPanel way={adding} setWay={setAdding} scope={scope} title={title} projects={data.projects} run={run} onAdded={load} />}
+        {finding && <FullTextFinder key={finding.map((p) => p.id).join()} papers={finding} onChanged={load} onClose={() => setFinding(null)} onRead={(id) => setReading(data.papers.find((p) => p.id === id) ?? null)} />}
         {scope.kind === 'duplicates' ? <Duplicates papers={data.papers} name={name} run={run} /> : <>
         {!total && (scope.kind === 'own'
           ? <div className="blank"><h2>This library is empty</h2><p>Add papers by DOI or PubMed number, import a file from Zotero, EndNote or Mendeley, or copy papers here from another library.</p></div>
@@ -217,6 +218,42 @@ export function ReferencesPage({ item }: { item: string | null }) {
   )
 }
 
+type Adding = '' | 'numbers' | 'pdfs' | 'file'
+
+/** One place to add papers: by their numbers, as PDFs, or from another reference manager */
+function AddPanel({ way, setWay, scope, title, projects, run, onAdded }: { way: Adding; setWay: (w: Adding) => void; scope: Scope; title: string; projects: References['projects']; run: Run; onAdded: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const id = 'id' in scope ? scope.id : ''
+  const ways: [Adding, string][] = [['numbers', 'DOI or PubMed number']]
+  if (scope.kind !== 'own' && projects.length) ways.push(['pdfs', 'PDFs'])
+  if (scope.kind !== 'project') ways.push(['file', 'From Zotero, EndNote or a file'])
+  return (
+    <section className="add-panel" aria-label="Add papers">
+      <div className="ways">
+        {ways.map(([w, label]) => <button key={w} aria-pressed={way === w} onClick={() => setWay(w)}>{label}</button>)}
+        <span className="grow" />
+        <button className="link" aria-label="Close" onClick={() => setWay('')}>×</button>
+      </div>
+      {way === 'numbers' && <AddNumbers scope={scope} title={title} run={run} onClose={() => setWay('')} />}
+      {way === 'pdfs' && <AddMany projects={scope.kind === 'project' ? projects.filter((p) => p.id === id) : projects} onAdded={onAdded} />}
+      {way === 'file' && (
+        <label className="drop">
+          <strong>{busy ? 'Reading the file…' : 'Choose a file to import'}</strong>
+          <span className="muted">RIS, BibTeX, PubMed, EndNote XML, CSV or Excel</span>
+          <input type="file" disabled={busy} accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" onChange={async (e) => {
+            const chosen = e.target.files?.[0]
+            e.target.value = ''
+            if (!chosen) return
+            setBusy(true)
+            await run(async () => added(await api.importToLibrary(id, chosen), scope.kind === 'own' ? title : 'My papers'))
+            setBusy(false)
+          }} />
+        </label>
+      )}
+    </section>
+  )
+}
+
 /** Papers by their numbers: pasted DOIs, PubMed numbers or links */
 function AddNumbers({ scope, title, run, onClose }: { scope: Scope; title: string; run: Run; onClose: () => void }) {
   const [text, setText] = useState('')
@@ -236,11 +273,14 @@ function AddNumbers({ scope, title, run, onClose }: { scope: Scope; title: strin
     setBusy(false)
   }
   return (
-    <form className="box" onSubmit={(e) => { e.preventDefault(); void add() }}>
-      <label>DOIs, PubMed numbers or links, as many as you like<textarea autoFocus rows={3} placeholder={'10.1056/NEJMoa2034577\n31452104'} value={text} onChange={(e) => setText(e.target.value)} /></label>
-      <p className="muted">The numbers are looked up in PubMed and OpenAlex.{scope.kind === 'project' && ' They become new papers to screen in this project, and PRISMA counts them.'}</p>
+    <form onSubmit={(e) => { e.preventDefault(); void add() }}>
+      <div className="row nowrap">
+        <textarea className="grow" autoFocus rows={Math.min(6, text.split('\n').length)} aria-label="DOIs, PubMed numbers or links" placeholder="Paste DOIs, PubMed numbers or links, as many as you like" value={text} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy && text.trim()) void add() } }} />
+        <button className="primary" disabled={busy || !text.trim()}>{busy ? 'Looking up…' : 'Add'}</button>
+      </div>
+      {scope.kind === 'project' && <p className="muted">They become new papers to screen in this project, and PRISMA counts them.</p>}
       {missing.length > 0 && <p className="warn">Not found: {missing.join(', ')}. Check the numbers.</p>}
-      <div className="row"><button className="primary" disabled={busy || !text.trim()}>{busy ? 'Looking up…' : 'Add'}</button><button type="button" className="link" onClick={onClose}>Close</button></div>
     </form>
   )
 }
@@ -248,11 +288,9 @@ function AddNumbers({ scope, title, run, onClose }: { scope: Scope; title: strin
 export type Run = (work: () => Promise<string>) => Promise<boolean>
 
 /** The name of the library and what can be done with the whole of it */
-function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, shown, children }: { scope: Scope; title: string; total: number; adding: string; setAdding: (what: '' | 'numbers' | 'pdfs') => void; canAddPdfs: boolean; run: Run; go: (s: Scope) => void; shown: number; children: ReactNode }) {
-  const file = useRef<HTMLInputElement>(null)
+function Head({ scope, title, total, adding, setAdding, run, go, shown, children }: { scope: Scope; title: string; total: number; adding: Adding; setAdding: (what: Adding) => void; run: Run; go: (s: Scope) => void; shown: number; children: ReactNode }) {
   const [doing, setDoing] = useState<'' | 'rename' | 'duplicate' | 'delete' | 'export'>('')
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
   const start = (what: typeof doing) => { setName(what === 'duplicate' ? `${title} copy`.slice(0, 120) : title); setDoing(doing === what ? '' : what) }
   const own = scope.kind === 'own'
   const id = 'id' in scope ? scope.id : ''
@@ -268,7 +306,7 @@ function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, sho
     <>
       <div className="papers-bar">
         <h1 title={title}>{title}</h1>
-        {scope.kind !== 'duplicates' && <small role="status">{busy ? 'Reading the file…' : shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}</small>}
+        {scope.kind !== 'duplicates' && <small role="status">{shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}</small>}
         <span className="grow" />
         <div className="tools">
         {children}
@@ -279,20 +317,8 @@ function Head({ scope, title, total, adding, setAdding, canAddPdfs, run, go, sho
           <button onClick={() => start('duplicate')}>Duplicate</button>
           {own && <button className="danger" onClick={() => start('delete')}>Delete the library</button>}
         </IconMenu>}
-        {papers && <IconMenu icon="add" label="Add papers" primary>
-          <button onClick={() => setAdding('numbers')}>By DOI or PubMed number</button>
-          {!project && <button disabled={busy} onClick={() => file.current?.click()}>Import a file</button>}
-          {canAddPdfs && !own && <button onClick={() => setAdding('pdfs')}>Add PDFs</button>}
-        </IconMenu>}
+        {papers && <button className="tool primary" aria-label="Add papers" title="Add papers" aria-expanded={!!adding} onClick={() => setAdding(adding ? '' : 'numbers')}><ToolIcon name="add" /></button>}
         </div>
-        <input ref={file} className="unseen" type="file" tabIndex={-1} aria-hidden="true" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" onChange={async (e) => {
-          const chosen = e.target.files?.[0]
-          e.target.value = ''
-          if (!chosen) return
-          setBusy(true)
-          await run(async () => added(await api.importToLibrary(id, chosen), own ? title : 'My papers'))
-          setBusy(false)
-        }} />
       </div>
       {scope.kind === 'trash' && total > 0 && <p className="muted">Restore these papers, or delete them for good.</p>}
       {(doing === 'rename' || doing === 'duplicate') && (

@@ -36,7 +36,7 @@ export function NewModel({ pid, from, onDone }: { pid: string; from?: string; on
     for (const r of rows) for (const t of [r.treatment, r.against]) if (t?.trim() && !seen.has(t.trim().toLowerCase())) seen.set(t.trim().toLowerCase(), t.trim())
     return [...seen.values()].sort()
   }, [rows])
-  if (!form || !numbers) return forms ? <p>Turn on these models in <a href="#/settings">Settings</a>, under Advanced methods.</p> : error ? <p className="error" role="alert">{error}</p> : null
+  if (!form || !numbers) return forms ? <p>Turn on these models in <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'Methods')}>Settings</a>, under Advanced methods.</p> : error ? <p className="error" role="alert">{error}</p> : null
 
   const set = (k: string, v: string) => setOptions({ ...options, [k]: v })
   const fill = async (name: string) => {

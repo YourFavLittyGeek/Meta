@@ -130,7 +130,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       <section className="assistant" aria-label="Assistant">
         <h2>Assistant</h2>
         <p className="muted">It needs an AI model: one that runs on this computer, or Google Gemini with a free key.</p>
-        <a className="button" href="#/settings">Set up the AI</a>
+        <a className="button" href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set up the AI</a>
       </section>
     )
   }
