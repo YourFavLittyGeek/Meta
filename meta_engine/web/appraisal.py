@@ -101,7 +101,7 @@ def _rob_view(db: Database, pid: str, outcome: str, reviewer: str, kind: str = B
 
     drafts: dict[str, dict[str, Any]] = {}
     for (who, tool), found in (saved(db, pid) if kind == BIAS else {}).items():
-        drafts.setdefault(who, {})[tool] = {k: found[k] for k in ("signals", "answers", "evidence")}
+        drafts.setdefault(who, {})[tool] = {k: found[k] for k in ("signals", "answers", "evidence", "asked")}
 
     def paper(p: dict[str, Any]) -> dict[str, Any]:
         subject = _subject(p)

@@ -20,7 +20,7 @@ from meta_engine.connectors.search_builder import terms_of
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import REGISTERS, Project, SearchMethod, SourceDB
-from meta_engine.web import accuracy, analysis, autopilot, checklists, design, final_check, known, models, planner, practice, search_words
+from meta_engine.web import accuracy, analysis, autopilot, checklists, design, final_check, known, models, planner, practice, search_words, sentences
 from meta_engine.web.common import require_project
 
 MODE, SAID = "ai_mode", "advice"
@@ -151,7 +151,7 @@ def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool, judging: b
     if there := drafts.waiting(db, pid):
         out.append(_item("bias-ready", "rob", f"{_n(there, 'draft')} of the risk of bias {'waits' if there == 1 else 'wait'} for you", "Read the sentences, change what you see differently, and save your judgement.", _open("rob", "Judge it" if there == 1 else "Judge them")))
     if waiting := drafts.undrafted(db, pid):
-        out.append(_item("ai-bias", "rob", f"DALIL can draft the risk of bias of {_n(len(waiting), 'paper')}", "Each answer comes with its sentence. Where the paper says nothing, the draft says so. You judge.", _job("bias", "Draft it" if len(waiting) == 1 else "Draft them")))
+        out.append(_item("ai-bias", "rob", f"DALIL can look for the risk of bias in {_n(len(waiting), 'paper')}", "It finds the sentences that help you judge, each with its page. You judge.", _job("bias", "Look now")))
     return out
 
 
@@ -241,6 +241,9 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
         left = checklists.amstar(db, pid)["open"]
         if left:
             items.append(_item("amstar", "files", f"AMSTAR 2: {_n(left, 'question')} still open", "Strict readers judge a review with it. Answer them while you remember.", _open("check/amstar")))
+        ready = len(sentences.offers(db, pid).keys() - sentences.kept(db, pid).keys())
+        if ready:
+            items.append(_item("prisma", "files", f"PRISMA checklist: {_n(ready, 'sentence')} ready to look at", "DALIL wrote them from your project. Keep the ones that fit, and they go into the Word file.", _open("check/prisma")))
     seen: set[str] = set()
     return sorted((i for i in items if not (i["id"] in seen or seen.add(i["id"]))), key=lambda i: not i["must"])  # type: ignore[func-returns-value]
 

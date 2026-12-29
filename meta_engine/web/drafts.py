@@ -1,7 +1,7 @@
-"""What the AI prepares for the reviewer: risk of bias, sentences for the checklists, and a look at the whole review.
+"""What the AI prepares for the reviewer: risk of bias, and a look at the whole review.
 
 A draft is never a judgement. It is kept beside the project and counts nowhere until a person has looked at it and saved their own.
-Every answer about a paper needs a sentence that really is on that page, and every sentence about the project needs facts that hold its numbers.
+Every answer about a paper needs a sentence that really is on that page, and every remark about the project needs facts that hold its numbers.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from meta_engine.pipeline.screener import PAPER_ENDS
 from meta_engine.web import appraisal
 from meta_engine.web.common import NotFound, require_project
 
-ROB, CHECKLIST, REVIEW = "rob_draft", "checklist_draft", "ai_review"
+ROB, REVIEW = "rob_draft", "ai_review"
 _UNKNOWN = ("no information", "unclear")  # the word of a tool for what a paper does not say
 _BY_EYE = ("inspect_sr",)  # asks about registers, other papers and figures, which one paper does not show
 
@@ -32,11 +32,28 @@ _BY_EYE = ("inspect_sr",)  # asks about registers, other papers and figures, whi
 # --- Risk of bias --------------------------------------------------------------------------------
 
 
-class _Answer(BaseModel):
+# The questions of RoB 2 that a sentence of the paper can answer, what to look for, and the words that such a sentence has. A small AI
+# often proves an answer with a true sentence about something else, such as the software used. The other questions are for the reviewer.
+_LOOK = {
+    "1.1": ("how the random sequence was made", r"random|computer[- ]generated|sequence|permut|minimi[sz]ation|drawing lots|coin"),
+    "1.2": ("how the next assignment was hidden from those who enrolled people", r"conceal|envelope|sealed|central(?:ly|i[sz]ed)?\b|allocat|assignment|password|pharmacy|web[- ]based|telephone"),
+    "1.3": ("whether the groups differed at the start", r"baseline|balanced|comparable|well matched|differ"),
+    "2.1": ("whether participants were blinded", r"blind|mask|open[- ]label|placebo|identical|indistinguish|aware|sham"),
+    "2.2": ("whether staff and carers were blinded", r"blind|mask|open[- ]label|placebo|identical|indistinguish|aware|sham"),
+    "2.6": ("who was counted in the analysis, for example by intention to treat", r"intention|intent[- ]to|\bITT\b|per[- ]protocol|as[- ]treated|full analysis|all randomi|analy[sz]ed"),
+    "3.1": ("how many randomised people have a result, and how many were lost", r"lost|loss|drop|withdr|missing|complet|attrition|discontinu|follow[- ]?up"),
+    "4.1": ("how the outcome was measured", r"measur|instrument|questionnaire|scale|device|monitor|diagnos|defin|criteria"),
+    "4.2": ("whether both groups were measured in the same way and at the same time", r"measur|assess|visit|follow[- ]?up|same"),
+    "4.3": ("whether those who assessed the outcome were blinded", r"blind|mask|aware|assessor|adjudicat|automat"),
+    "5.1": ("a registration, a protocol or an analysis plan, and its date", r"regist|protocol|analysis plan|pre-?specif|pre-?plan|NCT\d|ISRCTN"),
+}
+
+
+class _Answer(BaseModel):  # the quote stands first, because an AI answers better once it has written down what the paper says
     question: str = Field(description="The number of the question, for example 1.2")
-    answer: str = Field(description="One of the answers offered for this question, word for word")
     quote: str = Field(default="", description="One unbroken passage of the paper, copied exactly. Empty when the paper does not say it")
     page: int | None = Field(default=None, description="The page of the quote")
+    answer: str = Field(description="One of the answers offered for this question, word for word")
 
 
 class _Answers(BaseModel):
@@ -72,19 +89,46 @@ def waiting(db: Database, pid: str) -> int:
 def _questions(tool: Tool) -> dict[str, tuple[str, list[str]]]:
     """By number: the question, and the answers it allows."""
     if tool.id == "rob2":  # its questions for the effect of being assigned to the treatment, which most reviews ask for
-        return {q: (text, [rob2.ANSWERS[a] for a in rob2.options(q)]) for q, (_, text) in rob2.QUESTIONS.items() if not q.endswith("a")}
+        return {q: (f"{rob2.QUESTIONS[q][1]}. Look for: {look}.", [rob2.ANSWERS[a] for a in rob2.options(q)]) for q, (look, _) in _LOOK.items()}
     return {str(i + 1): (text, list(tool.options(i))) for i, text in enumerate(tool.items)}
 
 
-def draft_one(doc: ParsedDocument, tool: Tool, title: str, ask: Any) -> dict[str, Any]:
-    """Ask about one paper and keep only what stands in it."""
-    questions = _questions(tool)
-    rob = tool.id == "rob2"
+def _excerpt(doc: ParsedDocument) -> str:
+    """Only the sentences with the words above. An AI on this computer can need ten minutes to read a whole paper."""
+    wanted = re.compile("|".join(words for _, words in _LOOK.values()), re.I)
+    pages = []
+    for p in doc.pages:
+        kept = [t for t in re.split(r"(?<=[.!?])\s+(?=[A-Z\[])", (doc.page_text(p.page_number) or "").replace("\n", " ")) if wanted.search(t)]
+        if kept:
+            pages.append(f"[[PAGE {p.page_number}]]\n" + "\n".join(kept))
+    return "\n".join(pages)
+
+
+def _find(doc: ParsedDocument, answer: _Answer) -> dict[str, Any] | None:
+    """The quote as it stands in the paper, and its page."""
+    said = answer.quote.strip()
+    if len(said) <= 12:
+        return None
+    if answer.page and (quote := find_exact_quote(doc.page_text(answer.page) or "", said)):
+        return {"quote": " ".join(quote.split()), "page": answer.page}
+    # The right words with the wrong page are still in the paper
+    found = [(p.page_number, quote) for p in doc.pages if (quote := find_exact_quote(doc.page_text(p.page_number) or "", said))]
+    return {"quote": " ".join(found[0][1].split()), "page": found[0][0]} if len(found) == 1 else None
+
+
+def draft_one(doc: ParsedDocument, tool: Tool, title: str, ask: Any, short: bool = False) -> dict[str, Any]:
+    """Ask about one paper and keep only answers with a sentence that stands in it. `short`: a small AI on this computer.
+
+    It reads only the sentences that matter, and its answers are not shown. In a test on a real trial it chose true sentences and then
+    turned the answer round: it said that participants knew their group and quoted the sentence that says they did not.
+    """
+    questions, rob = _questions(tool), tool.id == "rob2"
     unknown = rob2.ANSWERS["NI"] if rob else next((a for a in _UNKNOWN if any(a in options for _, options in questions.values())), "")
+    paper = _without_references(doc)
     # It begins like the prompt for the values, so that an AI on this computer reads the paper only once for both
     prompt = prompts.text(
-        "risk_of_bias", title=title, tool=tool.name, paper=_without_references(doc).full_markdown(), paper_ends=PAPER_ENDS, unknown=unknown or "not reported",
-        more="- “Probably” is for what the text makes likely without saying it.\n" if rob else "",
+        "risk_of_bias", title=title, tool=tool.name, paper=_excerpt(paper) if short and rob else paper.full_markdown(), paper_ends=PAPER_ENDS,
+        unknown=unknown or "not reported", more="- “Probably” is for what the text makes likely without saying it.\n" if rob else "",
         questions="\n".join(f"{q}. {text} [{' / '.join(options)}]" for q, (text, options) in questions.items()),
     )
     given: dict[str, str] = {}
@@ -94,26 +138,14 @@ def draft_one(doc: ParsedDocument, tool: Tool, title: str, ask: Any) -> dict[str
         if number not in questions or number in given:
             continue
         answer = next((o for o in questions[number][1] if o.lower() == a.answer.strip().lower()), None)
-        if answer is None:
-            continue
-        if answer == unknown:
-            given[number] = answer
-            continue
-        quote = find_exact_quote(doc.page_text(a.page) or "", a.quote) if a.page and len(a.quote.strip()) > 12 else None
-        if quote is None:  # the right words on another page are still in the paper
-            found = [(p.page_number, q) for p in doc.pages if len(a.quote.strip()) > 12 and (q := find_exact_quote(doc.page_text(p.page_number) or "", a.quote))]
-            page, quote = found[0] if len(found) == 1 else (None, None)
-        else:
-            page = a.page
-        if quote:
-            given[number], evidence[number] = answer, {"quote": " ".join(quote.split()), "page": page}
-    if not rob:
-        return {"signals": {}, "answers": [given.get(str(i + 1)) for i in range(len(tool.items))], "evidence": evidence}
-    short = {v: k for k, v in rob2.ANSWERS.items()}
-    signals = rob2.clean({q: short[a] for q, a in given.items()}, "assignment")
+        proof = _find(doc, a) if answer and answer != unknown else None
+        if proof and answer and (not rob or re.search(_LOOK[number][1], proof["quote"], re.I)):
+            given[number], evidence[number] = answer, proof
+    codes = {v: k for k, v in rob2.ANSWERS.items()}
     return {
-        "signals": signals, "answers": [rob2.judge(d, "assignment", signals) for d in range(len(tool.items))],
-        "evidence": {q: e for q, e in evidence.items() if q in signals},
+        "signals": {q: codes[a] for q, a in given.items()} if rob and not short else {},
+        "answers": [None if rob or short else given.get(str(i + 1)) for i in range(len(tool.items))],  # RoB 2 judges a part by its questions
+        "evidence": evidence, "asked": list(questions),
     }
 
 
@@ -147,7 +179,7 @@ def draft_paper(db: Database, job: Any, pid: str, consent: bool, paper: dict[str
     settings = autopilot._require_ai(consent)
     if not any(p.markdown.strip() for p in doc.pages):
         raise ValueError("This PDF is a scan and no text could be read from it.")
-    found = draft_one(doc, TOOLS[tool_id], require_project(db, pid).title, lambda prompt, schema: autopilot._ai_call(settings, consent, prompt, schema, job))
+    found = draft_one(doc, TOOLS[tool_id], require_project(db, pid).title, lambda prompt, schema: autopilot._ai_call(settings, consent, prompt, schema, job), short=settings.llm_stays_local)
     db.append_audit_event(
         project_id=pid, entity_type=ROB, entity_id=appraisal._subject(paper), action="drafted",
         payload={"tool": tool_id, **found, "made_by": prompts.made_by(settings, "risk_of_bias")},
@@ -187,6 +219,13 @@ def _numbered(lines: list[str]) -> str:
     return "\n".join(f"{n}. {line}" for n, line in enumerate(lines, 1))
 
 
+def _denies(text: str, chosen: list[str]) -> bool:
+    """The remark says that something is missing which stands in the very facts it names. Small models do that."""
+    if not re.search(r"\b(?:not|no|missing|lacks?|without|absent)\b", text, re.I):
+        return False
+    return any(q.lower() in fact.lower() for q in re.findall(r"[“\"'‘]([^“”\"'‘’]{4,80})[”\"'’]", text) for fact in chosen)
+
+
 def _grounded(text: str, chosen: list[int], lines: list[str]) -> list[int] | None:
     """The facts that exist, or None when a number in the text is in none of them."""
     real = [n for n in dict.fromkeys(chosen) if 1 <= n <= len(lines)]
@@ -222,63 +261,6 @@ def write_review(db: Database, request: Request, consent: bool, ask: Any, settin
     kept = []
     for r in ask(prompts.text("review", facts=_numbered(lines)), _Remarks).remarks[:5]:
         rests = _grounded(f"{r.text} {r.advice}", r.facts, lines)
-        if rests and r.text.strip() and r.advice.strip():
+        if rests and r.text.strip() and r.advice.strip() and not _denies(r.text, [lines[n - 1] for n in rests]):
             kept.append({"text": r.text.strip()[:300], "advice": r.advice.strip()[:600], "facts": [lines[n - 1] for n in rests]})
     db.append_audit_event(project_id=pid, entity_type=REVIEW, entity_id=pid, action="read", payload={"date": utc_now_iso(), "remarks": kept, "facts": lines, "made_by": prompts.made_by(settings, "review")})
-
-
-# --- Sentences for the PRISMA checklist ----------------------------------------------------------
-
-# Items that the project itself can answer. The rest is about the paper, the authors or the meaning of the results
-FROM_FACTS = ("5", "10a", "10b", "13a", "13c", "13e", "13f", "14", "20a", "20c", "20d", "21", "23b", "23c", "24c")
-
-ASKED = ("8", "11", "14")  # questions of AMSTAR 2 about the studies and results. An A stands before their numbers
-
-
-class _Sentence(BaseModel):
-    item: str
-    text: str
-    facts: list[int]
-
-
-class _Sentences(BaseModel):
-    sentences: list[_Sentence]
-
-
-def sentences(db: Database, pid: str) -> dict[str, dict[str, Any]]:
-    """By item: what the AI drafted, and what a person kept, which is the only text that goes into the file."""
-    out: dict[str, dict[str, Any]] = {}
-    for e in db.list_audit_events(pid, entity_type=CHECKLIST):
-        if e.action == "drafted":
-            for s in e.payload["sentences"]:
-                out[s["item"]] = {"draft": s["text"], "facts": s["facts"], "own": out.get(s["item"], {}).get("own", "")}
-        elif e.action == "kept":
-            out.setdefault(e.entity_id, {"draft": "", "facts": []})["own"] = e.payload["text"]
-    return out
-
-
-def write_sentences(db: Database, request: Request, consent: bool, ask: Any, settings: Any) -> None:
-    from meta_engine.web.checklists import PRISMA, QUESTIONS
-
-    allowed = (*FROM_FACTS, *(f"A{q}" for q in ASKED))
-    pid, lines = request.path_params["pid"], facts(db, request)
-    items = "\n".join(f"{number}: {text}" for _, _, number, text, _, _ in PRISMA if number in FROM_FACTS)
-    items += "".join(f"\nA{q.id}: {q.text}" for q in QUESTIONS if q.id in ASKED)
-    kept, seen = [], set()
-    for s in ask(prompts.text("checklist", facts=_numbered(lines), items=items), _Sentences).sentences:
-        rests = _grounded(s.text, s.facts, lines)
-        if s.item in allowed and s.item not in seen and rests and s.text.strip():
-            seen.add(s.item)
-            kept.append({"item": s.item, "text": " ".join(s.text.split())[:600], "facts": [lines[n - 1] for n in rests]})
-    db.append_audit_event(project_id=pid, entity_type=CHECKLIST, entity_id=pid, action="drafted", payload={"sentences": kept, "made_by": prompts.made_by(settings, "checklist")})
-
-
-def keep_sentence(db: Database, request: Request, body: Any) -> Any:
-    from meta_engine.web.checklists import PRISMA, get_prisma
-
-    pid, item = request.path_params["pid"], str(body.get("item"))
-    require_project(db, pid)
-    if item not in {number for _, _, number, *_ in PRISMA}:
-        raise ValueError("Request refused.")
-    db.append_audit_event(project_id=pid, entity_type=CHECKLIST, entity_id=item, action="kept", payload={"text": " ".join(str(body.get("text") or "").split())[:2000]})
-    return get_prisma(db, request, None)

@@ -110,8 +110,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
   const [rules, setRules] = useState<RobRules | null>(null)
   const [error, setError] = useState('')
   const draft = paper.draft[toolId]
-  const quote = (q: string) => draft?.evidence[q] && <Quote of={draft.evidence[q]} pdf={paper.report ? api.pdfUrl(pid, paper.report) : null} />
-  const started = answers.some((a) => a !== null) || Object.keys(signals).length > 0
+  const quote = (q: string) => draft && (draft.evidence[q] ? <Quote of={draft.evidence[q]} pdf={paper.report ? api.pdfUrl(pid, paper.report) : null} /> : draft.asked.includes(q) && <p className="muted nothing">DALIL gave no sentence for this. Look in the paper.</p>)
   const complete = answers.every((a) => a !== null)
   const state = JSON.stringify([toolId, effect, signals, answers])
   useEffect(() => {
@@ -169,10 +168,10 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
         )}
         {!saved && !paper.mine && data.kind !== 'trust' && toolId !== 'inspect_sr' && (draft ? (
           <div className="sheet draft">
-            <p><strong>DALIL drafted this from the paper.</strong> {Object.keys(draft.evidence).length ? 'Each answer has its sentence below. ' : 'It found no sentence that answers a question. '}{(() => { const n = draft.answers.filter((a) => a === null).length; return n > 0 && `${n} of ${draft.answers.length} stay open. ` })()}Read the sentences, change what you see differently, then judge.</p>
-            {JSON.stringify([answers, signals]) !== JSON.stringify([draft.answers, draft.signals]) && <div className="row"><button type="button" className={started ? undefined : 'primary'} onClick={() => { setEffect('assignment'); setSignals(draft.signals); setAnswers(draft.answers) }}>{started ? 'Replace my answers with the draft' : 'Start from the draft'}</button></div>}
+            <p><strong>DALIL looked through the paper</strong> and found a sentence for {Object.keys(draft.evidence).length} of {draft.asked.length} questions. An AI can misread a paper, so read each sentence. {Object.keys(draft.signals).length > 0 ? 'You answer the rest, and you judge each part.' : 'You choose each answer.'}</p>
+            {toolId === 'rob2' && Object.keys(draft.signals).some((q) => !signals[q]) && <div className="row"><button type="button" className="primary" onClick={() => { setEffect('assignment'); setSignals({ ...draft.signals, ...signals }) }}>Fill in these answers</button></div>}
           </div>
-        ) : ai && paper.report && <Ask ai={ai} what="Draft the answers from the paper" about="Each answer comes with its sentence. You judge." start={(consent) => api.draftBias(pid, paper.id, toolId, consent)} pid={pid} />)}
+        ) : ai && paper.report && <Ask ai={ai} what="Find the sentences in the paper" about="Each one comes with its page. You judge." start={(consent) => api.draftBias(pid, paper.id, toolId, consent)} pid={pid} />)}
         <ol className="questions">
           {tool.items.map((item, i) => {
             const asked = rules?.asked?.[i]
@@ -181,7 +180,12 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
               <li key={item}>
                 <div>
                   <Choices label={item} options={tool.answers[i]} value={answers[i]} onPick={(a) => setAnswers(answers.map((x, n) => (n === i ? a : x)))} />
-                  {!asked && quote(String(i + 1))}
+                  {!asked && draft && toolId !== 'rob2' && (
+                    <>
+                      {quote(String(i + 1))}
+                      {draft.answers[i] && draft.answers[i] !== answers[i] && <p className="muted">DALIL suggests “{draft.answers[i]}”. <button type="button" className="link" onClick={() => setAnswers(answers.map((x, n) => (n === i ? draft.answers[i] : x)))}>Use it</button></p>}
+                    </>
+                  )}
                   {asked && (
                     <details className="signals">
                       <summary>Questions<span className="muted"> {asked.filter((q) => signals[q]).length} of {asked.length} answered</span></summary>

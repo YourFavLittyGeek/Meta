@@ -392,7 +392,7 @@ export interface CitationLook { papers: number; included: boolean; known: number
 
 export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
 
-export interface RobDraft { signals: Record<string, string>; answers: (string | null)[]; evidence: Record<string, { quote: string; page: number }> }
+export interface RobDraft { signals: Record<string, string>; answers: (string | null)[]; evidence: Record<string, { quote: string; page: number }>; asked: string[] }
 
 export interface RobPaper {
   /** What the AI prepared, by tool. It counts nowhere */
@@ -440,9 +440,9 @@ export interface AdviceItem {
   do: { kind: 'open' | 'job' | 'search'; label: string; view?: string; what?: AutoWork; sends?: boolean; source?: string; query?: string } | null
 }
 export interface AdviceData { mode: 'quiet' | 'advice' | 'work'; agreed: boolean; items: AdviceItem[]; hidden: number; job: Job }
-export type AutoWork = 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review' | 'checklist'
+export type AutoWork = 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review'
 export interface Review { date: string; changed: boolean; remarks: { text: string; advice: string; facts: string[] }[] }
-export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; can_draft: boolean; draft: string; facts: string[]; own: string }
+export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; draft: string; own: string }
 
 export interface AssistantAction {
   type: string
@@ -661,7 +661,7 @@ export interface FinalCheckData {
 }
 
 export interface Amstar {
-  rows: { id: string; text: string; critical: boolean; why: string; draft: { text: string; facts: string[] } | null; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
+  rows: { id: string; text: string; critical: boolean; why: string; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
   open: number
   rating: string
 }

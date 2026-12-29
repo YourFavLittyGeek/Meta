@@ -3,10 +3,6 @@
   "version": 7,
   "sha256": "f1920486dd8483cca8c355158cb9763eb8a258c91020b15b2e7ffb75e9d49a76"
  },
- "checklist": {
-  "version": 2,
-  "sha256": "5a18f597a751b038adb50027ad52aea39b7e85705f214dd373936a3d4b050dac"
- },
  "extraction": {
   "version": 1,
   "sha256": "96bad5824b6c57f09ffa7d8ffaaf657e6b8df04fc7ad46110743ae7112e1cb2b"
@@ -28,12 +24,12 @@
   "sha256": "fd7dc0ffcce2e1a349b1bc949129c588f8497f8db847f863aec5c2789f25f4bf"
  },
  "review": {
-  "version": 1,
-  "sha256": "087ce345ee3311aabd796f9b1ac575cf465fbec52c7a10c538f4f8f805cd8ecd"
+  "version": 2,
+  "sha256": "ba3846e4a498a6fdd4d289ecbd97b7898073f20be74de4eb7216c6af630f6bf8"
  },
  "risk_of_bias": {
-  "version": 2,
-  "sha256": "662ad6d1308bff55daad2a9113867fb5939b32da3e38a74d8303895cbc47319d"
+  "version": 3,
+  "sha256": "19826a7fc134ee7b23c7d1950563343c9d0198f89e2322edd67b70c08ce5b173"
  },
  "screening": {
   "version": 1,

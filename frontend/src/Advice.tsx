@@ -10,7 +10,7 @@ const MODES = [
 const PAGES: Record<string, string> = {
   protocol: 'Protocol', search: 'Search', screen: 'Screening', fulltext: 'Full text', extract: 'Extraction', rob: 'Risk of bias', analysis: 'Analysis', prisma: 'PRISMA', files: 'Files', check: 'Final check',
 }
-const OURS = ['fill', 'bias', 'prepare', 'review', 'checklist'] // work that this panel starts and reports on
+const OURS = ['fill', 'bias', 'prepare', 'review'] // work that this panel starts and reports on
 const AUTO: Record<string, string> = { search: 'search', screen: 'screen', papers: 'fulltext', values: 'extract', table: 'extract' }
 
 /** The page that advice belongs to, also in automatic mode */
@@ -31,7 +31,12 @@ export function useAdvice(project: Project | null, revision: number, onDone: () 
     setData(now)
     if (now.mode === 'work' && !now.job.running && (await api.prepare(pid)).started) setData(await api.advice(pid))
   }, [pid, project, revision])
-  useEffect(() => { void load().catch(() => {}) }, [load]) // the page works without advice
+  // After quick decisions it looks once, at the end. The page works without advice
+  const first = useRef(true)
+  useEffect(() => {
+    const timer = setTimeout(() => { first.current = false; void load().catch(() => {}) }, first.current ? 0 : 700)
+    return () => clearTimeout(timer)
+  }, [load])
   const busy = data?.job.running
   useEffect(() => {
     if (!busy || !pid) return
@@ -49,7 +54,7 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
-  useEffect(() => { setAsking(null); setError(''); setNote('') }, [view])
+  useEffect(() => { setAsking(null); setError(''); setNote('') }, [view, project.id])
   if (!data) return null
   const pid = project.id
   const here = adviceHere(data, view, item)

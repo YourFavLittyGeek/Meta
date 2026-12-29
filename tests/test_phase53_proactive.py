@@ -11,11 +11,13 @@ import pytest
 from starlette.testclient import TestClient
 
 from meta_engine.ai.loader import text
+from meta_engine.analysis.appraisal import TOOLS
 from meta_engine.core.config import Settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import RawRecord, RetrievalStatus, ScreeningStage, ScreeningVerdict, SearchRun, StudyStatus
 from meta_engine.pipeline.deduplicator import deduplicate_project
 from meta_engine.pipeline.fulltext import add_study_pdf, decide, record_retrieval
+from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
 from meta_engine.web import advice, assistant, autopilot, drafts
 from meta_engine.web.server import create_app
 from tests.test_phase4_pdf_extraction import _build_text_pdf_bytes
@@ -146,6 +148,7 @@ def test_a_draft_keeps_only_what_stands_in_the_paper_and_counts_nowhere(work) ->
         {"question": "1.2", "answer": "Yes", "quote": CONCEALED, "page": 1},  # it stands on page 2
         {"question": "1.3", "answer": "No", "quote": "Baseline differences were small and due to chance.", "page": 1},  # made up
         {"question": "2.1", "answer": "No information", "quote": "", "page": None},
+        {"question": "3.1", "answer": "Yes", "quote": SEQUENCE, "page": 1},  # true, but about something else
         {"question": "9.9", "answer": "Yes", "quote": SEQUENCE, "page": 1},
     ]}
     assert "ai-bias" not in _items(client, base)  # that stage is still closed
@@ -159,11 +162,25 @@ def test_a_draft_keeps_only_what_stands_in_the_paper_and_counts_nowhere(work) ->
     paper = next(p for p in client.get(f"{base}/risk-of-bias").json()["papers"] if p["id"] == study)
     draft = paper["draft"]["rob2"]
     assert draft["evidence"] == {"1.1": {"quote": SEQUENCE, "page": 1}, "1.2": {"quote": CONCEALED, "page": 2}}
-    assert draft["signals"]["1.1"] == "Y" and "1.3" not in draft["signals"] and draft["signals"]["2.1"] == "NI"
+    assert draft["signals"] == {"1.1": "Y", "1.2": "Y"} and draft["answers"] == [None] * 5 and "2.1" in draft["asked"]
     assert paper["judgement"] is None and "ai-bias" not in _items(client, base) and "bias-ready" in _items(client, base)
     said = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/use-of-ai.docx").content)).read("word/document.xml").decode()
     assert "to draft answers about the risk of bias" in said
     assert SEQUENCE in model.prompts[0] and "—" not in text("risk_of_bias", title="", paper_ends="", tool="", paper="", unknown="", more="", questions="")
+
+
+def test_a_local_ai_reads_only_the_sentences_that_matter() -> None:
+    page = "Salt is common in food. " + SEQUENCE + " The weather was good. Two people were lost to follow-up."
+    doc = ParsedDocument(source_path="x", parser_name="x", pages=[ParsedPage(page_number=1, markdown=page)])
+    seen: list[str] = []
+
+    def ask(prompt, schema):
+        seen.append(prompt)
+        return schema.model_validate({"answers": [{"question": "3.1", "answer": "No", "quote": "Two people were lost to follow-up.", "page": None}]})
+
+    found = drafts.draft_one(doc, TOOLS["rob2"], "T", ask, short=True)
+    assert SEQUENCE in seen[0] and "weather" not in seen[0]
+    assert found["signals"] == {} and found["evidence"]["3.1"]["page"] == 1
 
 
 def test_one_paper_that_fails_does_not_stop_the_others(work, monkeypatch) -> None:
@@ -201,7 +218,7 @@ def test_two_people_never_see_a_draft(work) -> None:
     client, base, pid, path, model = work
     study = _study(path, pid)
     with Database(path) as db:
-        db.append_audit_event(project_id=pid, entity_type=drafts.ROB, entity_id=study, action="drafted", payload={"tool": "rob2", "signals": {}, "answers": LOW, "evidence": {}})
+        db.append_audit_event(project_id=pid, entity_type=drafts.ROB, entity_id=study, action="drafted", payload={"tool": "rob2", "signals": {}, "answers": LOW, "evidence": {}, "asked": []})
     assert client.get(f"{base}/risk-of-bias").json()["papers"][0]["draft"]
     r = client.post(f"{base}/double", json={"on": True, "names": ["Me", "Kim"], "bias": True})
     assert r.status_code == 200, r.text
@@ -243,6 +260,7 @@ def test_a_remark_needs_facts_that_hold_its_numbers(work) -> None:
     model.answers["_Remarks"] = {"remarks": [
         {"text": "The rules name no design.", "advice": "Add it.", "facts": [1, 2]},
         {"text": "Only 987 people took part.", "advice": "Search more.", "facts": [1]},
+        {"text": "“Adults” is not in the rules.", "advice": "Add it.", "facts": list(range(1, 12))},
         {"text": "No fact.", "advice": "Trust me.", "facts": [4000]},
     ]}
     assert client.get(f"{base}/review").json() is None
@@ -254,25 +272,26 @@ def test_a_remark_needs_facts_that_hold_its_numbers(work) -> None:
 
 
 def test_only_a_sentence_that_was_kept_goes_into_the_checklist(work) -> None:
-    client, base, _, _, model = work
-    model.answers["_Sentences"] = {"sentences": [
-        {"item": "5", "text": "We included adults.", "facts": [1, 2, 3]},
-        {"item": "26", "text": "The authors have no conflicts.", "facts": [1]},  # only the authors know
-        {"item": "A14", "text": "The project has no analysis yet.", "facts": [1]},
-    ]}
-    client.post(f"{base}/auto/run", json={"what": "checklist", "consent": True})
-    assert _wait(client, base)["error"] == ""
-    rows = {r["item"]: r for r in client.get(f"{base}/prisma-checklist").json()["rows"]}
-    assert (rows["5"]["draft"], rows["5"]["own"], rows["26"]["draft"]) == ("We included adults.", "", "")
-    amstar = next(r for r in client.get(f"{base}/amstar").json()["rows"] if r["id"] == "14")
-    assert amstar["draft"]["text"] and amstar["answer"] is None
+    client, base, *_ = work
+    _analyse(client, base, [(10, 20, 100, "high"), (12, 25, 100, "low"), (8, 15, 100, "low")])
+
+    def rows(answer) -> dict[str, dict]:
+        return {r["item"]: r for r in answer.json()["rows"]}
 
     def file() -> str:
         return zipfile.ZipFile(io.BytesIO(client.get(f"{base}/prisma-checklist.docx").content)).read("word/document.xml").decode()
 
-    assert "We included adults." not in file()
-    rows = {r["item"]: r for r in client.post(f"{base}/prisma-checklist", json={"item": "5", "text": "We included adults only."}).json()["rows"]}
-    assert rows["5"]["own"] == "We included adults only." and "We included adults only." in file()
+    found = rows(client.get(f"{base}/prisma-checklist"))
+    assert found["5"]["draft"] == "We included studies by these criteria: Adults. We grouped the studies by outcome."
+    assert "left out the studies at high risk of bias" in found["13f"]["draft"] and "without the studies at high risk of bias" in found["20d"]["draft"]
+    assert found["20a"]["draft"] == "Death: 3 studies with 600 people. The risk of bias was low in 2 and high in 1."
+    assert found["14"]["draft"] == "No synthesis had 10 studies, so we did not test for missing results."
+    assert found["23b"]["draft"] == "The evidence has these limits. Death: only 3 studies and 1 study at high risk of bias."
+    assert not found["26"]["draft"] and not found["24a"]["draft"]  # only the authors know
+    assert "We included studies by" not in file()
+    found = rows(client.post(f"{base}/prisma-checklist", json={"item": "5", "text": "We included adults only."}))
+    assert found["5"]["own"] == "We included adults only." and "We included adults only." in file()
+    assert rows(client.post(f"{base}/prisma-checklist", json={"item": "5", "text": ""}))["5"]["own"] == ""
     assert client.post(f"{base}/prisma-checklist", json={"item": "99", "text": "x"}).status_code == 400
 
 

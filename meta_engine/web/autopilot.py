@@ -624,15 +624,14 @@ def run(db: Database, request: Request, body: Any) -> Any:
         if not some:
             raise ValueError("There is nothing left to prepare.")
         _start(db, pid, what, work)
-    elif what in ("review", "checklist"):
+    elif what == "review":
         from meta_engine.web import drafts
 
         settings = _require_ai(consent)
-        write = drafts.write_review if what == "review" else drafts.write_sentences
 
         def think(own: Database, job: Job) -> None:
-            job.show("Reading through the review" if what == "review" else "Drafting the open items")
-            write(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
+            job.show("Reading through the review")
+            drafts.write_review(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
 
         _start(db, pid, what, think)
     else:
