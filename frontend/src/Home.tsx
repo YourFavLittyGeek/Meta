@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, message, type Library, type Preferences } from './api'
+import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { Logo } from './Logo'
 import { switchLibrary } from './Settings'
@@ -8,6 +9,8 @@ import { anyQuote, QUOTES, quotesShown } from './quotes'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
 const EyeView = lazy(() => import('./EyeView'))
+
+const HAS_THEM = /\b(have|got) (?:all |already )*(?:the|my|these|\d+)? ?(?:papers|pdfs|articles|studies)\b/i
 
 const STARTERS: [string, string][] = [
   ['A treatment', 'Does … work for people with …?'],
@@ -46,6 +49,8 @@ export function Home() {
   const [agreed, setAgreed] = useState(recall(GEMINI) === '1')
   const [asks] = useState(!agreed) // once agreed, the box is not shown on later visits
   const [busy, setBusy] = useState(false)
+  const [files, setFiles] = useState<File[]>([])
+  const [step, setStep] = useState('')
   // Enter came before it is known which AI would read the text. It is sent as soon as that is known, if it may be
   const [early, setEarly] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -73,18 +78,27 @@ export function Home() {
   useEffect(() => {
     if (!ai || !early) return
     setEarly(false)
-    if (!consent) void send()
+    if (!consent || files.length) void send()
   }, [ai, early])
   const send = async () => {
     setBusy(true)
     setError('')
     try {
-      const made = await api.startChat(text.trim(), agreed)
+      const pdfs = files.filter(isPdf)
+      if (files.length > pdfs.length) return await startWith(text.trim(), files, undefined, setStep) // read on this computer, no AI yet
+      if (pdfs.length && !text.trim()) throw new Error('Write what you want to know from these PDFs, then send.')
+      if (consent) throw new Error('Agree first that your text goes to Google Gemini.')
+      const made = await api.startChat(pdfs.length && !HAS_THEM.test(text) ? `${text.trim()}\nI already have the papers.` : text.trim(), agreed)
+      if (made.id && pdfs.length) {
+        const left = await savePdfs(made.id, pdfs, true, setStep)
+        if (left) sessionStorage.setItem(`pdfs-left-${made.id}`, String(left))
+      }
       projectsChanged()
       location.hash = made.import ? `#/bring/${made.import}` : `#/p/${made.id}/chat`
     } catch (e) {
       setError(message(e))
       setBusy(false)
+      setStep('')
     }
   }
   const begin = (sentence: string) => {
@@ -102,12 +116,13 @@ export function Home() {
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer
-          box={box} focus rows={eye ? 2 : 3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent}
+          box={box} focus rows={eye ? 2 : 3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent && !files.length} files={files} onFiles={setFiles}
           label="Your question, and what to collect from each paper" behind={quotesShown() ? <Quote /> : undefined}
           below={asks && ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label> : ''}
         />
+        {step && <p className="muted center" role="status">{step}…</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        {(!eye || fresh) && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}
+        {(!eye || fresh) && <p className="muted center">Write your question and what you want from each paper, all in one go. Attach files if you already have some. You confirm every step.</p>}
         {fresh && <p className="center"><button className="link" onClick={() => void switchLibrary(true).catch((e) => setError(message(e)))}>Or look around in an example library first</button></p>}
         <div className="starters"><a className="button" href="#/bring">I already started a review</a>{STARTERS.map(([name, sentence]) => <button key={name} onClick={() => begin(sentence)}>{name}</button>)}</div>
       </div>

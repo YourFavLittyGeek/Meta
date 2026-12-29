@@ -200,6 +200,39 @@ def test_everything_can_be_written_in_the_chat(work):
     assert work.get(f"/api/projects/{pid}/brought")["decided"]["included"] == 1
 
 
+def test_files_are_messages_and_files_that_come_together_get_one_answer(work):
+    work.start(text="I searched PubMed on 2024-05-03 and found 320 results", files=True)
+    work.add("library.ris", _ris(["Smith", "Lee", "Khan", "Rossi"]))
+    talk = work.add("review.xlsx", _excel(HEAD, *ROWS))["messages"]
+    assert [m["role"] for m in talk] == ["user", "assistant"] and talk[0]["files"] == ["library.ris", "review.xlsx"]
+    assert "I read 4 papers: 3 included, 1 excluded by full text, 15 values." in talk[1]["text"] and "“FU”" in talk[1]["text"] and "320" in talk[1]["changes"][0]
+    work.say("I am Kim Lee")
+    assert [m["role"] for m in work.add("protocol.docx", _word("Population: Adults with stroke"))["messages"]] == ["user", "assistant"] * 3
+
+
+def test_a_plan_in_the_making_goes_into_the_import(work):
+    pid = work.post("/api/chats", {"text": "Does Drug A lower mortality in adults with stroke?"})["id"]
+    view = work.start(pid=pid, files=True, text="here is my data").add("review.xlsx", _excel(HEAD, *ROWS))
+    assert view["project"] is None and any("stroke" in e["value"].lower() for e in view["design"]["elements"])
+    made = work.confirm()
+    assert [p["id"] for p in work.get("/api/projects")] == [made]  # the draft is in the trash
+
+
+def test_having_the_papers_is_not_having_the_numbers():
+    from meta_engine.web.intent import suggest_setup
+
+    kinds = {t: suggest_setup(t)["kind"] for t in ("Collect deaths after stroke\nI already have the papers.", "I have the PDFs. Does salt raise blood pressure?", "I already have the papers and their numbers", "I already have the numbers", "Does salt raise blood pressure?")}
+    assert list(kinds.values()) == ["extraction", "extraction", "analysis", "analysis", "review"]
+
+
+def test_the_ai_looks_at_new_files_but_never_finishes(clever):
+    clever.start(text="I already did the review", files=True).add("review.xlsx", _excel(HEAD, *ROWS))
+    clever.model.answers["Answer"] = {"reply": "FU looks like the follow-up. In months?", "changes": [{"do": "finish"}, {"do": "count", "name": "duplicates", "count": 9}]}
+    view = clever.post(f"{clever.at}/say", {"look": True, "consent": True})
+    assert view["messages"][-1]["text"].startswith("FU looks") and not view["messages"][-1].get("finish") and view["counts"] == {}
+    assert "review.xlsx" in clever.model.prompts[-1] and "UNSURE" in clever.model.prompts[-1]
+
+
 def test_an_ordinary_question_does_not_start_an_import():
     assert not bring.wants("Does salt raise blood pressure in adults?")
     assert not bring.wants("Do statins started after a stroke lower mortality?")

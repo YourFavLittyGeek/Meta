@@ -72,11 +72,12 @@ def content_words(text: str) -> list[str]:
     return [w for w in re.findall(r"[A-Za-z][\w-]*", text) if w.lower() not in _EMPTY_WORDS]
 
 
+_PAPERS = r"(?:(?:all|the|my|these|\d+)\s+)*(?:papers|pdfs|articles|full texts)\b"
 _ANALYSIS = re.compile(
-    r"\b(?:forest plot|already have|have the (?:data|numbers|results)|my (?:own )?(?:data|numbers|spreadsheet|table)|analy[sz]e (?:my|the|these|this|numbers|data)|pool (?:my|the|these|this|numbers))\b",
+    r"\b(?:forest plot|already have(?!\s+" + _PAPERS + r"(?!\s+and\s+(?:the|their|my)\s+(?:data|numbers|results)))|have the (?:data|numbers|results)|my (?:own )?(?:data|numbers|spreadsheet|table)|analy[sz]e (?:my|the|these|this|numbers|data)|pool (?:my|the|these|this|numbers))\b",
     re.I,
 )
-_EXTRACTION = re.compile(r"\b(?:extract(?:ion|ing)?|data collection from|pull (?:the )?(?:data|numbers|values))\b", re.I)
+_EXTRACTION = re.compile(r"\b(?:have\s+" + _PAPERS + r"|extract(?:ion|ing)?|data collection from|pull (?:the )?(?:data|numbers|values))\b", re.I)
 _SINGLE = re.compile(r"\b(prevalence|incidence|proportion|frequency|seroprevalence|burden|how common|rate)\b", re.I)
 _SINGLE_OF = re.compile(
     r"\b(?:sero)?(?:prevalence|incidence|proportion|frequency|burden|rate)s?\s+of\s+(?P<rest>.+)|\bhow common (?:is|are)\s+(?P<rest2>.+)", re.I

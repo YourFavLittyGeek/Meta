@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Conversation, type Project } from './api'
+import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { when } from './History'
 import { Thinking } from './Thinking'
@@ -65,9 +66,29 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     }
     setBusy(false)
   }
-  const start = (question: string) => {
-    if (busy || waiting || !question.trim()) return
-    if (agreed) void send(question.trim(), true)
+  const [files, setFiles] = useState<File[]>([])
+  const [step, setStep] = useState('')
+  const give = async () => {
+    const said = text.trim()
+    setBusy(true)
+    setError('')
+    try {
+      if (files.some((f) => !isPdf(f))) return await startWith(said, files, pid, setStep)
+      const own = !project.has_records, left = await savePdfs(pid, files, own, setStep), n = files.length - left
+      setFiles([])
+      setTurns((all) => [...all, { role: 'event', text: `${n} ${n === 1 ? 'PDF' : 'PDFs'} added.${left ? ` ${left} fit no paper for sure. Add them on the page for PDFs and choose the paper.` : ''}` }])
+      onChanged()
+      if (said) start(said, true)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+      setStep('')
+    }
+  }
+  const start = (question: string, now = false) => {
+    if ((busy && !now) || waiting || !question.trim()) return
+    if (agreed || !ai.ready) void send(question.trim(), true)
     else setWaiting(question.trim())
   }
 
@@ -127,15 +148,6 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     }
   }
 
-  if (!ai.ready) {
-    return (
-      <section className="assistant" aria-label="Assistant">
-        <h2>Assistant</h2>
-        <p className="muted">It needs an AI model: one that runs on this computer, or Google Gemini with a free key.</p>
-        <a className="button" href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set up the AI</a>
-      </section>
-    )
-  }
   const paper = view === 'extract' && project.field_count > 0 && project.papers.find((p) => p.key === item)?.has_pdf
   const prompts = ["What should I do next?", 'What are the weak spots of my review?', ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
   return (
@@ -176,7 +188,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
               ))}
             </li>
           ))}
-          {busy && <li><Thinking /></li>}
+          {busy && <li><Thinking what={step || undefined} /></li>}
         </ul>
       )}
       {waiting ? (
@@ -189,8 +201,9 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         </div>
       ) : (
         <>
-          {!turns.length && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
-          <Composer box={box} text={text} onText={setText} onSend={() => start(text)} disabled={busy} label="Ask the assistant" placeholder="Ask about this project" />
+          {!ai.ready && <p className="muted">Without an AI I can take your files and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
+          {ai.ready && !turns.length && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
+          <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “run the analysis of …”'} />
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type ChatState, type Plan, type Project } from './api'
+import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { framework } from './frameworks'
 import { Icon } from './Logo'
@@ -18,6 +19,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
   const { ai } = project
   const [chat, setChat] = useState<ChatState | null>(null)
   const [text, setText] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [at, setAt] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -36,7 +38,12 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
     }
     title.current = c.title
   }, [reload])
-  useEffect(() => void api.chat(pid).then(take, (e) => setError(message(e))), [pid, take])
+  useEffect(() => void api.chat(pid).then((c) => {
+    take(c)
+    const left = Number(sessionStorage.getItem(`pdfs-left-${pid}`)) // from the home page
+    sessionStorage.removeItem(`pdfs-left-${pid}`)
+    if (left) setError(`${left} ${left === 1 ? 'PDF' : 'PDFs'} could not be added. Attach ${left === 1 ? 'it' : 'them'} again here.`)
+  }, (e) => setError(message(e))), [pid, take])
   const working = chat?.working ?? false
   useEffect(() => {
     if (!working) return
@@ -98,6 +105,24 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
   }
   const submit = async () => {
     const said = text.trim()
+    if (files.length) {
+      setBusy(true)
+      setError('')
+      try {
+        await save()
+        if (files.some((f) => !isPdf(f))) return await startWith(said, files, pid, () => {}) // what was planned here goes along
+        const left = await savePdfs(pid, files, true, () => {})
+        setFiles([])
+        if (left) setError(`${left} ${left === 1 ? 'PDF' : 'PDFs'} could not be added.`)
+        void reload()
+      } catch (e) {
+        setError(message(e))
+        return
+      } finally {
+        setBusy(false)
+      }
+      if (!said) return
+    }
     if (question) return answer(said)
     setText('')
     if (!(await send({ text: said }))) setText(said)
@@ -191,7 +216,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
         <div className="dock">
           {ai.ready && !ai.local && !agreed && <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label>}
           <Composer
-            box={box} text={text} onText={setText} onSend={() => void submit()} disabled={working || busy || chat.stuck} blocked={locked} label="Your message"
+            box={box} text={text} onText={setText} onSend={() => void submit()} disabled={working || busy || chat.stuck} blocked={locked && !files.length} files={files} onFiles={setFiles} label="Your message"
             placeholder={question ? 'Or answer in your own words' : chat.plan ? 'Tell me what to change, for example “add side effects”' : 'Write your answer'}
           />
         </div>

@@ -290,7 +290,7 @@ export interface Bringing {
   rest: string
   searches: { source: string; date: string; query: string; found: number | null }[]
   counts: Record<string, number>
-  messages: { role: 'user' | 'assistant'; text: string; changes?: string[]; finish?: boolean }[]
+  messages: { role: 'user' | 'assistant'; text: string; files?: string[]; about_files?: boolean; changes?: string[]; finish?: boolean }[]
   ready: boolean
   name: string
   need_name: boolean
@@ -784,12 +784,13 @@ const shown = (result: string | null, reviewer = '') => {
 
 export const api = {
   startChat: (text: string, consent: boolean) => post<{ id?: string; import?: string }>('/api/chats', { text, consent }),
-  startBring: (body: { pid?: string; text?: string }) => post<{ id: string }>('/api/imports', body),
+  startBring: (body: { pid?: string; text?: string; files?: boolean }) => post<{ id: string }>('/api/imports', body),
   bring: (id: string) => request<Bringing>(`/api/imports/${id}`),
   changeBring: (id: string, changes: BringChange[]) => post<Bringing>(`/api/imports/${id}`, { changes }),
   bringFile: (id: string, file: File) => request<Bringing>(`/api/imports/${id}/file?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   bringZotero: (id: string, c: ZoteroCollection) => post<Bringing>(`/api/imports/${id}/zotero`, { library: c.library, key: c.key }),
   sayBring: (id: string, text: string, consent: boolean) => post<Bringing>(`/api/imports/${id}/say`, { text, consent }),
+  lookBring: (id: string) => post<Bringing>(`/api/imports/${id}/say`, { look: true, consent: true }),
   lookUpBring: (id: string) => post<Bringing>(`/api/imports/${id}/look-up`, {}),
   confirmBring: (id: string, name: string) => post<{ pid: string }>(`/api/imports/${id}/confirm`, { name }),
   brought: (pid: string) => request<BroughtData>(`${project(pid)}/brought`),

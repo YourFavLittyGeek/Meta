@@ -1473,11 +1473,8 @@ main.home[data-eye] { background: #020308; }
 .before li[data-sure] { padding-left: 20px; background: radial-gradient(circle at 4px .72em, var(--amber) 4px, transparent 4.5px) no-repeat; }
 
 /* Going on with a review that was started elsewhere */
-.bring { height: var(--room, 100dvh); min-height: 0; }
-.bring > main { overflow-y: auto; }
 .intro { display: grid; gap: 4px; }
 .intro h1 { font-size: 20px; font-weight: 500; }
-.bring > aside { padding-top: 14px; }
 .lines .quiet { white-space: nowrap; width: auto; padding: 0 9px; }
 .bring .lines, .setup .lines { list-style: none; display: grid; }
 .lines > li { display: flex; align-items: center; gap: 10px; padding: 10px 0; min-width: 0; overflow-wrap: anywhere; }
@@ -1503,6 +1500,26 @@ main.home[data-eye] { background: #020308; }
 .means [data-unsure] select { border-color: var(--amber); }
 .before-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 9px; }
 .said li::before { content: none; }
-.bring .talk { overflow-y: auto; }
-@media (max-width: 1180px) { .bring { height: auto; } .bring > aside { position: sticky; bottom: 0; z-index: 3; } .bring .talk { max-height: 34dvh; } }
 @media (max-width: 640px) { .before-row { grid-template-columns: 1fr 1fr; } .means th:nth-child(2), .means td:nth-child(2) { display: none; } .lines > .issue { flex-wrap: wrap; } }
+.bring .chat-top .state { margin-left: auto; white-space: nowrap; }
+.bring .setup { max-width: none; justify-items: stretch; width: 100%; }
+.bring .save-bar { position: relative; z-index: 0; box-shadow: none; }
+.bring .all:not([open]) { display: block; }
+.bring .all > .about-file { gap: 22px; }
+.bring .all section { display: grid; gap: 9px; }
+.bring .all h2 { font-size: 14px; font-weight: 600; display: flex; gap: 8px; }
+.bring .all h2 small { margin-left: auto; color: var(--soft); font-weight: 400; }
+.bring .all .sheet { padding: 0; border: 0; background: none; }
+
+/* Files that go along with a message */
+.composer.slim[data-clip] { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 5px; padding-left: 7px; }
+.clip { width: 34px; min-height: 31px; padding: 0; border-radius: 50%; background: none; color: var(--soft); flex: none; }
+.clip:hover:not(:disabled) { background: var(--tint); color: var(--ink); }
+.composer[data-over] { border-color: var(--amber); background: var(--tint); }
+.attached { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.composer .attached { grid-column: 1 / -1; padding-bottom: 5px; }
+.attached li { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 27px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--ink); font-size: 13px; }
+.attached span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attached button { width: 24px; min-height: 24px; padding: 0; margin-right: -7px; background: none; color: var(--soft); }
+.me .attached { justify-content: flex-end; }
+.me .attached:not(:last-child) { margin-bottom: 6px; }

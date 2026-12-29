@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Bringing, type BringChange, type BringColumn, type Preferences, type ZoteroCollection } from './api'
+import { fresh, giveFiles, isPdf, savePdfs, waiting } from './attach'
 import { Composer } from './Composer'
 import { FRAMEWORKS } from './frameworks'
+import { Icon } from './Logo'
 import { Thinking } from './Thinking'
-import { GEMINI, projectsChanged, recall, remember } from './store'
+import { projectsChanged, recall, remember } from './store'
 
 const STAGES: [string, string, string][] = [
   ['papers', 'I have papers from my own searches', 'You screen them here. Nothing is searched again.'],
@@ -12,19 +14,26 @@ const STAGES: [string, string, string][] = [
 ]
 const MEANS: [string, string][] = [['include', 'Included'], ['exclude', 'Excluded'], ['not_retrieved', 'Full text not found'], ['open', 'Not decided yet']]
 const COUNTS: [string, string][] = [['duplicates', 'Duplicates removed'], ['excluded_abstract', 'Excluded by title and abstract'], ['not_retrieved', 'Full texts not found'], ['excluded_fulltext', 'Excluded by full text']]
+/** Agreed for more than the home page asks: column names and first values too */
+const IMPORT_AI = 'import-gemini'
 const some = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-/** PDFs wait here until their papers are in the project. They are never sent anywhere */
-const waiting = new Map<string, File[]>()
-
-/** Goes on with a review that was started outside DALIL. Everything can be said in the chat or set on the page. */
+/** Goes on with a review that was started outside DALIL, as a conversation. Files, words and clicks all lead to the same import. */
 export function Bring({ id }: { id: string | null }) {
   const [data, setData] = useState<Bringing | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [pdfs, setPdfs] = useState<File[]>((id && waiting.get(id)) || [])
+  const [thinking, setThinking] = useState(false)
+  const [text, setText] = useState('')
+  const [sent, setSent] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [ai, setAi] = useState<Preferences['ai'] | null>(null)
+  const [agreed, setAgreed] = useState(recall(IMPORT_AI) === '1')
+  const [look, setLook] = useState(false) // files the AI has not seen yet
   const begun = useRef(false)
-  useEffect(() => { document.title = 'Continue a review · DALIL' }, [])
+  const box = useRef<HTMLTextAreaElement>(null)
+  const page = useRef<HTMLElement>(null)
+  useEffect(() => { document.title = 'Continue a review · DALIL'; void api.preferences().then((p) => setAi(p.ai), () => {}) }, [])
   useEffect(() => {
     setError('')
     if (!id) {
@@ -33,9 +42,24 @@ export function Bring({ id }: { id: string | null }) {
       void api.startBring({}).then((r) => location.replace(`#/bring/${r.id}`), (e) => setError(message(e)))
       return
     }
-    setPdfs(waiting.get(id) ?? [])
+    if (fresh.has(id)) { setError(fresh.get(id)!); fresh.delete(id); setLook(true) }
     void api.bring(id).then((d) => { if (d.made) location.replace(`#/p/${d.made.pid}/brought`); else setData(d) }, (e) => setError(message(e)))
   }, [id])
+  const may = !!ai?.ready && (ai.local || agreed)
+  const hasFiles = !!data?.files.length || !!data?.design.file
+  useEffect(() => { // the AI looks at new files without being asked, once it may
+    if (!look || !may || !hasFiles || thinking || busy) return
+    setLook(false)
+    setThinking(true)
+    void api.lookBring(id!).then(setData, (e) => setError(message(e))).finally(() => setThinking(false))
+  }, [look, may, hasFiles, thinking, busy, id])
+
+  // A new answer is read from its first line
+  const count = data?.messages.length ?? 0
+  useEffect(() => {
+    const view = page.current, last = view?.querySelector<HTMLElement>('[data-last]')
+    if (view && last) view.scrollTo({ top: thinking || sent ? view.scrollHeight : Math.max(0, last.offsetTop - 70), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [count, sent, thinking])
 
   const run = useCallback(async (what: string, call: () => Promise<Bringing>) => {
     setBusy(what)
@@ -52,43 +76,36 @@ export function Bring({ id }: { id: string | null }) {
   }, [])
   const change = (...changes: BringChange[]) => run('Saving', () => api.changeBring(id!, changes))
 
-  const take = async (files: File[]) => {
-    const own = files.filter((f) => /\.pdf$/i.test(f.name))
-    if (own.length) {
-      const all = [...pdfs, ...own.filter((f) => !pdfs.some((p) => p.name === f.name && p.size === f.size))]
-      waiting.set(id!, all)
-      setPdfs(all)
-    }
-    const wrong: string[] = []
-    for (const file of files.filter((f) => !own.includes(f))) {
-      setBusy(`Reading ${file.name}`)
-      try {
-        setData(await api.bringFile(id!, file))
-      } catch (e) {
-        wrong.push(`${file.name}: ${message(e)}`)
+  const send = async () => {
+    const said = text.trim(), given = files
+    setText('')
+    setFiles([])
+    setSent(said || given.map((f) => f.name).join(', '))
+    setError('')
+    try {
+      if (given.length) {
+        await giveFiles(id!, given, setBusy)
+        const wrong = fresh.get(id!) ?? ''
+        fresh.delete(id!)
+        setData(await api.bring(id!))
+        if (wrong) setError(wrong)
+        if (given.some((f) => !isPdf(f)) && !said) setLook(true)
       }
+      if (said) setData(await api.sayBring(id!, said, may))
+    } catch (e) {
+      setText(said)
+      setError(message(e))
     }
     setBusy('')
-    setError(wrong.join(' '))
+    setSent('')
   }
-
   const finish = async (name: string) => {
     setBusy('Bringing it in')
     setError('')
     try {
       const { pid } = await api.confirmBring(id!, name)
       projectsChanged()
-      let left = 0
-      for (const [n, file] of pdfs.entries()) {
-        setBusy(`Adding PDF ${n + 1} of ${pdfs.length}`)
-        try {
-          const found = await api.matchPdf(pid, file)
-          if (found.status === 'match' && found.study_id) await api.upload(pid, file, found.study_id)
-          else if (found.status !== 'stored' && found.status !== 'has_pdf') left++
-        } catch {
-          left++
-        }
-      }
+      const left = await savePdfs(pid, waiting.get(id!) ?? [], false, setBusy)
       waiting.delete(id!)
       if (left) sessionStorage.setItem(`pdfs-left-${pid}`, String(left))
       location.hash = `#/p/${pid}/brought`
@@ -99,92 +116,119 @@ export function Bring({ id }: { id: string | null }) {
   }
 
   if (!data) return <main className="page">{error ? <><p className="error" role="alert">{error}</p><p><a className="button" href="#/bring">Start a new import</a></p></> : <p className="muted">Loading…</p>}</main>
-  const s = data.summary
+  const s = data.summary, last = data.messages.length - 1, pdfs = (id && waiting.get(id)) || []
+  const some_ = data.files.length > 0
   return (
-    <div className="columns bring">
-      <main>
-        <div className="setup wide" aria-busy={!!busy}>
-          <div className="intro">
-            <h1>{data.project ? `Bring work into “${data.project.title}”` : 'Continue a review you already started'}</h1>
-            <p className="muted">Add everything you have. DALIL sorts it, and nothing is saved before you agree.</p>
-          </div>
-          <Files data={data} pdfs={pdfs} busy={busy} onTake={(f) => void take(f)} onChange={change} onZotero={(c) => run('Asking Zotero', () => api.bringZotero(id!, c))} onDropPdfs={() => { waiting.delete(id!); setPdfs([]) }} />
-          {error && <p className="error" role="alert">{error}</p>}
-          {data.files.length > 0 && (
-            <section className="sheet">
-              <h2>How far did you get?</h2>
-              <div role="radiogroup" aria-label="How far did you get?" className="far">
-                {STAGES.map(([value, title, why]) => (
-                  <label key={value} className="option row nowrap"><input type="radio" name="stage" checked={data.stage === value} onChange={() => void change({ do: 'stage', value })} /><span><b>{title}</b><small className="muted">{why}</small></span></label>
-                ))}
-              </div>
-            </section>
-          )}
+    <main className="chat bring" ref={page}>
+      <div className="chat-top"><h1>{data.project ? `Bring work into “${data.project.title}”` : 'Continue a review you already started'}</h1><span className="muted state"><i className="bead" data-state="check" />Nothing is saved yet</span></div>
+      <div className="chat-col" aria-live="polite">
+        {!data.messages.length && <div className="ai" data-last><Icon /><div>
+          <p>Attach what you have with the paper clip, or drop it into the box below: Excel, RIS, EndNote (XML), your protocol in Word, and PDFs. You can also paste a table. Tell me the rest in your own words, for example:</p>
+          <ul className="changes said"><li>Smith 2019: excluded, wrong population</li><li>I searched PubMed on 2024-05-03 and found 320 results</li><li>“FU” is the follow-up in months</li><li>Bring it in</li></ul>
+        </div></div>}
+        {data.messages.map((m, n) => m.role === 'user' ? (
+          <div className="me" key={n}>{!!m.files?.length && <ul className="attached">{m.files.map((f) => <li key={f}><span>{f}</span></li>)}</ul>}{m.text}</div>
+        ) : (
+          <div className="ai" key={n} data-last={n === last || undefined}><Icon /><div>
+            <p>{m.text}</p>
+            {!!m.changes?.length && <ul className="changes">{m.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
+          </div></div>
+        ))}
+        {sent && <><p className="me">{sent.length > 600 ? `${sent.slice(0, 600)}…` : sent}</p><div className="ai" data-last><Icon /><Thinking what={busy || undefined} /></div></>}
+        {!sent && thinking && <div className="ai" data-last><Icon /><Thinking what="Looking at your files" /></div>}
+        {!sent && !thinking && !data.files.length && <div className="ai"><span /><div><Zotero busy={!!busy} onZotero={(c) => run('Asking Zotero', () => api.bringZotero(id!, c)).then((ok) => { if (ok) setLook(true); return ok })} /></div></div>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {!sent && !thinking && (some_ || !!data.design.file) && <div className="ai plan-row"><span /><div className="setup wide" aria-busy={!!busy}>
           <Issues data={data} onChange={change} onLookUp={() => run('Looking them up', () => api.lookUpBring(id!))} busy={!!busy} />
-          {data.stage !== 'papers' && data.words.length > 0 && (
-            <section className="sheet">
-              <h2>Your words for decisions</h2>
-              <ul className="lines">{data.words.map((w) => (
-                <li key={w.word}><span className="grow">“{w.word}”<small className="muted">{some(w.papers, 'paper')}</small></span>
-                  <select aria-label={`What ${w.word} means`} value={w.means ?? ''} onChange={(e) => void change({ do: 'word', name: w.word, value: e.target.value })}>{!w.means && <option value="">Choose</option>}{MEANS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></li>
-              ))}</ul>
-            </section>
-          )}
-          {data.stage !== 'papers' && data.arms.length > 0 && (
-            <section className="sheet">
-              <h2>Your two groups</h2>
-              <ul className="lines">{data.arms.map((a) => (
-                <li key={a.word}><span className="grow">“{a.word}”</span><select aria-label={`Which group ${a.word} is`} value={a.side} onChange={(e) => void change({ do: 'arm', name: a.word, value: e.target.value })}><option value="treat">Treatment</option><option value="control">Control</option></select></li>
-              ))}</ul>
-            </section>
-          )}
-          {!data.project && <Design key={JSON.stringify(data.design)} data={data} onChange={change} />}
-          {data.files.length > 0 && <Before searches={data.searches} counts={data.counts} onSave={(searches, counts) => change(
-            ...data.searches.filter((x) => !searches.some((y) => y.source.toLowerCase() === x.source.toLowerCase())).map((x) => ({ do: 'search', name: x.source, value: 'remove' })),
-            ...searches.map((x) => ({ do: 'search', name: x.source, date: x.date, text: x.query, count: x.found })), ...COUNTS.map(([name]) => ({ do: 'count', name, count: counts[name] ?? null })),
-          )} />}
-          {data.files.length > 0 && <Finish data={data} pdfs={pdfs.length} busy={busy} onFinish={finish} sentence={
+          <details className="sheet all" key={String(some_)}>
+            <summary>See and change what I understood</summary>
+            <div className="about-file">
+              {some_ && <Stage data={data} onChange={change} />}
+              <Files data={data} pdfs={pdfs} onChange={change} onDropPdfs={() => { waiting.delete(id!); setData({ ...data }) }} />
+              <Words data={data} onChange={change} />
+              {!data.project && <Design key={JSON.stringify(data.design)} data={data} onChange={change} />}
+              {some_ && <Before searches={data.searches} counts={data.counts} onSave={(searches, counts) => change(
+                ...data.searches.filter((x) => !searches.some((y) => y.source.toLowerCase() === x.source.toLowerCase())).map((x) => ({ do: 'search', name: x.source, value: 'remove' })),
+                ...searches.map((x) => ({ do: 'search', name: x.source, date: x.date, text: x.query, count: x.found })), ...COUNTS.map(([name]) => ({ do: 'count', name, count: counts[name] ?? null })),
+              )} />}
+            </div>
+          </details>
+          {some_ && <Finish data={data} pdfs={pdfs.length} busy={busy} onFinish={finish} sentence={
             data.stage === 'papers' ? `${some(s.papers, 'paper')} to screen` : [
               s.included && `${s.included.toLocaleString()} included`, s.excluded_fulltext && `${s.excluded_fulltext.toLocaleString()} excluded by full text`, s.excluded_abstract && `${s.excluded_abstract.toLocaleString()} excluded by title and abstract`,
               s.not_retrieved && `${s.not_retrieved.toLocaleString()} not found`, s.to_read && `${s.to_read.toLocaleString()} to read`, s.open && `${s.open.toLocaleString()} to screen`, s.values && some(s.values, 'value'),
             ].filter(Boolean).join(', ')
           } />}
-        </div>
-      </main>
-      <aside aria-label="Ask DALIL"><Talk id={id!} data={data} setData={setData} busy={!!busy} onFinish={finish} /></aside>
-    </div>
+        </div></div>}
+      </div>
+      <div className="dock">
+        {!!ai?.ready && !ai.local && !agreed && <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(IMPORT_AI, e.target.checked ? '1' : '0'); if (e.target.checked && hasFiles) setLook(true) }} />Let Google Gemini help: send what I write here, my design, the names of my columns with their first values, and the names of papers with a problem</label>}
+        <Composer box={box} focus text={text} onText={setText} files={files} onFiles={setFiles} onSend={() => void send()} disabled={!!sent || !!busy || thinking} label="Your message" placeholder={some_ ? 'Tell me what to change, or “bring it in”' : 'Attach files, paste a table, or write'} />
+      </div>
+    </main>
+  )
+}
+
+function Stage({ data, onChange }: { data: Bringing; onChange: Change }) {
+  return (
+    <section>
+      <h2>How far did you get?</h2>
+      <div role="radiogroup" aria-label="How far did you get?" className="far">
+        {STAGES.map(([value, title, why]) => (
+          <label key={value} className="option row nowrap"><input type="radio" name="stage" checked={data.stage === value} onChange={() => void onChange({ do: 'stage', value })} /><span><b>{title}</b><small className="muted">{why}</small></span></label>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Words({ data, onChange }: { data: Bringing; onChange: Change }) {
+  if (data.stage === 'papers') return null
+  return (
+    <>
+      {data.words.length > 0 && <section>
+        <h2>Your words for decisions</h2>
+        <ul className="lines">{data.words.map((w) => (
+          <li key={w.word}><span className="grow">“{w.word}”<small className="muted">{some(w.papers, 'paper')}</small></span>
+            <select aria-label={`What ${w.word} means`} value={w.means ?? ''} onChange={(e) => void onChange({ do: 'word', name: w.word, value: e.target.value })}>{!w.means && <option value="">Choose</option>}{MEANS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></li>
+        ))}</ul>
+      </section>}
+      {data.arms.length > 0 && <section>
+        <h2>Your two groups</h2>
+        <ul className="lines">{data.arms.map((a) => (
+          <li key={a.word}><span className="grow">“{a.word}”</span><select aria-label={`Which group ${a.word} is`} value={a.side} onChange={(e) => void onChange({ do: 'arm', name: a.word, value: e.target.value })}><option value="treat">Treatment</option><option value="control">Control</option></select></li>
+        ))}</ul>
+      </section>}
+    </>
+  )
+}
+
+function Zotero({ busy, onZotero }: { busy: boolean; onZotero: (c: ZoteroCollection) => Promise<boolean> }) {
+  const [list, setList] = useState<ZoteroCollection[] | null>(null)
+  const [error, setError] = useState('')
+  return (
+    <>
+      {list ? (
+        <select aria-label="Zotero collection" value="" onChange={(e) => { const c = list.find((x) => `${x.library}/${x.key}` === e.target.value); if (c) void onZotero(c).then((ok) => { if (ok) setList(null) }) }}>
+          <option value="">Choose a collection</option>{list.map((c) => <option key={`${c.library}/${c.key}`} value={`${c.library}/${c.key}`}>{c.path}</option>)}
+        </select>
+      ) : <button type="button" disabled={busy} onClick={() => void api.zotero().then((r) => { setList(r.collections); setError('') }, (e) => setError(message(e)))}>Take papers from Zotero on this computer</button>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
   )
 }
 
 type Change = (...changes: BringChange[]) => Promise<boolean>
 
-function Files({ data, pdfs, busy, onTake, onChange, onZotero, onDropPdfs }: { data: Bringing; pdfs: File[]; busy: string; onTake: (f: File[]) => void; onChange: Change; onZotero: (c: ZoteroCollection) => Promise<boolean>; onDropPdfs: () => void }) {
-  const [over, setOver] = useState(false)
-  const [list, setList] = useState<ZoteroCollection[] | null>(null)
-  const [error, setError] = useState('')
+function Files({ data, pdfs, onChange, onDropPdfs }: { data: Bringing; pdfs: File[]; onChange: Change; onDropPdfs: () => void }) {
   return (
-    <section className="sheet">
+    <section>
       <h2>Your files</h2>
-      <label className="drop" data-over={over || undefined} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) onTake([...e.dataTransfer.files]) }}>
-        <strong>{busy || 'Drop your files here, or click to choose'}</strong>
-        <span className="muted">Excel, CSV, RIS, EndNote (XML), BibTeX, your protocol in Word, and PDFs</span>
-        <input type="file" multiple disabled={!!busy} accept=".xlsx,.xlsm,.csv,.tsv,.ris,.txt,.nbib,.bib,.xml,.enw,.docx,.md,.pdf" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onTake(f) }} />
-      </label>
-      <div className="row">
-        {list ? (
-          <select aria-label="Zotero collection" value="" onChange={(e) => { const c = list.find((x) => `${x.library}/${x.key}` === e.target.value); if (c) void onZotero(c).then((ok) => { if (ok) setList(null) }) }}>
-            <option value="">Choose a collection</option>{list.map((c) => <option key={`${c.library}/${c.key}`} value={`${c.library}/${c.key}`}>{c.path}</option>)}
-          </select>
-        ) : <button type="button" disabled={!!busy} onClick={() => void api.zotero().then((r) => { setList(r.collections); setError('') }, (e) => setError(message(e)))}>From Zotero on this computer</button>}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {(data.files.length > 0 || data.design.file || pdfs.length > 0) && (
-        <ul className="lines">
-          {data.files.map((f) => <File key={f.id} file={f} data={data} onChange={onChange} />)}
-          {data.design.file && <li><span className="grow">{data.design.file}<small className="muted">Your design. Look at it below.</small></span></li>}
-          {pdfs.length > 0 && <li><span className="grow">{some(pdfs.length, 'PDF')}<small className="muted">Matched to their papers after you bring everything in</small></span><button type="button" className="quiet" onClick={onDropPdfs}>Leave out</button></li>}
-        </ul>
-      )}
+      <ul className="lines">
+        {data.files.map((f) => <File key={f.id} file={f} data={data} onChange={onChange} />)}
+        {data.design.file && <li><span className="grow">{data.design.file}<small className="muted">Your design. Look at it below.</small></span></li>}
+        {pdfs.length > 0 && <li><span className="grow">{some(pdfs.length, 'PDF')}<small className="muted">Matched to their papers after you bring everything in. Until then they wait in this window.</small></span><button type="button" className="quiet" onClick={onDropPdfs}>Leave out</button></li>}
+      </ul>
     </section>
   )
 }
@@ -279,9 +323,9 @@ function Design({ data, onChange }: { data: Bringing; onChange: Change }) {
   }
   const empty = !d.title && !d.question && !d.elements.some((e) => e.value)
   return (
-    <section className="sheet">
+    <section>
       <h2>Your design{empty && <small>Not given yet</small>}</h2>
-      <p className="muted">Add your protocol as a Word file, write it in the chat, or fill it in here. You can also do this later.</p>
+      <p className="muted">Attach your protocol as a Word file, write it in the chat, or fill it in here. You can also do this later.</p>
       <details open={!empty}>
         <summary>{empty ? 'Fill it in' : 'What DALIL understood'}</summary>
         <div className="about-file">
@@ -344,52 +388,5 @@ function Finish({ data, pdfs, sentence, busy, onFinish }: { data: Bringing; pdfs
       <div className="row"><button className="primary" disabled={!!busy || !data.ready || (data.need_name && !name.trim())}>{busy || 'Bring it in'}</button>
         <span className="muted">{must ? <button type="button" className="link" onClick={() => document.getElementById('look-first')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>First settle {some(must, 'point')}</button> : data.project ? 'It is added to this project. What you decided in DALIL stays.' : 'It becomes a new project. You can undo it.'}</span></div>
     </form>
-  )
-}
-
-function Talk({ id, data, setData, busy, onFinish }: { id: string; data: Bringing; setData: (d: Bringing) => void; busy: boolean; onFinish: (name: string) => Promise<void> }) {
-  const [text, setText] = useState('')
-  const [sent, setSent] = useState('')
-  const [error, setError] = useState('')
-  const [ai, setAi] = useState<Preferences['ai'] | null>(null)
-  const [agreed, setAgreed] = useState(recall(GEMINI) === '1')
-  const box = useRef<HTMLTextAreaElement>(null)
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => void api.preferences().then((p) => setAi(p.ai), () => {}), [])
-  useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight }, [data.messages.length, sent])
-  const ask = !!ai?.ready && !ai.local && !agreed
-  const send = async () => {
-    const said = text.trim()
-    setText('')
-    setSent(said)
-    setError('')
-    try {
-      setData(await api.sayBring(id, said, agreed))
-    } catch (e) {
-      setText(said)
-      setError(message(e))
-    }
-    setSent('')
-  }
-  const last = data.messages.length - 1
-  return (
-    <section className="assistant" aria-label="Ask DALIL">
-      <div className="assistant-head"><h2 className="grow">Ask DALIL</h2></div>
-      <ul className="talk" ref={list} aria-live="polite">
-        {!data.messages.length && <li className="assistant-reply"><p>Write everything here if you like. Paste your table, tell me your design, your searches and your decisions, for example:</p>
-          <ul className="changes said"><li>Smith 2019: excluded, wrong population</li><li>I searched PubMed on 2024-05-03 and found 320 results</li><li>“FU” is the follow-up in months</li><li>Bring it in</li></ul></li>}
-        {data.messages.map((m, n) => (
-          <li key={n} className={m.role === 'user' ? 'user' : 'assistant-reply'}><p>{m.text}</p>
-            {!!m.changes?.length && <ul className="changes">{m.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
-            {m.finish && n === last && data.ready && <button className="primary" disabled={busy || (data.need_name && !data.name)} onClick={() => void onFinish(data.name)}>Bring it in</button>}
-            {m.finish && n === last && data.need_name && !data.name && <p className="muted">First tell me your name, for example “I am Kim Lee”.</p>}
-          </li>
-        ))}
-        {sent && <><li className="user"><p>{sent.length > 600 ? `${sent.slice(0, 600)}…` : sent}</p></li><li><Thinking /></li></>}
-      </ul>
-      {error && <p className="error" role="alert">{error}</p>}
-      {ask && <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I write here, the names of my columns, their first values and the names of papers with a problem to Google Gemini</label>}
-      <Composer box={box} text={text} onText={setText} onSend={() => void send()} disabled={!!sent || busy} label="Your message" placeholder="Write, or paste a table" />
-    </section>
   )
 }
