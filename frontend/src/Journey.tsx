@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Project } from './api'
 import { Save } from './icons'
 import { Check } from './Panel'
+import { lessonOf } from './lessons'
 
 export type Stage = Project['stages'][number]
 const BY_HAND: Record<string, string> = { Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma' }
@@ -85,6 +86,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
   if (!stage) return null
   const auto = view === 'auto' || (project.automatic && !!WITH_DALIL[stage.name] && !Object.values(BY_HAND).includes(view))
   const at = project.stages.indexOf(stage)
+  const lesson = lessonOf(stage.name)
   const after = project.stages.slice(at + 1).find((s) => !s.unused)
   const rule = auto && stage.name === 'Full text' ? 'every paper has its PDF, or is marked as not available' : DONE_WHEN[stage.name]
   const both = !!WITH_DALIL[stage.name] && !stage.unused && !stage.locked && (project.automatic || project.ai.ready) && ['auto', 'search', 'screen', 'fulltext', 'extract'].includes(view)
@@ -103,6 +105,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
       )}
       {['analysis', 'prisma'].includes(view) && filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Last step: save the files</a>}
       <a className="next-link" href={`#/p/${project.id}/check`}>Final check</a>
+      {lesson && <a className="next-link" href={`#/lessons/${lesson.id}`}>Lesson: {lesson.title}</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
     </section>
   )

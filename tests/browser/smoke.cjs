@@ -20,7 +20,7 @@ const check = (ok, text) => {
     await page.waitForSelector('main textarea')
     check(!(await page.$('.preparing')), 'without an AI no start screen is in the way')
 
-    for (const area of ['today', 'papers', 'chats', 'library', 'plugins', 'settings']) {
+    for (const area of ['today', 'papers', 'chats', 'library', 'lessons', 'plugins', 'settings']) {
       await page.goto(`${base}/#/${area}`)
       await page.waitForSelector('main h1, main h2')
     }
