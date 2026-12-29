@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
 import { Citation, Decide, decisionText, isSettled, nextOpen, RecordList, Status } from './Records'
+import { decided as tellDecided, useShows } from './seen'
 import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
@@ -51,6 +52,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
   useEffect(() => {
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
+  useShows({ title: record?.title ?? '' })
   const page = useRef<HTMLElement>(null)
   useEffect(() => void page.current?.scrollTo(0, 0), [current])
 
@@ -82,6 +84,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
                   const saved = await api.decide(project.id, { study_id: record.id, stage: 'abstract', decision, reason, note, reviewer_id: reviewerId, settle: isSettled(record) })
                   const updated = records.map((r) => (r.id === saved.id ? { ...r, ...saved } : r))
                   setRecords(updated)
+                  tellDecided(record.id, 'abstract')
                   setTrail([...trail, record.id])
                   setDecided(decided + 1)
                   const next = order ? updated.find(todo) : nextOpen(updated, record.id, todo) // from the top, which changes as DALIL learns

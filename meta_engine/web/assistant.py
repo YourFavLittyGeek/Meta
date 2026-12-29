@@ -9,12 +9,17 @@ study, verifies a value, or settles a duplicate: those decisions belong to the r
 from __future__ import annotations
 
 import json
+import queue
 import re
+import threading
+import time
+from collections.abc import Callable, Iterator
 from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, Field
 from starlette.requests import Request
+from starlette.responses import StreamingResponse
 
 from meta_engine.ai import abilities
 from meta_engine.ai import loader as prompts
@@ -31,7 +36,7 @@ from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.extractor import build_extraction_backend
 from meta_engine.pipeline.screener import _call_with_retries, screen_abstracts
-from meta_engine.web import analysis, conversations, search_words, setup
+from meta_engine.web import analysis, conversations, screen, search_words, setup
 from meta_engine.web.common import require_project
 
 MAX_TURNS = 12
@@ -83,10 +88,10 @@ def _elements(project: Project) -> tuple[str, ...]:
 
 
 def _facts(db: Database, request: Request, project: Project, info: dict[str, Any], body: Any) -> str:
-    """Everything the model is told. Abstracts and paper texts are left out."""
+    """Everything the model is told. The abstract of the open paper is part of it only when the reviewer agreed to that."""
     from meta_engine.analysis.appraisal import list_grades, list_risk_of_bias
     from meta_engine.analysis.engine import list_analysis_history
-    from meta_engine.web import appraisal, final_check
+    from meta_engine.web import advice, appraisal, final_check
 
     pid = project.project_id
     judged, graded = list_risk_of_bias(db, pid), list_grades(db, pid)  # only judgements that are open to everybody
@@ -111,9 +116,14 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
             f"{'with' if r.subgroups else 'without'} subgroups, certainty {graded[r.analysis_id].certainty.lower() if r.analysis_id in graded else 'not rated'}"
         )
     papers = info["papers"]
-    if papers:
-        for group in final_check.get(db, request, None)["groups"]:
-            lines += [f"CHECK, {'to fix' if i['must'] else 'to think about'}: {i['text']}. {i['why']}" for i in group["items"][:6]]
+    known = []
+    for group in final_check.get(db, request, None)["groups"]:
+        # Before there are papers, what is still open is simply the next step
+        found = [i for i in group["items"] if papers or i["must"]][:6]
+        known += [i["text"] for i in found]
+        lines += [f"CHECK, {'to fix' if i['must'] else 'to think about'}: {i['text']}. {i['why']}" for i in found]
+    if body.get("view"):  # the same advice that the reviewer sees on the page
+        lines += [f"ADVICE SHOWN, on {VIEWS.get(i['view'], 'Final check')}: {i['text']}. {i['why']}" for i in [a for a in advice.collect(db, request, everything=True) if a["text"] not in known][:12]]
     for n, paper in enumerate(papers[:MAX_PAPERS], 1):
         state = f"{paper['verified']} of {info['field_count']} values verified" if paper["has_pdf"] else "no PDF"
         here = " (open on screen)" if paper["key"] == body.get("item") else ""
@@ -122,7 +132,8 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
         lines.append(f"Paper {n}{here}: {paper['title']} ({paper['year'] or 'no year'}), {state}")
     if len(papers) > MAX_PAPERS:
         lines.append(f"and {len(papers) - MAX_PAPERS} more papers")
-    lines.append(f"The reviewer is on the page: {(VIEWS | {'auto': 'Automatic mode', 'pdfs': 'Add PDFs'}).get(str(body.get('view')), 'unknown')}")
+    lines.append(f"The reviewer is on the page: {(VIEWS | {'auto': 'Automatic mode', 'pdfs': 'Add PDFs', 'map': 'Star map', 'check': 'Final check', 'files': 'Files'}).get(str(body.get('view')), 'unknown')}")
+    lines += screen.lines(db, project, body, advice.may_send(db, pid))
     return "\n".join(lines)
 
 
@@ -353,7 +364,65 @@ def _plot(db: Database, pid: str, question: str) -> tuple[str, list[dict[str, An
     return reply, [{"type": "plot", "analysis": result.analysis_id, "file": f"{kind}.svg", "title": f"{kind.capitalize()} plot: {name}", "detail": "", "button": ""}]
 
 
-def ask(db: Database, request: Request, body: Any) -> Any:
+_checked: dict[tuple[str, str], tuple[float, str]] = {}
+_refused: dict[str, str] = {}  # what the online AI said the last time, until it answers again
+
+
+def problem() -> str:
+    """Why the chosen AI cannot answer now, or nothing. An address or a key in the settings does not mean that it runs."""
+    from meta_engine.web import local_ai
+
+    settings = get_settings()
+    if settings.llm_provider != "ollama":
+        return _refused.get(str(settings.gemini_api_key), "") if settings.llm_ready else ""
+    key, model = (settings.ollama_base_url, settings.ollama_extraction_model), settings.ollama_extraction_model
+    if key not in _checked or time.monotonic() - _checked[key][0] > 4:
+        ready = local_ai._models()
+        said = "The local AI is not running. Open Settings to start it." if ready is None else "" if {model, f"{model}:latest"} & set(ready) else "The AI model is not on this computer. Download it in Settings."
+        _checked[key] = (time.monotonic(), said)
+    return _checked[key][1]
+
+
+def check_ai(db: Database, request: Request, body: Any) -> Any:
+    return {"ready": get_settings().llm_ready, "problem": problem()}
+
+
+def _so_far(raw: str) -> str:
+    """The reply in an answer that is still being written."""
+    found = re.search(r'"reply"\s*:\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)', raw)
+    try:
+        return str(json.loads(f'"{found[1]}"', strict=False)) if found else ""
+    except json.JSONDecodeError:
+        return ""
+
+
+def live(db: Database, request: Request, body: Any) -> Any:
+    """The same as `ask`, but the words arrive while the AI writes them. One line of JSON for each step."""
+    said: queue.Queue[dict[str, Any] | None] = queue.Queue()
+    path = db.db_path
+
+    def work() -> None:
+        try:
+            with Database(path) as own:
+                said.put({"done": ask(own, request, body, say=lambda text: said.put({"text": text}))})
+        except ValueError as exc:
+            said.put({"error": str(exc)})
+        except Exception as exc:
+            said.put({"error": explain(exc)})
+        finally:
+            said.put(None)
+
+    def steps() -> Iterator[str]:
+        while (step := said.get()) is not None:
+            yield json.dumps(step) + "\n"
+
+    threading.Thread(target=work, daemon=True).start()
+    return StreamingResponse(steps(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+def ask(db: Database, request: Request, body: Any, say: Callable[[str], None] | None = None) -> Any:
+    from meta_engine.web import advice
+
     project = require_project(db, request.path_params["pid"])
     settings = get_settings()
     turns = [
@@ -367,21 +436,38 @@ def ask(db: Database, request: Request, body: Any) -> Any:
     if shown := _plot(db, project.project_id, turns[-1][1]) or _order(db, project, turns[-1][1]):
         reply, cards = shown
         return {"reply": reply, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], reply, cards, {"provider": "rules"})}
-    if not settings.llm_stays_local and body.get("consent") is not True:
+    agreed = body.get("consent") is True or advice.may_send(db, project.project_id)
+    if not settings.llm_stays_local and not agreed:
         raise ValueError(f"Agree to send this to {provider_name()} first.")
+    held = screen.undecided(db, project.project_id, body)  # then no sentence may decide for the reviewer
     info = _project_info(db, request)
     names = {"user": "REVIEWER", "assistant": "ASSISTANT", "event": "WHAT HAPPENED"}
     talk = "\n".join(f"{names.get(role, 'WHAT HAPPENED')}: {text}" for role, text in turns)
     prompt = build_prompt(_elements(project), _facts(db, request, project, info, body), talk)
     try:
-        backend = build_extraction_backend(settings, cloud_consent_granted=body.get("consent") is True)
+        backend = build_extraction_backend(settings, cloud_consent_granted=agreed)
+        if say:
+            before = [""]
+
+            def heard(raw: str) -> None:
+                text = _so_far(raw)
+                if held:  # only whole sentences, because the end of one can turn it into a verdict
+                    text = screen.without_verdict("".join(re.findall(r"[^.!?]*[.!?]+(?=\s)\s*", text)))
+                if text and text != before[0]:
+                    before[0] = text
+                    say(text)
+
+            backend.on_text = heard  # type: ignore[attr-defined]
         try:
             raw = _call_with_retries(backend, prompt, Reply, max_retries=1, backoff_seconds=settings.llm_retry_backoff_seconds)
         finally:
             backend.close()  # type: ignore[attr-defined]
         answer = json.loads(strip_code_fences(raw))
         text = str(answer["reply"]).strip()
+        _refused.pop(str(settings.gemini_api_key), None)
     except Exception as exc:  # provider libraries raise many unrelated types
+        if "refused the key" in explain(exc):
+            _refused[str(settings.gemini_api_key)] = explain(exc)
         raise ValueError(explain(exc) if not isinstance(exc, TypeError) else "The AI gave an answer that could not be read. Ask again.") from exc
     cards, refused = [], []
     suggested = answer.get("actions")
@@ -396,7 +482,7 @@ def ask(db: Database, request: Request, body: Any) -> Any:
             cards.append(card)
     if refused and not cards:
         text = f"{text}\n\nThe suggestion could not be used: {' '.join(dict.fromkeys(refused))}"
-    text = text or "I have no answer to that."
+    text = (screen.without_verdict(text) if held else text) or "I have no answer to that."
     return {"reply": text, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], text, cards, prompts.made_by(settings, "assistant"))}
 
 

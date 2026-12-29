@@ -5,6 +5,7 @@ import { FreePdfs } from './FreePdfs'
 import { Expand } from './icons'
 import { Reader } from './Reader'
 import { Citation, Decide, decisionText, isSettled, nextOpen, Status } from './Records'
+import { decided, useShows } from './seen'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -25,13 +26,15 @@ interface Props extends ViewProps {
 }
 
 /** The papers on the left, the abstract and the decision in the middle, the PDF on the right. */
-export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision, tips }: Props) {
+export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision, tips, called }: Props) {
   const [records, setRecords] = useState<FullText[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
   const [side, setSide] = useState<'pdf' | 'panel' | null>(reviewerId ? 'pdf' : 'panel')
   const [full, setFull] = useState(false)
   const [version, setVersion] = useState(0) // a changed PDF keeps its address
+  const before = useRef(called)
+  useEffect(() => { if (called !== before.current) setSide('panel'); before.current = called }, [called])
   const load = useCallback(() => api.fulltext(project.id, reviewerId).then((list) => { setRecords(list); setError('') }, (e) => setError(message(e))), [project.id, reviewerId])
   useEffect(() => void load(), [load, revision])
   useEffect(() => {
@@ -43,6 +46,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find((r) => todo(r) && r.has_pdf) ?? records.find(todo) ?? records[0])
   const current = record?.id
+  useShows({ title: record?.title ?? '' })
   useEffect(() => {
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
@@ -89,6 +93,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
                     const saved = await api.decide(project.id, { study_id: record.id, stage: 'fulltext', decision, reason, note, reviewer_id: reviewerId, settle: isSettled(record) })
                     const updated = records!.map((r) => (r.id === record.id ? { ...r, ...saved } : r))
                     setRecords(updated)
+                    decided(record.id, 'fulltext')
                     setTrail([...trail, record.id])
                     const next = nextOpen(updated, record.id, todo)
                     if (next) open(next.id)
@@ -141,6 +146,7 @@ function PaperList({ records, current, job, onOpen }: { records: FullText[]; cur
     return records.filter((r) => fits(r) && words.every((w) => `${r.title} ${r.authors.join(' ')} ${r.year} ${r.abstract}`.toLowerCase().includes(w)))
   }, [records, fits, search])
   useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [current])
+  useShows({ filter: [filter !== 'all' && FILTERS.find(([id]) => id === filter)![1], search && `“${search}”`].filter(Boolean).join(', ') })
   const settled = records.filter((r) => !todo(r)).length
   const state = (r: FullText) => {
     if (job?.running && job.kind.includes('read') && job.paper === r.id) return ['live', `Reading ${Math.round(job.share * 100)}%`]

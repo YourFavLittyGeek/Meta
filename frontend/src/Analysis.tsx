@@ -5,6 +5,7 @@ import { Further } from './Further'
 import { Grade, Summary } from './Grade'
 import { ModelView, NewModel } from './Model'
 import { Picture } from './Picture'
+import { useShows } from './seen'
 import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
@@ -93,6 +94,10 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const asked = {
     outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, reason, rows: typed ? clean : null,
   }
+  useShows({
+    choices: { Outcome: outcome.name, Measure: MEASURES[chosen], Model: model === 'fixed' ? 'Fixed effect' : 'Random effects', ...(model === 'random' && { 'Confidence interval': interval === 'hksj' ? 'Hartung-Knapp' : 'Standard' }) },
+    ...(!typed && { form: { ...asked, rows: null } }),
+  })
   // Looked at while the table is filled in, and once more before it is calculated
   const [look, setLook] = useState<AnalysisCheck | null>(null)
   const [seen, setSeen] = useState('') // the alarms the reviewer has checked. A new one asks again

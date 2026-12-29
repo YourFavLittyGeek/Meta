@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, message, type Judgement, type RobData, type RobKind, type RobPaper, type RobRules } from './api'
 import { Ask, Quote, type Ai } from './Draft'
 import { Picture } from './Picture'
+import { useShows } from './seen'
 import type { ViewProps } from './Workspace'
 
 const beadOf = (overall?: string) => (!overall ? undefined : /^(low(?! confidence)|high confidence|no concerns)/i.test(overall) ? 'include' : /^(high|very high|serious|critical|low confidence)/i.test(overall) ? 'exclude' : 'uncertain')
@@ -120,8 +121,9 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
       live = false
     }
   }, [state])
-  const suggested = complete ? rules?.overall : null
   const changed = !saved || state !== JSON.stringify([saved.tool, saved.effect, saved.signals, saved.answers]) || overall !== saved.overall || note.trim() !== saved.note
+  useShows({ title: paper.title, choices: changed ? { Tool: tool.name, ...(outcome && { Outcome: outcome }), ...Object.fromEntries(tool.items.map((name, i) => [name, answers[i] ?? '']).filter(([, a]) => a)), 'Overall judgement': overall } : { Tool: tool.name } })
+  const suggested = complete ? rules?.overall : null
   return (
     <form
       onSubmit={(e) => {

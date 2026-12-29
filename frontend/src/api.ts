@@ -491,6 +491,8 @@ export interface AdviceItem {
   text: string
   why: string
   must: boolean
+  /** An idea of the AI, not a fixed rule */
+  ai?: boolean
   do: { kind: 'open' | 'job' | 'search'; label: string; view?: string; what?: AutoWork; sends?: boolean; source?: string; query?: string } | null
 }
 export interface AdviceData { mode: 'quiet' | 'advice' | 'work'; agreed: boolean; items: AdviceItem[]; hidden: number; job: Job }
@@ -774,6 +776,30 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 const post = <T,>(url: string, body: unknown) =>
   request<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+/** Each line that arrives is one step: the words so far, then the whole answer. */
+async function follow<T>(url: string, body: unknown, onText: (text: string) => void): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  } catch {
+    throw new Error('DALIL is not running. Start it again, then reload this page.')
+  }
+  if (!response.ok || !response.body) throw new Error((await response.json().catch(() => null))?.error ?? 'Something went wrong in DALIL. Look at its terminal window for details.')
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  for (let rest = ''; ;) {
+    const { value, done } = await reader.read().catch(() => ({ value: '', done: true }))
+    const lines = (rest + (value ?? '')).split('\n')
+    rest = lines.pop()!
+    for (const line of lines) {
+      const step = JSON.parse(line) as { text?: string; done?: T; error?: string }
+      if (step.error) throw new Error(step.error)
+      if (step.done) return step.done
+      if (step.text) onText(step.text)
+    }
+    if (done) throw new Error('The answer stopped before it was complete. Ask again.')
+  }
+}
+
 const project = (pid: string) => `/api/projects/${pid}`
 const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 
@@ -804,7 +830,9 @@ export const api = {
   changeKeyword: (pid: string, side: keyof Keywords, word: string, on: boolean) => post<Keywords>(`${project(pid)}/keywords`, { side, word, on }),
   citations: (pid: string) => request<Record<'final' | 'screened' | 'all', number>>(`${project(pid)}/citations`),
   citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
-  ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant`, body),
+  ask: (pid: string, body: object, onText: (text: string) => void) => follow<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant/live`, body, onText),
+  look: (pid: string, body: object) => post<{ item: AdviceItem | null }>(`${project(pid)}/look`, body),
+  aiCheck: () => request<{ ready: boolean; problem: string }>('/api/ai-check'),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string>; import?: string; analysis?: string }>(`${project(pid)}/assistant/apply`, { action, consent }),
   showExample: (on: boolean, again = false) => post<{ on: boolean }>('/api/example', { on, again }),
@@ -814,7 +842,7 @@ export const api = {
   autoRun: (pid: string, what: AutoWork, body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
   advice: (pid: string) => request<AdviceData>(`${project(pid)}/advice`),
   sayAdvice: (pid: string, how: 'later' | 'never' | 'restore', id: string, text: string) => post<AdviceData>(`${project(pid)}/advice`, { how, id, text }),
-  aiMode: (pid: string, mode: string, consent: boolean) => post<AdviceData>(`${project(pid)}/ai-mode`, { mode, consent }),
+  aiMode: (pid: string, mode: string, consent?: boolean) => post<AdviceData>(`${project(pid)}/ai-mode`, { mode, consent }),
   prepare: (pid: string, again = false) => post<{ started: boolean }>(`${project(pid)}/prepare`, { again }),
   draftBias: (pid: string, id: string, tool: string, consent: boolean) => post<object>(`${project(pid)}/risk-of-bias/draft`, { id, tool, consent }),
   review: (pid: string) => request<Review | null>(`${project(pid)}/review`),

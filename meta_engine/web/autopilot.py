@@ -625,18 +625,20 @@ def run(db: Database, request: Request, body: Any) -> Any:
             raise ValueError("There is nothing left to prepare.")
         _start(db, pid, what, work)
     elif what == "review":
-        from meta_engine.web import drafts
-
-        settings = _require_ai(consent)
-
-        def think(own: Database, job: Job) -> None:
-            job.show("Reading through the review")
-            drafts.write_review(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
-
-        _start(db, pid, what, think)
+        _start(db, pid, what, _thinking(request, consent, _require_ai(consent)))
     else:
         raise ValueError("Request refused.")
     return get_state(db, request, None)
+
+
+def _thinking(request: Request, consent: bool, settings: Any) -> Callable[[Database, Job], None]:
+    from meta_engine.web import drafts
+
+    def think(own: Database, job: Job) -> None:
+        job.show("Reading through the review")
+        drafts.write_review(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
+
+    return think
 
 
 def _preparing(db: Database, pid: str, what: str, consent: bool, skip: set[str] = frozenset()) -> tuple[Callable[[Database, Job], None], set[str]]:  # type: ignore[assignment]
@@ -673,12 +675,12 @@ _tried: dict[tuple[str, str], set[str]] = {}
 
 def prepare(db: Database, request: Request, body: Any) -> Any:
     """In the mode “Work with me”: start on what can be prepared. Each paper is tried once while DALIL is open, so a failure does not repeat itself."""
-    from meta_engine.web import advice
+    from meta_engine.web import advice, drafts
 
     pid, key = request.path_params["pid"], _key(db, request.path_params["pid"])
     require_project(db, pid)
     job = _jobs.get(key)
-    if advice.mode(db, pid) != "work" or not get_settings().llm_ready or db.double_screening(pid) or (job and job.running) or (job and job.error and body.get("again") is not True):
+    if advice.mode(db, pid) != "work" or not get_settings().llm_ready or db.double_screening(pid) or (job and job.running) or (job and job.error and body.get("again") is not True) or assistant.problem():
         return {"started": False}
     skip = set() if body.get("again") is True else _tried.setdefault(key, set())
     # In automatic mode the page of each step reads the papers, after the practice
@@ -686,6 +688,10 @@ def prepare(db: Database, request: Request, body: Any) -> Any:
     if some:
         _tried[key] = _tried.get(key, set()) | some
         _start(db, pid, "prepare", work)
+    elif (due := drafts.review_due(db, request)) and (name := f"review {', '.join(due)}") not in _tried.get(key, set()):
+        _tried[key] = _tried.get(key, set()) | {name}
+        some = {name}
+        _start(db, pid, "review", _thinking(request, True, get_settings()))
     return {"started": bool(some)}
 
 

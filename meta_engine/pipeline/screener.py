@@ -144,19 +144,19 @@ class GeminiBackend:
         from google.genai import types
 
         self._types = types
+        self.on_text: Callable[[str], None] | None = None  # gets the answer so far, each time some more is written
         self.model = model or self.settings.gemini_screening_model
         self.client = genai.Client(api_key=self.settings.gemini_api_key.strip())
 
     def generate_json(self, prompt: str, schema: type[BaseModel]) -> str:
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=self._types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=schema,
-                temperature=0.0,
-            ),
-        )
+        config = self._types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0.0)
+        if self.on_text:
+            text = ""
+            for part in self.client.models.generate_content_stream(model=self.model, contents=prompt, config=config):
+                text += part.text or ""
+                self.on_text(text)
+            return text
+        response = self.client.models.generate_content(model=self.model, contents=prompt, config=config)
         return response.text or ""
 
     def close(self) -> None:
@@ -186,6 +186,7 @@ class OllamaBackend:
         self.settings = settings or get_settings()
         self.model = model or self.settings.ollama_screening_model
         self.base_url = self.settings.ollama_base_url.rstrip("/")
+        self.on_text: Callable[[str], None] | None = None  # gets the answer so far, each time some more is written
         self._owns_client = http_client is None
         self._socket: Any = None
         self._read_first: tuple[int, float] = (0, 0.0)  # the paper that Ollama has read, and when it was last used
@@ -223,11 +224,28 @@ class OllamaBackend:
             "options": {"temperature": 0.0, "num_ctx": context, "num_predict": OLLAMA_ANSWER_TOKENS},
         }
         self._read_paper(payload, prompt)
+        if self.on_text:
+            text = self._listen(payload | {"stream": True}, self.on_text)
+            _in_memory[self.base_url, self.model] = (context, time.monotonic())
+            return text
         resp = self.client.post(f"{self.base_url}/api/chat", json=payload, extensions={"trace": self._trace})
         resp.raise_for_status()
         data = resp.json()
         _in_memory[self.base_url, self.model] = (context, time.monotonic())
         return str((data.get("message") or {}).get("content") or "")
+
+    def _listen(self, payload: dict[str, Any], on_text: Callable[[str], None]) -> str:
+        text = ""
+        with self.client.stream("POST", f"{self.base_url}/api/chat", json=payload, extensions={"trace": self._trace}) as resp:
+            resp.raise_for_status()
+            for line in resp.iter_lines():
+                part = json.loads(line) if line.strip() else {}
+                if part.get("error"):
+                    raise RuntimeError(str(part["error"]))
+                if more := str((part.get("message") or {}).get("content") or ""):
+                    text += more
+                    on_text(text)
+        return text
 
     def model_version(self) -> str | None:
         """The digest of the model's files. The name alone can mean other files after an update."""

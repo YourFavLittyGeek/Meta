@@ -5,6 +5,7 @@ import type { Calculated, Converting } from './Convert'
 import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
 import { draftOf, Fields, type Draft } from './Fields'
 import { NEW, Variables } from './Plan'
+import { useShows } from './seen'
 import { Upload } from './Upload'
 import type { ViewProps } from './Workspace'
 
@@ -167,6 +168,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const open = fields.find((f) => f.id === openId)
   const draft = open && (drafts[open.id] ?? draftOf(open))
   const count = fields.filter(done).length
+  useShows({ title: paper?.title ?? '', choices: open && draft ? { 'Open value': open.name, 'Typed value': draft.value ?? '', Quote: draft.quote ?? '', Page: draft.page ? String(draft.page) : '' } : {} })
   const waiting = fields.some((f) => f.status === 'waiting')
   const next = unchecked(fields)
   const measuring = reading && open?.figure && (reading.kind === 'curves') === (open.figure === 'curves') ? reading : null

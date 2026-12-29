@@ -1,4 +1,4 @@
-import{a as e,c as t,d as n,f as r,h as i,l as a,o,s,u as c}from"./index-p-DKfkQX.js";import{n as l,t as u}from"./topics-DRaZ5FSS.js";var d=i(),f=[[.8,.79,.87],[.42,.61,.9],[.54,.59,.78],[.76,.66,.69],[.26,.41,.92]],p=.215,m=24,h=8,g=4200,_=`#version 300 es
+import{a as e,c as t,d as n,f as r,h as i,l as a,o,s,u as c}from"./index-CGu5tcO_.js";import{n as l,t as u}from"./topics-DWUzrlV3.js";var d=i(),f=[[.8,.79,.87],[.42,.61,.9],[.54,.59,.78],[.76,.66,.69],[.26,.41,.92]],p=.215,m=24,h=8,g=4200,_=`#version 300 es
 precision highp float;
 layout(location=0) in vec2 corner; layout(location=1) in vec4 strand; layout(location=2) in vec4 seed; layout(location=3) in vec3 tint;
 uniform float lift[8], pupil, time, grow, unit, light, any; uniform float dotted;

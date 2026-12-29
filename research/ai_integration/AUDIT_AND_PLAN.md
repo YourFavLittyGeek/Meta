@@ -93,8 +93,26 @@ Phases 1 and 2 come first: they solve most of what feels passive, and need no be
 
 **How to know it works:** every must-fix warning is visible without scrolling at 1100 px; asking about "this paper" names the right one on every page; no pop-up in Quiet mode; and no include or exclude hint before a decision.
 
-## Decisions for you
+## What was built
 
-1. **Pop-ups:** only must-fix warnings (my recommendation), or all tips?
-2. **Online AI:** may the abstract of the open paper be sent with your question, after you agree once per project? Without it, Gemini can know only the title.
-3. **Start** with phases 1 and 2 together?
+All five phases are in the app. The three open decisions were taken as recommended: only must-fix warnings open by themselves, the abstract of the open paper goes to an online AI only after one agreement for each project, and phases 1 and 2 came first.
+
+| Phase | Built | Where |
+|---|---|---|
+| 1 | The floating eye with its five states, the pop-up, and the way into Ask DALIL. The modes say what they do, or why one is not available | `Eye.tsx`, `Advice.tsx` |
+| 2 | The chat gets the open paper and its abstract, the filter, unsaved choices, marked text, the last decision, and the advice of the page. A line above the box says what it sees | `seen.ts`, `web/screen.py`, `web/assistant.py` |
+| 3 | A check right after each decision and each change to an analysis. Must-fix warnings stay while the AI works. A finished stage names the next one | `web/screen.py`, `web/advice.py` |
+| 4 | “Ready” means that the local AI answers. One agreement, which can be taken back. Answers appear word by word | `web/assistant.py`, `pipeline/screener.py` |
+| 5 | In “Work with me”, the AI reads through the review once after each finished stage from Screening on. The eye also shows outside projects | `web/drafts.py`, `web/autopilot.py` |
+
+### What differs from the plan
+
+- **No warning for an exclusion without a reason.** On abstracts PRISMA asks for no reason, so the warning would be wrong. On full texts DALIL already refuses to save without one.
+- **The fixed-effect advice does not open by itself.** It raises the number and stands in the form, because a protocol may have planned that model.
+- **The rules after a decision read only titles, years and retraction notes,** so that they are almost never wrong. A cohort study that hides it in the abstract is not noticed.
+- **A verdict is also removed by code.** Before a decision, sentences like “exclude this paper” are taken out of the answer, because a model can ignore its instructions. An unusual wording can still get through.
+- **An online AI is not tested ahead,** because that would contact the service unasked. A refused key is remembered until it works again.
+
+### Not checked
+
+The quality of real answers. The tests use a stand-in model. A small local model can still answer badly, or slowly.

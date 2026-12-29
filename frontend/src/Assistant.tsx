@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, message, type AssistantAction, type Conversation, type Project } from './api'
+import { api, message, type AdviceData, type AdviceItem, type AssistantAction, type Conversation, type Project } from './api'
+import { Tip } from './Advice'
 import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { when } from './History'
+import { unmark, useSeen } from './seen'
 import { Thinking } from './Thinking'
 
 export interface Turn {
@@ -26,20 +28,39 @@ interface Props {
   question: string
   onAsked: () => void
   onChanged: () => void
+  /** Whether the AI answers now, and why not */
+  works: { ready: boolean; problem: string }
+  /** The tip that this is about */
+  tip: AdviceItem | null
+  data: AdviceData | null
+  setData: (d: AdviceData) => void
+  reload: () => void
+  /** Whether this chat can be seen now */
+  onInSight: (seen: boolean) => void
 }
 
-const CONSENT = 'assistant-consent'
+const WHERE: Record<string, string> = {
+  auto: 'Automatic mode', pdfs: 'Add PDFs', protocol: 'Protocol', search: 'Search', screen: 'Screening', fulltext: 'Full text', extract: 'Extraction', rob: 'Risk of bias', analysis: 'Analysis', prisma: 'PRISMA', map: 'Star map', check: 'Final check', files: 'Files', brought: 'Your import', compare: 'Your numbers',
+}
 
 /** Answers and suggests. Every change waits for a click on its card. */
-export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged }: Props) {
+export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged, works, tip, data, setData, reload, onInSight }: Props) {
   const { ai, id: pid } = project
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState('') // a question held back until the person agrees to send it
-  const [agreed, setAgreed] = useState(ai.local || sessionStorage.getItem(CONSENT) === pid)
+  const agreed = ai.local || !!data?.agreed
+  const [writing, setWriting] = useState('') // the answer so far
+  const seen = useSeen()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const list = useRef<HTMLUListElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const all = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const watch = new IntersectionObserver(([e]) => onInSight(e.intersectionRect.height > 120))
+    watch.observe(all.current!)
+    return () => { watch.disconnect(); onInSight(false) }
+  }, [onInSight])
   useEffect(() => {
     const talk = list.current
     const last = talk?.lastElementChild as HTMLElement | null
@@ -47,6 +68,8 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     // A new answer is read from its first line; anything else shows the end
     talk.scrollTop = turns.at(-1)?.role === 'assistant' && !busy ? last.offsetTop - talk.offsetTop : talk.scrollHeight
   }, [turns.length, busy])
+
+  useEffect(() => { if (writing && list.current) list.current.scrollTop = list.current.scrollHeight }, [writing])
 
   const send = async (question: string, consent: boolean) => {
     const next: Turn[] = [...turns, { role: 'user', text: question }]
@@ -56,7 +79,8 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     setBusy(true)
     setTurns(next)
     try {
-      const answer = await api.ask(pid, { messages: next.map(({ role, text: t }) => ({ role, text: t })), consent, chat, view, item: view === 'extract' ? item : null })
+      const answer = await api.ask(pid, { messages: next.map(({ role, text: t }) => ({ role, text: t })), consent, chat, view, item, screen: { filter: seen.filter, choices: seen.choices, last: seen.last, selected: seen.selected } }, setWriting)
+      unmark()
       setChat(answer.chat)
       setTurns((all) => [...all, { role: 'assistant', text: answer.reply, actions: answer.actions }])
     } catch (e) {
@@ -64,7 +88,16 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       setText(question)
       setError(message(e))
     }
+    setWriting('')
     setBusy(false)
+  }
+  const agree = async () => {
+    try {
+      setData(await api.aiMode(pid, data?.mode ?? 'advice', true))
+      void send(waiting, true)
+    } catch (e) {
+      setError(message(e))
+    }
   }
   const [files, setFiles] = useState<File[]>([])
   const [step, setStep] = useState('')
@@ -149,14 +182,16 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
   }
 
   const paper = view === 'extract' && project.field_count > 0 && project.papers.find((p) => p.key === item)?.has_pdf
-  const prompts = ["What should I do next?", 'What are the weak spots of my review?', ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
+  const reading = (view === 'screen' || view === 'fulltext') && !!item && !project.double
+  const prompts = [...(reading ? ['What does this abstract say about each of my rules?'] : []), "What should I do next?", 'What are the weak spots of my review?', ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
   return (
-    <section className="assistant" aria-label="Assistant">
+    <section className="assistant" aria-label="Assistant" ref={all}>
       <div className="assistant-head">
         <h2 className="grow">Ask about this project</h2>
         {!busy && <button className="link" aria-expanded={!!earlier} onClick={showEarlier}>History</button>}
         {turns.length > 0 && !busy && <button className="link" onClick={fresh}>New</button>}
       </div>
+      {tip && data && !earlier && !busy && <Tip key={tip.id} project={project} tip={tip} data={data} setData={setData} reload={reload} here={view} lesson={!ai.ready} onMore={ai.ready && !works.problem ? () => start(`DALIL advises: “${tip.text}”. ${tip.why} What does this mean for my review, and how do I do it?`) : undefined} />}
       {earlier && (earlier.length ? <ul className="earlier">{earlier.map((c) => (
         <li key={c.kind + c.id}><button aria-current={c.id === chat && !!chat ? 'true' : undefined} onClick={() => reopen(c)}><span>{c.title}</span><small>{c.kind === 'planning' ? 'Planning' : when(c.last)}</small></button></li>
       ))}</ul> : <p className="muted">There are no earlier conversations in this project.</p>)}
@@ -188,21 +223,29 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
               ))}
             </li>
           ))}
-          {busy && <li><Thinking what={step || undefined} /></li>}
+          {busy && (writing ? <li className="assistant-reply" aria-live="off"><p>{writing}</p></li> : <li><Thinking what={step || undefined} /></li>)}
         </ul>
       )}
       {waiting ? (
         <div className="ask">
-          <p>This sends your messages, the protocol, your search history, paper titles and saved results to {ai.name}, an outside service. The judgements and open points of the project are part of it. Abstracts and paper texts are not sent unless you approve that separately.</p>
+          <p>This sends your messages, the protocol, your search history, paper titles, values, judgements and results to {ai.name}, an outside service, and also what is open on your screen: the abstract of that paper and text you mark. Whole papers go only when you start it, or in the mode “Work with me”. DALIL asks only once for each project on this computer.</p>
           <div className="row">
-            <button className="primary" onClick={() => { sessionStorage.setItem(CONSENT, pid); setAgreed(true); void send(waiting, true) }}>Agree and send</button>
+            <button className="primary" onClick={() => void agree()}>Agree and send</button>
             <button onClick={() => { setText(waiting); setWaiting('') }}>Cancel</button>
           </div>
         </div>
       ) : (
         <>
+          {ai.ready && (
+            <p className="sees muted" title={agreed ? undefined : 'Until you agree, it only gets the title'}>
+              <span className="cut">Sees: {[WHERE[view], seen.title, seen.filter].filter(Boolean).join(' · ')}</span>
+              {seen.selected && <button className="link cut" title="Forget the marked text" onClick={unmark}>“{seen.selected.slice(0, 60)}” ×</button>}
+              {!ai.local && agreed && <button className="link" title={`Nothing more goes to ${ai.name} until you agree again`} onClick={() => void api.aiMode(pid, data!.mode, false).then(setData, (e) => setError(message(e)))}>Stop sending</button>}
+            </p>
+          )}
+          {works.problem && <p className="warn">{works.problem} <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Open Settings</a></p>}
           {!ai.ready && <p className="muted">Without an AI I can take your files and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
-          {ai.ready && !turns.length && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
+          {ai.ready && !turns.length && <><p className="muted">It knows your project and what is open on your screen. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
           <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “run the analysis of …”'} />
         </>
       )}

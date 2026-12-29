@@ -60,10 +60,16 @@ def change_mode(db: Database, request: Request, body: Any) -> Any:
     if chosen not in MODES:
         raise ValueError("Request refused.")
     payload = {"mode": chosen}
-    if body.get("consent") is True or (not get_settings().llm_stays_local and may_send(db, pid)):
+    if body.get("consent") is False:
+        payload["mode"] = "advice" if chosen == "work" and not get_settings().llm_stays_local else chosen  # taken back
+    elif body.get("consent") is True or (not get_settings().llm_stays_local and may_send(db, pid)):
         payload["agreed"] = _here(db)
-    if chosen == "work":
+    if payload["mode"] == "work":
         autopilot._require_ai("agreed" in payload)
+        from meta_engine.web import assistant  # it imports this module
+
+        if said := assistant.problem():
+            raise ValueError(said)
     db.append_audit_event(project_id=pid, entity_type=MODE, entity_id=pid, action="chosen", payload=payload)
     return get(db, request, None)
 
@@ -237,15 +243,41 @@ def _key(text: str) -> str:
     return "check:" + re.sub(r"[\d.,%]+", "#", text)[:160]
 
 
-def collect(db: Database, request: Request) -> list[dict[str, Any]]:
-    """Everything worth saying now, the most important first."""
+_STAGE = {"Search": "search", "Screening": "screen", "Full text": "fulltext", "Extraction": "extract", "Risk of bias": "rob", "Analysis": "analysis", "PRISMA": "prisma"}
+
+
+def _next(stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A stage is finished, and the one after it is open and waits."""
+    used = [s for s in stages if not s["unused"] and s["name"] in _STAGE]
+    for before, now in zip(used, used[1:]):
+        if before["done"] and not now["done"] and not now["locked"]:
+            return [_item(f"next:{now['name']}", _STAGE[before["name"]], f"{before['name']} is done. Next: {now['name']}", f"{now['name']} is at: {now['info'].lower()}.", _open(_STAGE[now["name"]], f"Go to {now['name']}"))]
+    return []
+
+
+def _remarks(db: Database, request: Request) -> list[dict[str, Any]]:
+    """What the AI said when it read through the review. A remark goes once the facts it rests on have changed."""
+    from meta_engine.web import drafts
+
+    last = drafts._latest(db, request.path_params["pid"], drafts.REVIEW)
+    if not last or not last["remarks"]:
+        return []
+    now = set(drafts.facts(db, request))
+    return [
+        _item("ai:" + hashlib.sha256(r["text"].encode()).hexdigest()[:16], "check", r["text"], f"{r['advice']} This is an idea of the AI, and it can be wrong.", _open("check", "See what it rests on")) | {"ai": True}
+        for r in last["remarks"] if set(r["facts"]) <= now
+    ]
+
+
+def collect(db: Database, request: Request, everything: bool = False) -> list[dict[str, Any]]:
+    """Everything worth saying now, the most important first. `everything`: for the AI, also while work is running."""
     pid = request.path_params["pid"]
     project = require_project(db, pid)
     if planner.is_draft(db, pid):
         return []
     state, auto = autopilot.get_state(db, request, None), autopilot.is_automatic(db, pid)
-    if state["job"]["running"]:
-        return []  # what is missing changes until the work is done
+    # What is missing changes until the work is done, but what is wrong stays wrong
+    busy = state["job"]["running"] and not everything
     items: list[dict[str, Any]] = []
     # Early on, an open stage is no mistake: it is simply the next step
     late = bool(list_analysis_history(db, pid) or accuracy.runs(db, pid) or models.runs(db, pid))
@@ -255,13 +287,19 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
             if "Only one database" in i["text"] or (not late and unfinished.search(i["text"])):
                 continue
             items.append(_item(_key(i["text"]), (i["view"] or _IN_CHECK[group["name"]]).split("/")[0], i["text"], i["why"], _open(i["view"]) if i["view"] else _open("check"), i["must"]))
+    if busy:
+        items = [i for i in (*items, *_odd(db, pid)) if i["must"]]
+        return list({i["id"]: i for i in items}.values())
     records = state["records"]
     screened = sum(1 for r in records if r["decision"])
-    if practice.abstracts(db, pid, autopilot._events(db, pid), False)["status"] not in ("decide", "waiting", "compare"):  # a hint would spoil the exercise
-        from meta_engine.web.assistant import _project_info
+    from meta_engine.web.assistant import _project_info
 
-        items += _by_ai(db, pid, state, auto, any(s["name"] == "Risk of bias" and not s["locked"] for s in _project_info(db, request)["stages"]))
+    stages = _project_info(db, request)["stages"]
+    if practice.abstracts(db, pid, autopilot._events(db, pid), False)["status"] not in ("decide", "waiting", "compare"):  # a hint would spoil the exercise
+        items += _by_ai(db, pid, state, auto, any(s["name"] == "Risk of bias" and not s["locked"] for s in stages))
     items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid) + _brought(db, pid) + _odd(db, pid)
+    if not everything:
+        items += _remarks(db, request) + ([] if auto else _next(stages))
     if late:
         left = checklists.amstar(db, pid)["open"]
         if left:

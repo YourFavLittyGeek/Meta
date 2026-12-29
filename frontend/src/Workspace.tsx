@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { api, message, type Project } from './api'
+import { api, message, type AdviceItem, type Project } from './api'
 import { Advice, adviceHere, Modes, useAdvice } from './Advice'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
@@ -8,6 +8,7 @@ import { Brought, Compare } from './Brought'
 import { Chat } from './Chat'
 import { AddPdfs } from './DropBox'
 import { Extract } from './Extract'
+import { Eye, useAi, useTips } from './Eye'
 import { Files } from './Files'
 import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
@@ -19,6 +20,7 @@ import { ProtocolView } from './Protocol'
 import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
+import { useMarked } from './seen'
 
 const LibraryMap = lazy(() => import('./Library').then((m) => ({ default: m.LibraryMap })))
 const StarMap = ({ project, panel }: ViewProps) => (
@@ -43,6 +45,8 @@ export interface ViewProps {
   preparing: boolean
   /** Look again at once, after the page started the AI */
   refreshAdvice: () => void
+  /** Goes up when the eye wants the panel to be seen */
+  called: number
 }
 
 const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'check', 'files', 'brought', 'compare'] as const
@@ -100,6 +104,21 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [advice, setAdvice] = useAdvice(project, revision, () => refresh())
   const [question, setQuestion] = useState('')
   const known = VIEWS.find((v) => v === view)
+  const ai = useAi(project)
+  const tips = useTips(project, advice, known ?? '', itemKey)
+  const [about, setAbout] = useState<AdviceItem | null>(null)
+  const [called, setCalled] = useState(0)
+  const [inSight, setInSight] = useState(false) // the chat
+  useMarked(pid)
+  useEffect(() => setAbout(null), [known])
+  useEffect(() => {
+    if (!called) return
+    const timer = setTimeout(() => { // the page may have to open its panel first
+      document.querySelector('.assistant')?.scrollIntoView({ block: innerWidth > 1180 ? 'nearest' : 'start' })
+      document.querySelector<HTMLElement>('.assistant textarea')?.focus({ preventScroll: true })
+    }, 60)
+    return () => clearTimeout(timer)
+  }, [called])
   useEffect(() => {
     if (project && !known) location.replace(`#/p/${pid}/${startView(project)}`)
   }, [project, known, pid])
@@ -128,6 +147,13 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   // Work in the background must not wipe a form that is being filled in
   const refresh = () => { if (!unsaved) setRevision((r) => r + 1); void reload() }
   const here = adviceHere(advice, known, itemKey).length
+  const ask = (tip: AdviceItem | null, explain: boolean) => {
+    setAbout(tip)
+    setTab('ask')
+    setCalled((n) => n + 1)
+    if (tip && explain && project.ai.ready && !ai.problem) setQuestion(`DALIL advises: “${tip.text}”. ${tip.why} What does this mean for my review, and how do I do it?`)
+  }
+  const pinned = tips.find((t) => t.id === about?.id) ?? advice?.items.find((t) => t.id === about?.id) ?? tips.find((t) => t.must) ?? null
   const panel = (
     <>
       <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
@@ -135,11 +161,11 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
       </div>
       <Assistant
-        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
+        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} works={ai} tip={pinned} data={advice} setData={setAdvice} onInSight={setInSight} reload={refresh} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
         onChanged={() => { setRevision((r) => r + 1); void reload() }}
       />
       <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload}>
-        <Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setTab('ask') }} reload={refresh} />
+        <Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(tip) => ask(tip, true)} reload={refresh} />
       </Overview>
     </>
   )
@@ -148,8 +174,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
       <header>
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
-        {!project.draft && <Modes key={project.id} project={project} data={advice} setData={setAdvice} />}
-        {here > 0 && <button className="to-tips" onClick={() => document.querySelector('.advice')?.scrollIntoView({ block: 'center' })}>{here} {here === 1 ? 'tip' : 'tips'}</button>}
+        {!project.draft && <Modes key={project.id} project={project} ai={ai} data={advice} setData={setAdvice} />}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Journey project={project} view={known} item={itemKey} />
@@ -167,8 +192,10 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         preparing={!!advice?.job.running}
         refreshAdvice={() => void api.advice(pid).then(setAdvice, () => {})}
         panel={panel}
+        called={called}
       />
       )}
+      {!project.draft && <Eye project={project} view={known} item={itemKey} data={advice} setData={setAdvice} tips={tips} ai={ai} away={inSight && tab === 'ask'} onAsk={ask} reload={refresh} />}
     </div>
   )
 }

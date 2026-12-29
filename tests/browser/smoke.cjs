@@ -47,6 +47,17 @@ const check = (ok, text) => {
     await page.reload()
     await page.waitForSelector('.plan')
     check(page.url().includes(pid), 'the plan is still there after a reload')
+
+    // The eye in the corner: a warning opens by itself, and the way on leads to the chat, without an AI too
+    await page.evaluate(() => fetch('/api/example', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"on":true}' }))
+    const tremor = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).find((p) => p.title.includes('tremor')).id)
+    await page.goto(`${base}/#/p/${tremor}/screen`)
+    await page.waitForSelector('.bubble .tip')
+    const place = await page.locator('.bubble').boundingBox()
+    check(place.y >= 0 && place.y + place.height <= page.viewportSize().height, 'a warning opens in sight')
+    await page.click('.bubble button:has-text("Tell me more")')
+    await page.waitForSelector('.assistant .tip')
+    check(await page.locator('.assistant textarea').isVisible(), 'the eye leads to the chat')
     check(!errors.length, `no errors in the browser ${errors.join(' | ')}`)
   } catch (e) {
     await page.screenshot({ path: 'smoke-failed.png' }).catch(() => {})

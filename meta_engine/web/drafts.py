@@ -256,6 +256,19 @@ def get_review(db: Database, request: Request, body: Any) -> Any:
     return {"date": last["date"], "remarks": last["remarks"], "changed": last["facts"] != facts(db, request)} if last else None
 
 
+def finished(db: Database, request: Request) -> list[str]:
+    """The stages that are done, from Screening on. Before that there is little to read through."""
+    from meta_engine.web import assistant
+
+    return [s["name"] for s in assistant._project_info(db, request)["stages"][2:7] if s["done"] and not s["unused"]]
+
+
+def review_due(db: Database, request: Request) -> list[str]:
+    """The finished stages, if one of them is new since the AI last read through the review."""
+    now, last = finished(db, request), _latest(db, request.path_params["pid"], REVIEW) or {}
+    return now if set(now) - set(last.get("stages") or []) else []
+
+
 def write_review(db: Database, request: Request, consent: bool, ask: Any, settings: Any) -> None:
     pid, lines = request.path_params["pid"], facts(db, request)
     kept = []
@@ -263,4 +276,4 @@ def write_review(db: Database, request: Request, consent: bool, ask: Any, settin
         rests = _grounded(f"{r.text} {r.advice}", r.facts, lines)
         if rests and r.text.strip() and r.advice.strip() and not _denies(r.text, [lines[n - 1] for n in rests]):
             kept.append({"text": r.text.strip()[:300], "advice": r.advice.strip()[:600], "facts": [lines[n - 1] for n in rests]})
-    db.append_audit_event(project_id=pid, entity_type=REVIEW, entity_id=pid, action="read", payload={"date": utc_now_iso(), "remarks": kept, "facts": lines, "made_by": prompts.made_by(settings, "review")})
+    db.append_audit_event(project_id=pid, entity_type=REVIEW, entity_id=pid, action="read", payload={"date": utc_now_iso(), "remarks": kept, "facts": lines, "stages": finished(db, request), "made_by": prompts.made_by(settings, "review")})

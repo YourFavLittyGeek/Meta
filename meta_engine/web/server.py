@@ -134,6 +134,7 @@ from meta_engine.web import (
     starmap,
     study_table,
     summary,
+    screen,
     today,
 )
 from meta_engine.web.common import NotFound, require_project
@@ -824,6 +825,9 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/auto/papers/{rid}", autopilot.get_values),
             route(p + "/auto/papers/{rid}", autopilot.confirm_values, "POST"),
             route(p + "/assistant", assistant.ask, "POST"),
+            route(p + "/assistant/live", assistant.live, "POST"),
+            route(p + "/look", screen.look, "POST"),
+            route("/api/ai-check", assistant.check_ai),
             route(p + "/assistant/apply", assistant.apply, "POST"),
             route(p + "/protocol", setup.get_protocol),
             route(p + "/protocol", setup.save_protocol, "POST"),

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api, type ListedProject, type Project } from './api'
+import { AwayEye } from './Eye'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
 import { Icon as Mark } from './Logo'
 import { ProjectMenu } from './ProjectMenu'
@@ -143,6 +145,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
         <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
       </div>
       <a className="new" href="#/" title={small ? 'New project' : undefined} aria-label="New project" aria-current={area === '' ? 'page' : undefined} onClick={() => { setOver(false); onNew() }}><Icon name="add" /><span>New project</span></a>
+      {!inProject && !['', 'library', 'today'].includes(area) && !projects?.some((p) => p.id === area) && createPortal(<AwayEye waiting={waiting} area={area} />, document.body)}
       {link('#/today', 'list', 'Today', area === 'today', undefined, waiting)}
       {link('#/papers', 'book', 'My papers', area === 'papers')}
       {link('#/chats', 'talk', 'Conversations', area === 'chats')}

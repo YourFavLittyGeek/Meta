@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Criterion, StudyRecord, Verdict } from './api'
 import { Verdicts } from './Evidence'
+import { useShows } from './seen'
 
 const DECISION = { include: 'Included', exclude: 'Excluded', uncertain: 'Unsure', conflict: 'Disagreement' }
 
@@ -35,6 +36,7 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
   useEffect(() => {
     list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
   }, [current])
+  useShows({ filter: [filter !== 'all' && { todo: 'To decide', include: 'Included', uncertain: 'Unsure', exclude: 'Excluded', conflict: 'Disagreement' }[filter], search && `“${search}”`].filter(Boolean).join(', ') })
   const count = (value: string) => records.filter((r) => (value === 'todo' ? todo(r) : r.decision === value)).length
   return (
     <section className="records" aria-label="Records">

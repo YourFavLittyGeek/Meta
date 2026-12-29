@@ -1424,8 +1424,6 @@ main.home[data-eye] { background: #020308; }
 .prisma-list .offer { display: grid; gap: 6px; margin-top: 6px; }
 .prisma-list textarea { width: 100%; margin: 6px 0; }
 .prisma-list .findings > li > .link { align-self: start; }
-.to-tips { display: none; }
-@media (max-width: 1180px) { .to-tips { display: inline-flex; flex: none; min-height: 28px; font-size: 13px; } }
 
 /* Settings, in four tabs */
 .set-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
@@ -1523,3 +1521,46 @@ main.home[data-eye] { background: #020308; }
 .attached button { width: 24px; min-height: 24px; padding: 0; margin-right: -7px; background: none; color: var(--soft); }
 .me .attached { justify-content: flex-end; }
 .me .attached:not(:last-child) { margin-bottom: 6px; }
+
+/* The small eye in the corner. It lies over the page, so the last lines of a page keep clear of it */
+.floating { position: fixed; z-index: 30; right: 20px; bottom: 18px; display: grid; justify-items: end; gap: 10px; pointer-events: none; }
+.floating > * { pointer-events: auto; }
+.floating > div:empty { display: none; }
+.the-eye, .the-eye:hover:not(:disabled) { position: relative; width: 50px; height: 50px; min-height: 0; padding: 0; border-radius: 50%; background: none; }
+.iris { animation: hover-eye 6s ease-in-out infinite; position: absolute; inset: 0; overflow: hidden; border-radius: 50%; background: radial-gradient(circle, #f7c25e 26%, #d98a1c 44%, #7a430a 64%, #1a0f05 71%); box-shadow: 0 0 0 1.5px rgb(0 0 0 / .55), 0 6px 20px rgb(0 0 0 / .4), 0 0 18px rgb(240 165 42 / .22); transition: box-shadow .3s, filter .3s; }
+.iris .threads { position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(from 3deg, rgb(255 236 190 / .5) 0 1.6deg, rgb(70 30 0 / .42) 3.4deg 5.2deg, transparent 7deg 9.5deg); -webkit-mask: radial-gradient(circle, transparent 24%, #000 32% 60%, transparent 70%); mask: radial-gradient(circle, transparent 24%, #000 32% 60%, transparent 70%); }
+.iris .pupil { position: absolute; inset: 15px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 9%, rgb(255 255 255 / .25) 13%, #050407 22%); translate: var(--look, 0 0); transition: translate .18s ease-out, scale .35s; }
+.the-eye:hover .pupil, .the-eye:focus-visible .pupil { scale: 1.18; }
+.iris[data-state='warn'] { box-shadow: 0 0 0 3px #f0523a, 0 6px 20px rgb(0 0 0 / .4), 0 0 24px rgb(240 82 58 / .5); }
+.iris[data-state='busy'] .threads { animation: turn-eye 5s linear infinite; }
+.iris[data-state='off'] { filter: grayscale(1) brightness(.85); }
+.the-eye .count { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--amber); color: var(--on-amber); font-size: 12px; font-weight: 600; line-height: 20px; box-shadow: 0 0 0 2px var(--ground); animation: count-in .3s ease-out; }
+.floating[data-state='warn'] .count { background: #d93a22; color: #fff; }
+.bubble { position: relative; width: min(330px, calc(100vw - 32px)); max-height: min(60vh, 460px); overflow-y: auto; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--edge); border-radius: 18px 18px 6px 18px; background: var(--panel); box-shadow: 0 16px 48px rgb(0 0 0 / .42); font-size: 13px; animation: bubble-in .2s ease-out; }
+.floating[data-state='warn'] .bubble { border-color: color-mix(in srgb, var(--alert) 55%, var(--edge)); }
+.bubble > :not(.close):nth-child(2) { padding-right: 26px; }
+.bubble .close { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.bubble .tip { padding: 0 26px 0 0; border: 0; background: none; }
+.bubble .links, .assistant .tip .links { display: flex; flex-wrap: wrap; gap: 2px 13px; }
+.bubble .link, .assistant .tip .link { min-height: 26px; padding: 0; font-size: 13px; color: var(--soft); justify-self: start; }
+.assistant > .tip { flex: none; }
+.sees { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.sees > .cut:first-child { flex: 1 1 40%; min-width: 0; }
+.sees .link { flex: 0 1 auto; min-width: 0; min-height: 22px; padding: 0; font-size: 12.5px; }
+.sees .link:not(.cut) { flex: none; }
+.sees .link.cut { display: block; order: 1; flex: 1 1 100%; text-align: left; }
+.mode-switch [data-blocked] { opacity: .55; }
+aside:has(> .tabs)::after, .desk > main::after { content: ''; flex: none; height: 62px; }
+aside:has(> .tabs[data-tab='ask'])::after { display: none; }
+@media (max-width: 1180px) {
+  .with-list > aside, .desk > aside { position: relative; z-index: 3; } /* above the list of papers, which stays in place */
+  .floating { right: 12px; bottom: 12px; }
+  .workspace .decide, .workspace .save-bar { padding-right: 70px; }
+  aside:has(> .tabs[data-tab='ask'])::after { display: block; }
+}
+@keyframes hover-eye { 50% { translate: 0 -4px; } }
+@keyframes turn-eye { to { rotate: 360deg; } }
+@keyframes count-in { from { scale: 0; } }
+@keyframes bubble-in { from { opacity: 0; translate: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .iris, .iris .threads, .iris .pupil, .the-eye .count, .bubble { animation: none !important; transition: none; } }
+@media print { .floating { display: none; } }

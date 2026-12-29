@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Protocol } from './api'
+import { useShows } from './seen'
 import { SetupForm } from './SetupForm'
 import type { ViewProps } from './Workspace'
 
@@ -18,6 +19,7 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
     api.protocol(project.id).then(show, (e) => setError(message(e)))
   }, [project.id, revision])
   const changed = !!draft && JSON.stringify(draft) !== JSON.stringify(saved)
+  useShows({ choices: changed ? { 'Question as typed': draft.question, 'Rules typed, not saved': JSON.stringify([draft.inclusion, draft.exclusion].map((r) => r.map((c) => c.text))) } : {} })
   useEffect(() => {
     onUnsaved(changed)
     return () => onUnsaved(false)
