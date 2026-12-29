@@ -75,7 +75,7 @@ def is_example(db: Database) -> bool:
 
 def _drop_old(folder: Path, keep: str) -> None:
     """Windows does not delete a file that is still open for a moment, so this tries again, also for what stayed the last time."""
-    for _ in range(40):
+    for _ in range(20):
         left = [d for d in folder.glob("library-*") if d.is_dir() and d.name != keep and re.fullmatch(r"library-[0-9a-f]{8}", d.name)]
         if not left:
             return
@@ -86,8 +86,10 @@ def _drop_old(folder: Path, keep: str) -> None:
             threading.Event().wait(0.1)
 
 
-def change(main: str, body: Any) -> dict[str, Any]:
-    """Show the example library, go back to the user's own projects, or start the example again."""
+def change(open_now: Database, main: str, body: Any) -> dict[str, Any]:
+    """Show the example library, go back to the user's own projects, or start the example again.
+
+    The request has the library open that is shown until now. It has to be closed before Windows lets it be deleted."""
     if type(body.get("on")) is not bool:
         raise ValueError("Request refused.")
     folder = Path(main).resolve().parent / FOLDER
@@ -111,6 +113,7 @@ def change(main: str, body: Any) -> dict[str, Any]:
             for (path, _), job in list(autopilot._jobs.items()):
                 if Path(path).parent == folder / old:
                     job.stop.set()
+            open_now.close()
             _drop_old(folder, str(state["name"]))
     return {"on": body["on"]}
 

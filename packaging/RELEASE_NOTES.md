@@ -30,8 +30,10 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Several results from one study.** Use all results of a study, such as three time points, without counting its people three times. This is the three-level model of the R package metafor, with a robust standard error beside it. Also under Advanced methods.
 - **Dose-response.** How the risk changes with the dose, as a line or a curve, compared with the R package dosresmeta. Also under Advanced methods.
 - **Cluster and crossover trials.** New columns correct the weight of trials that randomised groups of people, or that gave everybody both treatments. Also under Advanced methods. No biostatistician has reviewed these four yet, so ask one before you publish.
+- **Work together with two project files.** A colleague can work in a copy of your project on their own computer and send the file back. Settings merges the two: every decision, value and judgement of both is kept. Where one person's work was changed in both files, the later change counts and DALIL lists it. DALIL saves a backup of your project first. For the analyses, both computers need the same version of DALIL.
 - **Forest plots like RevMan or JAMA.** Choose the look above the plot. The numbers of each group stand beside it, with the subgroups in blocks. DALIL remembers your choice.
 - **Pictures as PDF and TIFF,** at 500 dots per inch, beside PNG and SVG.
+- **Fixed: restoring a project beside other projects.** On a computer that already had projects, a good backup could be refused as damaged. Old backup files work now too.
 - **Fixed: the forest plot of a fixed-effect analysis.** It showed the diamond of the random-effects model, while the result above it was right. Save such pictures again.
 - **The prediction interval follows Cochrane.** It now uses one degree of freedom more, as RevMan does, so it is a little narrower. Analyses that you saved before keep their old interval and say so. Run them again for the new one.
 

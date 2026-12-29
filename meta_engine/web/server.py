@@ -742,7 +742,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/suggest", setup.suggest, "POST"),
             route("/api/settings", preferences.get_preferences),
             route("/api/settings", preferences.save_preferences, "POST"),
-            route("/api/example", lambda db, request, body: example.change(path, body), "POST"),
+            route("/api/example", lambda db, request, body: example.change(db, path, body), "POST"),
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/ready", readiness.get),
