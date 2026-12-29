@@ -17,7 +17,7 @@ import tempfile
 import textwrap
 from collections import Counter
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -617,7 +617,71 @@ def _reason_names(db: Database, project_id: str) -> dict[str, str]:
 
 def compute_prisma_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
     """The counts of the flow diagram, with the words for its reasons."""
-    return _count(db, project_id).model_copy(update={"reason_names": _reason_names(db, project_id)})
+    return _with_outside(db, project_id, _count(db, project_id)).model_copy(update={"reason_names": _reason_names(db, project_id)})
+
+
+def outside_numbers(db: Database, project_id: str) -> dict[str, Any] | None:
+    """What a person wrote about the part of the review that was done before it came to DALIL."""
+    return next((e.payload for e in reversed(db.list_audit_events(project_id, entity_type="brought")) if e.action == "numbers"), None)
+
+
+def _with_outside(db: Database, project_id: str, c: PRISMAFlowCounts) -> PRISMAFlowCounts:
+    """Adds the papers that were left behind when a review was brought in. Their numbers are typed, never guessed."""
+    done = [e.payload for e in db.list_audit_events(project_id, entity_type="brought") if e.action == "brought"]
+    if not done:
+        return c
+    given = outside_numbers(db, project_id) or {"searches": [], "counts": {}}
+    counts, new = given["counts"], c.model_copy(deep=True)
+    here = {k: sum(b["decided"][k] for b in done) for k in ("excluded_abstract", "not_retrieved", "excluded_fulltext")} | {"duplicates": sum(b["duplicates"] for b in done)}
+    more = {k: counts[k] - here[k] if k in counts else 0 for k in here}
+    errors = [f"You wrote {counts[k]} for {k.replace('_', ' ')}, but {here[k]} came in with the files." for k in here if more[k] < 0]
+    more = {k: max(0, n) for k, n in more.items()}
+    searches = [s for s in given["searches"] if s["found"] is not None]
+    runs = {k: v for b in done for k, v in b["runs"].items()}
+    if searches:
+        named = {s["source"].lower() for s in searches}
+        records = Counter(r.run_id for r in db.list_raw_records(project_id))
+        for r in db.list_search_runs(project_id):  # these papers are among the results that were typed
+            name = str(SOURCE_NAMES.get(r.source_db, r.source_db.value)).lower()
+            if r.run_id in runs and (runs[r.run_id] == "data" or name in named):
+                new.identified_per_db[r.source_db.value] = new.identified_per_db.get(r.source_db.value, 0) - records[r.run_id]
+        known = {str(v).lower(): str(getattr(k, "value", k)) for k, v in SOURCE_NAMES.items()}
+        for s in searches:
+            key = known.get(s["source"].lower(), s["source"])
+            new.identified_per_db[key] = new.identified_per_db.get(key, 0) + s["found"]
+        new.identified_per_db = {k: n for k, n in new.identified_per_db.items() if n > 0}
+        new.identified_total = sum(new.identified_per_db.values())
+    new.duplicates_removed += more["duplicates"]
+    if more["excluded_fulltext"]:
+        new.excluded_fulltext_by_reason["Reason not written down"] = more["excluded_fulltext"]
+    if more["not_retrieved"]:
+        new.not_retrieved_by_reason["Before the review came to DALIL"] = more["not_retrieved"]
+    new.excluded_abstract += more["excluded_abstract"]
+    new.reports_not_retrieved += more["not_retrieved"]
+    new.excluded_fulltext += more["excluded_fulltext"]
+    new.fulltext_assessed += more["excluded_fulltext"]
+    new.reports_retrieved += more["excluded_fulltext"]
+    chosen = more["excluded_fulltext"] + more["not_retrieved"]
+    new.selected_for_retrieval += chosen
+    new.reports_sought += chosen
+    new.screened += chosen + more["excluded_abstract"]
+    new.records_remaining_for_screening += chosen + more["excluded_abstract"]
+    warnings = []
+    if not searches and "search" not in runs.values():
+        warnings.append("The review began outside DALIL. The databases that were searched, and how many papers they gave, are not written down yet.")
+    elif new.identified_total - new.duplicates_removed != new.records_remaining_for_screening:
+        errors.append(
+            f"{new.identified_total} papers found minus {new.duplicates_removed} duplicates should be {new.records_remaining_for_screening}, the number screened. "
+            "Check the numbers from before the review came to DALIL."
+        )
+    new.reconciliation_errors = [*new.reconciliation_errors, *errors]
+    new.warnings = [*new.warnings, *warnings]
+    if errors:
+        new.reconciles, new.is_complete, new.flow_status = False, False, "contradictory"
+    elif warnings:
+        new.is_complete = False
+        new.flow_status = "incomplete_consistent" if new.flow_status == "complete_reconciled" else new.flow_status
+    return new
 
 
 def _count(db: Database, project_id: str) -> PRISMAFlowCounts:

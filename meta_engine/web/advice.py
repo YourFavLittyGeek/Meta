@@ -208,6 +208,17 @@ def _values(db: Database, pid: str) -> list[dict[str, Any]]:
     return [_item("funding", "extract", "Collect who paid for each study", "AMSTAR 2 asks for it, and it is quicker now than after you read every paper.", _open("extract"))]
 
 
+def _brought(db: Database, pid: str) -> list[dict[str, Any]]:
+    """A review that began outside DALIL: what PRISMA still needs to know about that part."""
+    from meta_engine.export.prisma import outside_numbers
+    from meta_engine.web import bring
+
+    done = bring.brought(db, pid)
+    if not done or "search" in {k for b in done for k in b["runs"].values()} or (outside_numbers(db, pid) or {}).get("searches"):
+        return []
+    return [_item("outside", "prisma", "Write down what you searched before the review came to DALIL", "The PRISMA diagram needs the databases, the dates and the numbers. Without them it shows only the papers you brought in.", _open("brought", "Fill in"))]
+
+
 def _odd(db: Database, pid: str) -> list[dict[str, Any]]:
     """Extracted numbers that look like a mistake when the studies stand beside each other. Said before anybody runs an analysis."""
     out = []
@@ -250,7 +261,7 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
         from meta_engine.web.assistant import _project_info
 
         items += _by_ai(db, pid, state, auto, any(s["name"] == "Risk of bias" and not s["locked"] for s in _project_info(db, request)["stages"]))
-    items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid) + _odd(db, pid)
+    items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid) + _brought(db, pid) + _odd(db, pid)
     if late:
         left = checklists.amstar(db, pid)["open"]
         if left:

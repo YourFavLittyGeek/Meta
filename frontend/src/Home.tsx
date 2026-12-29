@@ -81,9 +81,9 @@ export function Home() {
     setBusy(true)
     setError('')
     try {
-      const { id } = await api.startChat(text.trim(), agreed)
+      const made = await api.startChat(text.trim(), agreed)
       projectsChanged()
-      location.hash = `#/p/${id}/chat`
+      location.hash = made.import ? `#/bring/${made.import}` : `#/p/${made.id}/chat`
     } catch (e) {
       setError(message(e))
       setBusy(false)
@@ -111,7 +111,7 @@ export function Home() {
         {error && <p className="error" role="alert">{error}</p>}
         {!eye && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}
         {fresh && <p className="center"><button className="link" onClick={() => void switchLibrary(true).catch((e) => setError(message(e)))}>Or look around in an example library first</button></p>}
-        <div className="starters">{STARTERS.map(([name, sentence]) => <button key={name} onClick={() => begin(sentence)}>{name}</button>)}</div>
+        <div className="starters"><a className="button" href="#/bring">I already started a review</a>{STARTERS.map(([name, sentence]) => <button key={name} onClick={() => begin(sentence)}>{name}</button>)}</div>
       </div>
     </main>
   )

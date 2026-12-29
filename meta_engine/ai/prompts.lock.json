@@ -1,11 +1,15 @@
 {
  "assistant": {
-  "version": 7,
-  "sha256": "f1920486dd8483cca8c355158cb9763eb8a258c91020b15b2e7ffb75e9d49a76"
+  "version": 8,
+  "sha256": "ef45cea0d22ae7f6f357def7a80f6021fdf927109c1fd278cb0fcb5e0eb6ed6c"
  },
  "extraction": {
   "version": 1,
   "sha256": "96bad5824b6c57f09ffa7d8ffaaf657e6b8df04fc7ad46110743ae7112e1cb2b"
+ },
+ "import_chat": {
+  "version": 1,
+  "sha256": "f110527d674be1aba9997d7b0dc796320a6f5725a427f5788e38afdfdaab524b"
  },
  "plan_change": {
   "version": 1,

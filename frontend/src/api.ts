@@ -270,6 +270,54 @@ export interface SearchWords {
   unknown: string[]
 }
 
+export type BringChange = Record<string, unknown>
+
+export interface BringColumn { name: string; example: string; role: string; what?: string; side?: string; outcome?: string; unsure?: boolean }
+
+export interface Bringing {
+  id: string
+  made: { pid: string } | null
+  project: { id: string; title: string } | null
+  stage: string | null
+  files: { id: string; name: string; references: boolean; every: string; search: boolean; source: string; date: string; query: string; found: number | null; sheets: { name: string; used: boolean; rows: number; columns: BringColumn[] }[] }[]
+  design: { title: string; question: string; framework: string; file: string; text: boolean; elements: { field: string; label: string; value: string }[]; inclusion: string[]; exclusion: string[]; start_year: number | null; end_year: number | null }
+  outcomes: { name: string; type: string; whole: boolean }[]
+  words: { word: string; papers: number; means: string | null }[]
+  arms: { word: string; side: string }[]
+  issues: { kind: string; id?: string; paper?: string; text: string; why: string; sure: boolean; done?: boolean; lookup?: boolean; options?: { row: string; text: string }[] }[]
+  more: number
+  summary: Record<'papers' | 'included' | 'excluded_abstract' | 'excluded_fulltext' | 'not_retrieved' | 'to_read' | 'open' | 'values' | 'known', number>
+  rest: string
+  searches: { source: string; date: string; query: string; found: number | null }[]
+  counts: Record<string, number>
+  messages: { role: 'user' | 'assistant'; text: string; changes?: string[]; finish?: boolean }[]
+  ready: boolean
+  name: string
+  need_name: boolean
+  roles: Record<string, string>
+  whats: Record<string, string>
+  sources: Record<string, string>
+}
+
+export interface BroughtData {
+  files: string[]
+  design: string
+  stage: string
+  undo: boolean
+  papers: number
+  decided: Record<'included' | 'excluded_abstract' | 'not_retrieved' | 'excluded_fulltext', number>
+  values: number
+  unquoted: number
+  kept: number
+  left: number
+  searches: Bringing['searches']
+  counts: Record<string, number>
+  searched: boolean
+}
+
+export interface CompareData { papers: { key: string; title: string; has_pdf: boolean; values: number }[]; checked: number }
+export interface ComparePaper { key: string; title: string; scan: boolean; values: { field: string; name: string; value: string; cell: string; page: number | null; quote: string | null; sure: boolean }[] }
+
 export interface ZoteroCollection {
   library: string
   /** Empty for a whole library */
@@ -735,7 +783,20 @@ const shown = (result: string | null, reviewer = '') => {
 }
 
 export const api = {
-  startChat: (text: string, consent: boolean) => post<{ id: string }>('/api/chats', { text, consent }),
+  startChat: (text: string, consent: boolean) => post<{ id?: string; import?: string }>('/api/chats', { text, consent }),
+  startBring: (body: { pid?: string; text?: string }) => post<{ id: string }>('/api/imports', body),
+  bring: (id: string) => request<Bringing>(`/api/imports/${id}`),
+  changeBring: (id: string, changes: BringChange[]) => post<Bringing>(`/api/imports/${id}`, { changes }),
+  bringFile: (id: string, file: File) => request<Bringing>(`/api/imports/${id}/file?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
+  bringZotero: (id: string, c: ZoteroCollection) => post<Bringing>(`/api/imports/${id}/zotero`, { library: c.library, key: c.key }),
+  sayBring: (id: string, text: string, consent: boolean) => post<Bringing>(`/api/imports/${id}/say`, { text, consent }),
+  lookUpBring: (id: string) => post<Bringing>(`/api/imports/${id}/look-up`, {}),
+  confirmBring: (id: string, name: string) => post<{ pid: string }>(`/api/imports/${id}/confirm`, { name }),
+  brought: (pid: string) => request<BroughtData>(`${project(pid)}/brought`),
+  saveBefore: (pid: string, searches: Bringing['searches'], counts: Record<string, number | null>) => post<BroughtData>(`${project(pid)}/brought/numbers`, { searches, counts }),
+  undoBring: (pid: string) => post<{ id: string }>(`${project(pid)}/brought/undo`, {}),
+  compare: (pid: string) => request<CompareData>(`${project(pid)}/brought/compare`),
+  comparePaper: (pid: string, key: string) => request<ComparePaper>(`${project(pid)}/brought/compare?paper=${key}`),
   chat: (pid: string) => request<ChatState>(`${project(pid)}/chat`),
   sendChat: (pid: string, body: object) => post<ChatState>(`${project(pid)}/chat`, body),
   confirmChat: (pid: string, plan: Plan, name: string) => post<{ view: string }>(`${project(pid)}/chat/confirm`, { plan, name }),
@@ -744,7 +805,7 @@ export const api = {
   citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
-    post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
+    post<{ message: string; searches?: Record<string, string>; import?: string; analysis?: string }>(`${project(pid)}/assistant/apply`, { action, consent }),
   showExample: (on: boolean, again = false) => post<{ on: boolean }>('/api/example', { on, again }),
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
