@@ -148,8 +148,8 @@ export class Eye {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
-  /** Every topic gets threads in step with its number of papers. With `again` the eye opens once more. */
-  show(parts: Part[], r: number, again: boolean) {
+  /** Every topic gets threads in step with its number of papers. With `again` the eye opens once more. `full` is how many of the threads it gets. */
+  show(parts: Part[], r: number, again: boolean, full = 1) {
     const { gl } = this
     this.r = r
     this.parts = parts
@@ -158,7 +158,7 @@ export class Eye {
     if (again && !this.calm) this.grow = 0
     const size = Math.round(2 * r * Math.min(2, devicePixelRatio || 1))
     if (this.canvas.width !== size) this.canvas.width = this.canvas.height = size
-    const many = Math.min(2700, 7.8 * r + 260), data: number[] = []
+    const many = Math.min(2700, 7.8 * r + 260) * full, data: number[] = []
     let seed = 11
     const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647 // the same threads each time
     parts.forEach(({ from, wide }, k) => {
