@@ -19,6 +19,8 @@ export interface Field {
   read_twice: boolean
   /** A mean or SD of one group can be calculated from a median, SE or interval. `n` is the saved number of people, or empty */
   convertible: { n: string } | null
+  /** What clicks in a figure can give: the mean and SD of one group, or a hazard ratio */
+  figure: 'group' | 'curves' | null
   /** The second reading did not find this number, which proves nothing either way */
   read_once: boolean
   /** What both people entered, once both have and it differs */
@@ -68,6 +70,8 @@ export interface StudyRecord {
   /** Passages that give orders to an AI */
   orders: string[]
   preprint: boolean
+  /** What a register of trials says about it */
+  trial?: { id: string; url: string | null; status: string; results: boolean } | null
   id: string
   title: string
   authors: string[]
@@ -268,9 +272,11 @@ export interface ZoteroCollection {
 export interface SearchData {
   /** How the suggested search is built. The numbers are from PubMed */
   words: SearchWords
+  /** The databases that were searched before and can be searched again */
+  again: string[]
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
-  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
+  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null }[]
   records: number
   studies: number
   known: { text: string; missing: string[] }
@@ -740,6 +746,8 @@ export const api = {
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
   searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
+  searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
+  likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
   importFile: (pid: string, source: string, file: File) =>
     request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
@@ -800,6 +808,7 @@ export const api = {
     post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
   verify: (pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<PaperData>(`${paper(pid, key)}/verify${shown(result, body.reviewer_id)}`, body),
+  figure: <T,>(pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<T>(`${paper(pid, key)}/figure${shown(result, body.reviewer_id)}`, body),
   convert: <T,>(pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<T>(`${paper(pid, key)}/convert${shown(result, body.reviewer_id)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
   screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
@@ -823,7 +832,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',

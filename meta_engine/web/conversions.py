@@ -11,7 +11,7 @@ from meta_engine.analysis.convert import KINDS, METHODS, NAMES, NOT_QUOTED, to_m
 from meta_engine.core.db import Database
 from meta_engine.core.models import ExtractionField
 from meta_engine.pipeline.extractor import numbers_in
-from meta_engine.web import double_values
+from meta_engine.web import double_values, figures
 from meta_engine.web.common import require_project
 
 LOG = "conversion"
@@ -34,6 +34,8 @@ def group_of(field: ExtractionField, fields: list[ExtractionField]) -> dict[str,
 
 
 def sentence(c: dict[str, Any]) -> str:
+    if c["kind"] in figures.NAMES:
+        return figures.sentence(c)
     numbers = ", ".join(f"{NAMES[k]} {c['numbers'][k]:g}" for k in KINDS[c["kind"]][1])
     return f"Calculated from: {numbers}, N {c['n']}. {METHODS[c['kind']]}."
 

@@ -95,7 +95,7 @@ def test_other_files_from_reference_managers(web) -> None:
     bomb = b'<!DOCTYPE x [<!ENTITY a "b">]><xml><records/></xml>'
     assert "not allowed" in _import(client, base, "a.xml", bomb).json()["error"]
     assert _import(client, base, "a.txt", b"just text").status_code == 400
-    assert "reference library" in client.get(f"{base}/prisma.svg").text
+    assert "Reference library" in client.get(f"{base}/prisma.svg").text
 
 
 def test_words_to_colour_can_be_changed(web) -> None:

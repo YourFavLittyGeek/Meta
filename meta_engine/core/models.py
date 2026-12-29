@@ -32,10 +32,17 @@ class SourceDB(str, Enum):
     EMBASE = "embase"
     EUROPEPMC = "europepmc"
     LIBRARY = "library"  # a Zotero, EndNote or Mendeley library, which mixes databases
+    CTGOV = "clinicaltrials"
+    ICTRP = "ictrp"  # the WHO portal over most national registers. It has no free API, so its results come as a file
 
 
-# The ones that can be searched
-DATABASES = tuple(s for s in SourceDB if s != SourceDB.LIBRARY)
+# Registers of trials. PRISMA counts them apart from databases
+REGISTERS = (SourceDB.CTGOV, SourceDB.ICTRP)
+DATABASES = tuple(s for s in SourceDB if s != SourceDB.LIBRARY and s not in REGISTERS)
+SOURCE_NAMES: dict[str, str] = {  # a SourceDB is also its text
+    SourceDB.PUBMED: "PubMed", SourceDB.OPENALEX: "OpenAlex", SourceDB.SCOPUS: "Scopus", SourceDB.WOS: "Web of Science", SourceDB.EMBASE: "Embase",
+    SourceDB.EUROPEPMC: "Europe PMC", SourceDB.LIBRARY: "Reference library", SourceDB.CTGOV: "ClinicalTrials.gov", SourceDB.ICTRP: "WHO ICTRP",
+}
 
 
 class SearchMethod(str, Enum):

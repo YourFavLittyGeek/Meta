@@ -1338,3 +1338,20 @@ main.home[data-eye] { background: #020308; }
 @media (max-width: 760px) {
   .home[data-eye] .starters { display: none; }
 }
+
+/* Reading values from a figure */
+.aim { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+.spots { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: visible; }
+.spots path, .spots polyline { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.spots [data-tone="axis"] { stroke: #1d4ed8; }
+.spots [data-tone="first"] { stroke: #c2410c; }
+.spots [data-tone="second"] { stroke: #0f766e; }
+.spots polyline { opacity: .45; }
+.read-figure { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.read-figure p { margin: 0; }
+.read-figure li { display: flex; align-items: center; gap: 6px; min-height: 34px; border-radius: 8px; }
+.read-figure li > button:first-child { flex: 1; display: flex; justify-content: flex-start; align-items: center; gap: 8px; min-width: 0; padding: 5px 7px; border: 0; background: none; text-align: left; font-size: 13px; }
+.read-figure li[data-now] { background: var(--tint); box-shadow: inset 0 0 0 1px var(--accent); }
+.read-figure li input { width: 84px; flex: none; }
+.read-figure .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.read-figure ul { padding: 0; list-style: none; gap: 2px; }

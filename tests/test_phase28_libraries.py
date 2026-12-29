@@ -108,7 +108,7 @@ def test_a_file_goes_into_a_library_and_from_there_into_a_project(web) -> None:
     assert _do(client, "copy", [thesis["id"]], to=b, to_project=True).json() == {"added": 1, "already": 0}
     assert _do(client, "copy", [thesis["id"]], to=b, to_project=True).json() == {"added": 0, "already": 1}
     assert [r["title"] for r in client.get(f"/api/projects/{b}/screening").json()] == [THESIS]
-    assert "TY  - THES" in client.get(f"/api/projects/{b}/citations/ris?set=all").text and "reference library: n = 1" in client.get(f"/api/projects/{b}/prisma.svg").text
+    assert "TY  - THES" in client.get(f"/api/projects/{b}/citations/ris?set=all").text and "Reference library: n = 1" in client.get(f"/api/projects/{b}/prisma.svg").text
     assert _papers(client)[THESIS]["libraries"] == [lib] and _papers(client)[THESIS]["in"][0]["project"] == b
 
 

@@ -17,8 +17,9 @@ from meta_engine.core.db import Database
 from meta_engine.web.methods import METHODS, setting
 
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
-_PLUGINS = ("pubmed", "openalex", "europepmc", "scopus", "wos", "embase")
-_KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS if p != "europepmc")}
+_PLUGINS = ("pubmed", "openalex", "europepmc", "clinicaltrials", "scopus", "wos", "embase")
+_KEYLESS = ("europepmc", "clinicaltrials")
+_KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS if p not in _KEYLESS)}
 # Where full texts are looked for: what each one needs, and whether it cannot work without that
 FULLTEXT: dict[str, tuple[str, bool]] = {
     "unpaywall": ("email", True), "semanticscholar": ("key", False), "core": ("key", True), "crossref": ("", False), "preprints": ("", False),
@@ -67,7 +68,7 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
         "proxy": {"typed": s.proxy_url or "", "in_use": network.proxy_in_use()},
         "plugins": [
             {
-                "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY, "takes_key": p != "europepmc",
+                "id": p, "on": bool(getattr(s, f"{p}_enabled")), "active": active[p], "needs_key": p in _NEEDS_KEY, "takes_key": p not in _KEYLESS,
                 "has_key": bool((getattr(s, f"{p}_api_key", None) or "").strip()),
             }
             for p in _PLUGINS

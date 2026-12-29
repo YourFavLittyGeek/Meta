@@ -16,14 +16,16 @@ from starlette.responses import Response
 
 from meta_engine import __version__
 from meta_engine.core.db import Database
-from meta_engine.core.models import SearchMethod, SourceDB
+from meta_engine.core.models import REGISTERS, SearchMethod, SourceDB
 from meta_engine.export.prisma import compute_prisma_counts
+from meta_engine.web import search_again
 from meta_engine.web.common import file_name, require_project
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _NAMES = {
     SourceDB.PUBMED: ("PubMed", "NCBI E-utilities"), SourceDB.OPENALEX: ("OpenAlex", "OpenAlex API"), SourceDB.EUROPEPMC: ("Europe PMC", "Europe PMC REST API"),
     SourceDB.SCOPUS: ("Scopus", "Elsevier API"), SourceDB.WOS: ("Web of Science", "Clarivate API"), SourceDB.EMBASE: ("Embase", "Elsevier API"),
+    SourceDB.CTGOV: ("ClinicalTrials.gov", "ClinicalTrials.gov API"), SourceDB.ICTRP: ("WHO ICTRP", "the search portal of the WHO"),
 }
 _BLANK = "[to be filled in]"
 
@@ -35,6 +37,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     runs, saved = db.list_search_runs(pid), {}
     for record in db.list_raw_records(pid):
         saved[record.run_id] = saved.get(record.run_id, 0) + 1
+    again = search_again.known(db, pid)
     out = [("Title", "Search report"), ("Normal", project.title), ("Normal", f"Made with DALIL {__version__}. The items follow PRISMA-S. Complete the parts marked {_BLANK}.")]
 
     out.append(("Heading1", "Sources and full searches"))
@@ -43,7 +46,10 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
         name, platform = _NAMES.get(r.source_db, (r.source_db.value, ""))
         got = saved.get(r.run_id, 0)
         out += [("Heading2", name), ("Normal", f"Platform: {platform}. Date: {str(r.executed_at)[:10]}. Records found: {r.raw_hit_count:,}. Records saved: {got:,}.")]
-        if got < r.raw_hit_count or r.is_partial:
+        had = again.get(r.run_id)
+        if had:
+            out.append(("Normal", f"This repeats the search of {had['before'][:10]}. {had['known']:,} of the records were in the project already and were not saved again."))
+        if got + (had["known"] if had else 0) < r.raw_hit_count or r.is_partial:
             out.append(("Normal", "This search is incomplete: not every record that was found was saved."))
         out += [("Normal", "The search, exactly as it was run:"), ("Code", r.query_string or "not recorded")]
     files = [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]
@@ -57,7 +63,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
         out.append(("Normal", "No database has been searched yet."))
     if cited := [r for r in runs if r.method == SearchMethod.CITATIONS]:
         out += [("Heading2", "Citation searching"), ("Normal", f"The reference lists of included papers and the papers that cite them were searched through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
-    out += [("Heading2", "Other sources"), ("Normal", f"Study registries, websites, and contact with authors: {_BLANK}")]
+    out += [("Heading2", "Other sources"), ("Normal", f"{'Websites' if any(r.source_db in REGISTERS for r in runs) else 'Study registries, websites,'} and contact with authors: {_BLANK}")]
 
     out.append(("Heading1", "Limits"))
     if pico.start_year or pico.end_year:

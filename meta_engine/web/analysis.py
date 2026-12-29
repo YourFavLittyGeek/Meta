@@ -47,7 +47,7 @@ from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import accuracy, conversions, dependencies, design
+from meta_engine.web import accuracy, conversions, dependencies, design, figures
 from meta_engine.web.common import NotFound, file_name, require_project
 from meta_engine.web.methods import need_for, offered
 
@@ -170,7 +170,7 @@ def calculated_values(db: Database, pid: str, studies: list[StudyInput]) -> list
     for s in studies:
         for kind in sorted({made[v]["kind"] for v in s.extraction_version_ids if v in made}):
             kinds.setdefault(kind, []).append(s.label)
-    return [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items()]
+    return [f"Read from {figures.NAMES[k]}, not from the text: {', '.join(names)}." for k, names in kinds.items() if k in figures.NAMES] + [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items() if k not in figures.NAMES]
 
 
 def run_analysis(db: Database, request: Request, body: Any) -> Any:

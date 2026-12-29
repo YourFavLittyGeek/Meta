@@ -23,11 +23,13 @@ from pydantic import BaseModel, Field
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
+    REGISTERS,
     RetrievalStatus,
     ScreeningEvent,
     ScreeningStage,
     ScreeningVerdict,
     SearchRunStatus,
+    SOURCE_NAMES,
 )
 from meta_engine.pipeline import trials
 from meta_engine.pipeline.screener import ScreeningState, derive_screening_state
@@ -677,7 +679,7 @@ def render_prisma_svg(
 
     # Dynamic wrapped text lines — ZERO truncation limits!
     db_lines = _wrap_lines(
-        [f"{'reference library' if k == 'library' else k}: n = {v}" for k, v in counts.identified_per_db.items()] or ["No records yet"],
+        [f"{SOURCE_NAMES.get(k, k)}{' (register)' if k in REGISTERS else ''}: n = {v}" for k, v in counts.identified_per_db.items()] or ["No records yet"],
         width=46,
     )
     if counts.incomplete_search_runs > 0:

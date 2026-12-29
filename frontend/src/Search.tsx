@@ -29,6 +29,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
             <>
               {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
               <Words pid={project.id} data={data} onChange={setData} />
+              {data.again.length > 0 && <Again pid={project.id} data={data} onDone={update} />}
               {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} last={data.runs.find((r) => r.source === s.id && !r.file)} onDone={update} />)}
               <Known pid={project.id} data={data} />
               <Zotero pid={project.id} onDone={update} />
@@ -42,7 +43,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
                       <li key={r.id}>
                         <i className="bead" data-state={r.partial ? 'problem' : 'verified'} />
                         <div><strong>{SOURCES[r.source]}</strong> {r.file ?? ''} <span className="muted">{new Date(r.date).toLocaleDateString()}</span>
-                        <div>{r.file ? `${r.saved.toLocaleString()} records imported` : r.found === 0 ? 'Nothing found. Try fewer words, more synonyms or a wider range of years.' : `${r.saved.toLocaleString()} of ${r.found.toLocaleString()} records saved`}</div>
+                        <div>{r.file ? `${r.saved.toLocaleString()} records imported` : r.found === 0 ? 'Nothing found. Try fewer words, more synonyms or a wider range of years.' : r.known !== null ? `${r.found.toLocaleString()} found, ${r.saved.toLocaleString()} of them new` : `${r.saved.toLocaleString()} of ${r.found.toLocaleString()} records saved`}</div>
                         {r.partial && <div className="warn">This search is incomplete.{r.error ? ` ${r.error}` : ' Not every record was saved.'}</div>}
                         {r.query && <details><summary>Search used</summary><code>{r.query}</code></details>}
                         </div>
@@ -82,6 +83,42 @@ function Known({ pid, data }: { pid: string; data: SearchData }) {
   )
 }
 
+/** The same searches once more, to bring the review up to date */
+function Again({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
+  const [busy, setBusy] = useState('')
+  const [said, setSaid] = useState('')
+  const [error, setError] = useState('')
+  const last = data.runs.filter((r) => data.again.includes(r.source) && !r.file).map((r) => r.date).sort().at(-1)
+  const run = async () => {
+    setSaid('')
+    setError('')
+    let fresh = 0
+    let now = data
+    for (const source of data.again) {
+      setBusy(SOURCES[source])
+      try {
+        now = await api.searchAgain(pid, source)
+        fresh += now.runs.find((r) => r.source === source && !r.file)?.saved ?? 0
+      } catch (e) {
+        setError((all) => `${all} ${SOURCES[source]}: ${message(e)}`.trim())
+      }
+    }
+    setBusy('')
+    setSaid(fresh ? `${fresh.toLocaleString()} new ${fresh === 1 ? 'record' : 'records'}. Only these are left to screen, without the duplicates.` : 'Nothing new was found.')
+    onDone(now)
+  }
+  return (
+    <section className="sheet">
+      <h3>Bring the search up to date{last && <small>last on {new Date(last).toLocaleDateString()}</small>}</h3>
+      <div className="row">
+        <button disabled={!!busy} onClick={() => void run()}>{busy ? `Searching ${busy}…` : 'Search again'}</button>
+        <span className="muted" role="status">{said || `Repeats your last search in ${data.again.map((s) => SOURCES[s]).join(', ')}, and adds only what is new. Your decisions stay.`}</span>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 function Source({ pid, source, last, onDone }: { pid: string; source: SearchData['sources'][number]; last?: SearchData['runs'][number]; onDone: (d: SearchData) => void }) {
   const [typed, setQuery] = useState<string | null>(null)
   const query = typed ?? source.last_query ?? source.query // follows the protocol until someone types
@@ -109,6 +146,7 @@ function Source({ pid, source, last, onDone }: { pid: string; source: SearchData
           {source.query && query !== source.query && <button type="button" className="link" onClick={() => setQuery(source.query)}>Use the suggested search</button>}
         </div>
         {source.id === 'europepmc' && <p className="muted">Adds preprints and papers that PubMed does not have. The last part, NOT SRC:MED, leaves out what PubMed has. Remove it if you do not search PubMed.</p>}
+        {source.id === 'clinicaltrials' && <p className="muted">Finds trials that were never published, which matters for the risk of missing results. The years of the protocol are left out, because a trial is registered long before its paper.</p>}
         {source.cap && <p className="warn">Only the first {source.cap} records are saved without an {SOURCES[source.id]} key. Get a free key at openalex.org and add it in <a href="#/plugins">Plugins</a>.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>
@@ -125,7 +163,7 @@ function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: 
   return (
     <section className="sheet">
       <h3>Import a file</h3>
-      <p className="muted">From another database: search on its own site and export the results. From EndNote, Mendeley or the Zotero of another computer: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work.</p>
+      <p className="muted">From another database: search on its own site and export the results. From EndNote, Mendeley or the Zotero of another computer: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work, and the XML export of WHO ICTRP.</p>
       <div className="row">
         <select className="auto" aria-label="Where the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
           {data.sources.map((s) => <option key={s.id} value={s.id}>{SOURCES[s.id]}</option>)}

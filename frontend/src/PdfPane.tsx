@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { message } from './api'
+import type { Mark, Spot } from './Figure'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -61,6 +62,11 @@ interface Props {
   scanned: boolean
   target: string | null
   onUseQuote: (text: string, page: number) => void
+  /** Places that were clicked in a figure, in points of their page */
+  marks?: Mark[]
+  /** When set, a click on a page gives a place instead of selecting text */
+  onSpot?: (spot: Spot) => void
+  onNudge?: (dx: number, dy: number) => void
   /** More buttons for the bar */
   children?: React.ReactNode
 }
@@ -129,6 +135,8 @@ interface PageProps {
   near: boolean
   quote: string | null
   found: string
+  marks?: Mark[]
+  onSpot?: (spot: Spot) => void
   onSize: (number: number, size: Size) => void
   onQuote: (top: number) => void
   onFound: (number: number, top: number) => void
@@ -136,7 +144,7 @@ interface PageProps {
 }
 
 /** One page: the picture while it is near, and its text to select, which stays once it is there. */
-function Page({ doc, number, size, scale, near, quote, found, onSize, onQuote, onFound, onError }: PageProps) {
+function Page({ doc, number, size, scale, near, quote, found, marks, onSpot, onSize, onQuote, onFound, onError }: PageProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
@@ -208,11 +216,26 @@ function Page({ doc, number, size, scale, near, quote, found, onSize, onQuote, o
       {boxes.quote.map((b, i) => <div key={i} className="mark" style={share(b)} />)}
       {boxes.found.map((b, i) => <div key={`f${i}`} className="mark" data-found style={share(b)} />)}
       <div className="textLayer" ref={layer} />
+      {onSpot && (
+        <div className="aim" onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          onSpot({ page: number, x: ((e.clientX - box.left) / box.width) * size.width, y: ((e.clientY - box.top) / box.height) * size.height })
+        }} />
+      )}
+      {!!marks?.length && (
+        <svg className="spots" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
+          {(['first', 'second'] as const).map((tone) => {
+            const line = marks.filter((m) => m.tone === tone && !m.label)
+            return line.length > 5 && <polyline key={tone} data-tone={tone} points={line.map((m, i) => `${i ? `${m.x},${line[i - 1].y} ` : ''}${m.x},${m.y}`).join(' ')} />
+          })}
+          {marks.map((m, i) => <path key={i} data-tone={m.tone} d={`M${m.x - 4} ${m.y}h8M${m.x} ${m.y - 4}v8`} />)}
+        </svg>
+      )}
     </div>
   )
 }
 
-export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote, children }: Props) {
+export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote, marks, onSpot, onNudge, children }: Props) {
   const [doc, setDoc] = useState<pdfjs.PDFDocumentProxy | null>(null)
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(0)
@@ -372,7 +395,11 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
   }, [])
 
   return (
-    <section className="pdf" aria-label="PDF" onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); setFinding(true) } }}>
+    <section className="pdf" aria-label="PDF" data-aim={!!onSpot || undefined} onKeyDown={(e) => {
+      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+      if (onNudge && way && !(e.target as HTMLElement).closest('input')) { e.preventDefault(); return onNudge((way[0] * (e.shiftKey ? 2 : 0.5)) / scale, (way[1] * (e.shiftKey ? 2 : 0.5)) / scale) }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); setFinding(true) }
+    }}>
       <div className="pdf-bar">
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹</button>
         <PageBox page={page} total={total} onPage={onPage} />
@@ -394,7 +421,7 @@ export function PdfPane({ url, page, onPage, quote, scanned, target, onUseQuote,
           <div className="pdf-pages" style={{ gap: GAP }}>
             {sizes.map((s, i) => (
               <Page
-                key={i} doc={doc} number={i + 1} size={s} scale={scale} near={near.has(i + 1)} quote={i + 1 === page ? quote : null} found={i + 1 === hit ? found : ''}
+                key={i} doc={doc} number={i + 1} size={s} scale={scale} near={near.has(i + 1)} quote={i + 1 === page ? quote : null} found={i + 1 === hit ? found : ''} marks={marks?.filter((m) => m.page === i + 1)} onSpot={onSpot}
                 onSize={learn} onQuote={toQuote} onFound={toFound} onError={setError}
               />
             ))}

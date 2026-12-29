@@ -36,6 +36,7 @@ SERVICES = [
     ("pubmed", "PubMed", "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/einfo.fcgi?retmode=json", "eutils.ncbi.nlm.nih.gov"),
     ("openalex", "OpenAlex", "https://api.openalex.org/works?per-page=1&select=id", "api.openalex.org"),
     ("europepmc", "Europe PMC", "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=ext_id:1&format=json&pageSize=1", "www.ebi.ac.uk"),
+    ("clinicaltrials", "ClinicalTrials.gov", "https://clinicaltrials.gov/api/v2/version", "clinicaltrials.gov"),
 ]
 
 

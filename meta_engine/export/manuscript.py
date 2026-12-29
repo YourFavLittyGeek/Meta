@@ -16,7 +16,7 @@ from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
 from meta_engine.export.prisma import compute_prisma_counts
-from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, summary
+from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, search_again, summary
 from meta_engine.web.common import require_project
 from meta_engine.web.protocol_report import _MEASURE_NAMES, _eligibility
 from meta_engine.web.search_report import _BLANK, _NAMES
@@ -277,11 +277,15 @@ def lines(db: Database, pid: str) -> list[Line]:
 
     out.append(("Heading2", ["Information sources and search"]))
     searched: dict[str, str] = {}
+    again = search_again.known(db, pid)
     for run in runs:
         if run.method == SearchMethod.API:
             searched[_NAMES.get(run.source_db, (run.source_db.value, ""))[0]] = str(run.executed_at)[:10]
     if searched:
         out.append(("Normal", ["Searched, with the date of the last search: ", Slot("; ".join(f"{k} ({v})" for k, v in searched.items()), "Searches", "search|databases"), ". The full text of every search is in the search report, for the appendix."]))
+    if any(r.run_id in again for r in runs):
+        new = sum(r.run_id in again for r in db.list_raw_records(pid))
+        out.append(("Normal", ["The searches were run again before the review was finished, which added ", Slot(f"{new:,}", "New records of the repeated searches", "search|again"), f" {_s(new, 'record', 'records')}."]))
     if files := [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]:
         out.append(("Normal", ["Records were also imported from ", Slot(f"{len(files):,}", "Imported files", "search|files"), f" {_s(len(files), 'file', 'files')}. Where they come from, with dates: {_BLANK}"]))
     if any(r.method == SearchMethod.CITATIONS for r in runs):

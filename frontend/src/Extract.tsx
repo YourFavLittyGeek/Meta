@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import type { Calculated, Converting } from './Convert'
+import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
 import { draftOf, Fields, type Draft } from './Fields'
 import { NEW, Variables } from './Plan'
 import { Upload } from './Upload'
@@ -43,6 +44,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const [result, setResult] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [lastQuote, setLastQuote] = useState<{ label: string; quote: string; page: number } | null>(null)
+  const [reading, setReading] = useState<Reading | null>(null)
+  const [lastSpot, setLastSpot] = useState<Spot | null>(null)
   const pid = project.id
   const key = paper?.has_pdf ? paper.key : null
 
@@ -107,6 +110,20 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
     return null
   }
 
+  const readFigure: ReadFigure = async (field, body, save) => {
+    const sent = { field_id: field.id, reviewer_id: reviewerId, ...body, save }
+    if (!save) return api.figure<FigureAnswer>(pid, key!, result, sent)
+    const updated = await api.figure<PaperData>(pid, key!, result, sent)
+    setData(updated)
+    setDrafts(({ [field.id]: _, ...others }) => others)
+    // The axis stays, because the other group is mostly in the same figure
+    setReading((r) => (r && r.kind !== 'curves' ? { ...r, spots: Object.fromEntries(Object.entries(r.spots).filter(([k]) => /^y\d$/.test(k))), at: r.kind === 'bars' ? 'mean' : r.whiskers ? 'min' : 'q1' } : null))
+    const next = unchecked(updated.fields, updated.fields.findIndex((f) => f.id === field.id))
+    setOpenId(next?.id ?? null)
+    void reload()
+    return null
+  }
+
   const showResult = (id: string | null) => {
     if (id === result || (unsaved && !confirm('You have changes that are not verified yet. Leave this result and lose them?'))) return
     setDrafts({})
@@ -120,6 +137,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const count = fields.filter(done).length
   const waiting = fields.some((f) => f.status === 'waiting')
   const next = unchecked(fields)
+  const measuring = reading && open?.figure && (reading.kind === 'curves') === (open.figure === 'curves') ? reading : null
 
   return (
     <div className="columns">
@@ -164,6 +182,9 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 quote={draft && draft.page === page ? draft.quote : null}
                 scanned={!!data?.scanned_pages.includes(page)}
                 target={open?.label ?? null}
+                marks={measuring ? marksIn(measuring) : undefined}
+                onSpot={measuring?.at ? (spot) => { setReading(click(measuring, spot)); setLastSpot(spot) } : undefined}
+                onNudge={measuring && lastSpot ? (dx, dy) => { const moved = nudge(measuring, lastSpot, dx, dy); setReading(moved.reading); setLastSpot(moved.last) } : undefined}
                 onUseQuote={(quote, p) => {
                   if (!open || !draft) return
                   const numbers = quote.match(/\d[\d,]*(?:\.\d+)?/g) ?? []
@@ -181,6 +202,9 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 onShow={setPage}
                 onVerify={verify}
                 onConvert={convert}
+                reading={reading}
+                onReading={setReading}
+                onFigure={readFigure}
               />
             )}
           </div>
