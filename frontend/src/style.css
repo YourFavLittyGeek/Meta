@@ -1465,3 +1465,9 @@ main.home[data-eye] { background: #020308; }
 .fall b { display: block; font: 300 clamp(44px, 10vh, 84px)/1.15 'Host Grotesk', 'IBM Plex Sans', sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px #000, 0 0 8px #000; }
 .fall i { display: block; height: 2px; margin-top: 10px; background: linear-gradient(90deg, #f0a52a calc(var(--at, 0) * 100%), rgb(255 255 255 / .28) 0); }
 .fall small { position: absolute; right: 20px; bottom: 16px; font-size: 12px; color: rgb(255 255 255 / .6); }
+
+/* What looks wrong before an analysis runs */
+.before ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.before li { max-width: 68ch; }
+.before li p { margin: 2px 0 8px; color: var(--soft); }
+.before li[data-sure] { padding-left: 20px; background: radial-gradient(circle at 4px .72em, var(--amber) 4px, transparent 4.5px) no-repeat; }

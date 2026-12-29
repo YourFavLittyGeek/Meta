@@ -321,6 +321,9 @@ export interface ModelResult {
   options: Record<string, string | number>
 }
 
+/** What looks wrong before an analysis runs */
+export interface AnalysisCheck { numbers: { text: string; sure: boolean }[]; settings: { text: string; why: string; use: Partial<Record<'measure' | 'model' | 'fixed_method' | 'interval' | 'zero', string>> }[] }
+
 export interface Dataset {
   rows: (Record<string, string | number | null> & { study_id: string; label: string; human_verified: boolean })[]
   issues: string[]
@@ -832,6 +835,7 @@ export const api = {
     post<{ state: 'added' | 'missing' | 'has' }>(`${project(pid)}/zotero/pdf`, { library, ...paper }),
   settlePair: (pid: string, a: string, b: string, same: boolean) => post<object>(`${project(pid)}/duplicates`, { a, b, same }),
   analysis: (pid: string) => request<AnalysisData>(`${project(pid)}/analysis`),
+  checkAnalysis: (pid: string, body: object) => post<AnalysisCheck>(`${project(pid)}/analysis/check`, body),
   dataset: (pid: string, outcome: string, type: string, standalone: boolean, choices: Record<string, string[]>) =>
     request<Dataset>(`${project(pid)}/dataset?${new URLSearchParams({ outcome, type, standalone: standalone ? '1' : '0', choices: JSON.stringify(choices) })}`),
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),

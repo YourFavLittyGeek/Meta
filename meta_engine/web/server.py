@@ -823,6 +823,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/duplicates", setup.settle_pair, "POST"),
             route(p + "/analysis", analysis.get_analysis),
             route(p + "/analysis", analysis.run_analysis, "POST"),
+            route(p + "/analysis/check", analysis.check_analysis, "POST"),
             route(p + "/dataset", analysis.get_dataset),
             route(p + "/risk-of-bias", appraisal.get_rob),
             route(p + "/risk-of-bias", appraisal.save_rob, "POST"),

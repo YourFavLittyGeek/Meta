@@ -13,6 +13,7 @@ from typing import Any
 
 from starlette.requests import Request
 
+from meta_engine.analysis import sense
 from meta_engine.analysis.appraisal import TOOLS, list_risk_of_bias
 from meta_engine.analysis.engine import is_high_risk, list_analysis_history
 from meta_engine.analysis.models import CIMethod, Estimator, OutcomeType
@@ -207,6 +208,19 @@ def _values(db: Database, pid: str) -> list[dict[str, Any]]:
     return [_item("funding", "extract", "Collect who paid for each study", "AMSTAR 2 asks for it, and it is quicker now than after you read every paper.", _open("extract"))]
 
 
+def _odd(db: Database, pid: str) -> list[dict[str, Any]]:
+    """Extracted numbers that look like a mistake when the studies stand beside each other. Said before anybody runs an analysis."""
+    out = []
+    for o in analysis.extracted_outcomes(db, pid):
+        kind = OutcomeType(o["type"])
+        studies = analysis._build(db, pid, o["name"], kind, True).studies
+        effects = {} if kind == OutcomeType.ACCURACY else analysis.effects_of(studies, analysis.MEASURES[kind][0])
+        for f in sense.check(studies, effects):
+            if f.sure:
+                out.append(_item(_key(f"{o['name']}|{f.line}"), "extract", f"{o['name']}: {f.study} may have a wrong number", f"{f.text[0].upper()}{f.text[1:]}", _open("extract"), must=True))
+    return out
+
+
 def _key(text: str) -> str:
     """The same finding keeps its name while its numbers change."""
     return "check:" + re.sub(r"[\d.,%]+", "#", text)[:160]
@@ -236,7 +250,7 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
         from meta_engine.web.assistant import _project_info
 
         items += _by_ai(db, pid, state, auto, any(s["name"] == "Risk of bias" and not s["locked"] for s in _project_info(db, request)["stages"]))
-    items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid)
+    items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid) + _odd(db, pid)
     if late:
         left = checklists.amstar(db, pid)["open"]
         if left:

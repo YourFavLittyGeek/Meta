@@ -8,6 +8,9 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **DALIL looks for wrong numbers before you calculate.** It names the study when a decimal point is in the wrong place, a standard error was entered as an SD, groups are swapped, survivors stand where deaths should, a study is there twice, or a scale differs. You check the paper and decide.
+- **A better fit for your data.** Before you run an analysis, DALIL says when a setting does not fit your numbers, and why. One click changes it. It never looks at whether the result is significant.
+- **A table without a Title column** is no longer imported as papers without a name.
 - **Through the pupil to the library map.** Click the pupil of the eye, and you fall past your papers from the oldest to the newest, until each one becomes a star of the map. The first time takes 14 seconds, later times 6. A click or a key skips it, and Settings turns it off.
 - **All values in one table.** Extraction has a table with a row for each paper and a column for each variable. One button lets the AI fill the empty cells. Its drafts are marked, and a click shows the sentence and page. Nothing counts before you check it.
 - **Ask for a plot.** In Ask DALIL, "show me the forest plot" or "the funnel plot" shows the one of your saved analysis. DALIL draws it from your numbers.
