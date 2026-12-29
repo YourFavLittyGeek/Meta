@@ -8,6 +8,12 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **All values in one table.** Extraction has a table with a row for each paper and a column for each variable. One button lets the AI fill the empty cells. Its drafts are marked, and a click shows the sentence and page. Nothing counts before you check it.
+- **Ask for a plot.** In Ask DALIL, "show me the forest plot" or "the funnel plot" shows the one of your saved analysis. DALIL draws it from your numbers.
+- **Quiet, Advice or Work with me** is now a switch at the top of each project.
+- **Add papers in one place**, and **Find free PDFs** is a button on My papers.
+- **Settings in four tabs.** Film and series lines are typed in the question box, and can be turned off.
+- **Fixed: a topic chosen on the start screen** now opens the library map and zooms into it.
 - **Fixed: a wrong warning on the start screen.** A model was marked as failing when it correctly said that DALIL can do a network meta-analysis.
 - **DALIL gives advice.** The panel on every page shows what is worth doing next and why, with buttons to do it, to put it off or to never see it again. Fixed rules find it, so it works without an AI. Set each project to Quiet, Advice or Work with me.
 - **Work with me.** The AI reads new PDFs by itself and prepares the values and the risk of bias as drafts, each with its sentence. Nothing counts before you check it. An online AI asks once for each project first. With two independent reviewers it prepares nothing.
@@ -20,7 +26,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Free PDFs without automatic mode.** In a project you do by hand, DALIL now looks for free PDFs by itself when you open Full text after screening. "Look again" repeats the search, for example after you added a source in Plugins. You can turn it off there.
 - **The library map fills the page.** The search is a line on the sky, and the years are a band of small stars at the bottom, one for each paper. Drag along it, or press play. The map inside a project works the same way.
 - **One star opens everything on the map.** Point at the star at the bottom left to see your ideas. Choose one, and the map flies to it and keeps it in the middle while you turn it. Under "Map settings" are the lines, the colours, which papers to show, the papers you may have missed, and saving a picture.
-- **Three glass themes.** Night, Clear and Daylight, in Settings beside Dark and Light. The sidebar, the menus and the tools are glass, and the stars of the library map go on behind them. What you read stays on a solid page. If your computer is set to less transparency or more contrast, the glass becomes solid too. The edges of the small pieces also bend the light on Windows, but not on a Mac.
+- **Two glass themes.** Night glass and Daylight glass, in Settings beside Dark. They take the place of the Light theme. The sidebar, the menus and the tools are glass. What you read stays on a solid page. If your computer is set to less transparency or more contrast, the glass becomes solid too.
 - **More room for the list in My papers.** The name of the library, the search, the filters and all buttons are one thin row of icons above the list.
 - **Two people read the values independently.** With two reviewers, both can now also extract. Neither sees a value of the other, or a suggestion of the AI, before both have entered theirs. The same value counts at once, and a difference is shown with both quotes to settle together. The draft reports how often you agreed.
 - **Four files that journals ask for.** Under Files: the excluded full texts with their reasons, the PRISMA 2020 checklist with where each item stands, a self-check with AMSTAR 2 that you can answer on its own page, and a statement on the use of AI from the log of your project.

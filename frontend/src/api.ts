@@ -458,6 +458,8 @@ export interface AssistantAction {
   source?: string
   query?: string
   from_protocol?: boolean
+  analysis?: string
+  file?: string
 }
 
 export interface ProjectSummary {

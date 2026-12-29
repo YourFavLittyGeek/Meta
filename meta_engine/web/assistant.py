@@ -9,6 +9,7 @@ study, verifies a value, or settles a duplicate: those decisions belong to the r
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Literal
 
 import httpx
@@ -261,6 +262,29 @@ def build_prompt(elements: tuple[str, ...], facts: str, talk: str) -> str:
     return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}" + (f"\n\nTRUE ABOUT DALIL: {true}" if true else "")
 
 
+PLOT = re.compile(r"^\s*(?:please\s+|can you\s+|could you\s+|can i\s+)?(?:show|open|draw|display|view|see|give|make)\b[^?.!]*?\b(forest|funnel)\b", re.IGNORECASE)
+
+
+def _plot(db: Database, pid: str, question: str) -> tuple[str, list[dict[str, Any]]] | None:
+    """"Show me the funnel plot": the plot of a saved analysis, drawn by DALIL. No AI is asked, so nothing is made up."""
+    from meta_engine.analysis.engine import list_analysis_history
+
+    found = PLOT.match(question)
+    if not found:
+        return None
+    kind = found.group(1).lower()
+    latest = {r.config.outcome_name: r for r in list_analysis_history(db, pid)}
+    if not latest:
+        card = {"type": "open", "view": "analysis", "title": "Open Analysis", "detail": "", "button": "Open"}
+        return f"There is no {kind} plot yet, because no analysis has been run. Run it on the Analysis page, then ask me again.", [card]
+    named = [r for name, r in latest.items() if name.lower() in question.lower()]
+    result = named[0] if named else list(latest.values())[-1]
+    name = result.config.outcome_name
+    others = [n for n in latest if n != name]
+    reply = f"Here is the {kind} plot of the latest analysis of {name}." + (f" You also have analyses of {', '.join(others)}." if others else "")
+    return reply, [{"type": "plot", "analysis": result.analysis_id, "file": f"{kind}.svg", "title": f"{kind.capitalize()} plot: {name}", "detail": "", "button": ""}]
+
+
 def ask(db: Database, request: Request, body: Any) -> Any:
     project = require_project(db, request.path_params["pid"])
     settings = get_settings()
@@ -272,6 +296,9 @@ def ask(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Type a question first.")
     if known := abilities.answer(turns[-1][1]):  # a fact about DALIL, so no AI is asked
         return {"reply": known, "actions": [], "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], known, [], {"provider": "rules"})}
+    if shown := _plot(db, project.project_id, turns[-1][1]):
+        reply, cards = shown
+        return {"reply": reply, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], reply, cards, {"provider": "rules"})}
     if not settings.llm_stays_local and body.get("consent") is not True:
         raise ValueError(f"Agree to send this to {provider_name()} first.")
     info = _project_info(db, request)

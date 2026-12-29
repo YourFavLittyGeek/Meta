@@ -301,3 +301,10 @@ def test_the_table_of_all_values_marks_drafts_and_keeps_two_readers_apart(auto) 
     client.post(f"{base}/double", json={"on": True, "names": ["Me", "Kim"], "values": True})
     hidden = cells()["Hypertension: Events"]
     assert hidden["value"] is None and hidden["quote"] is None and hidden["status"] == "Not confirmed yet"
+
+
+def test_a_plot_is_shown_from_a_saved_analysis_without_asking_an_ai(auto) -> None:  # noqa: F811
+    client, _, _ = auto
+    base = _project(client)
+    said = client.post(f"{base}/assistant", json={"messages": [{"role": "user", "text": "Can you show me the funnel plot?"}]}).json()
+    assert "no analysis has been run" in said["reply"] and said["actions"][0]["view"] == "analysis"
