@@ -8,6 +8,8 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+
+- **Fixed: a wrong warning on the start screen.** A model was marked as failing when it correctly said that DALIL can do a network meta-analysis.
 - **DALIL gives advice.** The panel on every page shows what is worth doing next and why, with buttons to do it, to put it off or to never see it again. Fixed rules find it, so it works without an AI. Set each project to Quiet, Advice or Work with me.
 - **Work with me.** The AI reads new PDFs by itself and prepares the values and the risk of bias as drafts, each with its sentence. Nothing counts before you check it. An online AI asks once for each project first. With two independent reviewers it prepares nothing.
 - **A start for risk of bias and GRADE.** For randomised trials the AI finds the sentence that answers each question, with its page, and says where it gave none. An online AI also suggests the answer. An AI on your computer does not, because it can get answers backwards. You judge every part. For GRADE, fixed rules fill in what the numbers show.
