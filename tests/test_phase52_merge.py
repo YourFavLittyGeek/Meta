@@ -35,7 +35,7 @@ class Side:
         assert r.status_code == 200, r.text
 
     def take(self, other: Side, how: str = "merge") -> dict:
-        saved = other.client.get(f"/api/projects/{self.pid}/backup.dalil").content
+        saved = other.client.get(f"/api/projects/{self.pid}/backup.murph").content
         seen = _send(self.client, saved).json()
         done = self.client.post(f"/api/backups/{seen['id']}", json={how: True})
         assert done.status_code == 200, done.text
@@ -58,7 +58,7 @@ def two(tmp_path):
     (tmp_path / "b").mkdir()
     _seed(tmp_path / "b" / "t.db")[0].close()  # this computer has a project of its own
     b = Side(tmp_path / "b", pid, second)
-    seen = _send(b.client, a.client.get(f"/api/projects/{pid}/backup.dalil").content).json()
+    seen = _send(b.client, a.client.get(f"/api/projects/{pid}/backup.murph").content).json()
     assert b.client.post(f"/api/backups/{seen['id']}", json={}).status_code == 200
     return a, b, papers, fields
 
@@ -212,7 +212,7 @@ def test_other_projects_and_damage_change_nothing(two, tmp_path, monkeypatch) ->
     a, b, p, _ = two
     with b.db() as db:
         own = next(x.project_id for x in db.list_projects() if x.project_id != b.pid)
-    seen = _send(a.client, b.client.get(f"/api/projects/{own}/backup.dalil").content).json()
+    seen = _send(a.client, b.client.get(f"/api/projects/{own}/backup.murph").content).json()
     assert seen["merge"] is None and a.client.post(f"/api/backups/{seen['id']}", json={"merge": True}).status_code == 400
     a.decide(p["a"], "include")
     b.decide(p["b"], "include")
@@ -221,7 +221,7 @@ def test_other_projects_and_damage_change_nothing(two, tmp_path, monkeypatch) ->
     def broken(*_):
         raise RuntimeError("full disk")
     monkeypatch.setattr(backup.double_values, "confirm_alike", broken)
-    seen = _send(a.client, b.client.get(f"/api/projects/{a.pid}/backup.dalil").content).json()
+    seen = _send(a.client, b.client.get(f"/api/projects/{a.pid}/backup.murph").content).json()
     with pytest.raises(RuntimeError):
         a.client.post(f"/api/backups/{seen['id']}", json={"merge": True})
     assert _content(a) == before

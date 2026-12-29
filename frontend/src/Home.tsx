@@ -5,6 +5,7 @@ import { Composer } from './Composer'
 import { Logo } from './Logo'
 import { switchLibrary } from './Settings'
 import { Scene } from './Scene'
+import { Thinking } from './Thinking'
 import { anyQuote, QUOTES, quotesShown } from './quotes'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
@@ -71,7 +72,7 @@ export function Home() {
     return () => { current = false }
   }, [])
   useEffect(() => {
-    document.title = 'DALIL'
+    document.title = 'Murph'
     api.preferences().then((p) => setAi(p.ai), (e) => { setError(message(e)); setEarly(false) })
   }, [])
   const consent = !!ai?.ready && !ai.local && !agreed
@@ -120,7 +121,7 @@ export function Home() {
           label="Your question, and what to collect from each paper" behind={quotesShown() ? <Quote /> : undefined}
           below={asks && ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label> : ''}
         />
-        {step && <p className="muted center" role="status">{step}…</p>}
+        {busy && <div className="center-line"><Thinking murph what={step || 'Starting'} /></div>}
         {error && <p className="error" role="alert">{error}</p>}
         {(!eye || fresh) && <p className="muted center">Write your question and what you want from each paper, all in one go. Attach files if you already have some. You confirm every step.</p>}
         {fresh && <p className="center"><button className="link" onClick={() => void switchLibrary(true).catch((e) => setError(message(e)))}>Or look around in an example library first</button></p>}

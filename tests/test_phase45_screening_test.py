@@ -1,4 +1,4 @@
-"""The test of an AI on real reviews. PubMed and the AI are made up here; how DALIL screens is not."""
+"""The test of an AI on real reviews. PubMed and the AI are made up here; how Murph screens is not."""
 
 from __future__ import annotations
 

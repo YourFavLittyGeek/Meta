@@ -65,7 +65,7 @@ def _send(client: TestClient, content: bytes) -> dict:
 
 def test_it_comes_back_the_same_on_another_computer(made) -> None:
     client, pid, tmp = made
-    saved = client.get(f"/api/projects/{pid}/backup.dalil")
+    saved = client.get(f"/api/projects/{pid}/backup.murph")
     assert saved.status_code == 200 and "zinc-colds-" in saved.headers["content-disposition"] and not list((tmp / "a" / "backups").iterdir())
     there = _app(tmp / "b")
     about = _send(there, saved.content).json()
@@ -79,7 +79,7 @@ def test_it_comes_back_the_same_on_another_computer(made) -> None:
 
 def test_replacing_keeps_the_present_one_first(made) -> None:
     client, pid, tmp = made
-    saved, before = client.get(f"/api/projects/{pid}/backup.dalil").content, _hashes(tmp / "a", pid)
+    saved, before = client.get(f"/api/projects/{pid}/backup.murph").content, _hashes(tmp / "a", pid)
     client.post(f"/api/projects/{pid}/state", json={"action": "rename", "name": "Changed later"})
     with Database(tmp / "a" / "t.db") as db:
         db.rename_project(pid, "Changed later")
@@ -136,18 +136,18 @@ def _path_out(about, rows, parts):
 ])
 def test_a_file_with_bad_content_changes_nothing(made, change) -> None:
     client, pid, tmp = made
-    bad = _change(client.get(f"/api/projects/{pid}/backup.dalil").content, tmp, change)
+    bad = _change(client.get(f"/api/projects/{pid}/backup.murph").content, tmp, change)
     there = _app(tmp / "b")
     seen = _send(there, bad)
     if seen.status_code == 200:
         seen = there.post(f"/api/backups/{seen.json()['id']}", json={})
-    assert seen.status_code == 400 and "DALIL" in seen.json()["error"]
+    assert seen.status_code == 400 and "Murph" in seen.json()["error"]
     assert there.get("/api/projects").json() == [] and not list((tmp / "b").glob("pdfs/*")) and not list(tmp.rglob("evil.pdf"))
 
 
 def test_damaged_and_foreign_files_are_refused(made) -> None:
     client, pid, tmp = made
-    good = client.get(f"/api/projects/{pid}/backup.dalil").content
+    good = client.get(f"/api/projects/{pid}/backup.murph").content
     middle = len(good) // 2
     for bad in (b"", b"hello", good[:middle], good[:middle] + bytes([good[middle] ^ 255]) + good[middle + 1:]):
         assert _send(client, bad).status_code == 400
@@ -159,5 +159,5 @@ def test_a_missing_pdf_does_not_stop_the_backup(made) -> None:
     client, pid, tmp = made
     for f in (tmp / "a" / "pdfs" / pid).glob("*.pdf"):
         f.unlink()
-    about = _send(_app(tmp / "b"), client.get(f"/api/projects/{pid}/backup.dalil").content).json()
+    about = _send(_app(tmp / "b"), client.get(f"/api/projects/{pid}/backup.murph").content).json()
     assert (about["pdfs"], about["missing"]) == (0, 1)

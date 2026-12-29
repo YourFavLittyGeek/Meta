@@ -1,4 +1,4 @@
-"""What DALIL can and cannot calculate. Code says it, because a small AI denies or promises too much."""
+"""What Murph can and cannot calculate. Code says it, because a small AI denies or promises too much."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ _ADVANCED = (
     (r"\b(?:Baujat|Galbraith|L'?Abb[eé])\b", "Baujat, Galbraith and L'Abbé plots", "plots"),
 )
 # "Can you do ...", "Run ... for me". Not "why", "should I", or a request for one of the assistant's own actions
-_REQUEST = re.compile(r"^(?:(?:please|now|hi|hello|ok|then|dalil)[\s,.]+)*(?:can|could|does|will|is (?:it|dalil)|are you able|run|do (?:a|an|the)|start|perform|calculate|pool|make|i (?:want|need)|i'd like)\b", re.I)
+_REQUEST = re.compile(r"^(?:(?:please|now|hi|hello|ok|then|murph|dalil)[\s,.]+)*(?:can|could|does|will|is (?:it|murph|dalil)|are you able|run|do (?:a|an|the)|start|perform|calculate|pool|make|i (?:want|need)|i'd like)\b", re.I)
 _OTHER = re.compile(r"\b(?:why|how|what|which|when|should|explain|mean by|difference between|add|suggest|find|search|read|open|write|check|if|instead)\b|\bdo i\b", re.I)
 
 
@@ -36,12 +36,12 @@ def facts(question: str) -> str:
     """The true sentences about the methods named in a question, or nothing."""
     cannot = [(what, use) for words, what, use in _CANNOT if re.search(words, question, re.I)]
     can = [what for words, what in _CAN if re.search(words, question, re.I)]
-    told = [f"DALIL cannot do {what}. " + (f"{use[0].upper()}{use[1:]}." if use.startswith("no ") else f"Use {use}.") for what, use in cannot]
+    told = [f"Murph cannot do {what}. " + (f"{use[0].upper()}{use[1:]}." if use.startswith("no ") else f"Use {use}.") for what, use in cannot]
     for words, what, name in _ADVANCED:
         if re.search(words, question, re.I):
             on = getattr(get_settings(), f"method_{name}_enabled")
-            told.append(f"DALIL can do {what}. " + ("It is turned on. " if on else "Turn it on first in Settings, under Advanced methods. ") + "No biostatistician has reviewed it yet.")
-    return " ".join(told + ([f"DALIL can do {', '.join(can[:-1])}{' and ' if can[1:] else ''}{can[-1]}. {_HOW}"] if can else []))
+            told.append(f"Murph can do {what}. " + ("It is turned on. " if on else "Turn it on first in Settings, under Advanced methods. ") + "No biostatistician has reviewed it yet.")
+    return " ".join(told + ([f"Murph can do {', '.join(can[:-1])}{' and ' if can[1:] else ''}{can[-1]}. {_HOW}"] if can else []))
 
 
 def answer(question: str) -> str:

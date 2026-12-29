@@ -70,7 +70,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
             <Citation record={record} />
             {record.abstract ? record.abstract.split(/\n+/).map((p, i) => <p key={i}><Marked text={p} words={words} /></p>) : <p className="warn">This record has no abstract. If the title isn't enough to exclude it, include it and decide from the full text.</p>}
             <Why record={record} rules={project.criteria.exclusion} words={words} ai={!blind || record.decision !== null} />
-            {record.ai && record.decision === null && <label className="confirm muted"><input type="checkbox" checked={blind} onChange={(e) => { setBlind(e.target.checked); remember(BLIND, e.target.checked ? '1' : '') }} />Hide what DALIL says until I have decided</label>}
+            {record.ai && record.decision === null && <label className="confirm muted"><input type="checkbox" checked={blind} onChange={(e) => { setBlind(e.target.checked); remember(BLIND, e.target.checked ? '1' : '') }} />Hide what Murph says until I have decided</label>}
             <Decide
               record={record}
               exclusion={project.criteria.exclusion}
@@ -84,7 +84,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
                   setRecords(updated)
                   setTrail([...trail, record.id])
                   setDecided(decided + 1)
-                  const next = order ? updated.find(todo) : nextOpen(updated, record.id, todo) // from the top, which changes as DALIL learns
+                  const next = order ? updated.find(todo) : nextOpen(updated, record.id, todo) // from the top, which changes as Murph learns
                   if (next) open(next.id)
                   clearTimeout(timer.current)
                   timer.current = window.setTimeout(() => void reload(), 700) // once per burst of decisions

@@ -621,7 +621,7 @@ def compute_prisma_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
 
 
 def outside_numbers(db: Database, project_id: str) -> dict[str, Any] | None:
-    """What a person wrote about the part of the review that was done before it came to DALIL."""
+    """What a person wrote about the part of the review that was done before it came to Murph."""
     return next((e.payload for e in reversed(db.list_audit_events(project_id, entity_type="brought")) if e.action == "numbers"), None)
 
 
@@ -655,7 +655,7 @@ def _with_outside(db: Database, project_id: str, c: PRISMAFlowCounts) -> PRISMAF
     if more["excluded_fulltext"]:
         new.excluded_fulltext_by_reason["Reason not written down"] = more["excluded_fulltext"]
     if more["not_retrieved"]:
-        new.not_retrieved_by_reason["Before the review came to DALIL"] = more["not_retrieved"]
+        new.not_retrieved_by_reason["Before the review came to Murph"] = more["not_retrieved"]
     new.excluded_abstract += more["excluded_abstract"]
     new.reports_not_retrieved += more["not_retrieved"]
     new.excluded_fulltext += more["excluded_fulltext"]
@@ -668,11 +668,11 @@ def _with_outside(db: Database, project_id: str, c: PRISMAFlowCounts) -> PRISMAF
     new.records_remaining_for_screening += chosen + more["excluded_abstract"]
     warnings = []
     if not searches and "search" not in runs.values():
-        warnings.append("The review began outside DALIL. The databases that were searched, and how many papers they gave, are not written down yet.")
+        warnings.append("The review began outside Murph. The databases that were searched, and how many papers they gave, are not written down yet.")
     elif new.identified_total - new.duplicates_removed != new.records_remaining_for_screening:
         errors.append(
             f"{new.identified_total} papers found minus {new.duplicates_removed} duplicates should be {new.records_remaining_for_screening}, the number screened. "
-            "Check the numbers from before the review came to DALIL."
+            "Check the numbers from before the review came to Murph."
         )
     new.reconciliation_errors = [*new.reconciliation_errors, *errors]
     new.warnings = [*new.warnings, *warnings]

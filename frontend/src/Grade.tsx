@@ -27,7 +27,7 @@ export function Grade({ pid, id, data, reviewerId, onSaved }: { pid: string; id:
       >
         {!data.saved && (
           <div className="sheet">
-            <p>DALIL can fill in what the numbers show, by fixed rules. Whether the studies fit your question is for you to say, and you can change everything.</p>
+            <p>Murph can fill in what the numbers show, by fixed rules. Whether the studies fit your question is for you to say, and you can change everything.</p>
             <div className="row"><button type="button" onClick={() => {
               setStart(data.draft.start || start)
               setRatings(Object.fromEntries(data.down.map((d) => [d.id, data.draft.ratings[d.id] ?? ratings[d.id]])))

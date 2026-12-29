@@ -1,7 +1,7 @@
 """The protocol of the review as a Word file. Its order follows PRISMA-P 2015, with texts for the PROSPERO form at the end.
 
-It says only what is in the project. Every item that DALIL cannot know is there too, marked for the reviewer. The plan for the analysis
-describes how DALIL calculates when nobody chooses otherwise, so that the plan and the later analysis can be compared.
+It says only what is in the project. Every item that Murph cannot know is there too, marked for the reviewer. The plan for the analysis
+describes how Murph calculates when nobody chooses otherwise, so that the plan and the later analysis can be compared.
 """
 
 from __future__ import annotations
@@ -108,8 +108,8 @@ def _lines(db: Database, pid: str) -> list[Line]:
 
     out: list[Line] = [
         ("Title", "Review protocol"), ("Normal", project.title),
-        ("Normal", f"Made with DALIL {__version__} from version {versions[-1].version_number if versions else 'not saved'} of the protocol in the project. The numbers are the items of PRISMA-P 2015. "
-                   f"Complete every part marked {blank}, and read the plan for the analysis: it describes how DALIL calculates unless you choose otherwise."),
+        ("Normal", f"Made with Murph {__version__} from version {versions[-1].version_number if versions else 'not saved'} of the protocol in the project. The numbers are the items of PRISMA-P 2015. "
+                   f"Complete every part marked {blank}, and read the plan for the analysis: it describes how Murph calculates unless you choose otherwise."),
     ]
     if planner.is_draft(db, pid):
         out.append(("Normal", "Warning: the plan of this project is still a draft that nobody has confirmed."))
@@ -148,7 +148,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
         out.append(("Normal", f"Draft of the search for at least one database: {blank}"))
     out += [
         ("Heading2", "11. Study records"),
-        ("Normal", "Data management: records, decisions, PDFs and extracted values are kept in DALIL on the computer of the review team. Records with the same DOI or database number are joined automatically, and records with similar titles only when a reviewer confirms it."),
+        ("Normal", "Data management: records, decisions, PDFs and extracted values are kept in Murph on the computer of the review team. Records with the same DOI or database number are joined automatically, and records with similar titles only when a reviewer confirms it."),
         ("Normal", f"Selection: {_selection(db, pid)}"),
         ("Normal", "Data collection: each value is saved with a quote from the paper and its page, and counts only once a reviewer has confirmed it. " + (f"Two reviewers collect the values independently. The software hides each entry until both are in. Differences are settled by {blank}." if (db.double_screening(pid) or {}).get("values") else f"Whether a second reviewer extracts independently: {blank}")),
         ("Normal", "Use of AI: " + ("an AI makes suggestions for " if ai else "if an AI makes suggestions for ") + ("screening or data collection. " if ai else "screening or data collection, ") + "a reviewer makes every decision, and the model and its instructions are recorded."),

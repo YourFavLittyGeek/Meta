@@ -21,7 +21,7 @@ Look at **Apple menu > About This Mac**. It matters: with 24 GB the 26B model is
 | Part | GB | Basis |
 | --- | --- | --- |
 | macOS, browser, other programs | 6-8 | Estimate |
-| DALIL reading PDFs | 0.7 | Measured on Linux, with PyMuPDF loaded too |
+| Murph reading PDFs | 0.7 | Measured on Linux, with PyMuPDF loaded too |
 | `gemma4:26b-a4b-it-qat`, weights | 15.6 | File size |
 | Its context at 32k tokens | 1.0 | Calculated |
 | Working memory of the runtime | 1-2 | Estimate |
@@ -50,11 +50,11 @@ Nothing was measured on a Mac. Writing speed is limited by memory speed divided 
 **The 26B should write faster than the 12B**, although it is larger, because it uses only 3.8B parameters for each token. A dense 27B will be
 about 7 times slower than the 26B by this calculation.
 
-Reading the paper is a second cost: about 10,000-20,000 tokens before the first answer. DALIL already avoids paying it twice (since 1.7.1).
+Reading the paper is a second cost: about 10,000-20,000 tokens before the first answer. Murph already avoids paying it twice (since 1.7.1).
 
 ## 4. Formats
 
-| Format | Where it runs | Assessment for DALIL |
+| Format | Where it runs | Assessment for Murph |
 | --- | --- | --- |
 | **GGUF, QAT Q4_0** | Ollama, llama.cpp, all systems | **Recommended.** The model was trained for this precision, and one file serves Mac, Windows and Linux |
 | GGUF Q4_K_M | same | Default when no QAT version exists |
@@ -66,14 +66,14 @@ Reading the paper is a second cost: about 10,000-20,000 tokens before the first 
 A GGUF file does not run in MLX. They are separate downloads.
 
 **An important detail for JSON.** Ollama's MLX engine used to ignore the required answer format without any warning
-(ollama issue 16563). This was fixed on 2026-08-26 (pull request 17929). DALIL pins 0.40.25 of 2026-12-19, so it should contain the fix, but
-this was not confirmed by running it. The fix supports only a part of JSON Schema. **Test DALIL's schemas before offering any `-mlx` model.**
+(ollama issue 16563). This was fixed on 2026-08-26 (pull request 17929). Murph pins 0.40.25 of 2026-12-19, so it should contain the fix, but
+this was not confirmed by running it. The fix supports only a part of JSON Schema. **Test Murph's schemas before offering any `-mlx` model.**
 
 ## 5. The brief's starting choices
 
 | Proposed | Verdict |
 | --- | --- |
-| Qwen3-8B Q5_K_M | No. Its context needs 4.5 GiB at 32k tokens, four times as much as Gemma 4 26B, and its limit of 40K tokens is below DALIL's 65,536 |
+| Qwen3-8B Q5_K_M | No. Its context needs 4.5 GiB at 32k tokens, four times as much as Gemma 4 26B, and its limit of 40K tokens is below Murph's 65,536 |
 | Qwen3-VL-8B Q4_K_M | No. A second model is not needed |
 | BGE-M3 | Acceptable, but test smaller and biomedical models first |
 

@@ -138,7 +138,7 @@ export const LESSONS: Lesson[] = [
     id: 'prisma', title: 'Report what you did', stage: 'PRISMA',
     say: [
       'PRISMA 2020 is a list of 27 items that a review should report, and a diagram of how many papers were found, set aside and kept.',
-      'The numbers of the diagram have to add up. DALIL counts them from your decisions.',
+      'The numbers of the diagram have to add up. Murph counts them from your decisions.',
       'Write enough that someone else could repeat the work: the full search of each database with its date, who decided what, and every change to the protocol.',
     ],
     mistake: 'Giving only a few search words. PRISMA asks for the full search of every database you used.',

@@ -1,4 +1,4 @@
-"""The draft on screen and as a Word file. DALIL remembers the numbers of the last saved file, to tell when it is out of date."""
+"""The draft on screen and as a Word file. Murph remembers the numbers of the last saved file, to tell when it is out of date."""
 
 from __future__ import annotations
 

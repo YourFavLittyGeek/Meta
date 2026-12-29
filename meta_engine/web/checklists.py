@@ -1,6 +1,6 @@
 """Two checklists that a journal or a strict reader asks for: PRISMA 2020, and AMSTAR 2 about the review itself.
 
-DALIL fills in what it knows from the project. For PRISMA it says in which part of the draft an item stands and what is missing there.
+Murph fills in what it knows from the project. For PRISMA it says in which part of the draft an item stands and what is missing there.
 For AMSTAR 2 it proposes an answer with the reason, and the reviewer can change every one of them.
 
 PRISMA 2020: Page 2021, BMJ 372:n71, free to use under CC BY 4.0. AMSTAR 2: Shea 2017, BMJ 358:j4008, in our own short words.
@@ -56,7 +56,7 @@ QUESTIONS = (
 
 
 def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
-    """For each question an answer, or None when only the reviewer can know, and what DALIL saw."""
+    """For each question an answer, or None when only the reviewer can know, and what Murph saw."""
     project = require_project(db, pid)
     pico, found = project.pico, {}
     parts = {"population or condition": pico.population or pico.condition, "intervention or exposure": pico.intervention, "comparison": pico.comparison, "outcome": pico.outcome}
@@ -66,7 +66,7 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
     else:
         found["1"] = (NO, f"The question does not name: {', '.join(open_)}.") if open_ else (YES, "The question names all four parts.")
     versions = db.list_protocol_versions(pid)
-    found["2"] = (None, f"DALIL keeps {f'all {len(versions)} versions of your protocol' if len(versions) > 1 else 'your protocol'}, but cannot see whether it was registered before you began, for example in PROSPERO.")
+    found["2"] = (None, f"Murph keeps {f'all {len(versions)} versions of your protocol' if len(versions) > 1 else 'your protocol'}, but cannot see whether it was registered before you began, for example in PROSPERO.")
     found["3"] = (None, "Say in the methods why you include only trials, or also other studies.")
 
     runs = db.list_search_runs(pid)
@@ -75,7 +75,7 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
     cited = any(r.method == SearchMethod.CITATIONS for r in runs)
     last = max((str(r.executed_at)[:10] for r in runs), default="")
     old = bool(last) and (date.today() - date.fromisoformat(last)).days > 730
-    seen = f"{len(searched)} {'database' if len(searched) == 1 else 'databases'} searched in DALIL" + (f", {len(files)} {'file' if len(files) == 1 else 'files'} imported" if files else "") + (f", last on {last}" if last else "") + "."
+    seen = f"{len(searched)} {'database' if len(searched) == 1 else 'databases'} searched in Murph" + (f", {len(files)} {'file' if len(files) == 1 else 'files'} imported" if files else "") + (f", last on {last}" if last else "") + "."
     if old:
         found["4"] = (NO, f"{seen} That is more than 24 months ago. Search again.")
     elif len(searched) + len(files) < 2:
@@ -88,9 +88,9 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
     def by_two(names: tuple[str, ...], what: str) -> tuple[str | None, str]:
         rows = [stages[n] for n in names if n in stages and stages[n]["total"]]
         if len(rows) < len(names):
-            return None, f"DALIL has no record that two people {what} independently. If they did it outside DALIL, answer yes."
+            return None, f"Murph has no record that two people {what} independently. If they did it outside Murph, answer yes."
         if all(s["both"] >= s["total"] for s in rows):
-            return YES, "Both decided on everything, and DALIL hid each answer until both were in."
+            return YES, "Both decided on everything, and Murph hid each answer until both were in."
         return None, "Not everything was done by two people: " + "; ".join(f"{s['name'].lower()} {s['both']} of {s['total']}" for s in rows) + ". A sample is enough if both agreed on at least 80% of it."
 
     found["5"], found["6"] = by_two(("abstract", "fulltext"), "selected the studies"), by_two(("values",), "collected the data")
@@ -98,11 +98,11 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
     if unclear:
         found["7"] = (PARTIAL, f"{unclear} of {len(out)} excluded full texts have no reason. Add it on the Full text page.")
     elif out:
-        found["7"] = (YES, f"DALIL has a Word table of all {len(out)} with their reasons under Files. Publish it with the review.")
+        found["7"] = (YES, f"Murph has a Word table of all {len(out)} with their reasons under Files. Publish it with the review.")
     else:
         found["7"] = (None, "No full text has been excluded yet.")
     fields = db.list_extraction_fields(pid)
-    found["8"] = (None, "DALIL has a table of the included studies under Files. It has what you extracted." if fields else "Nothing has been extracted that describes the studies.")
+    found["8"] = (None, "Murph has a table of the included studies under Files. It has what you extracted." if fields else "Nothing has been extracted that describes the studies.")
     papers, judged = [appraisal._subject(p) for p in appraisal.to_judge(db, pid)], list_risk_of_bias(db, pid)
     missing = sum(p not in judged for p in papers)
     found["9"] = (None, "There are no included studies yet.") if not papers else (NO, f"{missing} of {len(papers)} studies have no judgement yet.") if missing else (YES, "Every included study was judged.")
@@ -115,11 +115,11 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
         none = (NOT_NEEDED, "There is no saved analysis.")
         found["11"] = found["12"] = found["15"] = none
     else:
-        found["11"] = (None, "DALIL weighs the studies and measures how much they differ. Whether these studies should be pooled at all is for you to say.")
+        found["11"] = (None, "Murph weighs the studies and measures how much they differ. Whether these studies should be pooled at all is for you to say.")
         found["12"] = (YES, "There is an analysis without the studies at high risk of bias. Report it.") if any(r.sensitivity_rob for r in results) else (None, "Repeat the analysis without the studies at high risk of bias, or say that all are at low risk.")
         tested = [r for r in results if r.publication_bias.egger_p is not None]
         most = max((r.k_included for r in results), default=0)
-        found["15"] = (None, f"DALIL made a funnel plot and Egger's test for {len(tested)} {'result' if len(tested) == 1 else 'results'}. Discuss what they mean for yours.") if tested else (None, f"Your largest analysis has {most} studies. With fewer than 10 a test says little: write that.")
+        found["15"] = (None, f"Murph made a funnel plot and Egger's test for {len(tested)} {'result' if len(tested) == 1 else 'results'}. Discuss what they mean for yours.") if tested else (None, f"Your largest analysis has {most} studies. With fewer than 10 a test says little: write that.")
     found["13"] = (None, "The discussion is yours to write." + (" Your GRADE ratings help here." if list_grades(db, pid) else ""))
     last_ones = {r.config.outcome_name: r for r in results}.values()
     spread = "; ".join(f"{(r.pooled_fixed if r.config.estimator.value == 'FE' else r.pooled_random).heterogeneity.i2:.0f}% for {r.config.outcome_name}" for r in last_ones if r.k_included > 1)
@@ -159,7 +159,7 @@ def save_amstar(db: Database, request: Request, body: Any) -> Any:
     answer = str(body.get("answer") or "")
     if question is None or (answer and answer not in question.answers):
         raise ValueError("Request refused.")
-    # An empty answer goes back to what DALIL proposes
+    # An empty answer goes back to what Murph proposes
     db.append_audit_event(project_id=pid, entity_type=LOG, entity_id=question.id, action="answered", payload={"answer": answer})
     return amstar(db, pid)
 
@@ -178,14 +178,14 @@ def amstar_lines(db: Database, pid: str) -> list[Line]:
 
 # --- PRISMA 2020 --------------------------------------------------------------
 
-# Section, topic, number, the item in short, where DALIL's draft has it (empty: nowhere), and what stays with the authors
+# Section, topic, number, the item in short, where Murph's draft has it (empty: nowhere), and what stays with the authors
 PRISMA = (
     ("Title", "Title", "1", "Identify the report as a systematic review.", "", "Write “systematic review” in the title."),
     ("Abstract", "Abstract", "2", "See the PRISMA 2020 for Abstracts checklist.", "", "Write the abstract last."),
     ("Introduction", "Rationale", "3", "Describe the rationale for the review in the context of existing knowledge.", "", "Write the introduction."),
     ("Introduction", "Objectives", "4", "Provide an explicit statement of the objective(s) or question(s) the review addresses.", "", "Your question stands in the protocol file."),
     ("Methods", "Eligibility criteria", "5", "Specify the inclusion and exclusion criteria for the review and how studies were grouped for the syntheses.", "Eligibility criteria", "How the studies were grouped."),
-    ("Methods", "Information sources", "6", "Specify all databases, registers, websites, organisations, reference lists and other sources searched or consulted to identify studies. Specify the date when each source was last searched or consulted.", "Information sources and search", "Sources that you searched outside DALIL."),
+    ("Methods", "Information sources", "6", "Specify all databases, registers, websites, organisations, reference lists and other sources searched or consulted to identify studies. Specify the date when each source was last searched or consulted.", "Information sources and search", "Sources that you searched outside Murph."),
     ("Methods", "Search strategy", "7", "Present the full search strategies for all databases, registers and websites, including any filters and limits used.", "The search report, a file of its own", "Attach it as an appendix."),
     ("Methods", "Selection process", "8", "Specify the methods used to decide whether a study met the inclusion criteria, including how many reviewers screened each record and each report retrieved, whether they worked independently, and if applicable, details of automation tools used in the process.", "Selection and data collection", "How disagreements were settled."),
     ("Methods", "Data collection process", "9", "Specify the methods used to collect data from reports, including how many reviewers collected data from each report, whether they worked independently, any processes for obtaining or confirming data from study investigators, and if applicable, details of automation tools used in the process.", "Selection and data collection", "Whether you wrote to authors of studies."),
@@ -218,10 +218,10 @@ PRISMA = (
     ("Discussion", "Discussion", "23d", "Discuss implications of the results for practice, policy, and future research.", "", "Write the discussion."),
     ("Other information", "Registration and protocol", "24a", "Provide registration information for the review, including register name and registration number, or state that the review was not registered.", "", "Register and number."),
     ("Other information", "Registration and protocol", "24b", "Indicate where the review protocol can be accessed, or state that a protocol was not prepared.", "", "A link to the protocol."),
-    ("Other information", "Registration and protocol", "24c", "Describe and explain any amendments to information provided at registration or in the protocol.", "", "DALIL keeps every version of the protocol. Say why it changed."),
+    ("Other information", "Registration and protocol", "24c", "Describe and explain any amendments to information provided at registration or in the protocol.", "", "Murph keeps every version of the protocol. Say why it changed."),
     ("Other information", "Support", "25", "Describe sources of financial or non-financial support for the review, and the role of the funders or sponsors in the review.", "", "Who paid, or that nobody did."),
     ("Other information", "Competing interests", "26", "Declare any competing interests of review authors.", "", "Write it even when there are none."),
-    ("Other information", "Availability of data, code and other materials", "27", "Report which of the following are publicly available and where they can be found: template data collection forms; data extracted from included studies; data used for all analyses; analytic code; any other materials used in the review.", "", "DALIL saves the data as Excel and CSV, and the analyses as R scripts. Say where you put them."),
+    ("Other information", "Availability of data, code and other materials", "27", "Report which of the following are publicly available and where they can be found: template data collection forms; data extracted from included studies; data used for all analyses; analytic code; any other materials used in the review.", "", "Murph saves the data as Excel and CSV, and the analyses as R scripts. Say where you put them."),
 )
 
 
@@ -243,14 +243,14 @@ def _there(db: Database, pid: str) -> set[str]:
 def prisma_lines(db: Database, pid: str) -> list[Line]:
     own = sentences.kept(db, pid)
     project, have = require_project(db, pid), _there(db, pid)
-    rows = [["Item", "Topic", "Checklist item", "In the files of DALIL", "Left for you", "Page"]]
+    rows = [["Item", "Topic", "Checklist item", "In the files of Murph", "Left for you", "Page"]]
     for section, topic, number, text, where, left in PRISMA:
         ready = bool(where) and number in have
         rows.append([number, topic if topic == section else f"{section}: {topic}", text, where if ready else "Not yet" if where else "", (own.get(number) or (left if ready or not where else f"{where}: nothing in the project yet. {left}")).strip(), ""])
     done = sum(r[3] not in ("", "Not yet") for r in rows[1:])
     return [
         ("Title", "PRISMA 2020 checklist"), ("Normal", project.title),
-        ("Normal", f"DALIL has text, a table or a picture for {done} of the {len(PRISMA)} items. Fill in the page numbers of your own manuscript once it is finished, and delete the two columns before the last."),
+        ("Normal", f"Murph has text, a table or a picture for {done} of the {len(PRISMA)} items. Fill in the page numbers of your own manuscript once it is finished, and delete the two columns before the last."),
         ("Table", rows),
         ("Normal", "From: Page MJ, McKenzie JE, Bossuyt PM, and others. The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. BMJ 2021;372:n71. Licence CC BY 4.0."),
     ]

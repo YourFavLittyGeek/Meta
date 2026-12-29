@@ -1,6 +1,6 @@
-"""Goes on with a review that was started outside DALIL.
+"""Goes on with a review that was started outside Murph.
 
-The files, the design and what a person says about them are collected in a folder beside the library. DALIL shows what it
+The files, the design and what a person says about them are collected in a folder beside the library. Murph shows what it
 understood, and nothing reaches a project before that is confirmed. What is brought in is always marked as done elsewhere,
 with the file and the cell it came from.
 """
@@ -55,7 +55,7 @@ _lock = threading.RLock()
 # “I already started”, said in the box on the first page
 _WANTS = re.compile(
     r"\b(?:import|bring in|upload|add)\b.{0,60}\b(?:project|review|excel|spreadsheet|zotero|endnote|ris|decisions|my (?:papers|data))\b"
-    r"|\b(?:already|manually|by hand)\b.{0,60}\b(?:started|screened|searched|extracted|included|began|begun|did|finished)\b.{0,160}\b(?:continue|complete|finish|go on|import|excel|zotero|endnote|ris|spreadsheet|file|dalil)\b"
+    r"|\b(?:already|manually|by hand)\b.{0,60}\b(?:started|screened|searched|extracted|included|began|begun|did|finished)\b.{0,160}\b(?:continue|complete|finish|go on|import|excel|zotero|endnote|ris|spreadsheet|file|murph|dalil)\b"
     r"|\b(?:continue|complete|finish|go on with)\b.{0,40}\b(?:my|a|the|our)\b.{0,30}\b(?:review|project|meta.?analysis)\b.{0,80}\b(?:started|excel|manual\w*|zotero|endnote|elsewhere|outside)\b", re.I | re.S)
 
 
@@ -541,7 +541,7 @@ def _look(state: dict[str, Any], w: _Whole, nameless: Counter[str], unknown: lis
         if word["means"] is None:
             issues.append({"kind": "word", "text": f"What does “{word['word'][:60]}” mean?", "why": f"It is the decision of {word['papers']:,} {'paper' if word['papers'] == 1 else 'papers'}. Until you say, they count as not decided.", "sure": False})
     for name in w.loose:
-        issues.append({"kind": "loose", "text": f"{name or 'A result'} misses a column", "why": "Without all its numbers it cannot be calculated. What is there is brought in." if name in w.outcomes else "DALIL does not know what these numbers are. Say what the columns mean.", "sure": False})
+        issues.append({"kind": "loose", "text": f"{name or 'A result'} misses a column", "why": "Without all its numbers it cannot be calculated. What is there is brought in." if name in w.outcomes else "Murph does not know what these numbers are. Say what the columns mean.", "sure": False})
     for outcome, studies in _numbers(w).items():
         kind = w.outcomes[outcome]
         effects = {}
@@ -560,7 +560,7 @@ def _look(state: dict[str, Any], w: _Whole, nameless: Counter[str], unknown: lis
         issues.append({"kind": "reason", "text": f"{len(without):,} excluded {'paper has' if len(without) == 1 else 'papers have'} no reason", "why": "PRISMA asks for the reason of every paper excluded by its full text. You can go on and add them later.", "sure": False})
     if unknown:
         n = len(unknown)
-        issues.append({"kind": "unknown", "text": f"{n:,} {'row has' if n == 1 else 'rows have'} no title", "why": "The name of the study stands in for it, for example " + f"“{unknown[0].label}”. " + ("DALIL can look up those with a DOI or PubMed number." if any(p.about.get("doi") or p.about.get("pmid") for p in unknown) else "Add the title or DOI, so that DALIL can find the PDF."), "sure": False, "lookup": any(p.about.get("doi") or p.about.get("pmid") for p in unknown)})
+        issues.append({"kind": "unknown", "text": f"{n:,} {'row has' if n == 1 else 'rows have'} no title", "why": "The name of the study stands in for it, for example " + f"“{unknown[0].label}”. " + ("Murph can look up those with a DOI or PubMed number." if any(p.about.get("doi") or p.about.get("pmid") for p in unknown) else "Add the title or DOI, so that Murph can find the PDF."), "sure": False, "lookup": any(p.about.get("doi") or p.about.get("pmid") for p in unknown)})
     open_ = [p for p in w.papers if not p.decision and not p.said and not p.study]
     if open_:
         issues.append({"kind": "rest", "text": f"{len(open_):,} {'paper has' if len(open_) == 1 else 'papers have'} no decision", "why": "Screen here, or say that the rest was excluded by title and abstract.", "sure": False})
@@ -994,7 +994,7 @@ def say(db: Database, request: Request, body: Any) -> Any:
             return _view(db, bid, state)
     consent = body.get("consent") is True
     autopilot._require_ai(consent)
-    talk = "\n".join(f"{'REVIEWER' if m['role'] == 'user' else 'DALIL'}: {m['text']}{' (adds ' + ', '.join(m['files']) + ')' if m.get('files') else ''}" for m in state["messages"][-8:])
+    talk = "\n".join(f"{'REVIEWER' if m['role'] == 'user' else 'Murph'}: {m['text']}{' (adds ' + ', '.join(m['files']) + ')' if m.get('files') else ''}" for m in state["messages"][-8:])
     rules = prompts.text("import_chat", roles=", ".join(read.ROLES), what=", ".join(read.WHAT), elements=", ".join(e["field"] for e in view["design"]["elements"]), outcome_types=", ".join(o.value for o in OUTCOME_ROLES))
     answer = autopilot._ai_call(settings, consent, f"{rules}\nIMPORT\n{_facts(view)}\nEND OF IMPORT\n\n{talk}\n{_LOOK if look else f'REVIEWER: {text[:20_000]}'}", Answer)
     with _lock:
@@ -1091,7 +1091,7 @@ def _bring(db: Database, state: dict[str, Any], w: _Whole) -> str:
         plan = {"framework": framework, "elements": {f: d.get(f) or "" for f in fields_of(framework)}, "start_year": d.get("start_year"), "end_year": d.get("end_year"),
                 "inclusion": [{"text": r} for r in [*(d.get("inclusion") or []), *([f"Study design: {d['study_design']}"] if d.get("study_design") and "study_design" not in fields_of(framework) else [])]], "exclusion": [{"text": r} for r in [*rules, *more]]}
         project, _ = create_project_with_protocol(
-            db, title=title, research_question=d.get("question") or "", pico=setup._question(plan, PICO()), criteria=setup._criteria(plan, set()), amendment_note=f"From {d['file']}" if d.get("file") else "Brought in from outside DALIL",
+            db, title=title, research_question=d.get("question") or "", pico=setup._question(plan, PICO()), criteria=setup._criteria(plan, set()), amendment_note=f"From {d['file']}" if d.get("file") else "Brought in from outside Murph",
         )
     elif more:
         used = {c.code for v in db.list_protocol_versions(project.project_id) for c in (*v.criteria.inclusion, *v.criteria.exclusion)}
@@ -1150,7 +1150,7 @@ def _bring(db: Database, state: dict[str, Any], w: _Whole) -> str:
                     db.update_report_retrieval_status(report.report_id, RetrievalStatus.RETRIEVED, reason="", actor_reviewer_id=me)
             verdict = ScreeningVerdict.INCLUDE if what == "include" else ScreeningVerdict.EXCLUDE
             code = codes.get(named[reason].lower()) if what == "exclude" and reason in named else None
-            submit_human_screening_decision(db, pid, me, level, verdict, study_id=p.study, rule_code=code, rationale=f"Decided outside DALIL{': ' + reason if reason else ''}"[:1000])
+            submit_human_screening_decision(db, pid, me, level, verdict, study_id=p.study, rule_code=code, rationale=f"Decided outside Murph{': ' + reason if reason else ''}"[:1000])
             _keep_fulltext(db, pid, p.study, level, derive_screening_state(db.list_screening_events(pid, stage=level, study_id=p.study)))
             events.add((p.study, level))
             decided[("excluded_" if what == "exclude" else "included_") + level.value] += 1
@@ -1207,7 +1207,7 @@ def _type_of(values: list[str]) -> FieldDataType:
 
 
 def _values(db: Database, pid: str, me: str, w: _Whole, report_of: Callable[[str], Report]) -> tuple[dict[str, str], int]:
-    """Values with the cell they came from. One that was confirmed in DALIL before stays as it is."""
+    """Values with the cell they came from. One that was confirmed in Murph before stays as it is."""
     for outcome, kind in w.outcomes.items():
         create_outcome_fields(db, pid, outcome, kind)
     fields = {f.name.lower(): f for f in db.list_extraction_fields(pid)}

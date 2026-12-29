@@ -9,7 +9,7 @@ function Details({ r }: { r: ScreeningResult }) {
   return (
     <details>
       <summary>{name(r.id)}: more</summary>
-      <p>Tested on {new Date(r.date).toLocaleDateString()} with {r.model} and DALIL {r.app}. With other papers, the share it finds may lie between {share(r.interval[0], 1)} and {share(r.interval[1], 1)}.</p>
+      <p>Tested on {new Date(r.date).toLocaleDateString()} with {r.model} and Murph {r.app}. With other papers, the share it finds may lie between {share(r.interval[0], 1)} and {share(r.interval[1], 1)}.</p>
       <ul>
         {r.reviews.map((v) => <li key={v.name}>{v.name}: found {v.included + v.unsure} of {v.right}{v.unsure > 0 && `, ${v.unsure} of them as “not sure”`}. Set aside {v.set_aside} of {v.wrong} wrong ones{v.none > 0 && `. No usable answer for ${v.none}`}.</li>)}
       </ul>
@@ -85,7 +85,7 @@ export function ScreeningTest() {
               ))}
             </tbody>
           </table></div>
-          <p className="muted">The most right papers found comes first. A paper also counts as found when the AI is not sure, because DALIL then asks you. A few papers more or less can be chance.</p>
+          <p className="muted">The most right papers found comes first. A paper also counts as found when the AI is not sure, because Murph then asks you. A few papers more or less can be chance.</p>
           {test.results.map((r) => <Details key={r.id} r={r} />)}
           <details>
             <summary>What this test can and cannot tell</summary>

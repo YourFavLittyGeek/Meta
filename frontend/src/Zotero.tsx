@@ -73,7 +73,7 @@ export function Zotero({ pid, onDone }: { pid: string; onDone: (d: SearchData) =
   return (
     <section className="sheet">
       <h3>From Zotero on this computer</h3>
-      <p className="muted">Zotero has to be open. DALIL copies the papers and their PDFs, and changes nothing in Zotero. Everything stays on this computer.</p>
+      <p className="muted">Zotero has to be open. Murph copies the papers and their PDFs, and changes nothing in Zotero. Everything stays on this computer.</p>
       {!list ? (
         <div className="row"><button disabled={!!busy} onClick={() => void connect()}>{busy || 'Choose a collection'}</button></div>
       ) : (

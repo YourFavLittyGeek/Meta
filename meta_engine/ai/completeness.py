@@ -1,6 +1,6 @@
 """Whether a plan is complete, worked out by rules from the table of designs. No AI decides this.
 
-Every point has one state: given by the person, left open by the person, missing, or suggested by DALIL.
+Every point has one state: given by the person, left open by the person, missing, or suggested by Murph.
 A contradiction, or an essential point that is missing, stops the search until the person settles it.
 """
 
@@ -55,7 +55,7 @@ def pools(design: str, framework: str) -> bool:
 
 
 def first_questions(text: str, design: str, population: str = "") -> list[dict[str, Any]]:
-    """What must be asked before anything else: contradictions, then a design that DALIL cannot finish, then what is counted."""
+    """What must be asked before anything else: contradictions, then a design that Murph cannot finish, then what is counted."""
     asked = [
         {"about": f"conflict{n or ''}", "ask": c["ask"], "options": [o["label"] for o in c["options"]], "words": c["words"], "edits": {o["label"]: o["edits"] for o in c["options"]}}
         for n, c in enumerate(statements.contradictions(text, population))

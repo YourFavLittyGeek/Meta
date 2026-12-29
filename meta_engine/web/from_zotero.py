@@ -78,7 +78,7 @@ def _best(study: CanonicalStudy, paths: list[Path]) -> Path:
 
 
 def bring_pdf(db: Database, request: Request, body: Any) -> Any:
-    """The PDF of one paper. DALIL keeps a copy, and the file of Zotero stays as it is."""
+    """The PDF of one paper. Murph keeps a copy, and the file of Zotero stays as it is."""
     pid = require_project(db, request.path_params["pid"]).project_id
     lib, files = library(body.get("library")), body.get("files")
     if not isinstance(files, list) or not 0 < len(files) <= _MOST_FILES:
@@ -96,6 +96,6 @@ def bring_pdf(db: Database, request: Request, body: Any) -> Any:
     try:
         content = _best(study, paths).read_bytes()
     except OSError as exc:
-        raise ValueError("The computer does not let DALIL read this file.") from exc
+        raise ValueError("The computer does not let Murph read this file.") from exc
     keep_pdf(db, pid, study.study_id, content)
     return {"state": "added"}

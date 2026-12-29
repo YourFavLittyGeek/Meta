@@ -78,7 +78,7 @@ export function FreePdfs({ pid, onFound, revision }: { pid: string; onFound: () 
   return (
     <section className="todo">
       {error && <p className="error" role="alert">{error}</p>}
-      {found !== null && !error && <p role="status"><strong>{found ? `DALIL found ${found} free ${found === 1 ? 'PDF' : 'PDFs'}` : 'DALIL found no free PDF'}</strong></p>}
+      {found !== null && !error && <p role="status"><strong>{found ? `Murph found ${found} free ${found === 1 ? 'PDF' : 'PDFs'}` : 'Murph found no free PDF'}</strong></p>}
       {state.tried > 0 && <p className="muted">For {papers(state.tried)} there is no free PDF. <a href="#/plugins">Plugins</a> has more places to look, such as Unpaywall and your university.</p>}
       <div className="row">
         {state.fresh > 0 && <button onClick={() => void start(false)}>Find free PDFs for {papers(state.fresh)}</button>}

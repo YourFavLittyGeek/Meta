@@ -1,6 +1,6 @@
 """How many of the right papers does an AI find? It reads abstracts of three published reviews, and is compared with what their authors decided.
 
-The AI is asked in exactly the way DALIL screens (`screen_abstracts`), in a file of its own beside the projects, which is deleted at the end.
+The AI is asked in exactly the way Murph screens (`screen_abstracts`), in a file of its own beside the projects, which is deleted at the end.
 After Stop the file stays, so the test goes on where it was. The papers come from PubMed; `ai/screening_test.json` says which.
 """
 
@@ -136,7 +136,7 @@ def interval(hits: int, of: int) -> list[float]:
 
 
 def score(work: Database) -> dict[str, Any]:
-    """Found: DALIL would keep the paper, or ask the reviewer to look at it. Only what it would exclude is lost."""
+    """Found: Murph would keep the paper, or ask the reviewer to look at it. Only what it would exclude is lost."""
     reviews, lost = [], []
     for review in data()["reviews"]:
         papers = {s.pmid: s for s in work.list_canonical_studies(review["key"])}

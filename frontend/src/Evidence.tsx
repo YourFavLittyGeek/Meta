@@ -51,7 +51,7 @@ export function reasons(text: string | null) {
 }
 const SIGN: Record<string, string> = { met: '✓', 'not met': '×', unclear: '?' }
 
-/** Why a paper is in or out: the decision and its rule, what DALIL found for each part, and the words found. */
+/** Why a paper is in or out: the decision and its rule, what Murph found for each part, and the words found. */
 export function Why({ record: r, rules, words, ai, choice }: { record: StudyRecord; rules: Criterion[]; words: Keywords; ai: boolean; choice?: Verdict }) {
   const found = useMemo(() => {
     const seen = new Map<string, string>()
@@ -71,7 +71,7 @@ export function Why({ record: r, rules, words, ai, choice }: { record: StudyReco
       {decided && <p><b>{DONE[decided]}</b>{decided === 'exclude' && r.reason && `: ${rule(r.reason)}`}{r.note && <span className="muted"> {r.note}</span>}</p>}
       {told && (
         <>
-          <p>{decided || (choice && choice !== told.decision) ? <span className="muted">DALIL suggested {VERDICT[told.decision].toLowerCase()}</span> : <><span className="muted">DALIL suggests </span><b>{VERDICT[told.decision]}</b></>}{told.decision === 'exclude' && told.reason && !(decided === 'exclude' && r.reason === told.reason) && `: ${rule(told.reason)}`}</p>
+          <p>{decided || (choice && choice !== told.decision) ? <span className="muted">Murph suggested {VERDICT[told.decision].toLowerCase()}</span> : <><span className="muted">Murph suggests </span><b>{VERDICT[told.decision]}</b></>}{told.decision === 'exclude' && told.reason && !(decided === 'exclude' && r.reason === told.reason) && `: ${rule(told.reason)}`}</p>
           {conclusion ? <p>{conclusion}</p> : !checks.length && <p className="muted">It gave no reason.</p>}
           {checks.length > 0 && (
             <ul className="checks">

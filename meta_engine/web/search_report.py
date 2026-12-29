@@ -1,6 +1,6 @@
 """How the search was done, as a Word file for the appendix of the review. Its order follows PRISMA-S.
 
-It only tells what DALIL recorded. What it cannot know, such as a second person who checked the search, is left for the reviewer.
+It only tells what Murph recorded. What it cannot know, such as a second person who checked the search, is left for the reviewer.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     for record in db.list_raw_records(pid):
         saved[record.run_id] = saved.get(record.run_id, 0) + 1
     again = search_again.known(db, pid)
-    out = [("Title", "Search report"), ("Normal", project.title), ("Normal", f"Made with DALIL {__version__}. The items follow PRISMA-S. Complete the parts marked {_BLANK}.")]
+    out = [("Title", "Search report"), ("Normal", project.title), ("Normal", f"Made with Murph {__version__}. The items follow PRISMA-S. Complete the parts marked {_BLANK}.")]
 
     out.append(("Heading1", "Sources and full searches"))
     searches = [r for r in runs if r.method == SearchMethod.API]
@@ -75,7 +75,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     out.append(("Heading1", "How the search was made and checked"))
     if looked := [e for e in db.list_audit_events(pid, entity_type="search_words") if e.payload["names"]]:
         headings = sorted({n["heading"] for e in looked for n in e.payload["names"].values() if n})
-        out.append(("Normal", f"DALIL looked up other names for the terms of the protocol in MeSH on {looked[-1].payload['date']}. Headings found: {', '.join(headings) or 'none'}. The reviewer could change every search before it was run."))
+        out.append(("Normal", f"Murph looked up other names for the terms of the protocol in MeSH on {looked[-1].payload['date']}. Headings found: {', '.join(headings) or 'none'}. The reviewer could change every search before it was run."))
     known = db.list_audit_events(pid, entity_type="known_papers")
     if known and known[-1].payload["papers"]:
         papers = known[-1].payload["papers"]

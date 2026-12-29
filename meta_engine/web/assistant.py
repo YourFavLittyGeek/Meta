@@ -206,16 +206,16 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
     if a.type == "bring_in":
         if db.double_screening(project.project_id):
             raise ValueError("Two people decide independently in this project, so decisions cannot be brought in from a file.")
-        return {"type": a.type, "title": "Bring in work you did outside DALIL", "detail": "Papers, decisions and data from Excel, EndNote, Zotero or a table you paste. You see everything before it is saved.", "button": "Start"}
+        return {"type": a.type, "title": "Bring in work you did outside Murph", "detail": "Papers, decisions and data from Excel, EndNote, Zotero or a table you paste. You see everything before it is saved.", "button": "Start"}
     if a.type == "compare":
         if not bring.cells(db, project.project_id):
             raise ValueError("There are no numbers from a file in this project.")
-        return {"type": a.type, "view": "compare", "title": "Look for your numbers in the PDFs", "detail": "DALIL shows where each number from your file stands in its paper. You confirm each one.", "button": "Open"}
+        return {"type": a.type, "view": "compare", "title": "Look for your numbers in the PDFs", "detail": "Murph shows where each number from your file stands in its paper. You confirm each one.", "button": "Open"}
     if a.type == "run_analysis":
         return _analysis_card(db, project, a)
     if a.type in PREPARE:
         if db.double_screening(project.project_id):
-            raise ValueError("Two people work independently in this project, so DALIL prepares nothing that could sway them.")
+            raise ValueError("Two people work independently in this project, so Murph prepares nothing that could sway them.")
         from meta_engine.web import autopilot
 
         what, title, detail = PREPARE[a.type]
@@ -327,14 +327,14 @@ def _project_info(db: Database, request: Request) -> dict[str, Any]:
 def build_prompt(elements: tuple[str, ...], facts: str, talk: str) -> str:
     rules = prompts.text("assistant", elements=", ".join(elements), outcome_types=", ".join(o.value for o in OUTCOME_ROLES if offered(o)), screen=SCREEN_AT_ONCE)
     true = abilities.facts(talk.rpartition("REVIEWER: ")[2])
-    return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}" + (f"\n\nTRUE ABOUT DALIL: {true}" if true else "")
+    return f"{rules}\nPROJECT\n{facts}\nEND OF PROJECT\n\nCONVERSATION\n{talk}" + (f"\n\nTRUE ABOUT Murph: {true}" if true else "")
 
 
 PLOT = re.compile(r"^\s*(?:please\s+|can you\s+|could you\s+|can i\s+)?(?:show|open|draw|display|view|see|give|make)\b[^?.!]*?\b(forest|funnel)\b", re.IGNORECASE)
 
 
 def _plot(db: Database, pid: str, question: str) -> tuple[str, list[dict[str, Any]]] | None:
-    """"Show me the funnel plot": the plot of a saved analysis, drawn by DALIL. No AI is asked, so nothing is made up."""
+    """"Show me the funnel plot": the plot of a saved analysis, drawn by Murph. No AI is asked, so nothing is made up."""
     from meta_engine.analysis.engine import list_analysis_history
 
     found = PLOT.match(question)
@@ -362,7 +362,7 @@ def ask(db: Database, request: Request, body: Any) -> Any:
     ]
     if not turns or turns[-1][0] != "user" or not turns[-1][1]:
         raise ValueError("Type a question first.")
-    if known := abilities.answer(turns[-1][1]):  # a fact about DALIL, so no AI is asked
+    if known := abilities.answer(turns[-1][1]):  # a fact about Murph, so no AI is asked
         return {"reply": known, "actions": [], "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], known, [], {"provider": "rules"})}
     if shown := _plot(db, project.project_id, turns[-1][1]) or _order(db, project, turns[-1][1]):
         reply, cards = shown

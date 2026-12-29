@@ -15,7 +15,7 @@ export function PrismaList({ project, panel, revision }: ViewProps) {
       <main>
         <div className="final prisma-list">
           <div className="files-top"><h2>PRISMA 2020 checklist</h2><a className="button" href={api.fileUrl(pid, 'prisma-checklist.docx')} download>Save as Word</a></div>
-          <p className="muted">Most journals ask for it. DALIL offers a sentence where your project has the answer. What you keep goes into the Word file. Copy it into your paper too.</p>
+          <p className="muted">Most journals ask for it. Murph offers a sentence where your project has the answer. What you keep goes into the Word file. Copy it into your paper too.</p>
           {error && <p className="error" role="alert">{error}</p>}
           {rows && <p className="tally"><strong>{done} of {rows.length} done</strong></p>}
           <ul className="findings sheet">{rows?.map((r) => <Item key={`${r.item}|${r.own}|${r.draft}`} row={r} onKeep={(text) => void keep(r.item, text)} />)}</ul>

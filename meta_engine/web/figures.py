@@ -82,7 +82,7 @@ def _curves(body: Any) -> tuple[dict[str, str], dict[str, Any]]:
     out: dict[str, Any] = {
         "values": [["Hazard ratio", f"{found.hr:.3g}"], ["95% CI lower", f"{found.low:.3g}"], ["95% CI upper", f"{found.high:.3g}"]],
         "events": list(found.events), "method": "Guyot 2012, then a Cox model with one variable",
-        "warning": "Without the numbers at risk under the figure, DALIL assumes that nobody left the study early. The interval is then too narrow. Type them in if the figure shows them." if notes else "",
+        "warning": "Without the numbers at risk under the figure, Murph assumes that nobody left the study early. The interval is then too narrow. Type them in if the figure shows them." if notes else "",
     }
     return {"hr": out["values"][0][1], "low": out["values"][1][1], "high": out["values"][2][1]}, out
 

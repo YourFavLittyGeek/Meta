@@ -193,7 +193,7 @@ def start_bias(db: Database, request: Request, body: Any) -> Any:
     pid, consent, tool = request.path_params["pid"], body.get("consent") is True, str(body.get("tool"))
     require_project(db, pid)
     if tool not in TOOLS or tool in _BY_EYE:
-        raise ValueError("DALIL cannot draft this tool. It asks for more than the paper.")
+        raise ValueError("Murph cannot draft this tool. It asks for more than the paper.")
     if _hidden(db, pid):
         raise ValueError("Two people judge independently in this project, so there is no draft that could sway them.")
     papers = [p for p in appraisal.to_judge(db, pid) if appraisal._subject(p) == str(body.get("id")) and p["has_pdf"]]

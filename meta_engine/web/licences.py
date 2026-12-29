@@ -1,4 +1,4 @@
-"""The licences of everything DALIL is built with. They are free, and ask that their texts come with the app.
+"""The licences of everything Murph is built with. They are free, and ask that their texts come with the app.
 
 The web parts are written into static/licences-web.txt by the frontend build. The Python parts are read from
 the installed packages, and written into a file when the desktop app is built, because the packages are not there later.
@@ -44,7 +44,7 @@ def python_text() -> str:
                 texts.append(path.read_text("utf-8", errors="replace").strip())
         parts[name.lower()] = _entry(f"{name} {package.version}", licence, list(dict.fromkeys(texts)))
     places = [HERE.parents[1] / "LICENSE", *HERE.parents[1].glob("meta_engine-*.dist-info/licenses/LICENSE")]  # from source, or installed
-    dalil = [_entry("DALIL", "All rights reserved", [p.read_text("utf-8").strip()]) for p in places if p.is_file()][:1]
+    dalil = [_entry("Murph", "All rights reserved", [p.read_text("utf-8").strip()]) for p in places if p.is_file()][:1]
     return "\n".join([*dalil, _python(), *(parts[k] for k in sorted(parts))])
 
 
@@ -52,7 +52,7 @@ def full_text() -> str:
     packed = HERE / "licences-python.txt"
     web = HERE / "static" / "licences-web.txt"
     return "\n".join([
-        "DALIL is built with these free, open-source tools. Thank you to the people who make them.\n",
+        "Murph is built with these free, open-source tools. Thank you to the people who make them.\n",
         web.read_text("utf-8") if web.is_file() else "",
         packed.read_text("utf-8") if packed.is_file() else python_text(),
     ])

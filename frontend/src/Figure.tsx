@@ -65,7 +65,7 @@ export const marksIn = (r: Reading): Mark[] => [
 
 const list = (text: string | undefined) => (text ?? '').split(/[\s;]+/).filter(Boolean)
 
-/** For a paper that shows a result only as a picture. The person clicks, DALIL measures. */
+/** For a paper that shows a result only as a picture. The person clicks, Murph measures. */
 export function Figure({ field, n, draft, reading, canVerify, readFromScan, onReading, onRead }: {
   field: Field; n: string; draft: Draft; reading: Reading | null; canVerify: boolean; readFromScan: boolean; onReading: (r: Reading | null) => void; onRead: ReadFigure
 }) {

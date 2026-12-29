@@ -55,7 +55,7 @@ def change(db: Database, request: Request, body: Any) -> Any:
     if job and job.thread:
         job.thread.join(3)
     if job and job.running:
-        raise ValueError("DALIL is still finishing its last step in this project. Try again in a moment.")
+        raise ValueError("Murph is still finishing its last step in this project. Try again in a moment.")
     db.delete_project(pid)
     folder = db.db_path.resolve().parent / "pdfs"
     if not db.is_memory and (own := folder / pid).is_dir() and own.resolve().parent == folder.resolve():

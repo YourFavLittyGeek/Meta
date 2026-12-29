@@ -1,4 +1,4 @@
-"""Only DALIL's table reader, to compare two versions. argv: repo corpus out"""
+"""Only Murph's table reader, to compare two versions. argv: repo corpus out"""
 import sys,json,time,glob,os
 repo,corpus,out=sys.argv[1:4]; sys.path.insert(0,repo); sys.dont_write_bytecode=True
 from meta_engine.pipeline.pdf_parser import PyPDFParser

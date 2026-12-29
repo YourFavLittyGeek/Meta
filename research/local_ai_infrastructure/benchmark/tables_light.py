@@ -1,4 +1,4 @@
-"""Tables by DALIL 1.8.0 (imported read-only) and PyMuPDF, plus page text. argv: repo corpus out"""
+"""Tables by Murph 1.8.0 (imported read-only) and PyMuPDF, plus page text. argv: repo corpus out"""
 import sys,json,time,glob,os
 repo,corpus,out=sys.argv[1:4]; sys.path.insert(0,repo); sys.dont_write_bytecode=True
 from meta_engine.pipeline.pdf_parser import PyPDFParser

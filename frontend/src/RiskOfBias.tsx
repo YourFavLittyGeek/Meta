@@ -110,7 +110,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
   const [rules, setRules] = useState<RobRules | null>(null)
   const [error, setError] = useState('')
   const draft = paper.draft[toolId]
-  const quote = (q: string) => draft && (draft.evidence[q] ? <Quote of={draft.evidence[q]} pdf={paper.report ? api.pdfUrl(pid, paper.report) : null} /> : draft.asked.includes(q) && <p className="muted nothing">DALIL gave no sentence for this. Look in the paper.</p>)
+  const quote = (q: string) => draft && (draft.evidence[q] ? <Quote of={draft.evidence[q]} pdf={paper.report ? api.pdfUrl(pid, paper.report) : null} /> : draft.asked.includes(q) && <p className="muted nothing">Murph gave no sentence for this. Look in the paper.</p>)
   const complete = answers.every((a) => a !== null)
   const state = JSON.stringify([toolId, effect, signals, answers])
   useEffect(() => {
@@ -168,7 +168,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
         )}
         {!saved && !paper.mine && data.kind !== 'trust' && toolId !== 'inspect_sr' && (draft ? (
           <div className="sheet draft">
-            <p><strong>DALIL looked through the paper</strong> and found a sentence for {Object.keys(draft.evidence).length} of {draft.asked.length} questions. An AI can misread a paper, so read each sentence. {Object.keys(draft.signals).length > 0 ? 'You answer the rest, and you judge each part.' : 'You choose each answer.'}</p>
+            <p><strong>Murph looked through the paper</strong> and found a sentence for {Object.keys(draft.evidence).length} of {draft.asked.length} questions. An AI can misread a paper, so read each sentence. {Object.keys(draft.signals).length > 0 ? 'You answer the rest, and you judge each part.' : 'You choose each answer.'}</p>
             {toolId === 'rob2' && Object.keys(draft.signals).some((q) => !signals[q]) && <div className="row"><button type="button" className="primary" onClick={() => { setEffect('assignment'); setSignals({ ...draft.signals, ...signals }) }}>Fill in these answers</button></div>}
           </div>
         ) : ai && paper.report && <Ask ai={ai} what="Find the sentences in the paper" about="Each one comes with its page. You judge." start={(consent) => api.draftBias(pid, paper.id, toolId, consent)} pid={pid} />)}
@@ -183,7 +183,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
                   {!asked && draft && toolId !== 'rob2' && (
                     <>
                       {quote(String(i + 1))}
-                      {draft.answers[i] && draft.answers[i] !== answers[i] && <p className="muted">DALIL suggests “{draft.answers[i]}”. <button type="button" className="link" onClick={() => setAnswers(answers.map((x, n) => (n === i ? draft.answers[i] : x)))}>Use it</button></p>}
+                      {draft.answers[i] && draft.answers[i] !== answers[i] && <p className="muted">Murph suggests “{draft.answers[i]}”. <button type="button" className="link" onClick={() => setAnswers(answers.map((x, n) => (n === i ? draft.answers[i] : x)))}>Use it</button></p>}
                     </>
                   )}
                   {asked && (

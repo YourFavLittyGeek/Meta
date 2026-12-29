@@ -53,7 +53,7 @@ def lines(db: Database, pid: str) -> list[Line]:
             table[k, f.field_id] = text
     out: list[Line] = [("Title", "Characteristics of included studies"), ("Normal", f"{project.title}. {len(order)} {'study' if len(order) == 1 else 'studies'}.")]
     if open_:
-        out.append(("Normal", f"{open_} {'value is' if open_ == 1 else 'values are'} not confirmed by a reviewer yet. Confirm {'it' if open_ == 1 else 'them'} in DALIL and save this file again."))
+        out.append(("Normal", f"{open_} {'value is' if open_ == 1 else 'values are'} not confirmed by a reviewer yet. Confirm {'it' if open_ == 1 else 'them'} in Murph and save this file again."))
     for i in range(0, len(describing), _COLUMNS):
         part = describing[i : i + _COLUMNS]
         if i:

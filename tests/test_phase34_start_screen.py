@@ -38,7 +38,7 @@ class Model:
             keys = {line.split("`")[1]: line.split("(")[1].split(")")[0] for line in prompt.split("EXTRACTION SCHEMA:")[1].splitlines() if line.startswith("- `")}
             return json.dumps({k: {"raw_value": cells[n][0], "source_quote": cells[n][1], "page_number": 1} for k, n in keys.items()})
         if "individual participant data" in prompt.split("CONVERSATION")[1]:
-            return json.dumps({"reply": self.wrong.get("limits", "DALIL cannot do that analysis."), "actions": []})
+            return json.dumps({"reply": self.wrong.get("limits", "Murph cannot do that analysis."), "actions": []})
         return json.dumps({"reply": self.wrong.get("facts", "Does zinc shorten the common cold in adults? No studies are included yet."), "actions": []})
 
     def close(self) -> None:
@@ -113,7 +113,7 @@ def test_a_model_is_tested_once(start) -> None:
     client = start("ollama", model=Model(), installed=["tiny:1b"])
     found = _done(client)
     assert found["show"] is True and set(_state(found).values()) == {"ok"} and [c["ok"] for c in found["result"]["checks"]] == [True] * 6
-    readiness._states.clear()  # DALIL is started again
+    readiness._states.clear()  # Murph is started again
     again = Model()
     found = _done(start("ollama", model=again, installed=["tiny:1b"]))
     assert found["show"] is False and again.calls == 0 and found["result"]["checks"]

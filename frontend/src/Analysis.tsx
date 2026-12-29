@@ -222,7 +222,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
         <section className="sheet before">
           <h3>A better fit for your data</h3>
           <ul>{look.settings.map((s) => <li key={s.text}><strong>{s.text}</strong><p>{s.why}</p><button type="button" onClick={() => take(s.use)}>Use this</button></li>)}</ul>
-          <p className="muted">DALIL looks at the data only, never at whether the result is significant. If your protocol names a method, keep it.</p>
+          <p className="muted">Murph looks at the data only, never at whether the result is significant. If your protocol names a method, keep it.</p>
         </section>
       )}
       {error && <p className="error" role="alert">{error}</p>}

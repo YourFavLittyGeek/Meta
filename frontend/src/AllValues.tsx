@@ -56,7 +56,7 @@ export function AllValues({ project, onOpen, reload }: { project: Project; onOpe
           : !project.double_values && project.ai.ready && empty.length > 0 && !asking && <button className="primary" onClick={() => (project.ai.local ? void fill() : setAsking(true))}>Fill empty cells ({empty.length} {empty.length === 1 ? 'paper' : 'papers'})</button>}
       </div>
       {asking && <div className="ask"><p>This sends the text of {empty.length} {empty.length === 1 ? 'paper' : 'papers'} to {project.ai.name}, an outside service. You still check every value.</p><div className="row"><button className="primary" onClick={() => void fill()}>Send and fill</button><button onClick={() => setAsking(false)}>Cancel</button></div></div>}
-      {!project.ai.ready && <p className="muted">DALIL can fill the table with an AI. <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set it up in Settings</a>.</p>}
+      {!project.ai.ready && <p className="muted">Murph can fill the table with an AI. <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set it up in Settings</a>.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="table" tabIndex={0} role="region" aria-label="Values of all papers">
         <table>

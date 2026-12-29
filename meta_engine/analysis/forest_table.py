@@ -16,7 +16,7 @@ from meta_engine.analysis.models import (
 from meta_engine.analysis.plots import _esc, format_effect
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 
-STYLES = {"dalil": "DALIL", "revman": "RevMan (Cochrane)", "jama": "JAMA"}
+STYLES = {"dalil": "Murph", "revman": "RevMan (Cochrane)", "jama": "JAMA"}
 M = EffectMeasure
 _NAMES = {
     M.OR: "Odds ratio", M.RR: "Risk ratio", M.RD: "Risk difference", M.MD: "Mean difference", M.SMD: "Std. mean difference", M.HEDGES_G: "Std. mean difference", M.HR: "Hazard ratio",

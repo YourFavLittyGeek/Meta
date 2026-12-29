@@ -320,13 +320,13 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
         status = "verified"
         later = [v for v in history if not v.is_human_verified and v.version_number > value.version_number]
         if later and later[-1].normalized_value not in (None, value.normalized_value):
-            note = f"DALIL later proposed {later[-1].raw_value} (page {later[-1].page_number})."
+            note = f"Murph later proposed {later[-1].raw_value} (page {later[-1].page_number})."
     else:
         check = validate_extracted_cell(
             field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number, parsed_doc=doc
         )
         if check.value_state != ValueState.PRESENT:
-            status, note = "check", "DALIL did not find this in the paper."
+            status, note = "check", "Murph did not find this in the paper."
         elif validate_extracted_cell(field, raw_value=value.raw_value, source_quote=value.source_quote, page_number=value.page_number).normalized_value is None:
             status, note = "problem", "This must be a number and nothing else." if field.data_type in _NUMERIC else "This value is not the right type for the field."
         elif not (check.quote_verified and check.page_verified):
@@ -384,7 +384,7 @@ def _views(
         if two and view["status"] != "verified":
             double_values.shown(view, both.get((result.id if result else rid, f.field_id), {}), names, reviewer)
         if history and view["status"] == "verified" and (cell := next((stood.get(v.version_id) for v in sorted(history, key=lambda v: -v.version_number) if v.is_human_verified), None)):
-            view["note"] = f"From {cell}. Entered outside DALIL, confirmed by you. Add the quote to trace it to the paper."
+            view["note"] = f"From {cell}. Entered outside Murph, confirmed by you. Add the quote to trace it to the paper."
         rows.append((f, history, view))
     return rows
 
@@ -503,7 +503,7 @@ def propose(db: Database, request: Request, body: Any) -> Any:
             settings=settings, cloud_consent_granted=consent,
         )
     except Exception as exc:  # provider libraries raise many unrelated types
-        raise ValueError(f"DALIL could not propose values. {assistant.explain(exc)}") from exc
+        raise ValueError(f"Murph could not propose values. {assistant.explain(exc)}") from exc
     try:
         autopilot.second_reading(db, pid, rid, doc, settings, consent, result)
     except Exception:  # the first reading is saved; the page shows that these numbers were read once
@@ -757,7 +757,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/screening-test", screening_test.change, "POST"),
             Route("/api/backups", _receive_backup(path), methods=["POST"]),
             route("/api/backups/{key}", backup.restore, "POST"),
-            route(p + "/backup.dalil", backup.get_backup),
+            route(p + "/backup.murph", backup.get_backup),
             route("/api/connection", local_ai.check_connection, "POST"),
             route("/api/chats", planner.start, "POST"),
             route("/api/imports", bring.start, "POST"),
@@ -936,7 +936,7 @@ def serve(db_path: str | Path, port: int = 8600, *, open_browser: bool = True) -
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     network.prepare()
     local_ai.start_if_chosen()
-    print(f"DALIL is running at {url}. Press Ctrl+C to stop.")
+    print(f"Murph is running at {url}. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     uvicorn.run(create_app(db_path), host="127.0.0.1", port=port, log_level="warning")

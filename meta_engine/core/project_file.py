@@ -1,6 +1,6 @@
 """One project in one file: all its rows, its PDFs and the text read from scans, with a checksum for each part.
 
-The file is a ZIP that ends in .dalil. It may come from anyone, so nothing in it is trusted before it is checked.
+The file is a ZIP that ends in .murph. Backups from before the new name end in .dalil and hold the same. It may come from anyone, so nothing in it is trusted before it is checked.
 """
 
 from __future__ import annotations
@@ -22,13 +22,13 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import utc_now_iso
 
 FORMAT = 1
-ENDING = ".dalil"
+ENDING = ".murph"
 _ROWS_LIMIT = 2_000_000_000  # bytes of database rows, far above any real review
 _PID = re.compile(r"[0-9A-Za-z_-]{6,64}")
 _PDF = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,150}\.pdf(?:\.ocr\.json)?")
 # The place in a list that all projects of a computer share. It gets a new number elsewhere, in the same order
 _NUMBERED = {"audit_events": "event_id", "dedup_log": "id"}
-_BAD = "This is not a backup that DALIL can read, or it is damaged. Nothing was changed."
+_BAD = "This is not a backup that Murph can read, or it is damaged. Nothing was changed."
 
 
 class BadBackup(ValueError):
@@ -157,7 +157,7 @@ def look(path: Path, thorough: bool = False) -> dict[str, Any]:
             about = json.loads(z.read("backup.json"))
             pid, tables, files = str(about["project_id"]), dict(about["tables"]), dict(about["files"])
             if int(about["format"]) > FORMAT:
-                raise BadBackup("This backup was made by a newer version of DALIL. Update DALIL, then restore it.")
+                raise BadBackup("This backup was made by a newer version of Murph. Update Murph, then restore it.")
             wanted = {f"rows/{t}.jsonl" for t in tables} | set(files) | {"backup.json"}
             safe = _PID.fullmatch(pid) and all(re.fullmatch(rf"pdfs/{re.escape(pid)}/{_PDF.pattern}", f) for f in files) and all(re.fullmatch(r"[a-z_]+", t) for t in tables)
             if not safe or set(sizes) != wanted or sum(s for n, s in sizes.items() if n.startswith("rows/")) > _ROWS_LIMIT:
@@ -184,7 +184,7 @@ def restore(db: Database, path: Path, *, replace: bool = False) -> dict[str, Any
     about = look(path, thorough=True)
     pid = about["project_id"]
     if about["schema"] > db.schema_version():
-        raise BadBackup("This backup was made by a newer version of DALIL. Update DALIL, then restore it.")
+        raise BadBackup("This backup was made by a newer version of Murph. Update Murph, then restore it.")
     here = db.get_project(pid) is not None
     if here and not replace:
         raise ValueError("This project is already here.")
@@ -232,7 +232,7 @@ def restore(db: Database, path: Path, *, replace: bool = False) -> dict[str, Any
                     if _digest(columns, ([r[i] for i in at] for r in all_rows)) != _digest(columns, rows[t][1]):
                         raise BadBackup(_BAD)
                 for look_at in (db.get_project, db.list_protocol_versions, db.list_canonical_studies, db.list_reports, db.list_screening_events, db.list_extraction_fields, db.list_audit_events):
-                    look_at(pid)  # rows that DALIL cannot read would leave a project that never opens
+                    look_at(pid)  # rows that Murph cannot read would leave a project that never opens
 
             if here:
                 db.delete_project(pid, then=put)

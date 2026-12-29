@@ -81,7 +81,7 @@ def test_nothing_gives_the_first_decision_away(made) -> None:
     pages = [r.path.replace("{pid}", pid) for r in client.app.routes if hasattr(r, "methods") and "GET" in (r.methods or ()) and r.path.startswith("/api/projects/{pid}") and r.path.count("{") == 1]
     assert len(pages) > 15
     for page in pages:
-        if page.endswith("backup.dalil"):
+        if page.endswith("backup.murph"):
             continue  # a backup has to hold everything
         for who in ("", f"?reviewer={me}", f"?reviewer={kim}"):
             answer = client.get(page + who)

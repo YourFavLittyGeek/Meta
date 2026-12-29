@@ -242,7 +242,7 @@ def test_the_value_of_one_group_comes_from_the_table_first() -> None:
 def test_the_apps_own_licence_is_listed() -> None:
     from meta_engine.web.licences import python_text
 
-    assert "DALIL\nLicence: All rights reserved" in python_text()
+    assert "Murph\nLicence: All rights reserved" in python_text()
 
 
 def test_what_was_overlooked_is_asked_again_with_the_right_table() -> None:

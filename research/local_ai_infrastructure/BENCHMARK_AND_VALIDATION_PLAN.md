@@ -8,7 +8,7 @@
 | Search methods, one public medical test set | Measured, see `LOCAL_RAG_ARCHITECTURE.md` |
 | Reading and scan recognition without network, on Linux | Measured |
 | Context memory, speed ceilings | Calculated |
-| **Accuracy of any language model on DALIL's tasks** | **Not known** |
+| **Accuracy of any language model on Murph's tasks** | **Not known** |
 | **Speed and memory on the target Mac** | **Not known** |
 | Vision model on tables or figures | Not known |
 
@@ -47,8 +47,8 @@ estimate stays rough (about 1-4%). If two models are close, choose the smaller.
 
 | Test | How | Pass |
 | --- | --- | --- |
-| Table readers with column headings | Extend `score.py`: number, row and column | Docling at least 10 points better than DALIL |
-| Does a better table help? | Same model with DALIL's tables, Docling's and the XML's | More correct values. **If not, do not add Docling** |
+| Table readers with column headings | Extend `score.py`: number, row and column | Docling at least 10 points better than Murph |
+| Does a better table help? | Same model with Murph's tables, Docling's and the XML's | More correct values. **If not, do not add Docling** |
 | Docling in the packaged app | Size, start time and speed on Mac and Windows | Under 1 minute per paper on the Mac |
 | Search in full texts | 50 questions with known passages from the user's papers | Right passage in the first 10 for at least 90% |
 | Arabic questions | 20 of the 50 in Arabic | Within 10 points of English |
@@ -62,7 +62,7 @@ The limits in both tables are proposals. Agree on them before the first run, not
 
 ```
 python3 benchmark/fetch.py corpus                       # downloads the papers, writes manifest.json
-python  benchmark/tables_light.py /path/to/Meta corpus light.json   # DALIL and PyMuPDF
+python  benchmark/tables_light.py /path/to/Meta corpus light.json   # Murph and PyMuPDF
 python  benchmark/tables_docling.py corpus docling.json 0 1
 python  benchmark/score.py corpus score.json light.json docling.json | python benchmark/paired.py
 python  benchmark/agree.py corpus agree.json light.json docling.json

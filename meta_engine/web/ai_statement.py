@@ -33,23 +33,23 @@ _CHECKED = {
 def lines(db: Database, pid: str) -> list[Line]:
     project = require_project(db, pid)
     used = export.ai_use(db, pid)
-    out: list[Line] = [("Title", "Statement on the use of AI"), ("Normal", project.title), ("Normal", f"Made by DALIL {__version__} from the log of this project. Complete the parts marked {_BLANK}."), ("Heading1", "For your paper")]
+    out: list[Line] = [("Title", "Statement on the use of AI"), ("Normal", project.title), ("Normal", f"Made by Murph {__version__} from the log of this project. Complete the parts marked {_BLANK}."), ("Heading1", "For your paper")]
     if not used:
-        out.append(("Normal", f"No AI was used in the software DALIL (version {__version__}) for this review. Other AI tools, for example for writing or translating: {_BLANK}."))
+        out.append(("Normal", f"No AI was used in the software Murph (version {__version__}) for this review. Other AI tools, for example for writing or translating: {_BLANK}."))
         return out
     models = sorted({str(r[1]) for r in used})
     tasks: dict[str, tuple[str, str]] = {}
     for r in used:
         first, last = tasks.get(r[0], (r[6], r[7]))
         tasks[r[0]] = (min(first, r[6]), max(last, r[7]))
-    out.append(("Normal", f"The software DALIL (version {__version__}) used the AI {'model' if len(models) == 1 else 'models'} {', '.join(models)} in this review:"))
+    out.append(("Normal", f"The software Murph (version {__version__}) used the AI {'model' if len(models) == 1 else 'models'} {', '.join(models)} in this review:"))
     out += [("Normal", f"– {_CHECKED.get(task, task.lower())} ({first if first == last else f'{first} to {last}'}).") for task, (first, last) in tasks.items()]
     out += [
         ("Normal", "The AI made no decision by itself, calculated no result and wrote no part of the draft of the methods and results. The authors take responsibility for the content of the review."),
         ("Normal", "The model, its version, the instructions it was given and the dates are in the table below. An AI can miss papers or read a number wrongly. How well it worked in this review, for example how often the reviewers corrected it: " + _BLANK + "."),
         ("Normal", f"Other AI tools, for example for writing or translating: {_BLANK}. Interests of the authors in the makers of these tools: {_BLANK}."),
         ("Heading1", "What was used"),
-        ("Table", [["What for", "Model", "Version of the model", "Version of DALIL", "Instructions", "Times", "First", "Last"], *([c if c is not None else "Not given by the provider" for c in r] for r in used)]),
+        ("Table", [["What for", "Model", "Version of the model", "Version of Murph", "Instructions", "Times", "First", "Last"], *([c if c is not None else "Not given by the provider" for c in r] for r in used)]),
         ("Normal", "The letters behind the name of each instruction are its check sum: anyone who has the text can see that it is the same."),
     ]
     return out

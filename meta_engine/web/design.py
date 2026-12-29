@@ -1,4 +1,4 @@
-"""Which kind of review a project is, and what DALIL cannot calculate for it."""
+"""Which kind of review a project is, and what Murph cannot calculate for it."""
 
 from __future__ import annotations
 

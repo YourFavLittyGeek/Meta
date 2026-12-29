@@ -1,4 +1,4 @@
-# DALIL Local AI Integration
+# Murph Local AI Integration
 
 A design only. Nothing in the application was changed.
 
@@ -46,11 +46,11 @@ Not a "smart" router. A fixed table that a person can read and that is saved wit
 | Search | Embedding model |
 | Numbers, statistics, quotes, positions | **No model.** Program code |
 
-DALIL must never switch from a local model to Gemini by itself, for example after an error. That would send text out.
+Murph must never switch from a local model to Gemini by itself, for example after an error. That would send text out.
 
 ## 4. New pieces, smallest first
 
-1. `OLLAMA_NO_CLOUD=1` when DALIL starts Ollama. Save the model digest in `extraction_runs.model_version` (the column exists and is empty).
+1. `OLLAMA_NO_CLOUD=1` when Murph starts Ollama. Save the model digest in `extraction_runs.model_version` (the column exists and is empty).
 2. Number-in-quote check inside `validate_extracted_cell`.
 3. The two table faults.
 4. Bigger model choices in `local_ai.py`, by memory. Only after the benchmark.

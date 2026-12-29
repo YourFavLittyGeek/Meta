@@ -7,7 +7,7 @@ Approved by the owner on 2026-12-23. The other documents describe v1.8.0, **befo
 | Number in quote | `validate_extracted_cell` returns "flagged" when a number is not in its quote. The review screen uses the same check | A warning, not a refusal: papers write numbers as words, and a person may confirm them. The flag is returned, not stored in the database |
 | Low `±` | `72 ± 8` stays together when the sign is drawn lower | Only `±` |
 | First column | A long table title no longer hides the space between label and first number | |
-| Ollama's cloud off | DALIL starts Ollama with `OLLAMA_NO_CLOUD=1` | Does not apply to an Ollama that was started by the user. Not tried with a running Ollama |
+| Ollama's cloud off | Murph starts Ollama with `OLLAMA_NO_CLOUD=1` | Does not apply to an Ollama that was started by the user. Not tried with a running Ollama |
 | Exact model saved | The digest from Ollama goes into `extraction_runs.model_version` | Only for Ollama. Older results stay empty |
 
 Tests: 424 passed, 1 skipped (before: 410 and 1). New tests: `tests/test_phase29_checks.py`.

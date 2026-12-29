@@ -3,7 +3,8 @@ import { api, message, type ChatState, type Plan, type Project } from './api'
 import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { framework } from './frameworks'
-import { Icon } from './Logo'
+import { ASK } from './History'
+import { Murph } from './Murph'
 import { PlanCard } from './Plan'
 import { Thinking } from './Thinking'
 import { GEMINI, projectsChanged, recall, remember } from './store'
@@ -128,6 +129,12 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
     if (!(await send({ text: said }))) setText(said)
   }
 
+  useEffect(() => {
+    const here = () => { page.current?.scrollTo({ top: page.current.scrollHeight }); box.current?.focus() }
+    addEventListener(ASK, here)
+    return () => removeEventListener(ASK, here)
+  }, [])
+
   // 1 to 4 choose an answer
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
@@ -160,7 +167,7 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
       <div className="chat-col" aria-live="polite">
         {chat.messages.map((m, i) => m.role === 'user' ? <p className="me" key={i} data-last={i === last || undefined}>{m.text}</p> : (
           <div className="ai" key={i} data-last={i === last || undefined}>
-            <Icon />
+            <Murph />
             <div>
               <Rich text={m.text} />
               {!!m.changes?.length && <ul className="changes">{m.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
@@ -203,10 +210,10 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
             {!closed && !working && ai.ready && <div className="starters left">{['Suggest more search words', 'Only the last 10 years', `Why ${framework(chat.plan.framework).name}?`].map((s) => <button key={s} disabled={busy || locked} onClick={() => void send({ text: s })}>{s}</button>)}</div>}
           </div></div>
         )}
-        {working && <div className="ai"><Icon /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} /></div>}
+        {working && <div className="ai"><Murph mood="thinking" /><Thinking key={chat.messages.length} what={chat.plan ? 'Thinking' : chat.messages.length > 1 ? 'Writing the plan' : 'Reading your question'} /></div>}
         {chat.stuck && (
-          <div className="ai"><Icon /><div>
-            <p className={chat.error ? 'error' : ''} role={chat.error ? 'alert' : undefined}>{chat.error || 'DALIL was closed before the answer came.'}</p>
+          <div className="ai"><Murph mood={chat.error ? 'warning' : 'rest'} /><div>
+            <p className={chat.error ? 'error' : ''} role={chat.error ? 'alert' : undefined}>{chat.error || 'Murph was closed before the answer came.'}</p>
             <div className="row"><button className="primary" disabled={busy || locked} onClick={() => void send({ retry: true })}>Try again</button><button disabled={busy} onClick={() => void send({ retry: true, by_hand: true })}>Go on without the AI</button></div>
           </div></div>
         )}

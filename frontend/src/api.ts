@@ -99,7 +99,7 @@ export interface FullText extends StudyRecord {
   has_pdf: boolean
   retrieval: 'not_sought' | 'sought' | 'retrieved' | 'not_retrieved'
   retrieval_reason: string | null
-  /** DALIL has read it, or why it could not */
+  /** Murph has read it, or why it could not */
   read: boolean
   failed: string | null
 }
@@ -167,7 +167,7 @@ export interface Plan {
   variables: AutoVariable[]
 }
 
-/** `added`: suggested by DALIL, not said by the person */
+/** `added`: suggested by Murph, not said by the person */
 export interface Rule { text: string; added?: boolean }
 
 /** What rules, not the AI, say about the plan */
@@ -342,7 +342,7 @@ export interface SearchData {
 }
 
 export interface AnalysisData {
-  /** This kind of review needs a method that DALIL does not have */
+  /** This kind of review needs a method that Murph does not have */
   stop: { name: string; text: string } | null
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
@@ -764,10 +764,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, init)
   } catch {
-    throw new Error('DALIL is not running. Start it again, then reload this page.')
+    throw new Error('Murph is not running. Start it again, then reload this page.')
   }
   const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error ?? 'Something went wrong in DALIL. Look at its terminal window for details.')
+  if (!response.ok) throw new Error(data?.error ?? 'Something went wrong in Murph. Look at its terminal window for details.')
   return data
 }
 
@@ -932,7 +932,7 @@ export const api = {
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   double: (pid: string) => request<Double>(`${project(pid)}/double`),
   changeDouble: (pid: string, body: { on?: boolean; names?: string[]; bias?: boolean; values?: boolean; add?: 'values' }) => post<Double>(`${project(pid)}/double`, body),
-  backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
+  backupUrl: (pid: string) => `${project(pid)}/backup.murph`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   restoreBackup: (id: string, how: 'new' | 'replace' | 'merge') => post<{ id: string; kept: string | null; merged?: Merged }>(`/api/backups/${id}`, { replace: how === 'replace', merge: how === 'merge' }),
   dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),

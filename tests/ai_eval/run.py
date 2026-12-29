@@ -1,4 +1,4 @@
-"""Scores how DALIL plans a review, with checks that code can decide.
+"""Scores how Murph plans a review, with checks that code can decide.
 
     python tests/ai_eval/run.py                      plain rules, no AI, a few seconds
     python tests/ai_eval/run.py --model qwen3.5:4b   with a model in Ollama, minutes to hours

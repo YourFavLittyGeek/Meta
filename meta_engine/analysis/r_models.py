@@ -1,4 +1,4 @@
-"""R scripts that calculate the models of mixed.py again and show R's numbers beside DALIL's."""
+"""R scripts that calculate the models of mixed.py again and show R's numbers beside Murph's."""
 
 from __future__ import annotations
 

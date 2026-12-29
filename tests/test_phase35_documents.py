@@ -81,7 +81,7 @@ def test_a_review_dalil_cannot_pool_gets_no_plan_to_pool(made) -> None:
     now = client.get(f"{b}/protocol").json()
     assert client.post(f"{b}/protocol", json={**now, "framework": "pird", "note": "A test and how accurate it is"}).status_code == 200
     out = _lines(db, pid)
-    assert "REML" not in str(out) and "DALIL cannot pool" in _section(out, "15. Data synthesis") and "QUADAS-2" in _section(out, "14. Risk of bias in individual studies")
+    assert "REML" not in str(out) and "Murph cannot pool" in _section(out, "15. Data synthesis") and "QUADAS-2" in _section(out, "14. Risk of bias in individual studies")
 
 
 def test_amendments_and_two_reviewers_are_reported(made) -> None:

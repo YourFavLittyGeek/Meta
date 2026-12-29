@@ -10,7 +10,7 @@ import { ScreeningTest } from './ScreeningTest'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 const TABS = ['General', 'AI', 'Methods', 'Data and internet']
-const TAB = 'settings-tab' // kept while DALIL is open
+const TAB = 'settings-tab' // kept while Murph is open
 
 export function Settings() {
   const [data, setData] = useState<Preferences | null>(null)
@@ -19,7 +19,7 @@ export function Settings() {
   useEffect(() => remember(TAB, tab), [tab])
   const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
   useEffect(() => {
-    document.title = 'Settings · DALIL'
+    document.title = 'Settings · Murph'
     void load()
   }, [load])
   return (
@@ -43,14 +43,14 @@ export function Settings() {
                 <h2>Example library</h2>
                 <Example on={data.example} />
               </section>
-              <p className="muted">DALIL {data.version}. Built with free, open-source tools: <a href="/licences.txt" target="_blank" rel="noreferrer">read their licences</a>.</p>
+              <p className="muted">Murph {data.version}. Built with free, open-source tools: <a href="/licences.txt" target="_blank" rel="noreferrer">read their licences</a>.</p>
             </>
           )}
         </>
       )}
       {data && tab === 'AI' && (
         <section>
-          <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
+          <p className="muted">Powers the assistant and the suggestions. Murph works without it, and every suggestion waits for your approval.</p>
           <Local provider={data.ai.provider} onChanged={load} />
           <Gemini data={data} onSaved={setData} />
           <ModelTest />
@@ -74,7 +74,7 @@ export function Settings() {
           <section>
             <h2>Your data</h2>
             <Restore />
-            <p className="muted">All projects and PDFs are kept in this folder. Copy it while DALIL is closed to save everything at once.</p>
+            <p className="muted">All projects and PDFs are kept in this folder. Copy it while Murph is closed to save everything at once.</p>
             <code>{data.folder}</code>
           </section>
         </>
@@ -113,7 +113,7 @@ function Example({ on }: { on: boolean }) {
   }
   return (
     <>
-      <p className="muted">Four neurology reviews with made-up papers, PDFs, results and conversations, to try DALIL or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes.</p>
+      <p className="muted">Four neurology reviews with made-up papers, PDFs, results and conversations, to try Murph or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes.</p>
       <div className="row">
         <button className={on ? undefined : 'primary'} disabled={busy} onClick={() => void go(!on)}>{busy ? 'One moment…' : on ? 'Back to my projects' : 'Show the example library'}</button>
         {on && <button disabled={busy} onClick={() => void go(true, true)}>Start the example again</button>}
@@ -155,7 +155,7 @@ function Theme() {
 
 const GROUPS: Record<string, [string, string]> = {
   ranked: ['Ranked for this computer', 'Best first, by score. Slow models are placed lower. Speed is our estimate. The two scores, out of 100, are for clinical texts without and with examples, not for research papers, and come from the'],
-  unranked: ['Should run here, but not ranked', 'No published medical score was found for these, so DALIL gives them no place.'],
+  unranked: ['Should run here, but not ranked', 'No published medical score was found for these, so Murph gives them no place.'],
   no: ['Not for this computer', 'They need more memory or disk space than it has.'],
   own: ['Your other models', 'Already on this computer.'],
 }
@@ -187,7 +187,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
   }
   const remove = (id: string, bytes: number, inUse: boolean) => {
     const space = bytes ? ` This frees about ${gb(bytes)}.` : ''
-    const next = inUse ? ' DALIL uses this model now, so you will have to choose another AI.' : ''
+    const next = inUse ? ' Murph uses this model now, so you will have to choose another AI.' : ''
     if (confirm(`Delete ${id} from this computer for good?${space}${next} Other programs that use Ollama lose it too. Your projects stay as they are. To use it again you have to download it again.`)) void run('remove', id)
   }
   if (!ai) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
@@ -199,8 +199,8 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
         <div className="option">
           <div>
             <strong>Ollama, on this computer</strong>
-            <p className="muted">DALIL installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.</p>
-            <p className="muted">This computer: {[ai.device.chip && `Apple ${ai.device.chip}`, ai.memory_gb && `${ai.memory_gb} GB of memory`, ai.device.card && `${ai.device.card} with ${ai.device.card_gb} GB`, `${gb(ai.free_bytes)} free on the disk`].filter(Boolean).join(', ')}. DALIL suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
+            <p className="muted">Murph installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.</p>
+            <p className="muted">This computer: {[ai.device.chip && `Apple ${ai.device.chip}`, ai.memory_gb && `${ai.memory_gb} GB of memory`, ai.device.card && `${ai.device.card} with ${ai.device.card_gb} GB`, `${gb(ai.free_bytes)} free on the disk`].filter(Boolean).join(', ')}. Murph suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
           </div>
         </div>
         {!ai.can_install && <p className="warn">Install Ollama from ollama.com and start it. The models then appear here.</p>}
@@ -245,7 +245,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
             <input className="grow" aria-label="Another Ollama model" placeholder="Another model, for example mistral:7b" value={other} onChange={(e) => setOther(e.target.value)} />
             <button disabled={busy || working || !other.trim()}>Download</button>
           </form>
-          <p className="muted">Any name from <a href="https://ollama.com/library" target="_blank" rel="noreferrer">ollama.com/library</a>. DALIL was tested with Qwen 3.5.</p>
+          <p className="muted">Any name from <a href="https://ollama.com/library" target="_blank" rel="noreferrer">ollama.com/library</a>. Murph was tested with Qwen 3.5.</p>
         </li>
       )}
     </ul>
@@ -272,7 +272,7 @@ function Connection({ data, onSaved }: { data: Preferences; onSaved: (p: Prefere
     <ul className="options" id="connection">
       <li>
         <div className="option">
-          <p className="muted">Hospitals, universities and companies often block downloads. This tries every service DALIL uses.{data.proxy.in_use && ` Your network uses the proxy ${data.proxy.in_use}.`}</p>
+          <p className="muted">Hospitals, universities and companies often block downloads. This tries every service Murph uses.{data.proxy.in_use && ` Your network uses the proxy ${data.proxy.in_use}.`}</p>
           <button disabled={busy} onClick={() => void check()}>{busy ? 'Checking…' : 'Check the connection'}</button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}

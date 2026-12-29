@@ -2,7 +2,7 @@
 
 Checked on 2026-12-23. Sizes were read from the Ollama registry manifests, licences and parameter counts from the Hugging Face API, and
 context lengths from the model cards. Scores are **the makers' own** unless stated. **No language model was run for this study**, so
-nothing here shows how well a model extracts data from DALIL's papers. That test is in `BENCHMARK_AND_VALIDATION_PLAN.md`.
+nothing here shows how well a model extracts data from Murph's papers. That test is in `BENCHMARK_AND_VALIDATION_PLAN.md`.
 
 The brief's candidates are mostly from 2025. Newer models that fit the same computer have replaced them.
 
@@ -17,12 +17,12 @@ The brief's candidates are mostly from 2025. Newer models that fit the same comp
 | `medgemma2:26b` | HAI-DEF terms | 25.2B, 3.8B active | GGUF Q4_K_M | 18.7 GB | as Gemma 4 26B | 128K validated | Best medical challenger |
 | `medgemma2:e4b` | HAI-DEF terms | 8.0B | GGUF Q4_K_M | 6.6 GB | 0.5 / 1.0 GiB | 128K | Challenger for small computers |
 | `qwen3.8:27b` | Apache-2.0 | 27.8B dense | GGUF Q4_K_M | 17.7 GB | 2.0 / 4.0 GiB | 256K | Strongest scores that fit, but slow |
-| `qwen3.5:9b` (in DALIL) | Apache-2.0 | 9.7B | GGUF Q4_K_M | 6.6 GB | 1.0 / 2.0 GiB | 256K | Baseline |
-| `gemma4:e4b` (in DALIL) | Apache-2.0 | 8B | GGUF Q4_K_M | 6.6 GB | 0.5 / 1.0 GiB | 128K | The 12B scores far higher at a similar size |
-| `gpt-oss:20b` (in DALIL) | Apache-2.0 | 20.9B MoE | GGUF MXFP4 | 13.8 GB | 0.8 / 1.5 GiB | 128K | Text only. Baseline |
+| `qwen3.5:9b` (in Murph) | Apache-2.0 | 9.7B | GGUF Q4_K_M | 6.6 GB | 1.0 / 2.0 GiB | 256K | Baseline |
+| `gemma4:e4b` (in Murph) | Apache-2.0 | 8B | GGUF Q4_K_M | 6.6 GB | 0.5 / 1.0 GiB | 128K | The 12B scores far higher at a similar size |
+| `gpt-oss:20b` (in Murph) | Apache-2.0 | 20.9B MoE | GGUF MXFP4 | 13.8 GB | 0.8 / 1.5 GiB | 128K | Text only. Baseline |
 | `granite4.2:8b` | Apache-2.0 | 8.8B | GGUF Q4_K_M | 5.4 GB | 5.0 / 10.0 GiB | 128K | Good instruction scores, heavy context |
 | `qwen3:8b` (in the brief) | Apache-2.0 | 8.2B | GGUF Q4_K_M | 5.2 GB | 4.5 / 9.0 GiB | 40K | Superseded |
-| `llama3.1:8b` (in DALIL) | Llama licence | 8.0B | GGUF Q4_K_M | 4.9 GB | not calculated | 128K | From 2024. Stop using it as the default in `.env` |
+| `llama3.1:8b` (in Murph) | Llama licence | 8.0B | GGUF Q4_K_M | 4.9 GB | not calculated | 128K | From 2024. Stop using it as the default in `.env` |
 | `qwen4:35b-a3b` | Apache-2.0 | 56.8B stored, 3B active | GGUF Q4_K_M | 37.0 GB | not calculated | 1M | Does not fit: a tester measured about 24 GiB of locked memory [1] |
 | `mistral-5-nano` | other | 95B, 7B active | GGUF Q4_K_M | 53.0 GB | - | 1M | Does not fit |
 
@@ -38,7 +38,7 @@ Qwen, and its V4 models are far too large.
 | IFBench (following instructions) | not given | not given | not given | 79.5 | 79.3 |
 | MRCR, 8 needles in 128k (long text) | 44.1 | 43.4 | 25.4 | not given | not given |
 
-Do not compare across makers: the settings differ. These scores are for unquantized models, mostly with thinking on. **DALIL turns thinking
+Do not compare across makers: the settings differ. These scores are for unquantized models, mostly with thinking on. **Murph turns thinking
 off** (`screener.py:217`), so expect less.
 
 MedGemma 2 compared with the Gemma 4 it is built on, from Google's card [2]:
@@ -53,7 +53,7 @@ MedGemma 2 compared with the Gemma 4 it is built on, from Google's card [2]:
 This is the most relevant evidence found, but the grounding and PDF sets are internal to Google and contain clinical records, not trials.
 
 **Licence point.** The Health AI Developer Foundations terms are not open source. They define "Clinical Use" and pass conditions on to
-anyone the model is distributed to. DALIL would not ship the weights, because the user downloads them, but the terms need reading by the
+anyone the model is distributed to. Murph would not ship the weights, because the user downloads them, but the terms need reading by the
 owner before MedGemma is offered in Settings.
 
 ### Independent evidence

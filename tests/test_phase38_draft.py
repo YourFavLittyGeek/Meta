@@ -23,7 +23,7 @@ from tests.test_phase11_fulltext_dataset import FULL, INC, _screened, _verify
 from tests.test_phase16_appraisal import _analyse, web  # noqa: F401
 
 # Numbers that belong to fixed sentences and not to a result
-FIXED = r"DALIL \d+\.\d+\.\d+|95%|0\.5 was added|per 1,000|I²|tau²"
+FIXED = r"Murph \d+\.\d+\.\d+|95%|0\.5 was added|per 1,000|I²|tau²"
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def test_numbers_typed_by_hand_are_named(web) -> None:  # noqa: F811
     text = _text(found)
     assert _bare_numbers(found) == [] and text.count("typed by hand and have no quote") == 3
     assert "random-effects logistic model (GLMM)" in text and "=Death (risk ratio, fixed effects)" in text and "in more than one way" in text
-    assert "Data were collected in DALIL" not in text and "Titles and abstracts were screened" not in text
+    assert "Data were collected in Murph" not in text and "Titles and abstracts were screened" not in text
 
 
 def test_only_studies_and_words_of_the_project(review) -> None:

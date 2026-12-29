@@ -1,6 +1,6 @@
 """Networks of treatments, several results from one study, and dose-response: entering the numbers, running the model and showing the saved run.
 
-Everything a run shows is saved with it, pictures and R script included, so a later version of DALIL cannot change an old result.
+Everything a run shows is saved with it, pictures and R script included, so a later version of Murph cannot change an old result.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ INPUTS: dict[str, dict[str, tuple[str, str, bool, list[tuple[str, str]]]]] = {
     },
 }
 _EXTRACTED = {"OR": OutcomeType.BINARY, "RR": OutcomeType.BINARY, "MD": OutcomeType.CONTINUOUS, "HEDGES_G": OutcomeType.CONTINUOUS, "ZCOR": OutcomeType.CORRELATION, "RATIO": OutcomeType.TIME_TO_EVENT}
-_WHO = "No biostatistician has reviewed this method in DALIL yet. Ask one before you publish."
+_WHO = "No biostatistician has reviewed this method in Murph yet. Ask one before you publish."
 
 
 def runs(db: Database, pid: str) -> list[dict[str, Any]]:

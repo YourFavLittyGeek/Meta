@@ -139,7 +139,7 @@ def test_two_assessors_cannot_see_each_other(made) -> None:
     assert _judge(client, b, ids[0], me, (L, L, L, H, L), H, note=SECRET).status_code == 200
     pages = [r.path.replace("{pid}", pid) for r in client.app.routes if hasattr(r, "methods") and "GET" in (r.methods or ()) and r.path.startswith("/api/projects/{pid}") and r.path.count("{") == 1]
     for page in pages:
-        if not page.endswith("backup.dalil"):
+        if not page.endswith("backup.murph"):
             for q in ("", f"?reviewer={kim}", f"?reviewer={me}"):
                 assert SECRET.encode() not in client.get(page + q).content, page
     assert list_risk_of_bias(db, pid) == {} and SECRET not in str(db.list_audit_events(pid)) and SECRET not in str(db.list_audit_events())

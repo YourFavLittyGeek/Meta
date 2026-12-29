@@ -10,12 +10,12 @@ and calculated context (32k tokens) to an estimated 1-2 GB of working memory. Th
 | Language and images | `gemma4:12b-it-qat`, Q4_0 QAT, 7.15 GB. With 16 GB: `gemma4:e4b-it-qat`, 6.15 GB |
 | Search | `embeddinggemma-2:270m`, 0.30 GB, with SQLite FTS5 |
 | PDF | Existing readers, plus XML when available |
-| Runtime | Ollama, already in DALIL |
+| Runtime | Ollama, already in Murph |
 | Peak memory for AI | About 10 GB |
 | Good for | Screening, extraction from text, simple tables |
 | Limits | Slower than the 26B (at most 14 tokens/s on an M3). Weaker knowledge scores |
 | Install | `ollama pull gemma4:12b-it-qat` |
-| Effort in DALIL | Small: a new entry in the model list |
+| Effort in Murph | Small: a new entry in the model list |
 
 ## B. Balanced: 32 GB. Recommended
 
@@ -30,7 +30,7 @@ and calculated context (32k tokens) to an estimated 1-2 GB of working memory. Th
 | Good for | Everything in A, longer papers, harder tables, faster writing |
 | Limits | Little room for other heavy programs. One request at a time |
 | Install | `ollama pull gemma4:26b-a4b-it-qat` |
-| Effort in DALIL | Model: small. Docling: medium. XML and search: large |
+| Effort in Murph | Model: small. Docling: medium. XML and search: large |
 
 **On a Mac with 24 GB, use A.** One tester reported 2 tokens/s for this model with 24 GB.
 
@@ -45,7 +45,7 @@ and calculated context (32k tokens) to an estimated 1-2 GB of working memory. Th
 | Runtime | Ollama. The last two parts would need Python with PyTorch or MLX |
 | Peak memory for AI | About 22-26 GB |
 | Limits | MedGemma has its own licence terms. Qwen 27B is dense: at most 6 tokens/s on an M3 |
-| Effort in DALIL | Large |
+| Effort in Murph | Large |
 
 On 32 GB, the language models of C may run alone with other programs closed. Use them in the benchmark, not every day.
 
@@ -66,10 +66,10 @@ Read from the Ollama registry on 2026-12-23. A name can point to another file la
 
 ## Runtimes
 
-| Runtime | For DALIL |
+| Runtime | For Murph |
 | --- | --- |
 | **Ollama** | **Keep.** Already built in, checked by checksum, Mac and Windows, enforces the answer format, images and embeddings |
-| llama.cpp server | Reserve. Same model files, finer control, but DALIL would have to manage it |
+| llama.cpp server | Reserve. Same model files, finer control, but Murph would have to manage it |
 | MLX, MLX-LM | Mac only, so a second path for Windows. Useful for tests |
 | LM Studio | For trying models by hand. Closed source, and users would have to install it |
 | Transformers with PyTorch | Only inside Docling |

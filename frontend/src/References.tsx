@@ -73,7 +73,7 @@ export function ReferencesPage({ item }: { item: string | null }) {
   const [naming, setNaming] = useState<string | null>(null)
   const list = useRef<HTMLTableSectionElement>(null)
   const load = useCallback(() => api.references().then((d) => { setData(d); setError('') }, (e) => setError(message(e))), [])
-  useEffect(() => { document.title = 'My papers · DALIL'; void load() }, [load])
+  useEffect(() => { document.title = 'My papers · Murph'; void load() }, [load])
   useEffect(() => setMost(AT_ONCE), [find, scope, tag, only, pdf])
   const open = (id: string | null) => { location.hash = id ? `#/papers/${id}` : '#/papers' }
   useEffect(() => {

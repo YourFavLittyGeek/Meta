@@ -1,4 +1,4 @@
-"""Run inside `unshare -rn` (no network interface). DALIL's own reading, quote check, OCR and a FTS5 index."""
+"""Run inside `unshare -rn` (no network interface). Murph's own reading, quote check, OCR and a FTS5 index."""
 import sys,socket,time,sqlite3,shutil,tempfile,pathlib; sys.path.insert(0,sys.argv[1]); sys.dont_write_bytecode=True
 try: socket.create_connection(("1.1.1.1",443),3); print("NETWORK IS UP - test invalid"); sys.exit(1)
 except OSError as e: print("network blocked:",e)

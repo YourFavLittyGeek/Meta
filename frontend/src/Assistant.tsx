@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Conversation, type Project } from './api'
 import { isPdf, savePdfs, startWith } from './attach'
 import { Composer } from './Composer'
 import { when } from './History'
+import { Murph } from './Murph'
 import { Thinking } from './Thinking'
 
 export interface Turn {
@@ -26,24 +27,30 @@ interface Props {
   question: string
   onAsked: () => void
   onChanged: () => void
+  /** What Murph noticed by itself. It stands in the conversation like a message */
+  notice: React.ReactNode
+  /** The kind of notice: something must be fixed, or he is working */
+  noticed: 'warning' | 'thinking' | 'rest'
 }
 
 const CONSENT = 'assistant-consent'
 
 /** Answers and suggests. Every change waits for a click on its card. */
-export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged }: Props) {
+export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged, notice, noticed }: Props) {
   const { ai, id: pid } = project
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState('') // a question held back until the person agrees to send it
   const [agreed, setAgreed] = useState(ai.local || sessionStorage.getItem(CONSENT) === pid)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // What Murph noticed comes after the messages that were there, and before what is asked from now on
+  const [place, setPlace] = useState<number | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     const talk = list.current
-    const last = talk?.lastElementChild as HTMLElement | null
-    if (!talk || !last) return
+    const last = talk?.querySelector<HTMLElement>('[data-last]')
+    if (!talk || !last || !turns.length) return
     // A new answer is read from its first line; anything else shows the end
     talk.scrollTop = turns.at(-1)?.role === 'assistant' && !busy ? last.offsetTop - talk.offsetTop : talk.scrollHeight
   }, [turns.length, busy])
@@ -54,6 +61,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     setWaiting('')
     setError('')
     setBusy(true)
+    setPlace((n) => n ?? turns.length)
     setTurns(next)
     try {
       const answer = await api.ask(pid, { messages: next.map(({ role, text: t }) => ({ role, text: t })), consent, chat, view, item: view === 'extract' ? item : null })
@@ -106,9 +114,9 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
   const showEarlier = () => (earlier ? setEarlier(null) : void api.conversations(pid).then(setEarlier, (e) => setError(message(e))))
   const reopen = (c: Conversation) => {
     if (c.kind === 'planning') { location.hash = `#/p/${pid}/chat`; return }
-    void api.conversation(pid, c.id).then((r) => { setTurns(r.turns); setChat(r.id); setEarlier(null); setError('') }, (e) => setError(message(e)))
+    void api.conversation(pid, c.id).then((r) => { setTurns(r.turns); setChat(r.id); setPlace(null); setEarlier(null); setError('') }, (e) => setError(message(e)))
   }
-  const fresh = () => { setTurns([]); setChat(''); setEarlier(null); setError('') }
+  const fresh = () => { setTurns([]); setChat(''); setPlace(null); setEarlier(null); setError('') }
   const approve = async (turn: number, index: number, action: AssistantAction) => {
     if (action.type === 'open' || action.type === 'compare') {
       location.hash = `#/p/${pid}/${action.view}`
@@ -126,7 +134,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         result = 'The proposed values are ready to check on the extraction page.'
       } else if (action.what) {
         await api.autoRun(pid, action.what, { consent: true })
-        result = 'DALIL is working on it. The panel shows how far it is.'
+        result = 'Murph is working on it. The panel shows how far it is.'
       } else {
         const done = await api.applySuggestion(pid, action, true)
         result = done.message
@@ -150,6 +158,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
 
   const paper = view === 'extract' && project.field_count > 0 && project.papers.find((p) => p.key === item)?.has_pdf
   const prompts = ["What should I do next?", 'What are the weak spots of my review?', ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
+  const tips = <li key="tips" className="noticed"><Murph size={30} mood={noticed} />{notice}</li>
   return (
     <section className="assistant" aria-label="Assistant">
       <div className="assistant-head">
@@ -160,11 +169,13 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       {earlier && (earlier.length ? <ul className="earlier">{earlier.map((c) => (
         <li key={c.kind + c.id}><button aria-current={c.id === chat && !!chat ? 'true' : undefined} onClick={() => reopen(c)}><span>{c.title}</span><small>{c.kind === 'planning' ? 'Planning' : when(c.last)}</small></button></li>
       ))}</ul> : <p className="muted">There are no earlier conversations in this project.</p>)}
-      {!earlier && turns.length > 0 && (
+      {!earlier && (
         <ul className="talk" ref={list} aria-live="polite">
-          {turns.map((t, n) => (
-            <li key={n} className={t.role === 'user' ? 'user' : t.role === 'assistant' ? 'assistant-reply' : 'muted'}>
-              <p>{t.text}</p>
+          {turns.map((t, n) => (<Fragment key={n}>
+            {n === place && tips}
+            <li data-last={(n === turns.length - 1 && !busy) || undefined} className={t.role === 'user' ? 'user' : t.role === 'assistant' ? 'assistant-reply' : 'muted'}>
+              {t.role === 'assistant' && <Murph size={30} />}
+              <p>{t.role === 'assistant' ? t.text.replace(/\*\*(.+?)\*\*/g, '$1') : t.text}</p>
               {t.actions?.map((a, i) => a.type === 'plot' ? (
                 <figure className="card plot" key={i}>
                   <figcaption><strong>{a.title}</strong></figcaption>
@@ -187,8 +198,9 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
                 </div>
               ))}
             </li>
-          ))}
-          {busy && <li><Thinking what={step || undefined} /></li>}
+          </Fragment>))}
+          {(place === null || place >= turns.length) && tips}
+          {busy && <li data-last><Thinking murph what={step || undefined} /></li>}
         </ul>
       )}
       {waiting ? (

@@ -117,7 +117,7 @@ def _search(db: Database, project: Project, screened: int, records: int) -> list
                 query = search_words.suggested(db, project, source)
                 from meta_engine.web.assistant import SOURCES
                 do = {"kind": "search", "source": source.value, "query": query, "label": f"Search {SOURCES[source.value]}"} if query else _open("search")
-                out.append(_item("one-database", "search", "Search a second database", f"You searched only one. Each database misses studies that others have, and guidelines ask for at least two.{' DALIL uses the search from your protocol, and duplicates are joined.' if query else ''}", do))
+                out.append(_item("one-database", "search", "Search a second database", f"You searched only one. Each database misses studies that others have, and guidelines ask for at least two.{' Murph uses the search from your protocol, and duplicates are joined.' if query else ''}", do))
                 break
     known_words = search_words.view(db, project)
     one_word = [t for t in (e.strip() for e in (project.pico.population, project.pico.intervention, project.pico.condition)) if t and "," not in t]
@@ -140,11 +140,11 @@ def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool, judging: b
     if not get_settings().llm_ready or db.double_screening(pid):  # two people judge without a suggestion in sight
         return out
     if not auto and state["waiting"] >= 10:
-        out.append(_item("ai-screen", "screen", f"DALIL can suggest a decision for {_n(state['waiting'], 'abstract')}", "You still decide on each one. A suggestion only shows after you ask for it, so that it does not sway you.", _job("screen", "Suggest")))
+        out.append(_item("ai-screen", "screen", f"Murph can suggest a decision for {_n(state['waiting'], 'abstract')}", "You still decide on each one. A suggestion only shows after you ask for it, so that it does not sway you.", _job("screen", "Suggest")))
     papers = [p for p in state["papers"] if p["has_pdf"] and p["decision"] != "exclude" and p["retrieval"] != "not_retrieved"]
     unread = [p for p in papers if not p["read"] and not p["failed"] and p["verified"] < state["field_count"]]
     if not auto and unread:
-        out.append(_item("ai-read", "extract", f"DALIL can fill in the values of {_n(len(unread), 'paper')}", "Each value comes with its sentence and page. None counts before you confirm it.", _job("fill", "Fill them in")))
+        out.append(_item("ai-read", "extract", f"Murph can fill in the values of {_n(len(unread), 'paper')}", "Each value comes with its sentence and page. None counts before you confirm it.", _job("fill", "Fill them in")))
     from meta_engine.web import drafts
 
     if not judging:  # that stage is still closed. In the mode “Work with me”, the drafts are made ahead all the same
@@ -152,7 +152,7 @@ def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool, judging: b
     if there := drafts.waiting(db, pid):
         out.append(_item("bias-ready", "rob", f"{_n(there, 'draft')} of the risk of bias {'waits' if there == 1 else 'wait'} for you", "Read the sentences, change what you see differently, and save your judgement.", _open("rob", "Judge it" if there == 1 else "Judge them")))
     if waiting := drafts.undrafted(db, pid):
-        out.append(_item("ai-bias", "rob", f"DALIL can look for the risk of bias in {_n(len(waiting), 'paper')}", "It finds the sentences that help you judge, each with its page. You judge.", _job("bias", "Look now")))
+        out.append(_item("ai-bias", "rob", f"Murph can look for the risk of bias in {_n(len(waiting), 'paper')}", "It finds the sentences that help you judge, each with its page. You judge.", _job("bias", "Look now")))
     return out
 
 
@@ -209,14 +209,14 @@ def _values(db: Database, pid: str) -> list[dict[str, Any]]:
 
 
 def _brought(db: Database, pid: str) -> list[dict[str, Any]]:
-    """A review that began outside DALIL: what PRISMA still needs to know about that part."""
+    """A review that began outside Murph: what PRISMA still needs to know about that part."""
     from meta_engine.export.prisma import outside_numbers
     from meta_engine.web import bring
 
     done = bring.brought(db, pid)
     if not done or "search" in {k for b in done for k in b["runs"].values()} or (outside_numbers(db, pid) or {}).get("searches"):
         return []
-    return [_item("outside", "prisma", "Write down what you searched before the review came to DALIL", "The PRISMA diagram needs the databases, the dates and the numbers. Without them it shows only the papers you brought in.", _open("brought", "Fill in"))]
+    return [_item("outside", "prisma", "Write down what you searched before the review came to Murph", "The PRISMA diagram needs the databases, the dates and the numbers. Without them it shows only the papers you brought in.", _open("brought", "Fill in"))]
 
 
 def _odd(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -268,7 +268,7 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
             items.append(_item("amstar", "files", f"AMSTAR 2: {_n(left, 'question')} still open", "Strict readers judge a review with it. Answer them while you remember.", _open("check/amstar")))
         ready = len(sentences.offers(db, pid).keys() - sentences.kept(db, pid).keys())
         if ready:
-            items.append(_item("prisma", "files", f"PRISMA checklist: {_n(ready, 'sentence')} ready to look at", "DALIL wrote them from your project. Keep the ones that fit, and they go into the Word file.", _open("check/prisma")))
+            items.append(_item("prisma", "files", f"PRISMA checklist: {_n(ready, 'sentence')} ready to look at", "Murph wrote them from your project. Keep the ones that fit, and they go into the Word file.", _open("check/prisma")))
     seen: set[str] = set()
     return sorted((i for i in items if not (i["id"] in seen or seen.add(i["id"]))), key=lambda i: not i["must"])  # type: ignore[func-returns-value]
 

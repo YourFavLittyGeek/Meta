@@ -1,10 +1,10 @@
 # Local RAG Architecture
 
-DALIL has no search inside full texts today. The star map compares words of titles and abstracts (`web/starmap.py`) and is separate.
+Murph has no search inside full texts today. The star map compares words of titles and abstracts (`web/starmap.py`) and is separate.
 
 ## 1. Is it needed?
 
-**Not for extraction from one paper.** A trial fits into the model's context, and DALIL already picks the best pages and tables for a second,
+**Not for extraction from one paper.** A trial fits into the model's context, and Murph already picks the best pages and tables for a second,
 closer look. Search is useful for questions across many papers, such as "Which trials reported major bleeding?". It comes after the evidence layer.
 
 ## 2. Measured: search methods

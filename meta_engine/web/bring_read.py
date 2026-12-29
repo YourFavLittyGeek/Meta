@@ -1,4 +1,4 @@
-"""Reads the files of a review that was started outside DALIL: tables with papers, decisions and data, and reference files.
+"""Reads the files of a review that was started outside Murph: tables with papers, decisions and data, and reference files.
 
 Everything ends as a plain table of text. What each column means is guessed by fixed rules, and a person confirms it.
 """
@@ -103,7 +103,7 @@ def _cell(value: Any) -> str:
 
 
 def number(text: str) -> str | None:
-    """The number in a cell as DALIL writes it, or None when it is not one."""
+    """The number in a cell as Murph writes it, or None when it is not one."""
     t = str(text).strip().replace("−", "-").replace("\u00a0", " ")
     t = re.sub(r"\s*\(\s*\d+(?:[.,]\d+)?\s*%\s*\)$", "", t).rstrip("*†‡ ")
     if re.fullmatch(r"-?\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?", t):
@@ -164,7 +164,7 @@ def _table(name: str, rows: list[list[str]], merged: list[tuple[int, int, int]] 
     width = max((i + 1 for r in rows for i, c in enumerate(r) if c), default=0)
     if width < 1 or width > MOST_COLUMNS:
         if width:
-            raise ValueError(f"The sheet {name} has {width} columns. DALIL reads up to {MOST_COLUMNS}.")
+            raise ValueError(f"The sheet {name} has {width} columns. Murph reads up to {MOST_COLUMNS}.")
         return None
     rows = [(r + [""] * width)[:width] for r in rows]
     at, columns = _header(rows, merged or [])
@@ -172,7 +172,7 @@ def _table(name: str, rows: list[list[str]], merged: list[tuple[int, int, int]] 
     if not kept or (width == 1 and plain(columns[0]) not in {n for v in _NAMES.values() for n in v}):
         return None
     if len(kept) > MOST_ROWS:
-        raise ValueError(f"This table has {len(kept):,} rows. DALIL reads up to {MOST_ROWS:,}.")
+        raise ValueError(f"This table has {len(kept):,} rows. Murph reads up to {MOST_ROWS:,}.")
     used = [i for i in range(width) if any(r[i] for _, r in kept) or not columns[i].startswith("Column ")]
     return {
         "name": name, "columns": [columns[i] for i in used], "rows": [[r[i] for i in used] for _, r in kept], "at": [n for n, _ in kept],
@@ -239,9 +239,9 @@ def sheets(name: str, body: bytes) -> list[dict[str, Any]]:
     if kind == ".xls":
         raise ValueError("This is an old Excel file. Open it in Excel and save it as .xlsx.")
     if kind == ".enl":
-        raise ValueError("DALIL cannot read this EndNote library directly. In EndNote, choose File, Export, and save as XML or RIS.")
+        raise ValueError("Murph cannot read this EndNote library directly. In EndNote, choose File, Export, and save as XML or RIS.")
     if kind not in REFERENCES + TABLES:
-        raise ValueError("DALIL reads Excel, CSV, RIS, EndNote (XML or ENW), BibTeX, NBIB, Word and PDF files.")
+        raise ValueError("Murph reads Excel, CSV, RIS, EndNote (XML or ENW), BibTeX, NBIB, Word and PDF files.")
     try:
         if kind in (".csv", ".tsv"):
             found = [from_text(_decode(body))]
@@ -399,7 +399,7 @@ def kind_of(whats: set[tuple[str, str]]) -> OutcomeType | None:
 
 
 def role_name(kind: OutcomeType, what: str, side: str) -> str | None:
-    """The label of a number in DALIL, such as “Events, treatment”."""
+    """The label of a number in Murph, such as “Events, treatment”."""
     key = {"total": "total" if kind in (OutcomeType.BINARY, OutcomeType.PROPORTION) else "n", "low": "ci_lower_hr", "high": "ci_upper_hr"}.get(what, what)
     if side and kind in (OutcomeType.BINARY, OutcomeType.CONTINUOUS):
         key += "_treat" if side == "treat" else "_ctrl"
@@ -430,7 +430,7 @@ def document(body: bytes) -> str:
                 raise ValueError("This document is too long.")
             raw = z.read("word/document.xml")
     except (KeyError, zipfile.BadZipFile) as exc:
-        raise ValueError("This is not a Word file DALIL can read. Save it as .docx.") from exc
+        raise ValueError("This is not a Word file Murph can read. Save it as .docx.") from exc
     if b"<!DOCTYPE" in raw[:2000] or b"<!ENTITY" in raw:
         raise ValueError("This document could not be read.")
     lines = []

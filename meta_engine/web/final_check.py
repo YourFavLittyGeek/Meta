@@ -107,9 +107,9 @@ def _papers(db: Database, pid: str, used: dict[str, list[str]]) -> tuple[_Group,
     unknown = [r["title"] for r in kept if r["id"] in looked["papers"] and not looked["papers"][r["id"]]["known"]]
     unnumbered = [r["title"] for r in kept if not r["doi"] and not r["pmid"]]
     if unknown:
-        g.add(False, f"{_n(len(unknown), 'paper')} could not be found by {'its' if len(unknown) == 1 else 'their'} number", "So DALIL cannot say whether they were retracted. Check the DOI or PubMed number, and look them up yourself.", None, unknown)
+        g.add(False, f"{_n(len(unknown), 'paper')} could not be found by {'its' if len(unknown) == 1 else 'their'} number", "So Murph cannot say whether they were retracted. Check the DOI or PubMed number, and look them up yourself.", None, unknown)
     if unnumbered:
-        g.add(False, f"{_n(len(unnumbered), 'paper')} {'has' if len(unnumbered) == 1 else 'have'} no DOI or PubMed number", "DALIL cannot check whether they were retracted. Look them up yourself.", None, unnumbered)
+        g.add(False, f"{_n(len(unnumbered), 'paper')} {'has' if len(unnumbered) == 1 else 'have'} no DOI or PubMed number", "Murph cannot check whether they were retracted. Look them up yourself.", None, unnumbered)
     if looked["date"] and not any(i["text"].startswith("Retracted") for i in g.items) and not waiting:
         found = sum(1 for r in numbered if looked["papers"][r["id"]]["known"])
         if found:
@@ -145,13 +145,13 @@ def _values(db: Database, pid: str) -> _Group:
         elif not numbers_in(v.raw_value or "") & numbers_in(v.source_quote or ""):
             odd.append(where)
     if unsure:
-        g.add(True, f"{_n(sum(unsure.values()), 'value')} from DALIL {'is' if sum(unsure.values()) == 1 else 'are'} not confirmed", "Only values you confirmed are used.", "extract", [papers[k] for k in unsure])
+        g.add(True, f"{_n(sum(unsure.values()), 'value')} from Murph {'is' if sum(unsure.values()) == 1 else 'are'} not confirmed", "Only values you confirmed are used.", "extract", [papers[k] for k in unsure])
     if odd:
         g.add(False, f"{_n(len(odd), 'number')} {'is' if len(odd) == 1 else 'are'} not in {'its' if len(odd) == 1 else 'their'} quote", "Right if you calculated it or the paper writes it in words. Otherwise it may be a mistake.", "extract", odd)
     if bare:
         g.add(False, f"{_n(len(bare), 'number')} {'has' if len(bare) == 1 else 'have'} no quote", "Nobody can trace it back to the paper.", "extract", bare)
     if brought:
-        g.add(False, f"{_n(len(brought), 'number')} {'comes' if len(brought) == 1 else 'come'} from your own file and {'has' if len(brought) == 1 else 'have'} no quote", "DALIL can look for them in the PDFs, so that they can be traced back to the paper.", "compare", brought)
+        g.add(False, f"{_n(len(brought), 'number')} {'comes' if len(brought) == 1 else 'come'} from your own file and {'has' if len(brought) == 1 else 'have'} no quote", "Murph can look for them in the PDFs, so that they can be traced back to the paper.", "compare", brought)
     if confirmed and not odd and not bare and not brought:
         g.passed.append(f"Every confirmed number has a quote that contains it ({_n(confirmed, 'value')} confirmed)")
     return g
@@ -209,7 +209,7 @@ def _accuracy(db: Database, pid: str, g: _Group) -> None:
             g.add(True, f"{name}: out of date", f"{' '.join(old[r['id']])} Run this analysis again.", view)
         if len(made.studies) < 10:
             g.add(False, f"{name}: only {len(made.studies)} studies for the bivariate model", "It has five unknowns, so the spread between the studies is estimated poorly.", view)
-        g.add(False, f"{name}: a biostatistician should look at it", "The bivariate model in DALIL equals R in tests, but no biostatistician has reviewed it. DALIL also has no GRADE rating for test accuracy.", view)
+        g.add(False, f"{name}: a biostatistician should look at it", "The bivariate model in Murph equals R in tests, but no biostatistician has reviewed it. Murph also has no GRADE rating for test accuracy.", view)
 
 
 def _bias(db: Database, pid: str) -> _Group:
@@ -245,7 +245,7 @@ def get(db: Database, request: Request, body: Any) -> Any:
     found = _results(db, pid, results, excluded, old)
     _accuracy(db, pid, found)
     for run in models.latest(db, pid):
-        found.add(False, f"{run['outcome']}: a biostatistician should look at it", f"{METHODS[run['kind']][0]} in DALIL equals R in tests, but no biostatistician has reviewed it. DALIL has no GRADE rating for it, and does not notice when a value that you typed into its table changes in a paper.", f"analysis/{run['id']}")
+        found.add(False, f"{run['outcome']}: a biostatistician should look at it", f"{METHODS[run['kind']][0]} in Murph equals R in tests, but no biostatistician has reviewed it. Murph has no GRADE rating for it, and does not notice when a value that you typed into its table changes in a paper.", f"analysis/{run['id']}")
     groups = [_protocol(db, pid), _search(db, pid), papers, _bias(db, pid), _values(db, pid), found]
     latest = db.get_latest_protocol_version(pid)
     fits = {"version": latest.version_number} if latest and dependencies.stages_to_check(db, pid) else None

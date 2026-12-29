@@ -238,7 +238,7 @@ def _design_effect(study: StudyInput, measure: EffectMeasure) -> tuple[float, st
     if study.cluster_size is None or study.icc is None:
         return 1.0, "A cluster trial needs both the people in each cluster and the intracluster correlation."
     if study.pair_r is not None:
-        return 1.0, "DALIL cannot adjust a trial that is both a cluster and a crossover trial."
+        return 1.0, "Murph cannot adjust a trial that is both a cluster and a crossover trial."
     return 1.0 + (study.cluster_size - 1.0) * study.icc, None
 
 

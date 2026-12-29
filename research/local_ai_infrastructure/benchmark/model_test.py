@@ -1,6 +1,6 @@
-"""Compare local models on DALIL's own extraction. Truth: number cells of the publisher's XML tables. Nothing is downloaded except the papers.
+"""Compare local models on Murph's own extraction. Truth: number cells of the publisher's XML tables. Nothing is downloaded except the papers.
 
-Run from the DALIL folder:  python research/local_ai_infrastructure/benchmark/model_test.py MODEL [MODEL ...]
+Run from the Murph folder:  python research/local_ai_infrastructure/benchmark/model_test.py MODEL [MODEL ...]
 Each paper gets up to 10 numbers to find and 1 question about something from another paper, where the right answer is "not reported".
 """
 import argparse,hashlib,json,pathlib,random,re,sys,time,unicodedata,urllib.request as u,xml.etree.ElementTree as E

@@ -3,7 +3,7 @@ import { api, message, type Bringing, type BringChange, type BringColumn, type P
 import { fresh, giveFiles, isPdf, savePdfs, waiting } from './attach'
 import { Composer } from './Composer'
 import { FRAMEWORKS } from './frameworks'
-import { Icon } from './Logo'
+import { Murph } from './Murph'
 import { Thinking } from './Thinking'
 import { projectsChanged, recall, remember } from './store'
 
@@ -18,7 +18,7 @@ const COUNTS: [string, string][] = [['duplicates', 'Duplicates removed'], ['excl
 const IMPORT_AI = 'import-gemini'
 const some = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
-/** Goes on with a review that was started outside DALIL, as a conversation. Files, words and clicks all lead to the same import. */
+/** Goes on with a review that was started outside Murph, as a conversation. Files, words and clicks all lead to the same import. */
 export function Bring({ id }: { id: string | null }) {
   const [data, setData] = useState<Bringing | null>(null)
   const [error, setError] = useState('')
@@ -33,7 +33,7 @@ export function Bring({ id }: { id: string | null }) {
   const begun = useRef(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const page = useRef<HTMLElement>(null)
-  useEffect(() => { document.title = 'Continue a review · DALIL'; void api.preferences().then((p) => setAi(p.ai), () => {}) }, [])
+  useEffect(() => { document.title = 'Continue a review · Murph'; void api.preferences().then((p) => setAi(p.ai), () => {}) }, [])
   useEffect(() => {
     setError('')
     if (!id) {
@@ -122,20 +122,20 @@ export function Bring({ id }: { id: string | null }) {
     <main className="chat bring" ref={page}>
       <div className="chat-top"><h1>{data.project ? `Bring work into “${data.project.title}”` : 'Continue a review you already started'}</h1><span className="muted state"><i className="bead" data-state="check" />Nothing is saved yet</span></div>
       <div className="chat-col" aria-live="polite">
-        {!data.messages.length && <div className="ai" data-last><Icon /><div>
+        {!data.messages.length && <div className="ai" data-last><Murph /><div>
           <p>Attach what you have with the paper clip, or drop it into the box below: Excel, RIS, EndNote (XML), your protocol in Word, and PDFs. You can also paste a table. Tell me the rest in your own words, for example:</p>
           <ul className="changes said"><li>Smith 2019: excluded, wrong population</li><li>I searched PubMed on 2024-05-03 and found 320 results</li><li>“FU” is the follow-up in months</li><li>Bring it in</li></ul>
         </div></div>}
         {data.messages.map((m, n) => m.role === 'user' ? (
           <div className="me" key={n}>{!!m.files?.length && <ul className="attached">{m.files.map((f) => <li key={f}><span>{f}</span></li>)}</ul>}{m.text}</div>
         ) : (
-          <div className="ai" key={n} data-last={n === last || undefined}><Icon /><div>
+          <div className="ai" key={n} data-last={n === last || undefined}><Murph mood={n === last && !sent && !thinking && data.issues.some((i) => i.sure) ? 'warning' : 'rest'} /><div>
             <p>{m.text}</p>
             {!!m.changes?.length && <ul className="changes">{m.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
           </div></div>
         ))}
-        {sent && <><p className="me">{sent.length > 600 ? `${sent.slice(0, 600)}…` : sent}</p><div className="ai" data-last><Icon /><Thinking what={busy || undefined} /></div></>}
-        {!sent && thinking && <div className="ai" data-last><Icon /><Thinking what="Looking at your files" /></div>}
+        {sent && <><p className="me">{sent.length > 600 ? `${sent.slice(0, 600)}…` : sent}</p><div className="ai" data-last><Murph mood={busy ? 'reading' : 'thinking'} /><Thinking what={busy || undefined} /></div></>}
+        {!sent && thinking && <div className="ai" data-last><Murph mood="thinking" /><Thinking what="Looking at your files" /></div>}
         {!sent && !thinking && !data.files.length && <div className="ai"><span /><div><Zotero busy={!!busy} onZotero={(c) => run('Asking Zotero', () => api.bringZotero(id!, c)).then((ok) => { if (ok) setLook(true); return ok })} /></div></div>}
         {error && <p className="error" role="alert">{error}</p>}
         {!sent && !thinking && (some_ || !!data.design.file) && <div className="ai plan-row"><span /><div className="setup wide" aria-busy={!!busy}>
@@ -254,7 +254,7 @@ function File({ file: f, data, onChange }: { file: Bringing['files'][number]; da
           {!f.references && f.sheets.map((s, n) => (
             <div key={n}>
               {f.sheets.length > 1 && <label className="row confirm"><input type="checkbox" checked={s.used} onChange={(e) => void onChange({ do: 'sheet', file: f.id, sheet: n, value: e.target.checked })} />Sheet “{s.name}”, {some(s.rows, 'row')}</label>}
-              {s.used && <table className="means"><thead><tr><th>In your file</th><th>First value</th><th>In DALIL</th></tr></thead><tbody>
+              {s.used && <table className="means"><thead><tr><th>In your file</th><th>First value</th><th>In Murph</th></tr></thead><tbody>
                 {s.columns.map((c, i) => <Column key={`${i}${JSON.stringify(c)}`} column={c} data={data} onRole={(role) => void onChange({ do: 'column', file: f.id, sheet: n, column: i, ...role })} />)}
               </tbody></table>}
             </div>
@@ -327,7 +327,7 @@ function Design({ data, onChange }: { data: Bringing; onChange: Change }) {
       <h2>Your design{empty && <small>Not given yet</small>}</h2>
       <p className="muted">Attach your protocol as a Word file, write it in the chat, or fill it in here. You can also do this later.</p>
       <details open={!empty}>
-        <summary>{empty ? 'Fill it in' : 'What DALIL understood'}</summary>
+        <summary>{empty ? 'Fill it in' : 'What Murph understood'}</summary>
         <div className="about-file">
           {input('title', 'Title')}{input('question', 'Question', 2)}
           <label>Kind of question<select value={d.framework} onChange={(e) => void onChange({ do: 'design', name: 'framework', value: e.target.value })}>{FRAMEWORKS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
@@ -342,7 +342,7 @@ function Design({ data, onChange }: { data: Bringing; onChange: Change }) {
 
 export interface Searched { source: string; date: string; query: string; found: number | null }
 
-/** The part of PRISMA that happened before the review came to DALIL. */
+/** The part of PRISMA that happened before the review came to Murph. */
 export function Before({ searches, counts, onSave, open }: { searches: Searched[]; counts: Record<string, number>; onSave: (s: Searched[], c: Record<string, number | null>) => Promise<unknown>; open?: boolean }) {
   const blank = { source: '', date: '', query: '', found: null }
   const start = JSON.stringify([searches, counts])
@@ -356,7 +356,7 @@ export function Before({ searches, counts, onSave, open }: { searches: Searched[
   return (
     <section className="sheet">
       <h2>What you did before, for PRISMA</h2>
-      <p className="muted">Only if you know it. Write the numbers of the whole review. DALIL never guesses them.</p>
+      <p className="muted">Only if you know it. Write the numbers of the whole review. Murph never guesses them.</p>
       <details open={open || searches.length > 0 || Object.keys(counts).length > 0}>
         <summary>Searches and numbers</summary>
         <form className="about-file" onSubmit={(e) => { e.preventDefault(); setBusy(true); void onSave(rows.filter((r) => r.source.trim()), numbers).finally(() => setBusy(false)) }}>
@@ -386,7 +386,7 @@ function Finish({ data, pdfs, sentence, busy, onFinish }: { data: Bringing; pdfs
       <p><b>{some(data.summary.papers, 'paper')}</b>{sentence && data.stage !== 'papers' ? `: ${sentence}` : ' to screen'}{pdfs ? `, and ${some(pdfs, 'PDF')}` : ''}</p>
       {data.need_name && <label>Your name, recorded with every decision<input value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>}
       <div className="row"><button className="primary" disabled={!!busy || !data.ready || (data.need_name && !name.trim())}>{busy || 'Bring it in'}</button>
-        <span className="muted">{must ? <button type="button" className="link" onClick={() => document.getElementById('look-first')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>First settle {some(must, 'point')}</button> : data.project ? 'It is added to this project. What you decided in DALIL stays.' : 'It becomes a new project. You can undo it.'}</span></div>
+        <span className="muted">{must ? <button type="button" className="link" onClick={() => document.getElementById('look-first')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>First settle {some(must, 'point')}</button> : data.project ? 'It is added to this project. What you decided in Murph stays.' : 'It becomes a new project. You can undo it.'}</span></div>
     </form>
   )
 }

@@ -1,6 +1,6 @@
 """Methods and results of the review as a draft. Fixed sentences hold slots, and only a slot can hold a number or a text from the project.
 
-No AI writes here, and no reference is added. What DALIL cannot know is marked for the authors.
+No AI writes here, and no reference is added. What Murph cannot know is marked for the authors.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def _synthesis_methods(of: _Of) -> Line:
     if left := sum(e.reason.startswith("Zero-event") for e in r.excluded_studies):
         parts += [" ", of("studies left out for zero events", left), f" {_s(left, 'study', 'studies')} with no events in a group could not be used, because no correction was chosen."]
     if r.input_snapshot and all(str(s["study_id"]).startswith("typed-") for s in r.input_snapshot):
-        parts += [f" The numbers of this analysis were typed by hand and have no quote in DALIL. Say where they come from: {_BLANK}"]
+        parts += [f" The numbers of this analysis were typed by hand and have no quote in Murph. Say where they come from: {_BLANK}"]
     for w in r.warnings:
         if w.startswith(_CONVERTED):
             parts += [" The mean and SD were calculated from ", of("calculated values", w.removeprefix(_CONVERTED))]
@@ -146,7 +146,7 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
         out.append(("Normal", ["Not in this analysis: ", of("studies left out", "; ".join(f"{e.label} ({'its values are not all there and verified' if 'unverified' in e.reason else e.reason.rstrip('.')})" for e in r.excluded_studies)), "."]))
     out.append(("Normal", ["Certainty of the evidence (GRADE): ", of("certainty", grade.lower()), "."] if grade else [f"Certainty of the evidence: {_BLANK} (rate it in the analysis)."]))
     if notes := [w for w in r.warnings if not w.startswith(_CONVERTED)]:
-        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", of("warnings", " ".join(notes))]))
+        out.append(("Normal", ["For the authors, delete before you publish. Murph warned: ", of("warnings", " ".join(notes))]))
     return out
 
 
@@ -155,14 +155,14 @@ def _model_slot(run: dict[str, Any], what: str, text: str) -> Slot:
 
 
 def _model_methods(run: dict[str, Any]) -> Line:
-    return "Normal", [_model_slot(run, "name", run["outcome"]), ": ", _model_slot(run, "model", run["methods"]), f". The numbers were typed or filled in by hand and have no quote in DALIL. Say where they come from: {_BLANK}"]
+    return "Normal", [_model_slot(run, "name", run["outcome"]), ": ", _model_slot(run, "model", run["methods"]), f". The numbers were typed or filled in by hand and have no quote in Murph. Say where they come from: {_BLANK}"]
 
 
 def _model_results(run: dict[str, Any]) -> list[Line]:
     out: list[Line] = [("Heading2", [_model_slot(run, "name", run["outcome"])]), ("Normal", [_model_slot(run, "result", run["results"])])]
-    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (DALIL has no GRADE rating for this kind of analysis)."]))
+    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (Murph has no GRADE rating for this kind of analysis)."]))
     if run["warnings"]:
-        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", _model_slot(run, "warnings", " ".join(run["warnings"]))]))
+        out.append(("Normal", ["For the authors, delete before you publish. Murph warned: ", _model_slot(run, "warnings", " ".join(run["warnings"]))]))
     return out
 
 
@@ -186,11 +186,11 @@ def _accuracy_results(run: dict[str, Any], why_old: list[str]) -> list[Line]:
         of("sensitivity", accuracy.share(r.sensitivity)), " and the pooled specificity ", of("specificity", accuracy.share(r.specificity)), ". The likelihood ratio of a positive result was ", of("positive likelihood ratio", accuracy.ratio(r.positive_ratio)),
         ", and of a negative result ", of("negative likelihood ratio", accuracy.ratio(r.negative_ratio)), ".",
     ]))
-    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (DALIL has no GRADE rating for test accuracy)."]))
+    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (Murph has no GRADE rating for test accuracy)."]))
     if run["excluded"]:
         out.append(("Normal", ["Not in this analysis: ", of("studies left out", "; ".join(e["label"] for e in run["excluded"])), "."]))
     if run["warnings"]:
-        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", of("warnings", " ".join(run["warnings"]))]))
+        out.append(("Normal", ["For the authors, delete before you publish. Murph warned: ", of("warnings", " ".join(run["warnings"]))]))
     return out
 
 
@@ -222,7 +222,7 @@ def _selection(db: Database, pid: str) -> list[Line]:
         n("reports sought", c.reports_sought), f" {_s(c.reports_sought, 'report was', 'reports were')} sought, and ", n("reports not retrieved", c.reports_not_retrieved), " could not be retrieved. ",
         n("full texts assessed", c.fulltext_assessed), f" {_s(c.fulltext_assessed, 'full text was', 'full texts were')} assessed, and ", n("full texts excluded", c.excluded_fulltext), f" {were(c.excluded_fulltext)} excluded",
         *([" (", Slot(reasons, "PRISMA counts: reasons", "prisma|reasons"), ")"] if reasons else []), ". The review includes ", n("studies included", c.included_final),
-        f" {_s(c.included_final, 'study', 'studies')}. The flow diagram is a picture of its own in DALIL.",
+        f" {_s(c.included_final, 'study', 'studies')}. The flow diagram is a picture of its own in Murph.",
     ]))
     for s in double.stages(db, pid):
         if s["both"] and s["kappa"] is not None:
@@ -277,8 +277,8 @@ def lines(db: Database, pid: str) -> list[Line]:
 
     out: list[Line] = [
         ("Title", ["Draft: methods and results"]), ("Normal", [protocol(project.title)]),
-        ("Normal", [f"A draft, not a finished text. DALIL {__version__} put it together from fixed sentences and the numbers of this project. No AI wrote it. Read every sentence, "
-                    f"complete the parts marked {_BLANK}, and add your references: DALIL adds none. Introduction and discussion are yours to write."]),
+        ("Normal", [f"A draft, not a finished text. Murph {__version__} put it together from fixed sentences and the numbers of this project. No AI wrote it. Read every sentence, "
+                    f"complete the parts marked {_BLANK}, and add your references: Murph adds none. Introduction and discussion are yours to write."]),
     ]
     if old:
         out.append(("Normal", ["OUT OF DATE: ", Slot("; ".join(of[i].name for i in old), "Analyses that are out of date"), ". Run these analyses again and save a new draft."]))
@@ -323,11 +323,11 @@ def lines(db: Database, pid: str) -> list[Line]:
     confirmed = sum(v.is_human_verified for v in {**db.map_effective_extraction_values(pid), **db.map_result_values(pid)}.values())
     pairs = next((s for s in double.stages(db, pid) if s["stage"] == "values"), None)
     if confirmed and pairs and pairs["both"]:
-        out.append(("Normal", ["Two reviewers collected the data independently in DALIL. The software hid each entry, and every suggestion of an AI, until both had entered theirs. Each value was saved with a quote from the paper and its page. Both entered the same for ",
+        out.append(("Normal", ["Two reviewers collected the data independently in Murph. The software hid each entry, and every suggestion of an AI, until both had entered theirs. Each value was saved with a quote from the paper and its page. Both entered the same for ",
                                Slot(f"{pairs['same']:,} of {pairs['both']:,}", "Values that both entered the same", "agreement|values"), " values. Differences were settled ", f"{_BLANK}. Confirmed values: ",
                                Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), *([f", of which {confirmed - pairs['both']:,} were entered by one reviewer"] if confirmed > pairs["both"] else []), "."]))
     elif confirmed:
-        out.append(("Normal", ["Data were collected in DALIL. Each value was saved with a quote from the paper and its page, and used only once a reviewer had confirmed it. Confirmed values: ",
+        out.append(("Normal", ["Data were collected in Murph. Each value was saved with a quote from the paper and its page, and used only once a reviewer had confirmed it. Confirmed values: ",
                                Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), f". Whether a second reviewer extracted independently: {_BLANK}"]))
     else:
         out.append(("Normal", [f"How data were collected: {_BLANK}"]))
@@ -354,7 +354,7 @@ def lines(db: Database, pid: str) -> list[Line]:
         out.append(("Normal", ["Every estimate is given with its 95% confidence interval (CI)."]))
         out += [_synthesis_methods(of[r.analysis_id]) for r in results]
         out.append(("Normal", ["Differences between studies were described with I² and, for random-effects models, with tau² and a prediction interval. "
-                               f"The analyses were calculated with DALIL {__version__}. Which analyses were planned in the protocol, and which were added later: {_BLANK}"]))
+                               f"The analyses were calculated with Murph {__version__}. Which analyses were planned in the protocol, and which were added later: {_BLANK}"]))
         if any(count.count(n) > 1 for n in count):
             out.append(("Normal", [f"One outcome was analysed in more than one way. Which analysis is the main one, and why: {_BLANK}"]))
     if tests:
@@ -366,7 +366,7 @@ def lines(db: Database, pid: str) -> list[Line]:
 
     out += [("Heading1", ["Results"]), ("Heading2", ["Study selection"]), *_selection(db, pid)]
     studies = _included(db, pid)
-    out += [("Heading2", ["Study characteristics"]), ("Normal", [f"Describe the included studies: {_BLANK}" + (" DALIL has a table of their characteristics as a file of its own." if studies else "")])]
+    out += [("Heading2", ["Study characteristics"]), ("Normal", [f"Describe the included studies: {_BLANK}" + (" Murph has a table of their characteristics as a file of its own." if studies else "")])]
     if results:
         for r in results:
             grade = grades.get(r.analysis_id)
