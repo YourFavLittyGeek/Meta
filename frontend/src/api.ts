@@ -198,7 +198,12 @@ export interface Double {
 export interface BackupFile {
   id: string; title: string; made: string; app: string; papers: number; decisions: number; values: number; pdfs: number; missing: number
   here: { title: string; changed: string } | null
+  /** What putting it together with the project that is here would add */
+  merge: Merged | null
+  /** Why the two cannot be put together */
+  why: string
 }
+export interface Merged { papers: number; decisions: number; values: number; judgements: number; history?: number; both: string[]; disagree?: number; differ?: number }
 
 export interface ReadyResult { model: string; date: string; seconds: number; checks: { id: string; name: string; ok: boolean; why: string }[] }
 
@@ -830,7 +835,7 @@ export const api = {
   changeDouble: (pid: string, body: { on?: boolean; names?: string[]; bias?: boolean; values?: boolean; add?: 'values' }) => post<Double>(`${project(pid)}/double`, body),
   backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
-  restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
+  restoreBackup: (id: string, how: 'new' | 'replace' | 'merge') => post<{ id: string; kept: string | null; merged?: Merged }>(`/api/backups/${id}`, { replace: how === 'replace', merge: how === 'merge' }),
   dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),

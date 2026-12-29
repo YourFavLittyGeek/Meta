@@ -26,7 +26,8 @@ ENDING = ".dalil"
 _ROWS_LIMIT = 2_000_000_000  # bytes of database rows, far above any real review
 _PID = re.compile(r"[0-9A-Za-z_-]{6,64}")
 _PDF = re.compile(r"[0-9A-Za-z][0-9A-Za-z._-]{0,150}\.pdf(?:\.ocr\.json)?")
-_NUMBERED = {"audit_events": "event_id"}  # the place in the history. It gets a new number elsewhere, in the same order
+# The place in a list that all projects of a computer share. It gets a new number elsewhere, in the same order
+_NUMBERED = {"audit_events": "event_id", "dedup_log": "id"}
 _BAD = "This is not a backup that DALIL can read, or it is damaged. Nothing was changed."
 
 
@@ -101,6 +102,11 @@ def save(db: Database, pid: str, target: Path) -> dict[str, Any]:
     for full in sorted(own.iterdir()) if own.is_dir() else []:
         if full.is_file() and not full.is_symlink() and _PDF.fullmatch(full.name):
             files.setdefault(f"pdfs/{pid}/{full.name}", full)
+    return write(target, pid, version, rows, files, missing)
+
+
+def write(target: Path, pid: str, version: int, rows: dict[str, tuple[list[str], list[list[Any]]]], files: dict[str, Any], missing: list[str]) -> dict[str, Any]:
+    """`files`: where each one is, on the disk or inside another backup."""
     head = rows["projects"]
     about: dict[str, Any] = {
         "format": FORMAT, "app": __version__, "schema": version, "made": utc_now_iso(), "project_id": pid, "title": head[1][0][head[0].index("title")],
@@ -114,8 +120,17 @@ def save(db: Database, pid: str, target: Path) -> dict[str, Any]:
                     for line in (c, *r):
                         out.write(json.dumps(line, ensure_ascii=False).encode("utf-8", "surrogatepass") + b"\n")
             for name, full in files.items():
-                z.write(full, name, zipfile.ZIP_STORED if name.endswith(".pdf") else zipfile.ZIP_DEFLATED)
-                about["files"][name] = _file_digest(full)
+                how = zipfile.ZIP_STORED if name.endswith(".pdf") else zipfile.ZIP_DEFLATED
+                if isinstance(full, Path):
+                    z.write(full, name, how)
+                    about["files"][name] = _file_digest(full)
+                    continue
+                inside = zipfile.ZipInfo(name)
+                inside.compress_type = how
+                with full[0].open(full[1]) as f, z.open(inside, "w", force_zip64=True) as out:
+                    shutil.copyfileobj(f, out)
+                with full[0].open(full[1]) as f:
+                    about["files"][name] = hashlib.file_digest(f, "sha256").hexdigest()
             z.writestr("backup.json", json.dumps(about, ensure_ascii=False, indent=1))
         look(part, thorough=True)  # a backup that cannot be read is worse than none
         os.replace(part, target)
@@ -124,7 +139,7 @@ def save(db: Database, pid: str, target: Path) -> dict[str, Any]:
     return about
 
 
-def _lines(z: zipfile.ZipFile, table: str) -> tuple[list[str], list[list[Any]]]:
+def lines(z: zipfile.ZipFile, table: str) -> tuple[list[str], list[list[Any]]]:
     with z.open(f"rows/{table}.jsonl") as f:
         found = [json.loads(line.decode("utf-8", "surrogatepass")) for line in f]
     if not found or not all(isinstance(r, list) and len(r) == len(found[0]) for r in found):
@@ -150,7 +165,7 @@ def look(path: Path, thorough: bool = False) -> dict[str, Any]:
             about["bytes"] = sum(sizes.values())
             if thorough:
                 for t, told in tables.items():
-                    columns, rows = _lines(z, t)
+                    columns, rows = lines(z, t)
                     if _digest(columns, rows) != told["sha256"] or len(rows) != told["rows"]:
                         raise BadBackup(_BAD)
                 for name, digest in files.items():
@@ -178,9 +193,13 @@ def restore(db: Database, path: Path, *, replace: bool = False) -> dict[str, Any
         raise ValueError("There is not enough free space on this computer to restore the project.")
     known = _tables(db.conn)
     with zipfile.ZipFile(path) as z:
-        rows = {t: _lines(z, t) for t in about["tables"]}
+        rows = {t: lines(z, t) for t in about["tables"]}
         if set(rows) - set(known):
             raise BadBackup(_BAD)
+        for t, key in _NUMBERED.items():  # files from before 1.14 have these numbers, and here they may belong to another project
+            if t in rows and key in rows[t][0]:
+                at = rows[t][0].index(key)
+                rows[t] = ([c for i, c in enumerate(rows[t][0]) if i != at], [[v for i, v in enumerate(r) if i != at] for r in rows[t][1]])
         _check_rows(db, pid, rows, set(about["files"]))
         folder = root / "pdfs" / pid
         folder.mkdir(parents=True, exist_ok=True)
@@ -206,11 +225,11 @@ def restore(db: Database, path: Path, *, replace: bool = False) -> dict[str, Any
                         columns, found = rows[t]
                         names, marks = ", ".join(f'"{c}"' for c in columns), ", ".join("?" * len(columns))
                         db.conn.executemany(f'INSERT INTO "{t}" ({names}) VALUES ({marks})', found)
-                for t, told in about["tables"].items():
+                for t in about["tables"]:
                     columns = rows[t][0]
                     now, all_rows = _read(db.conn, t, pid)
                     at = [now.index(c) for c in columns]  # a newer version may have more columns
-                    if _digest(columns, ([r[i] for i in at] for r in all_rows)) != told["sha256"]:
+                    if _digest(columns, ([r[i] for i in at] for r in all_rows)) != _digest(columns, rows[t][1]):
                         raise BadBackup(_BAD)
                 for look_at in (db.get_project, db.list_protocol_versions, db.list_canonical_studies, db.list_reports, db.list_screening_events, db.list_extraction_fields, db.list_audit_events):
                     look_at(pid)  # rows that DALIL cannot read would leave a project that never opens

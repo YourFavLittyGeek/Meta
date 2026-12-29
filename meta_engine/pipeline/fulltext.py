@@ -19,6 +19,7 @@ from meta_engine.core.models import (
 from meta_engine.pipeline.deduplicator import ensure_report_for_study
 from meta_engine.pipeline.pdf_parser import inspect_pdf
 from meta_engine.pipeline.screener import (
+    _status_for_verdict,
     DerivedScreeningState,
     ScreeningState,
     derive_screening_state,
@@ -193,6 +194,28 @@ def _keep_fulltext(db: Database, project_id: str, study_id: str, stage: Screenin
             db.update_study_status(study_id, StudyStatus.INCLUDED)
         elif fulltext.effective_decision == ScreeningVerdict.EXCLUDE:
             db.update_study_status(study_id, StudyStatus.EXCLUDED_FULLTEXT)
+
+
+def bring_up_to_date(db: Database, project_id: str, study_ids: list[str]) -> int:
+    """Set the place of these papers in the review from their decisions, after decisions came in from another computer. Returns the open disagreements."""
+    open_ones = 0
+    for study_id in study_ids:
+        study = db.get_canonical_study(study_id)
+        if study is None or study.project_id != project_id or study.status == StudyStatus.MERGED_DUPLICATE:
+            continue
+        for stage in (ScreeningStage.ABSTRACT, ScreeningStage.FULLTEXT):
+            state = derive_screening_state(db.list_screening_events(project_id, stage=stage, study_id=study_id))
+            if state.has_disagreement:
+                open_ones += 1
+                db.update_study_status(study_id, StudyStatus.UNCERTAIN if stage == ScreeningStage.ABSTRACT else StudyStatus.NEEDS_FULLTEXT)
+                break
+            last = state.adjudication_event or next(reversed(list(state.human_events_by_reviewer.values())), None)
+            if last is not None and state.effective_decision is not None:
+                db.set_human_decision(study_id=study_id, project_id=project_id, stage=stage, human_decision=state.effective_decision, human_rule_code=state.effective_rule_code, human_notes=last.rationale)
+                db.update_study_status(study_id, _status_for_verdict(state.effective_decision, stage))
+            if stage == ScreeningStage.ABSTRACT and state.effective_decision not in (None, ScreeningVerdict.INCLUDE):
+                break
+    return open_ones
 
 
 def settle(

@@ -112,6 +112,29 @@ def bring_out(db: Database, pid: str) -> None:
             db.append_audit_event(project_id=pid, actor_reviewer_id=reviewer, entity_type="conversion", entity_id=version.version_id, action="calculated", payload=e["made"])
 
 
+def confirm_alike(db: Database, pid: str) -> int:
+    """After the entries of both came together from two computers: the same value counts, as if it had been entered here. Returns the pairs that differ."""
+    if not active(db, pid):
+        return 0
+    differ = 0
+    for (owner, field), pair in entries(db, pid).items():
+        if len(pair) != 2:
+            continue
+        reviewer, e = list(pair.items())[-1]
+        if "report_id" not in e:
+            continue
+        values = db.map_result_values(pid) if e["research_study_id"] else db.map_effective_extraction_values(pid)
+        if (known := values.get((owner, field))) and known.is_human_verified:
+            continue
+        if not alike(pair):
+            differ += 1
+            continue
+        version, _ = record_human_verification(db, pid, field, reviewer, **{k: e[k] for k in ("report_id", "research_study_id", "raw_value", "source_quote", "page_number")})
+        if e["made"]:
+            db.append_audit_event(project_id=pid, actor_reviewer_id=reviewer, entity_type="conversion", entity_id=version.version_id, action="calculated", payload=e["made"])
+    return differ
+
+
 def shown(view: dict[str, Any], pair: dict[str, dict[str, Any]], names: dict[str, str], reviewer: str) -> dict[str, Any]:
     """A field that is not confirmed yet, as this person may see it: nothing of the other person, and no suggestion of an AI that both would follow."""
     view |= {"value": None, "quote": None, "page": None, "note": "", "checks": [], "read_twice": False, "read_once": False, "status": "empty", "opinions": []}
