@@ -12,7 +12,7 @@ import { Stars } from './stars'
  * and out of the light, where every page becomes a star of the map. It lies over the whole window and is
  * gone afterwards. The scene has its own clock in seconds, from START to END. The short way runs it faster.
  */
-export interface Start { papers: LibraryPaper[]; /** The eye as it looks now, as large as the window */ eye: HTMLCanvasElement; x: number; y: number; r: number; short: boolean; open: () => void }
+export interface Start { scene: Built; /** The eye as it looks now, as large as the window */ eye: HTMLCanvasElement; x: number; y: number; r: number; short: boolean; open: () => void; /** The page behind is out of sight and can stop drawing */ covered: () => void }
 
 const START = 1.25, END = 15.6
 const LAND = 12 // from here on the map has to be there
@@ -83,20 +83,36 @@ void main(){
 
 interface Sheet { x: number; y: number; z: number; ry: number; rx: number; rz: number; s: number; big?: boolean }
 
-let under = false // only one at a time
+const SLOW = 14 // milliseconds for one picture. What takes longer is drawn coarser from the start
+const HOPELESS = 60 // even the coarsest picture takes this long, so the map opens without the way to it
+const pause = () => new Promise((go) => setTimeout(go))
+const later = (work: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(work, { timeout: 3000 }); else setTimeout(work, 1200) }
 
-export function fall({ papers, eye, x, y, r, short, open }: Start) {
-  if (under) return
+type Built = NonNullable<Awaited<ReturnType<typeof build>>>
+let under = false // only one at a time
+let made: { of: LibraryPaper[]; built: ReturnType<typeof build> } | null = null
+
+/** Builds the scene before it is needed, in portions, so that the eye keeps moving. Null when this computer is too slow for it. */
+export function prepare(papers: LibraryPaper[]) {
+  if (made?.of !== papers) { forget(); made = { of: papers, built: build(papers) } }
+  return made!.built
+}
+/** Gives the memory of the graphics chip back when nobody went in */
+export function forget() {
+  made?.built.then((b) => b && !b.used && b.dispose(), () => {})
+  made = null
+}
+
+async function build(papers: LibraryPaper[]) {
   let seed = 5
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  let w = innerWidth, h = innerHeight
+  const w = innerWidth, h = innerHeight
   const canvas = document.createElement('canvas')
   // Throws without WebGL, before anything is on the page. Then the map simply opens
   const gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   gl.outputColorSpace = T.LinearSRGBColorSpace
-  under = true
 
-  const { sheet, cells, years } = pagesOf(papers)
+  const { sheet, cells, years } = await pagesOf(papers, pause)
   const atlas = new T.CanvasTexture(sheet)
   Object.assign(atlas, { anisotropy: 8, flipY: false, colorSpace: T.NoColorSpace })
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(70, w / h, .05, 400)
@@ -146,15 +162,68 @@ export function fall({ papers, eye, x, y, r, short, open }: Start) {
   const light = new T.LineBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false })
   scene.add(new T.LineSegments(lines, light))
 
-  const picture = new T.CanvasTexture(eye)
-  picture.colorSpace = T.NoColorSpace
+  await pause()
   const target = new T.WebGLRenderTarget(w, h, { samples: 4, type: T.HalfFloatType })
   const composer = new EffectComposer(gl, target)
   const bloom = new UnrealBloomPass(new T.Vector2(w / 2, h / 2), .5, .55, .72)
-  const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, eye: { value: picture }, c: { value: new T.Vector2(x / w, 1 - y / h) }, r0: { value: r / h }, fall: { value: 0 }, eyeA: { value: 1 }, white: { value: 0 }, t: { value: 0 }, blur: { value: 0 }, hole: { value: 0 }, asp: { value: w / h } }, vertexShader: FLAT, fragmentShader: LENS })
+  const lens = new ShaderPass({ uniforms: { tDiffuse: { value: null }, eye: { value: null as T.Texture | null }, c: { value: new T.Vector2(.5, .5) }, r0: { value: .4 }, fall: { value: 0 }, eyeA: { value: 1 }, white: { value: 0 }, t: { value: 0 }, blur: { value: 0 }, hole: { value: 0 }, asp: { value: w / h } }, vertexShader: FLAT, fragmentShader: LENS })
   composer.addPass(new RenderPass(scene, camera))
   composer.addPass(bloom)
   composer.addPass(lens)
+  const dispose = () => {
+    shape.dispose(); plane.dispose(); lines.dispose(); atlas.dispose(); light.dispose()
+    ;(pages.material as T.Material).dispose()
+    bloom.dispose(); lens.dispose(); composer.dispose(); target.dispose(); gl.dispose(); gl.forceContextLoss()
+  }
+  const built = { gl, canvas, scene, camera, composer, bloom, lens, U, light, all, paperOf, goal, tint, goals, tints, years, rnd, dispose, sharp: Math.min(1.5, devicePixelRatio || 1), used: false }
+
+  try {
+    // The graphics chip translates the programs beside the page. Without this, the first picture stops everything for up to a second
+    const passes = new T.Scene()
+    for (const m of [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, lens.material]) passes.add(new T.Mesh(plane, m))
+    await gl.compileAsync(scene, camera)
+    await gl.compileAsync(passes, camera)
+    await pause()
+    gl.initTexture(atlas)
+    await pause()
+    // Drawn where nobody sees it: once to load everything, then to learn how long one picture takes
+    fitTo(built)
+    U.see.value = light.opacity = 1
+    const one = new Uint8Array(4), raw = gl.getContext()
+    const time = () => { const t = performance.now(); composer.render(); raw.readPixels(0, 0, 1, 1, raw.RGBA, raw.UNSIGNED_BYTE, one); return performance.now() - t }
+    time()
+    let takes = Infinity
+    for (let i = 0; i < 3; i++) { await pause(); takes = Math.min(takes, time()) }
+    if (takes * (.6 / built.sharp) ** 2 > HOPELESS) { dispose(); return null }
+    if (takes > SLOW) { built.sharp = Math.max(.6, built.sharp * Math.sqrt(SLOW / takes)); fitTo(built); time() }
+  } catch (e) {
+    dispose()
+    throw e
+  }
+  return built
+}
+
+function fitTo({ gl, composer, camera, U, lens, sharp }: Pick<Built, 'gl' | 'composer' | 'camera' | 'U' | 'lens' | 'sharp'>) {
+  const w = innerWidth, h = innerHeight
+  composer.setPixelRatio(sharp)
+  gl.setPixelRatio(sharp)
+  gl.setSize(w, h, false)
+  composer.setSize(w, h)
+  camera.aspect = U.asp.value = lens.uniforms.asp.value = w / h
+  camera.updateProjectionMatrix()
+}
+
+export function fall({ scene: built, eye, x, y, r, short, open, covered }: Start) {
+  if (under || built.used) return
+  under = built.used = true
+  made = null
+  const { canvas, camera, composer, bloom, lens, U, light, all, paperOf, goal, tint, goals, tints, years, rnd } = built
+  let w = innerWidth, h = innerHeight
+  const picture = new T.CanvasTexture(eye)
+  picture.colorSpace = T.NoColorSpace
+  lens.uniforms.eye.value = picture
+  lens.uniforms.c.value.set(x / w, 1 - y / h)
+  lens.uniforms.r0.value = r / h
 
   // --- On the page
   const box = document.createElement('div'), year = document.createElement('b'), bar = document.createElement('i'), foot = document.createElement('div')
@@ -165,20 +234,11 @@ export function fall({ papers, eye, x, y, r, short, open }: Start) {
   if (!short) { const hint = document.createElement('small'); hint.textContent = 'Click or press a key to skip'; box.append(hint) }
   document.body.append(box)
 
-  let sharp = Math.min(1.5, devicePixelRatio || 1)
-  const fit = () => {
-    w = innerWidth; h = innerHeight
-    composer.setPixelRatio(sharp)
-    gl.setPixelRatio(sharp)
-    gl.setSize(w, h, false)
-    composer.setSize(w, h)
-    camera.aspect = U.asp.value = lens.uniforms.asp.value = w / h
-    camera.updateProjectionMatrix()
-  }
-  fit()
+  const fit = () => { w = innerWidth; h = innerHeight; fitTo(built) }
+  if (canvas.width !== Math.floor(w * built.sharp) || canvas.height !== Math.floor(h * built.sharp)) fit() // the window changed since it was built
 
   const began = performance.now()
-  let opened = false, landing = false, over = false, frame = 0, t = START, gone = 0, waited = 0, last = 0, drawn = 0
+  let hidden = false, opened = false, landing = false, over = false, frame = 0, t = START, gone = 0, waited = 0, last = 0, drawn = 0, flow = 1
   const times: number[] = []
   const map = () => { if (!opened) { opened = true; Stars.wait = true; open() } }
   const end = (ms = 0) => {
@@ -196,10 +256,8 @@ export function fall({ papers, eye, x, y, r, short, open }: Start) {
     setTimeout(() => {
       cancelAnimationFrame(frame)
       box.remove()
-      shape.dispose(); plane.dispose(); lines.dispose(); atlas.dispose(); picture.dispose(); light.dispose()
-      ;(pages.material as T.Material).dispose()
-      bloom.dispose(); lens.dispose(); composer.dispose(); target.dispose(); gl.dispose(); gl.forceContextLoss()
       under = false
+      later(() => { picture.dispose(); built.dispose() }) // takes a moment, and the map has just begun to move
     }, ms)
   }
   const skip = (e: Event) => {
@@ -262,13 +320,18 @@ export function fall({ papers, eye, x, y, r, short, open }: Start) {
     else if (++drawn > 2) times.push(passed)
     if (times.length > 7) times.shift()
     const usual = times.length < 5 ? 0 : [...times].sort((a, b) => a - b)[times.length >> 1] // the middle one, so that one hiccup does not count
-    if (usual > 120 || (usual > 42 && sharp <= .6)) return end(260)
-    if (usual > 42) { sharp = Math.max(.6, sharp * .6); drawn = 0; times.length = 0; fit() }
+    if (usual > 120 || (usual > 84 && built.sharp <= .6)) return end(260)
+    if (usual > 42 && built.sharp > .6) { built.sharp = Math.max(.6, built.sharp * .6); drawn = 0; times.length = 0; fit() }
+    if (!hidden && t > START + .55) { hidden = true; covered() }
     if (t >= 2.2) map()
-    if (t >= LAND && !aim()) { waited += dt; if (waited > 4) end(260); return }
+    // While the map is not there yet, it glides on more slowly instead of standing still
+    const there = t < LAND - 1.5 || aim()
+    flow += ((there ? 1 : clamp((LAND - t) / 1.5, .02)) - flow) * Math.min(1, dt * 6)
+    if (!there && t > LAND - .4) { waited += dt; if (waited > 4) return end(260) }
     if (t >= 13.7 && !landing) { landing = true; Stars.wait = false; Stars.now?.look() }
-    gone += dt
-    t += dt * (short ? pace(Math.min(SHORT, gone)) * (END - START) / WHOLE : 1)
+    gone += dt * flow
+    t += dt * flow * (short ? pace(Math.min(SHORT, gone)) * (END - START) / WHOLE : 1)
+    if (!there) t = Math.min(t, LAND)
     if (t >= END) return end()
     draw()
   }

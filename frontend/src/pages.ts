@@ -5,10 +5,9 @@ export const SHEETS = 48
 const W = 512, H = 680
 const HUES = ['#4b8fe0', '#e0a23a', '#46b58a', '#d9596c', '#8a6be0']
 type Pages = { sheet: HTMLCanvasElement; /** The paper on each page */ cells: string[]; years: [number, number] | null }
-let made: { of: LibraryPaper[]; pages: Pages } | null = null
 
-export function pagesOf(papers: LibraryPaper[]): Pages {
-  if (made?.of === papers) return made.pages
+/** Painted in small portions with a `pause` between them, so that the page behind keeps moving. */
+export async function pagesOf(papers: LibraryPaper[], pause: () => Promise<unknown>): Promise<Pages> {
   let seed = 7
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const dated = papers.filter((p) => (p.year ?? 0) > 1900).sort((a, b) => a.year! - b.year!)
@@ -29,7 +28,7 @@ export function pagesOf(papers: LibraryPaper[]): Pages {
     c.fillText(row, 34, y, W - 68)
     return y + step
   }
-  const cells = Array.from({ length: SHEETS }, (_, i) => {
+  const paint = (i: number) => {
     const p = from[Math.round((i * (from.length - 1)) / (SHEETS - 1))]
     const age = i / (SHEETS - 1), old = age < .33, night = age > .62 // brown and typed, then printed, then a screen
     const mix = (a: number, b: number) => Math.round(a + (b - a) * Math.min(1, age * 1.5))
@@ -88,8 +87,8 @@ export function pagesOf(papers: LibraryPaper[]): Pages {
     text(fx, fy + fh + 18, fw, Math.max(0, Math.floor((H - fy - fh - 46) / 11)))
     c.restore()
     return p.id
-  })
-  const pages: Pages = { sheet, cells, years: dated.length ? [dated[0].year!, dated[dated.length - 1].year!] : null }
-  made = { of: papers, pages }
-  return pages
+  }
+  const cells: string[] = []
+  for (let i = 0; i < SHEETS; i++) { cells.push(paint(i)); if (i % 3 === 2) await pause() }
+  return { sheet, cells, years: dated.length ? [dated[0].year!, dated[dated.length - 1].year!] : null }
 }

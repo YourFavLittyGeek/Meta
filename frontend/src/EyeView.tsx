@@ -3,7 +3,7 @@ import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import type { Library } from './api'
 import { Eye, HOLE, type Part } from './eye'
-import { flies, FLOWN, plays } from './flight'
+import { askAhead, askedAhead, flies, FLOWN, plays } from './flight'
 import { recall, remember } from './store'
 import { GO_TO, topicsOf } from './topics'
 
@@ -120,19 +120,33 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     location.hash = '#/library'
   }
   /** Through the pupil: past the papers to the map. Without it, or when it cannot run, the map just opens. */
+  const diving = useRef(false)
   const dive = async () => {
+    if (diving.current) return
     if (!total || !plays()) return go()
     const here = location.hash
+    diving.current = built.current = true
+    askAhead()
+    eye.current?.call(true)
     try {
-      const { fall } = await flies()
-      if (!orb.current || location.hash !== here) return // gone to another page meanwhile
+      const { fall, prepare } = await flies()
+      const scene = await prepare(data.papers)
+      if (!orb.current || !eye.current || location.hash !== here) return void askedAhead() // gone to another page meanwhile
+      if (!scene) return go() // this computer is too slow for it
       const b = orb.current.getBoundingClientRect()
-      fall({ papers: data.papers, eye: still(orb.current, eye.current!.picture(), b), x: b.left + r, y: b.top + r, r, short: !!recall(FLOWN), open: go })
+      fall({ scene, eye: still(orb.current, eye.current!.picture(), b), x: b.left + r, y: b.top + r, r, short: !!recall(FLOWN), open: go, covered: () => eye.current?.rest() })
       remember(FLOWN, 'yes')
     } catch {
       go()
+    } finally {
+      diving.current = false
+      eye.current?.call(false)
     }
   }
+  // Built while the pointer comes near, so that nothing has to be built after the click
+  const near = () => { if (total && !skip && plays()) { built.current = true; flies().then(({ prepare }) => orb.current && prepare(data.papers)).catch(() => {}) } }
+  const built = useRef(false)
+  useEffect(() => () => { if (built.current) flies().then(({ forget }) => forget()).catch(() => {}) }, [])
   const open = (k: number) => { const s = slices[k]; if (s.kind === 'more') setSkip(skip + named); else go(s.kind === 'topic' ? s.name : '') }
   const find = (e: React.PointerEvent) => {
     eye.current?.wake()
@@ -143,7 +157,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     return d > r || d < r * HOLE ? -1 : slices.findIndex((s) => a >= s.from && a <= s.from + s.wide)
   }
   return (
-    <div className="orb" ref={orb} data-on={on >= 0 || undefined} data-shut>
+    <div className="orb" ref={orb} data-on={on >= 0 || undefined} data-shut onPointerEnter={near} onFocus={near}>
       <canvas ref={canvas} aria-hidden="true" style={{ cursor: on >= 0 ? 'pointer' : undefined }} onPointerMove={(e) => setOn(find(e))} onPointerLeave={() => setOn(-1)} onClick={() => { if (on >= 0) open(on) }} />
       {r > 0 && slices.map((s, k) => {
         if (!s.name) return null
@@ -157,7 +171,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
           </button>
         )
       })}
-      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : void dive())} onPointerEnter={() => { if (total && plays()) flies().catch(() => {}) }} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
+      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : void dive())} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
         <b data-to={inside} data-long={inside > 999 || undefined}>{inside.toLocaleString('en')}</b><span>{skip ? '‹ Back' : inside === 1 ? 'paper' : 'papers'}</span>
       </button>}
     </div>

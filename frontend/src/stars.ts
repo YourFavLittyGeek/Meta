@@ -53,6 +53,8 @@ export class Stars {
   private beside = 0 // how much of the left side lies behind the glass sidebar. The papers stay beside it.
   private spin = 1
   private sky: HTMLCanvasElement | null = null
+  private painting: Generator<void, HTMLCanvasElement> | null = null // the night, while it is being painted
+  private ready = false // drawn once behind the way to it
   private bright = Array.from({ length: 130 }, () => ({ x: Math.random(), y: Math.random(), size: Math.random() ** 3, phase: Math.random() * 6.28, pace: 500 + Math.random() * 1400 }))
   private meteor = { start: 0, x: 0, y: 0, turn: 0 }
   private nextMeteor = performance.now() + 2500
@@ -75,7 +77,7 @@ export class Stars {
       this.w = el.clientWidth; this.h = el.clientHeight
       this.beside = Math.max(0, -el.offsetLeft)
       this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr
-      this.sky = null
+      this.sky = this.painting = null
       if (!this.moved) { this.view = this.fitted(); this.goal = null } else if (this.held !== null) {
         if (first) this.view = this.fitted() // asked for before the page had a size: it starts from the whole map and goes in
         this.fly(this.held)
@@ -320,7 +322,12 @@ export class Stars {
     // Nobody looks at it, or nothing moves: stop drawing, and save the battery
     if (document.hidden || performance.now() - this.touched > (this.calm ? 400 : IDLE)) { this.frame = 0; return }
     this.frame = requestAnimationFrame(this.tick)
-    if (Stars.wait) { this.last = 0; return }
+    if (Stars.wait) { // gets ready a little at a time, so that the way to it does not stop when it ends
+      this.last = 0
+      if (!this.w || !this.spots.length || this.ready) return
+      if (this.sky || this.night_for(4)) { this.ready = true; this.draw(performance.now()) }
+      return
+    }
     const busy = this.fingers.size > 0 || !!this.goal || performance.now() - this.since < 1000
     if (!busy && now - this.last < (this.spots.length > 900 ? 48 : 30)) return
     const dt = this.last ? Math.min(100, now - this.last) : 16
@@ -358,11 +365,11 @@ export class Stars {
 
   /** The night behind the map: thousands of small stars and the Milky Way, painted once, then the brighter ones that twinkle. */
   private night(c: CanvasRenderingContext2D, now: number) {
-    this.sky ??= this.paint()
+    if (!this.sky) this.night_for(Infinity)
     const wide = this.w
     const shift = (((-this.view.yaw * 0.16 * wide + this.view.x * 0.05) % wide) + wide) % wide // far away, so it moves less
-    c.drawImage(this.sky, shift, 0, wide, this.h)
-    c.drawImage(this.sky, shift - wide, 0, wide, this.h)
+    c.drawImage(this.sky!, shift, 0, wide, this.h)
+    c.drawImage(this.sky!, shift - wide, 0, wide, this.h)
     for (const b of this.bright) {
       const x = (b.x * wide + shift * 1.0) % wide
       const y = b.y * this.h
@@ -392,7 +399,17 @@ export class Stars {
     c.drawImage(this.glow('#dfe9ff'), x - 9, y - 9, 18, 18)
     c.globalAlpha = 1
   }
-  private paint() {
+  /** Paints the night for so many milliseconds. True once it is finished. */
+  private night_for(ms: number) {
+    const until = performance.now() + ms
+    this.painting ??= this.paint()
+    for (;;) {
+      const next = this.painting.next()
+      if (next.done) { this.sky = next.value; this.painting = null; return true }
+      if (performance.now() > until) return false
+    }
+  }
+  private *paint(): Generator<void, HTMLCanvasElement> {
     const dpr = this.canvas.width / this.w
     const sky = document.createElement('canvas')
     sky.width = this.canvas.width; sky.height = this.canvas.height
@@ -405,6 +422,7 @@ export class Stars {
     const thick = () => (next() + next() + next() + next() - 2) * h * 0.2
     c.globalCompositeOperation = 'lighter'
     for (let i = 0; i < 130; i++) {
+      if (i % 8 === 7) yield
       const x = next() * w; const y = band(x) + thick() * 0.75; const r = 50 + next() * 120
       for (const at of [x - w, x, x + w]) {
         if (at < -r || at > w + r) continue
@@ -415,6 +433,7 @@ export class Stars {
     }
     const colors = ['210,222,255', '255,238,214', '176,202,255', '255,255,255', '255,214,184']
     for (let i = 0; i < (w * h) / 340; i++) {
+      if (i % 200 === 199) yield
       const milky = next() < 0.55
       const x = next() * w
       const y = milky ? band(x) + thick() : next() * h

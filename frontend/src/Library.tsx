@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
+import { askedAhead } from './flight'
 import { Light, StarMenu, Years, type Group } from './MapControls'
 import { Stars, type Line, type Star, type Topic } from './stars'
 import { GO_TO, topicsOf } from './topics'
@@ -53,7 +54,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const stars = useRef<Stars | null>(null)
   const pick = useRef<(id: string | null) => void>(() => {})
-  const load = useCallback(() => api.library(pid).then(setData, (e) => setError(message(e))), [pid])
+  const load = useCallback(() => ((!pid && askedAhead()) || api.library(pid)).then(setData, (e) => setError(message(e))), [pid])
   useEffect(() => { void load() }, [load])
 
   const topics = useMemo(() => (data ? topicsOf(data) : { of: [], names: [] }), [data])

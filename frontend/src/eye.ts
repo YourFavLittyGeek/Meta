@@ -120,6 +120,7 @@ export class Eye {
   private grow: number
   private wide = 0 // how far the pupil is open
   private on = -1
+  private called = false
   private clock = 0 // stands still while the eye rests, so that it goes on where it stopped
   private last = 0
   private woke = 0
@@ -180,6 +181,12 @@ export class Eye {
     this.wake()
   }
 
+  /** Pressed: the pupil opens and the eye keeps moving until the way through it is ready. */
+  call(on: boolean) { this.called = on; this.wake() }
+
+  /** Something lies over it: no more pictures until it is woken */
+  rest() { cancelAnimationFrame(this.frame); this.frame = 0 }
+
   wake() {
     this.woke = performance.now()
     if (!this.frame && !document.hidden) { this.last = this.woke; this.frame = requestAnimationFrame(this.step) }
@@ -195,14 +202,14 @@ export class Eye {
     this.last = now
     this.clock += dt
     this.grow = Math.min(1, this.grow + Math.min(.4, passed) / 1.6) // a slow computer must not show half a number for long
-    let moving = this.grow < 1
+    let moving = this.grow < 1 || this.called
     for (let k = 0; k < MOST; k++) {
       const left = (this.on === k ? 1 : 0) - lift[k]
       lift[k] += left * (calm ? 1 : Math.min(1, dt * 7))
       if (Math.abs(left) > .004) moving = true
     }
     // A pupil is never quite still. It opens slowly when something catches the eye, and closes faster
-    const s = this.clock, want = calm ? 0 : Math.sin(s * .9) * .007 + Math.sin(s * 1.7 + 1) * .005 + Math.sin(s * .37) * .008 + (this.on >= 0 ? .09 : 0)
+    const s = this.clock, want = calm ? 0 : Math.sin(s * .9) * .007 + Math.sin(s * 1.7 + 1) * .005 + Math.sin(s * .37) * .008 + (this.on >= 0 ? .09 : this.called ? .06 : 0)
     this.wide += (want - this.wide) * Math.min(1, dt * (want > this.wide ? 2.2 : 5))
     this.draw()
     this.frame = !document.hidden && (moving || (!calm && now - this.woke < RESTS_AFTER)) ? requestAnimationFrame(this.step) : 0
