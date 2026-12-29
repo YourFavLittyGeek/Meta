@@ -55,7 +55,7 @@ def test_excluded_full_texts_with_reasons(made) -> None:
 
 def test_prisma_has_every_item_once(made) -> None:
     client, b, *_ = made
-    numbers = [i[2] for i in checklists._PRISMA]
+    numbers = [i[2] for i in checklists.PRISMA]
     assert len(numbers) == len(set(numbers)) == 42 and [int(re.match(r"\d+", n)[0]) for n in numbers] == sorted(int(re.match(r"\d+", n)[0]) for n in numbers)
     assert {int(re.match(r"\d+", n)[0]) for n in numbers} == set(range(1, 28))
     text = _text(client.get(f"{b}/prisma-checklist.docx"))

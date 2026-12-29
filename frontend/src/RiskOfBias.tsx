@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Judgement, type RobData, type RobKind, type RobPaper, type RobRules } from './api'
+import { Ask, Quote, type Ai } from './Draft'
 import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
@@ -8,7 +9,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 const about = (j: Judgement) => `${cap(j.overall)} risk`.replace(/(concerns|information|confidence) risk$/i, '$1')
 
-export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }: ViewProps) {
+export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel, revision, agreed, preparing, refreshAdvice }: ViewProps) {
   const [data, setData] = useState<RobData | null>(null)
   const [outcome, setOutcome] = useState('')
   const [kind, setKind] = useState<RobKind>('risk_of_bias')
@@ -19,7 +20,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
     return () => {
       live = false
     }
-  }, [project.id, project.double, outcome, reviewerId, kind])
+  }, [project.id, project.double, outcome, reviewerId, kind, revision])
   const ready = (p: RobPaper) => !!p.judgement || !!p.general || p.mine
   const paper = data?.papers.find((p) => p.id === itemKey) ?? data?.papers.find((p) => !ready(p)) ?? data?.papers[0]
   const current = paper?.id
@@ -63,6 +64,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
             )}
             <Judge
               key={`${data.kind}|${paper.id}|${outcome}|${reviewerId}|${paper.disagreement}|${JSON.stringify(paper.judgement ?? paper.general)}`} data={data} paper={paper} pid={project.id} outcome={outcome} reviewerId={reviewerId}
+              ai={project.double || !project.ai.ready ? null : { name: project.ai.name, agreed, preparing, onStart: refreshAdvice }}
               onSaved={(d) => {
                 setData(d)
                 void reload()
@@ -95,7 +97,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel }
   )
 }
 
-function Judge({ data, paper, pid, outcome, reviewerId, onSaved }: { data: RobData; paper: RobPaper; pid: string; outcome: string; reviewerId: string; onSaved: (d: RobData) => void }) {
+function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai | null; data: RobData; paper: RobPaper; pid: string; outcome: string; reviewerId: string; onSaved: (d: RobData) => void }) {
   const saved = paper.judgement
   const start = saved ?? paper.general
   const [toolId, setToolId] = useState(start?.tool ?? paper.opinions[0]?.tool ?? data.default_tool)
@@ -107,6 +109,9 @@ function Judge({ data, paper, pid, outcome, reviewerId, onSaved }: { data: RobDa
   const [note, setNote] = useState(start?.note ?? '')
   const [rules, setRules] = useState<RobRules | null>(null)
   const [error, setError] = useState('')
+  const draft = paper.draft[toolId]
+  const quote = (q: string) => draft?.evidence[q] && <Quote of={draft.evidence[q]} pdf={paper.report ? api.pdfUrl(pid, paper.report) : null} />
+  const started = answers.some((a) => a !== null) || Object.keys(signals).length > 0
   const complete = answers.every((a) => a !== null)
   const state = JSON.stringify([toolId, effect, signals, answers])
   useEffect(() => {
@@ -162,6 +167,12 @@ function Judge({ data, paper, pid, outcome, reviewerId, onSaved }: { data: RobDa
             <p className="muted">Open a part to answer its questions, and the rules of RoB 2 give a judgement for it. The questions are short descriptions for trials with parallel groups. <a href={data.guidance} target="_blank" rel="noreferrer">Read the official questions and guidance</a>.</p>
           </>
         )}
+        {!saved && !paper.mine && data.kind !== 'trust' && toolId !== 'inspect_sr' && (draft ? (
+          <div className="sheet draft">
+            <p><strong>DALIL drafted this from the paper.</strong> {Object.keys(draft.evidence).length ? 'Each answer has its sentence below. ' : 'It found no sentence that answers a question. '}{(() => { const n = draft.answers.filter((a) => a === null).length; return n > 0 && `${n} of ${draft.answers.length} stay open. ` })()}Read the sentences, change what you see differently, then judge.</p>
+            <div className="row"><button type="button" className="primary" onClick={() => { setEffect('assignment'); setSignals(draft.signals); setAnswers(draft.answers) }}>{started ? 'Replace my answers with the draft' : 'Start from the draft'}</button></div>
+          </div>
+        ) : ai && paper.report && <Ask ai={ai} what="Draft the answers from the paper" about="Each answer comes with its sentence. You judge." start={(consent) => api.draftBias(pid, paper.id, toolId, consent)} pid={pid} />)}
         <ol className="questions">
           {tool.items.map((item, i) => {
             const asked = rules?.asked?.[i]
@@ -170,16 +181,17 @@ function Judge({ data, paper, pid, outcome, reviewerId, onSaved }: { data: RobDa
               <li key={item}>
                 <div>
                   <Choices label={item} options={tool.answers[i]} value={answers[i]} onPick={(a) => setAnswers(answers.map((x, n) => (n === i ? a : x)))} />
+                  {!asked && quote(String(i + 1))}
                   {asked && (
                     <details className="signals">
                       <summary>Questions<span className="muted"> {asked.filter((q) => signals[q]).length} of {asked.length} answered</span></summary>
                       {asked.map((q) => (
-                        <label key={q}><span>{data.questions[q].number} {data.questions[q].text}</span>
+                        <div key={q}><label><span>{data.questions[q].number} {data.questions[q].text}</span>
                           <select value={signals[q] ?? ''} onChange={(e) => setSignals({ ...signals, [q]: e.target.value })}>
                             <option value="" disabled>Choose</option>
                             {data.questions[q].answers.map((a) => <option key={a} value={a}>{data.answers[a]}</option>)}
                           </select>
-                        </label>
+                        </label>{quote(q)}</div>
                       ))}
                     </details>
                   )}

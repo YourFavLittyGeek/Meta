@@ -24,6 +24,9 @@ _CHECKED = {
     "Reading values from papers": "to suggest values from the papers, each with a quote and its page. The software checked that the quote stands on that page, and a reviewer confirmed or corrected every value that was used",
     "Finding subgroups in papers": "to look for groups and time points with results of their own. A reviewer added those that were used",
     "Planning the review": "to help write the plan of the review. The authors confirmed the plan",
+    "Drafting the risk of bias": "to draft answers about the risk of bias, each with a quote and its page. The software checked that the quote stands on that page. No draft counted: a reviewer judged and saved every study",
+    "Drafting answers for the checklists": "to draft sentences for the reporting checklists from the facts in the project. The authors chose and changed the ones they used",
+    "Reading through the review": "to point out weak spots of the review from the facts in the project. It could change nothing by itself",
     "Answering in the side panel": "to answer questions about the project. It could change nothing by itself",
 }
 

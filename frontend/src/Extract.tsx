@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import type { Calculated, Converting } from './Convert'
 import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
@@ -46,6 +46,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const [lastQuote, setLastQuote] = useState<{ label: string; quote: string; page: number } | null>(null)
   const [reading, setReading] = useState<Reading | null>(null)
   const [lastSpot, setLastSpot] = useState<Spot | null>(null)
+  const busy = useRef<string | null>(null)
   const pid = project.id
   const key = paper?.has_pdf ? paper.key : null
 
@@ -63,7 +64,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
       (d) => {
         if (!live) return
         setData(d)
-        show(unchecked(d.fields))
+        // When the AI finishes in the background, the field that someone is working on stays open
+        if (!busy.current || !d.fields.some((f) => f.id === busy.current)) show(unchecked(d.fields))
       },
       (e) => live && setError(message(e)),
     )
@@ -73,6 +75,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   }, [pid, key, result, project.field_count, project.double_values, reviewerId, revision])
 
   const unsaved = Object.keys(drafts).length > 0
+  busy.current = unsaved ? openId : null
   useEffect(() => {
     if (!unsaved) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()

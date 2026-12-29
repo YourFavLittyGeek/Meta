@@ -14,10 +14,11 @@ interface Props {
   reviewerId: string
   onReviewer: (id: string) => void
   reload: () => Promise<unknown>
+  children?: React.ReactNode
 }
 
 /** Where the project stands, what it asks, and what can be taken out of it. */
-export function Overview({ project, view, item, reviewerId, onReviewer, reload }: Props) {
+export function Overview({ project, view, item, reviewerId, onReviewer, reload, children }: Props) {
   const pid = project.id
   const screening = view === 'screen' || view === 'auto' || view === 'fulltext'
   const { inclusion, exclusion } = project.criteria
@@ -25,6 +26,7 @@ export function Overview({ project, view, item, reviewerId, onReviewer, reload }
     <>
       <Reviewer project={project} id={reviewerId} onPick={onReviewer} reload={reload} />
       <Now project={project} view={view} item={item} />
+      {children}
       {(screening || (view === 'rob' && project.double)) && <TwoReviewers project={project} reload={reload} />}
       <details className="fold" open>
         <summary>Question <span className="tag">{project.framework}</span></summary>

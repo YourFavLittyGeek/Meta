@@ -367,6 +367,7 @@ export interface Result {
 
 export interface GradeData {
   saved: { start: string; certainty: string; ratings: Record<string, { levels: number; reason: string }> } | null
+  draft: { start: string; ratings: Record<string, { levels: number; reason: string } | null> }
   comparative: boolean
   down: { id: string; name: string; hint: string }[]
   up: { id: string; name: string; most: number }[]
@@ -391,7 +392,11 @@ export interface CitationLook { papers: number; included: boolean; known: number
 
 export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
 
+export interface RobDraft { signals: Record<string, string>; answers: (string | null)[]; evidence: Record<string, { quote: string; page: number }> }
+
 export interface RobPaper {
+  /** What the AI prepared, by tool. It counts nowhere */
+  draft: Record<string, RobDraft>
   id: string
   title: string
   year: number | null
@@ -426,11 +431,25 @@ export interface RobData {
 /** What the rules of a tool lead to. The lists hold one entry for each part, and only RoB 2 has them */
 export interface RobRules { overall: string | null; signals?: Record<string, string>; asked?: string[][]; domains?: (string | null)[] }
 
+export interface AdviceItem {
+  id: string
+  view: string
+  text: string
+  why: string
+  must: boolean
+  do: { kind: 'open' | 'job' | 'search'; label: string; view?: string; what?: AutoWork; sends?: boolean; source?: string; query?: string } | null
+}
+export interface AdviceData { mode: 'quiet' | 'advice' | 'work'; agreed: boolean; items: AdviceItem[]; hidden: number; job: Job }
+export type AutoWork = 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review' | 'checklist'
+export interface Review { date: string; changed: boolean; remarks: { text: string; advice: string; facts: string[] }[] }
+export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; can_draft: boolean; draft: string; facts: string[]; own: string }
+
 export interface AssistantAction {
   type: string
   title: string
   detail: string
   button: string
+  what?: AutoWork
   view?: string
   key?: string
   source?: string
@@ -642,7 +661,7 @@ export interface FinalCheckData {
 }
 
 export interface Amstar {
-  rows: { id: string; text: string; critical: boolean; why: string; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
+  rows: { id: string; text: string; critical: boolean; why: string; draft: { text: string; facts: string[] } | null; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
   open: number
   rating: string
 }
@@ -722,7 +741,15 @@ export const api = {
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
   autoJob: (pid: string) => request<Job>(`${project(pid)}/auto/job`),
-  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoRun: (pid: string, what: AutoWork, body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  advice: (pid: string) => request<AdviceData>(`${project(pid)}/advice`),
+  sayAdvice: (pid: string, how: 'later' | 'never' | 'restore', id: string, text: string) => post<AdviceData>(`${project(pid)}/advice`, { how, id, text }),
+  aiMode: (pid: string, mode: string, consent: boolean) => post<AdviceData>(`${project(pid)}/ai-mode`, { mode, consent }),
+  prepare: (pid: string, again = false) => post<{ started: boolean }>(`${project(pid)}/prepare`, { again }),
+  draftBias: (pid: string, id: string, tool: string, consent: boolean) => post<object>(`${project(pid)}/risk-of-bias/draft`, { id, tool, consent }),
+  review: (pid: string) => request<Review | null>(`${project(pid)}/review`),
+  prismaChecklist: (pid: string) => request<{ rows: PrismaRow[] }>(`${project(pid)}/prisma-checklist`),
+  keepSentence: (pid: string, item: string, text: string) => post<{ rows: PrismaRow[] }>(`${project(pid)}/prisma-checklist`, { item, text }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
   autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[], read: boolean, consent: boolean) =>
     post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions, read, consent }),

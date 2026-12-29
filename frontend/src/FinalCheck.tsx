@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react'
-import { api, message, type FinalCheckData } from './api'
+import { api, message, type FinalCheckData, type Review } from './api'
 import { AmstarPage } from './AmstarPage'
+import { Ask } from './Draft'
+import { PrismaList } from './PrismaList'
 import type { ViewProps } from './Workspace'
 
 /** The weak points of the review, found by fixed rules, so they can be fixed or reported before anyone else finds them. */
 export function FinalCheck(props: ViewProps) {
-  return props.itemKey === 'amstar' ? <AmstarPage {...props} /> : <Check {...props} />
+  return props.itemKey === 'amstar' ? <AmstarPage {...props} /> : props.itemKey === 'prisma' ? <PrismaList {...props} /> : <Check {...props} />
 }
 
-function Check({ project, reviewerId, panel, revision, reload }: ViewProps) {
+function Check({ project, reviewerId, panel, revision, reload, agreed, preparing, refreshAdvice }: ViewProps) {
   const pid = project.id
   const [data, setData] = useState<FinalCheckData | null>(null)
+  const [review, setReview] = useState<Review | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => void api.finalCheck(pid).then(setData, (e) => setError(message(e))), [pid, revision])
+  useEffect(() => void api.review(pid).then(setReview, () => {}), [pid, revision])
   const look = async () => {
     setBusy(true)
     setError('')
@@ -45,7 +49,7 @@ function Check({ project, reviewerId, panel, revision, reload }: ViewProps) {
       <main>
         <div className="final">
           <h2>Final check</h2>
-          <p className="muted">What a strict reader would ask before you publish. DALIL finds these with fixed rules, not with AI, and it changes nothing.</p>
+          <p className="muted">What a strict reader would ask before you publish. DALIL finds these with fixed rules, and it changes nothing.</p>
           {error && <p className="error" role="alert">{error}</p>}
           {!data && !error && <p className="muted">Loading…</p>}
           {data && items.length > 0 && <p className="tally"><span><i className="bead" data-state="problem" />{must} to fix</span><span><i className="bead" data-state="check" />{items.length - must} to think about</span></p>}
@@ -92,6 +96,31 @@ function Check({ project, reviewerId, panel, revision, reload }: ViewProps) {
               </ul>
             </section>
           ))}
+          {data && data.groups.length > 0 && (
+            <section className="sheet">
+              <h3>A second look by the AI</h3>
+              {review && (review.remarks.length ? (
+                <ul className="findings">
+                  {review.remarks.map((r) => (
+                    <li key={r.text}>
+                      <i className="bead" data-state="check" role="img" aria-label="To think about" />
+                      <div><strong>{r.text}</strong><p className="muted">{r.advice}</p><details><summary>What it rests on</summary><ul>{r.facts.map((f) => <li key={f}>{f}</li>)}</ul></details></div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>It found nothing to add on {new Date(review.date).toLocaleDateString()}.</p>)}
+              {review && <p className="muted">{review.changed ? 'The project has changed since. ' : ''}These are ideas, and they can be wrong. You decide.</p>}
+              {project.ai.ready
+                ? <Ask plain pid={pid} primary={!review} ai={{ name: project.ai.name, agreed, preparing, onStart: refreshAdvice }} what={review ? 'Look again' : 'Read through my review'} about="It reads the state of the project, not the papers, and points out weak spots that rules cannot see." start={(consent) => api.autoRun(pid, 'review', { consent })} />
+                : <p className="muted">Set up the AI in Settings to have it read through your review.</p>}
+            </section>
+          )}
+          {data && data.groups.length > 0 && (
+            <section className="sheet row">
+              <div className="grow"><h3>PRISMA 2020 checklist</h3><p className="muted">Where each item stands, and sentences for the ones that your project can answer.</p></div>
+              <a className="button" href={`#/p/${pid}/check/prisma`}>Open</a>
+            </section>
+          )}
           {data && data.groups.length > 0 && (
             <section className="sheet row">
               <div className="grow"><h3>AMSTAR 2 self-check</h3><p className="muted">16 questions that readers use to judge a review. DALIL answers what it can see in this project.</p></div>

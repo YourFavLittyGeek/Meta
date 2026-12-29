@@ -8,6 +8,11 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **DALIL gives advice.** The panel on every page shows what is worth doing next and why, with buttons to do it, to put it off or to never see it again. Fixed rules find it, so it works without an AI. Set each project to Quiet, Advice or Work with me.
+- **Work with me.** The AI reads new PDFs by itself and prepares the values and the risk of bias as drafts, each with its sentence. Nothing counts before you check it. An online AI asks once for each project first. With two independent reviewers it prepares nothing.
+- **A start for risk of bias and GRADE.** The AI drafts the answers about risk of bias, and leaves open what the paper does not say. For GRADE, fixed rules fill in what the numbers show.
+- **Checklists that are half done.** The PRISMA 2020 checklist is now a page, with a drafted sentence for the items that your project answers. Under Final check, the AI can also read through your review and point out weak spots.
+- **Fixed: papers that nobody could get** no longer count as studies without a risk of bias judgement. This could lower your AMSTAR 2 rating by mistake.
 - **Your papers as an eye on the start screen.** With papers in your library, the start screen shows them as an eye above the question box. The total is in the pupil, and every topic is a part of the iris, with its share of your papers. Click a topic to open it on the library map.
 - **An example library.** Settings opens four neurology reviews with made-up papers, PDFs, results and conversations, to try DALIL or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes. Settings also takes you back.
 - **Free PDFs without automatic mode.** In a project you do by hand, DALIL now looks for free PDFs by itself when you open Full text after screening. "Look again" repeats the search, for example after you added a source in Plugins. You can turn it off there.

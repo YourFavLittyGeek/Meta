@@ -210,7 +210,7 @@ def _accuracy(db: Database, pid: str, g: _Group) -> None:
 def _bias(db: Database, pid: str) -> _Group:
     g = _Group("Risk of bias")
     judged = list_risk_of_bias(db, pid)
-    papers = appraisal._papers(db, pid)
+    papers = appraisal.to_judge(db, pid)
     unjudged = [p["title"] for p in papers if appraisal._subject(p) not in judged]
     if unjudged:
         g.add(True, f"{_n(len(unjudged), 'paper')} {'was' if len(unjudged) == 1 else 'were'} not judged", "Every included study needs a judgement.", "rob", unjudged)

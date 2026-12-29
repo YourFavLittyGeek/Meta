@@ -21,13 +21,16 @@ interface Props {
   setChat: (id: string) => void
   /** Set while the page has edits that an approved change would overwrite */
   unsaved: boolean
+  /** A question that another part of the page asks for the person */
+  question: string
+  onAsked: () => void
   onChanged: () => void
 }
 
 const CONSENT = 'assistant-consent'
 
 /** Answers and suggests. Every change waits for a click on its card. */
-export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, onChanged }: Props) {
+export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged }: Props) {
   const { ai, id: pid } = project
   const [text, setText] = useState('')
   const [waiting, setWaiting] = useState('') // a question held back until the person agrees to send it
@@ -68,6 +71,8 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     else setWaiting(question.trim())
   }
 
+  useEffect(() => { if (question && !busy) { onAsked(); start(question) } }, [question])
+
   const mark = (turn: number, index: number, change: object) =>
     setTurns((all) => all.map((t, n) => (n === turn ? { ...t, actions: t.actions?.map((a, i) => (i === index ? { ...a, ...change } : a)) } : t)))
   /** What became of a suggestion is kept with the conversation */
@@ -98,6 +103,9 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       if (action.type === 'read_paper') {
         await api.propose(pid, action.key!, null, true)
         result = 'The proposed values are ready to check on the extraction page.'
+      } else if (action.what) {
+        await api.autoRun(pid, action.what, { consent: true })
+        result = 'DALIL is working on it. The panel shows how far it is.'
       } else {
         const done = await api.applySuggestion(pid, action, true)
         result = done.message
@@ -127,7 +135,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     )
   }
   const paper = view === 'extract' && project.field_count > 0 && project.papers.find((p) => p.key === item)?.has_pdf
-  const prompts = ["What's left to do?", ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
+  const prompts = ["What should I do next?", 'What are the weak spots of my review?', ...(paper ? ['Fill in this paper'] : ['Suggest synonyms for my search'])]
   return (
     <section className="assistant" aria-label="Assistant">
       <div className="assistant-head">
@@ -165,7 +173,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       )}
       {waiting ? (
         <div className="ask">
-          <p>This sends your messages, the protocol, your search history, paper titles and saved results to {ai.name}, an outside service. Abstracts and paper texts are not sent unless you approve that separately.</p>
+          <p>This sends your messages, the protocol, your search history, paper titles and saved results to {ai.name}, an outside service. The judgements and open points of the project are part of it. Abstracts and paper texts are not sent unless you approve that separately.</p>
           <div className="row">
             <button className="primary" onClick={() => { sessionStorage.setItem(CONSENT, pid); setAgreed(true); void send(waiting, true) }}>Agree and send</button>
             <button onClick={() => { setText(waiting); setWaiting('') }}>Cancel</button>
@@ -173,7 +181,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         </div>
       ) : (
         <>
-          {!turns.length && <><p className="muted">It knows your question, rules, searches and papers. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
+          {!turns.length && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
           <Composer box={box} text={text} onText={setText} onSend={() => start(text)} disabled={busy} label="Ask the assistant" placeholder="Ask about this project" />
         </>
       )}

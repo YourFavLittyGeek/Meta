@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
+import { Advice, adviceHere, useAdvice } from './Advice'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
 import { Auto } from './Auto'
@@ -33,6 +34,14 @@ export interface ViewProps {
   /** Goes up when the assistant changed something, so the page loads it again */
   revision: number
   onUnsaved: (unsaved: boolean) => void
+  /** How many pieces of advice wait for this page, for places where the panel is out of sight */
+  tips: number
+  /** The AI may read the papers of this project without asking again */
+  agreed: boolean
+  /** The AI is preparing something now */
+  preparing: boolean
+  /** Look again at once, after the page started the AI */
+  refreshAdvice: () => void
 }
 
 const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'check', 'files'] as const
@@ -87,6 +96,8 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     dispatchEvent(new CustomEvent('project-shown', { detail: project })) // the sidebar shows its stages
   }, [project])
 
+  const [advice, setAdvice] = useAdvice(project, revision, () => refresh())
+  const [question, setQuestion] = useState('')
   const known = VIEWS.find((v) => v === view)
   useEffect(() => {
     if (project && !known) location.replace(`#/p/${pid}/${startView(project)}`)
@@ -113,6 +124,9 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   // DALIL sends a paper it could not read to its own page, and adding PDFs early does no harm
   const early = known === 'auto' || known === 'pdfs' || (known === 'extract' && !!itemKey && project.automatic)
   const locked = stage?.locked && !early ? stage : null
+  // Work in the background must not wipe a form that is being filled in
+  const refresh = () => { if (!unsaved) setRevision((r) => r + 1); void reload() }
+  const here = adviceHere(advice, known, itemKey).length
   const panel = (
     <>
       <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
@@ -120,10 +134,12 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
       </div>
       <Assistant
-        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved}
+        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
         onChanged={() => { setRevision((r) => r + 1); void reload() }}
       />
-      <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload} />
+      <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload}>
+        <Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setTab('ask') }} reload={refresh} />
+      </Overview>
     </>
   )
   return (
@@ -131,6 +147,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
       <header>
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
+        {here > 0 && <button className="to-tips" onClick={() => document.querySelector('.advice')?.scrollIntoView({ block: 'center' })}>{here} {here === 1 ? 'tip' : 'tips'}</button>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Journey project={project} view={known} item={itemKey} />
@@ -143,6 +160,10 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         open={open}
         revision={revision}
         onUnsaved={setUnsaved}
+        tips={here}
+        agreed={project.ai.local || !!advice?.agreed}
+        preparing={!!advice?.job.running}
+        refreshAdvice={() => void api.advice(pid).then(setAdvice, () => {})}
         panel={panel}
       />
       )}

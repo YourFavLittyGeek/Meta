@@ -45,6 +45,11 @@ def _papers(db: Database, pid: str) -> list[dict[str, Any]]:
     return papers(db, pid)
 
 
+def to_judge(db: Database, pid: str) -> list[dict[str, Any]]:
+    """Papers that need a judgement. One that nobody could get has nothing to judge."""
+    return [p for p in _papers(db, pid) if p["retrieval"] != "not_retrieved"]
+
+
 def _subject(paper: dict[str, Any]) -> str:
     """The id used by the analysis: the study for papers from a search, the report for papers added directly."""
     return paper["study_id"] or paper["key"]
@@ -92,11 +97,17 @@ def _rob_view(db: Database, pid: str, outcome: str, reviewer: str, kind: str = B
     names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
     double = db.double_screening(pid)
 
+    from meta_engine.web.drafts import saved  # that module uses this one
+
+    drafts: dict[str, dict[str, Any]] = {}
+    for (who, tool), found in (saved(db, pid) if kind == BIAS else {}).items():
+        drafts.setdefault(who, {})[tool] = {k: found[k] for k in ("signals", "answers", "evidence")}
+
     def paper(p: dict[str, Any]) -> dict[str, Any]:
         subject = _subject(p)
         state = states.get((subject, outcome), BiasState())
         return {
-            "id": subject, "title": p["title"], "year": p["year"], "report": p["key"] if p["has_pdf"] else None, "judgement": _shown(state.final),
+            "draft": drafts.get(subject, {}), "id": subject, "title": p["title"], "year": p["year"], "report": p["key"] if p["has_pdf"] else None, "judgement": _shown(state.final),
             # The judgement for all outcomes, which counts here as long as this outcome has none of its own
             "general": _shown(general.get(subject)) if outcome and (subject, outcome) not in states else None,
             "mine": state.waiting and reviewer in state.judged_by, "disagreement": state.disagreement,
@@ -211,12 +222,48 @@ def _hints(result: MetaAnalysisResult) -> dict[str, str]:
     }
 
 
+def _grade_draft(db: Database, pid: str, result: MetaAnalysisResult, hints: dict[str, str]) -> dict[str, Any]:
+    """A start for the rating, by fixed rules from the numbers. What numbers cannot tell stays open (None), and nothing is saved."""
+    config = result.config
+    fixed = config.estimator == Estimator.FE
+    pooled = result.pooled_fixed if fixed else result.pooled_random
+    studies, one_group = result.included_studies, config.outcome_type in ONE_GROUP
+    ratings: dict[str, Any] = dict.fromkeys(DOWN)
+
+    def rate(part: str, lower: bool, reason: str = "") -> None:
+        ratings[part] = {"levels": -1 if lower else 0, "reason": reason if lower else ""}
+
+    if studies and all(s.risk_of_bias for s in studies):
+        weight = sum(s.weight_fixed if fixed else s.weight_random for s in studies if is_high_risk(s.risk_of_bias))
+        if weight >= 50 or weight < 20:
+            rate("risk_of_bias", weight >= 50, f"Studies at high risk of bias carry {weight:.0f}% of the weight")
+    i2 = pooled.heterogeneity.i2
+    if result.k_included > 1 and (i2 >= 75 or i2 < 40):
+        rate("inconsistency", i2 >= 75, f"The results differ a lot between the studies (I² {i2:.0f}%)")
+    people = participants(result)
+    none = 1.0 if config.effect_measure.value in ("OR", "RR", "HR", "IRR") else 0.0
+    unsure = not one_group and pooled.display_ci_lower <= none <= pooled.display_ci_upper
+    few = people is not None and people < 400
+    if unsure or few or people is not None:
+        why = [*(["the interval includes no effect"] if unsure else []), *([f"only {people:,} people took part"] if few else [])]
+        text = " and ".join(why)
+        rate("imprecision", bool(why), text[:1].upper() + text[1:])
+    p = result.publication_bias.egger_p
+    if p is not None and not one_group:
+        rate("publication_bias", p < 0.1, f"The funnel plot is uneven (Egger's test p {'below 0.001' if p < 0.001 else f'{p:.3f}'})")
+    judged = list_risk_of_bias(db, pid)
+    tools = {judged[s.study_id].tool if s.study_id in judged else judged[s.report_id].tool if s.report_id in judged else "" for s in studies}
+    observed = {"robins_i", "robins_e", "nos_cohort", "nos_case-control"}
+    return {"start": "high" if tools == {"rob2"} else "low" if tools and tools <= observed else "", "ratings": ratings}
+
+
 def grade_view(db: Database, pid: str, result: MetaAnalysisResult) -> dict[str, Any]:
     comparative = result.config.outcome_type not in ONE_GROUP
     saved = list_grades(db, pid).get(result.analysis_id)
     hints = _hints(result)
     return {
         "saved": saved.model_dump(exclude={"reviewer_id"}) if saved else None,
+        "draft": _grade_draft(db, pid, result, hints),
         "comparative": comparative,
         "down": [{"id": k, "name": v, "hint": hints[k]} for k, v in DOWN.items()],
         "up": [{"id": k, "name": v, "most": 2 if k == "large_effect" else 1} for k, v in UP.items()] if comparative else [],

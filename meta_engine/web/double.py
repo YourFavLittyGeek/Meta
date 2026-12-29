@@ -98,7 +98,7 @@ def setting_bias(db: Database, pid: str) -> bool:
 
 def _bias(db: Database, pid: str, who: list[str]) -> dict[str, Any]:
     """Agreement on the overall judgement. Two judgements with different tools cannot be compared."""
-    subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
+    subjects = {appraisal._subject(p) for p in appraisal.to_judge(db, pid)}
     states = {k: v for k, v in appraisal.bias_states(db, pid).items() if k[0] in subjects}
     pairs = [s.pair for s in states.values() if set(s.pair) == set(who) and len({j.tool for j in s.pair.values()}) == 1]
     a = cohen_kappa([(p[who[0]].overall, p[who[1]].overall) for p in pairs])

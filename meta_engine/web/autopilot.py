@@ -81,14 +81,18 @@ TYPES = {
 # --- Talking to the AI ---------------------------------------------------------------------------
 
 
-def _ai_call(settings: Any, consent: bool, prompt: str, schema: type[BaseModel]) -> Any:
+def _ai_call(settings: Any, consent: bool, prompt: str, schema: type[BaseModel], job: Job | None = None) -> Any:
     try:
         backend = build_extraction_backend(settings, cloud_consent_granted=consent)
+        if job:
+            backend = job.watch(backend)
         try:
             raw = _call_with_retries(backend, prompt, schema, max_retries=2, backoff_seconds=settings.llm_retry_backoff_seconds)
         finally:
             backend.close()  # type: ignore[attr-defined]
         return schema.model_validate(json.loads(strip_code_fences(raw)))
+    except Stopped:
+        raise
     except Exception as exc:  # provider libraries raise many unrelated types
         if type(exc).__name__ == "ValidationError":
             raise ValueError("The AI gave an answer that could not be read. Try again.") from exc
@@ -612,9 +616,69 @@ def run(db: Database, request: Request, body: Any) -> Any:
     elif what == "read_new":
         _require_ai(consent)
         _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False, new=True))
+    elif what in ("fill", "bias", "prepare"):
+        _require_ai(consent)
+        work, some = _preparing(db, pid, what, consent)
+        if not some:
+            raise ValueError("There is nothing left to prepare.")
+        _start(db, pid, what, work)
+    elif what in ("review", "checklist"):
+        from meta_engine.web import drafts
+
+        settings = _require_ai(consent)
+        write = drafts.write_review if what == "review" else drafts.write_sentences
+
+        def think(own: Database, job: Job) -> None:
+            job.show("Reading through the review" if what == "review" else "Drafting the open items")
+            write(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
+
+        _start(db, pid, what, think)
     else:
         raise ValueError("Request refused.")
     return get_state(db, request, None)
+
+
+def _preparing(db: Database, pid: str, what: str, consent: bool, skip: set[str] = frozenset()) -> tuple[Callable[[Database, Job], None], set[str]]:  # type: ignore[assignment]
+    """Read papers and draft judgements that nobody has begun with, and which papers that is about. `skip`: tried before."""
+    from meta_engine.web import appraisal, drafts
+
+    fields, values, read = db.list_extraction_fields(pid), db.map_effective_extraction_values(pid), _read(db, pid)
+    done = {rid for rid in read | {str(i.report.report_id) for i in _chosen(db, pid) if i.report} if all((v := values.get((rid, f.field_id))) and v.is_human_verified for f in fields)}
+    fill = [
+        i.report.report_id for i in _chosen(db, pid) if what != "bias" and fields and _has_pdf(db, i)
+        and i.report.report_id not in read | done and f"fill {i.report.report_id}" not in skip  # type: ignore[union-attr]
+    ]
+    bias = [p for p in drafts.undrafted(db, pid) if what != "fill" and f"bias {p['key']}" not in skip]
+    tool = appraisal.default_tool(db, require_project(db, pid))
+
+    def work(own: Database, job: Job) -> None:
+        if fill:
+            _read_papers(own, job, pid, consent, only=fill)
+        if bias:
+            drafts.draft_papers(own, job, pid, consent, bias, tool)
+
+    return work, {f"fill {k}" for k in fill} | {f"bias {p['key']}" for p in bias}
+
+
+_tried: dict[tuple[str, str], set[str]] = {}
+
+
+def prepare(db: Database, request: Request, body: Any) -> Any:
+    """In the mode “Work with me”: start on what can be prepared. Each paper is tried once while DALIL is open, so a failure does not repeat itself."""
+    from meta_engine.web import advice
+
+    pid, key = request.path_params["pid"], _key(db, request.path_params["pid"])
+    require_project(db, pid)
+    job = _jobs.get(key)
+    if advice.mode(db, pid) != "work" or not get_settings().llm_ready or db.double_screening(pid) or (job and job.running) or (job and job.error and body.get("again") is not True):
+        return {"started": False}
+    skip = set() if body.get("again") is True else _tried.setdefault(key, set())
+    # In automatic mode the page of each step reads the papers, after the practice
+    work, some = _preparing(db, pid, "bias" if is_automatic(db, pid) else "prepare", True, skip)
+    if some:
+        _tried[key] = _tried.get(key, set()) | some
+        _start(db, pid, "prepare", work)
+    return {"started": bool(some)}
 
 
 def confirm_screening(db: Database, request: Request, body: Any) -> Any:

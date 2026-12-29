@@ -1,7 +1,11 @@
 {
  "assistant": {
-  "version": 6,
-  "sha256": "200cdaa8c2a38d78ddcebf431f1938a83412ea2a6d86ce8f4a6bb48635bb08a0"
+  "version": 7,
+  "sha256": "f1920486dd8483cca8c355158cb9763eb8a258c91020b15b2e7ffb75e9d49a76"
+ },
+ "checklist": {
+  "version": 2,
+  "sha256": "5a18f597a751b038adb50027ad52aea39b7e85705f214dd373936a3d4b050dac"
  },
  "extraction": {
   "version": 1,
@@ -22,6 +26,14 @@
  "plan_write": {
   "version": 1,
   "sha256": "fd7dc0ffcce2e1a349b1bc949129c588f8497f8db847f863aec5c2789f25f4bf"
+ },
+ "review": {
+  "version": 1,
+  "sha256": "087ce345ee3311aabd796f9b1ac575cf465fbec52c7a10c538f4f8f805cd8ecd"
+ },
+ "risk_of_bias": {
+  "version": 1,
+  "sha256": "499de3221fb562bfe895c9d2d86eca1c06051d7163f0433061e3fddc5daceccf"
  },
  "screening": {
   "version": 1,

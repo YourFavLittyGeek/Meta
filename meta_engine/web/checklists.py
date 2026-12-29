@@ -103,7 +103,7 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
         found["7"] = (None, "No full text has been excluded yet.")
     fields = db.list_extraction_fields(pid)
     found["8"] = (None, "DALIL has a table of the included studies under Files. It has what you extracted." if fields else "Nothing has been extracted that describes the studies.")
-    papers, judged = [appraisal._subject(p) for p in appraisal._papers(db, pid)], list_risk_of_bias(db, pid)
+    papers, judged = [appraisal._subject(p) for p in appraisal.to_judge(db, pid)], list_risk_of_bias(db, pid)
     missing = sum(p not in judged for p in papers)
     found["9"] = (None, "There are no included studies yet.") if not papers else (NO, f"{missing} of {len(papers)} studies have no judgement yet.") if missing else (YES, "Every included study was judged.")
     money = [f.name for f in fields if any(w in f.name.lower() for w in ("fund", "sponsor", "paid"))]
@@ -134,6 +134,9 @@ def rating(answers: dict[str, str | None]) -> str:
 
 
 def amstar(db: Database, pid: str) -> dict[str, Any]:
+    from meta_engine.web import drafts
+
+    said = drafts.sentences(db, pid)
     given: dict[str, str] = {}
     for e in db.list_audit_events(pid, entity_type=LOG):
         given[e.entity_id] = e.payload["answer"]
@@ -142,7 +145,7 @@ def amstar(db: Database, pid: str) -> dict[str, Any]:
         guess, why = guesses[q.id]
         own = given.get(q.id) or None
         answers[q.id] = own or guess
-        rows.append({"id": q.id, "text": q.text, "critical": q.critical, "why": why, "proposed": guess, "own": own, "answer": own or guess, "answers": [{"id": a, "name": ANSWERS[a]} for a in q.answers]})
+        rows.append({"id": q.id, "text": q.text, "critical": q.critical, "why": why, "proposed": guess, "own": own, "draft": {"text": s["draft"], "facts": s["facts"]} if (s := said.get(f"A{q.id}")) else None, "answer": own or guess, "answers": [{"id": a, "name": ANSWERS[a]} for a in q.answers]})
     return {"rows": rows, "open": sum(a is None for a in answers.values()), "rating": rating(answers)}
 
 
@@ -177,7 +180,7 @@ def amstar_lines(db: Database, pid: str) -> list[Line]:
 # --- PRISMA 2020 --------------------------------------------------------------
 
 # Section, topic, number, the item in short, where DALIL's draft has it (empty: nowhere), and what stays with the authors
-_PRISMA = (
+PRISMA = (
     ("Title", "Title", "1", "Identify the report as a systematic review.", "", "Write “systematic review” in the title."),
     ("Abstract", "Abstract", "2", "See the PRISMA 2020 for Abstracts checklist.", "", "Write the abstract last."),
     ("Introduction", "Rationale", "3", "Describe the rationale for the review in the context of existing knowledge.", "", "Write the introduction."),
@@ -226,7 +229,7 @@ _PRISMA = (
 def _there(db: Database, pid: str) -> set[str]:
     """The items whose part of the draft or file has something in it now."""
     results, tests = list_analysis_history(db, pid), [*accuracy.runs(db, pid), *models.runs(db, pid)]
-    papers = [appraisal._subject(p) for p in appraisal._papers(db, pid)]
+    papers = [appraisal._subject(p) for p in appraisal.to_judge(db, pid)]
     judged = bool(papers) and all(p in list_risk_of_bias(db, pid) for p in papers)
     graded = any(r.analysis_id in list_grades(db, pid) for r in results)
     have = {
@@ -238,16 +241,33 @@ def _there(db: Database, pid: str) -> set[str]:
     return {k for k, v in have.items() if v}
 
 
+def get_prisma(db: Database, request: Request, body: Any) -> Any:
+    """The checklist on screen: where each item stands, what is left, and sentences for the ones the project can answer."""
+    from meta_engine.web import drafts
+
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    have, said = _there(db, pid), drafts.sentences(db, pid)
+    empty: dict[str, Any] = {"draft": "", "facts": [], "own": ""}
+    return {"rows": [
+        {"item": number, "topic": topic if topic == section else f"{section}: {topic}", "text": text, "where": where, "ready": bool(where) and number in have, "left": left, "can_draft": number in drafts.FROM_FACTS, **(said.get(number) or empty)}
+        for section, topic, number, text, where, left in PRISMA
+    ]}
+
+
 def prisma_lines(db: Database, pid: str) -> list[Line]:
+    from meta_engine.web import drafts
+
+    said = drafts.sentences(db, pid)
     project, have = require_project(db, pid), _there(db, pid)
     rows = [["Item", "Topic", "Checklist item", "In the files of DALIL", "Left for you", "Page"]]
-    for section, topic, number, text, where, left in _PRISMA:
+    for section, topic, number, text, where, left in PRISMA:
         ready = bool(where) and number in have
-        rows.append([number, topic if topic == section else f"{section}: {topic}", text, where if ready else "Not yet" if where else "", (left if ready or not where else f"{where}: nothing in the project yet. {left}").strip(), ""])
+        rows.append([number, topic if topic == section else f"{section}: {topic}", text, where if ready else "Not yet" if where else "", (said.get(number, {}).get("own") or (left if ready or not where else f"{where}: nothing in the project yet. {left}")).strip(), ""])
     done = sum(r[3] not in ("", "Not yet") for r in rows[1:])
     return [
         ("Title", "PRISMA 2020 checklist"), ("Normal", project.title),
-        ("Normal", f"DALIL has text, a table or a picture for {done} of the {len(_PRISMA)} items. Fill in the page numbers of your own manuscript once it is finished, and delete the two columns before the last."),
+        ("Normal", f"DALIL has text, a table or a picture for {done} of the {len(PRISMA)} items. Fill in the page numbers of your own manuscript once it is finished, and delete the two columns before the last."),
         ("Table", rows),
         ("Normal", "From: Page MJ, McKenzie JE, Bossuyt PM, and others. The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. BMJ 2021;372:n71. Licence CC BY 4.0."),
     ]

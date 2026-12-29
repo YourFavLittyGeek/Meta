@@ -20,7 +20,7 @@ from meta_engine.core.normalize import normalize_doi, normalize_pmid
 Rows = dict[str, list[dict[str, Any]]]
 _ID = re.compile(r"[0-9a-f]{32}")
 # What belongs to one computer: its name for the project, whether it is in the trash there, and the backups made there
-_OWN = ("project_name", "project_state", "project_backup")
+_OWN = ("project_name", "project_state", "project_backup", "ai_mode", "advice")
 _JUDGED = ("risk_of_bias", "trust", "grade")
 _KEYS = {
     "projects": ("project_id",), "search_runs": ("run_id",), "raw_records": ("raw_id",), "canonical_studies": ("study_id",), "dedup_log": ("raw_id",), "screening_decisions": ("study_id", "stage"),

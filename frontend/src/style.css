@@ -1392,3 +1392,40 @@ main.home[data-eye] { background: #020308; }
   .try-forest li svg { grid-column: 1 / -1; grid-row: 2; }
   .lesson dl div { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Advice in the panel, and drafts beside the forms */
+.advice { gap: 8px; }
+.tip { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); }
+.tip h3 { font-size: 14px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.tip[data-must] { border-color: color-mix(in srgb, var(--alert) 45%, var(--line)); }
+.tip p, .tips { font-size: 13px; }
+.tip .row, .tips .row { gap: 6px; }
+.advice .links { flex-wrap: wrap; gap: 2px 13px; }
+.advice .links .link, .advice > .tips > .link { min-height: 26px; padding: 0; font-size: 13px; color: var(--soft); }
+.tips > summary { padding: 3px 0; font-size: 13px; font-weight: 400; color: var(--soft); }
+.tips ul { list-style: none; margin: 0; padding: 0; }
+.tips li { border-top: 1px solid var(--line); }
+.tips li details { display: grid; gap: 7px; }
+.tips li details[open] { padding-bottom: 9px; }
+.tips li summary { display: flex; align-items: baseline; gap: 7px; padding: 8px 0; font-size: 13px; font-weight: 400; }
+.tips li summary span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tips li summary small { flex: none; color: var(--soft); font-size: 12.5px; }
+.tips li .row { margin: 7px 0; }
+.modes { display: grid; gap: 2px; margin: 4px 0 8px; }
+.modes label { display: flex; align-items: baseline; gap: 9px; padding: 6px 0; font-weight: 400; color: inherit; cursor: pointer; }
+.modes label span { display: grid; gap: 1px; }
+.modes b { font-size: 13px; font-weight: 600; }
+.modes small { color: var(--soft); font-size: 12.5px; line-height: 1.4; }
+.modes input { flex: none; width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
+.proof { font-size: 13px; overflow-wrap: anywhere; }
+.proof a { white-space: nowrap; }
+.ask-ai { display: grid; gap: 11px; }
+.seg .tag { margin-left: 6px; }
+.prisma-list > .findings { padding: 14px; gap: 0; }
+.prisma-list summary, .amstar details summary { font-size: 13px; font-weight: 400; color: var(--soft); padding: 2px 0; }
+.prisma-list .findings details { margin-top: 0; }
+.prisma-list .offer { display: grid; gap: 6px; margin-top: 6px; }
+.prisma-list textarea { width: 100%; margin: 6px 0; }
+.prisma-list .findings > li > .link { align-self: start; }
+.to-tips { display: none; }
+@media (max-width: 1180px) { .to-tips { display: inline-flex; flex: none; min-height: 28px; font-size: 13px; } }

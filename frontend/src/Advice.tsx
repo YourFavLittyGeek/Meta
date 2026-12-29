@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, message, type AdviceData, type AdviceItem, type Project } from './api'
+import { Working } from './Working'
+
+const MODES = [
+  ['quiet', 'Quiet', 'No advice. The AI only answers when you ask.'],
+  ['advice', 'Advice', 'Tells you what is worth doing. Nothing starts by itself.'],
+  ['work', 'Work with me', 'Also reads new PDFs by itself and prepares values and risk of bias as drafts. You check each one.'],
+] as const
+const PAGES: Record<string, string> = {
+  protocol: 'Protocol', search: 'Search', screen: 'Screening', fulltext: 'Full text', extract: 'Extraction', rob: 'Risk of bias', analysis: 'Analysis', prisma: 'PRISMA', files: 'Files', check: 'Final check',
+}
+const AUTO: Record<string, string> = { search: 'search', screen: 'screen', papers: 'fulltext', values: 'extract', table: 'extract' }
+
+/** The page that advice belongs to, also in automatic mode */
+export const adviceHere = (data: AdviceData | null, view: string, item: string | null) => {
+  const page = view === 'auto' ? AUTO[item ?? ''] ?? '' : view === 'pdfs' ? 'fulltext' : view
+  return data?.items.filter((i) => i.view === page) ?? []
+}
+
+/** Loads the advice again after every change, and lets the AI start in the mode “Work with me”. */
+export function useAdvice(project: Project | null, revision: number, onDone: () => void) {
+  const [data, setData] = useState<AdviceData | null>(null)
+  const pid = project?.id
+  const done = useRef(onDone)
+  done.current = onDone
+  const load = useCallback(async () => {
+    if (!pid || project?.draft) return
+    const now = await api.advice(pid)
+    setData(now)
+    if (now.mode === 'work' && !now.job.running && (await api.prepare(pid)).started) setData(await api.advice(pid))
+  }, [pid, project, revision])
+  useEffect(() => { void load().catch(() => {}) }, [load]) // the page works without advice
+  const busy = data?.job.running
+  useEffect(() => {
+    if (!busy || !pid) return
+    let live = true
+    const timer = setInterval(() => void api.advice(pid).then((d) => { if (live) { setData(d); if (!d.job.running) done.current() } }, () => {}), 2000)
+    return () => { live = false; clearInterval(timer) }
+  }, [busy, pid])
+  return [data, setData] as const
+}
+
+export function Advice({ project, view, item, data, setData, onAsk, reload }: {
+  project: Project; view: string; item: string | null; data: AdviceData | null; setData: (d: AdviceData) => void; onAsk: (question: string) => void; reload: () => void
+}) {
+  const [asking, setAsking] = useState<AdviceItem | 'work' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  useEffect(() => { setAsking(null); setError(''); setNote('') }, [view])
+  if (!data) return null
+  const pid = project.id
+  const here = adviceHere(data, view, item)
+  const other = data.items.filter((i) => !here.includes(i))
+  const first = here[0]
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+      setAsking(null)
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  const choose = (mode: string, consent = false) => act(async () => { setData(await api.aiMode(pid, mode, consent)); if (mode === 'work') { await api.prepare(pid, true); setData(await api.advice(pid)) } })
+  const start = (i: AdviceItem, consent: boolean) => act(async () => {
+    const { do: job } = i
+    if (job?.kind === 'search') {
+      setNote((await api.applySuggestion(pid, { type: 'search', source: job.source, query: job.query, from_protocol: true, title: '', detail: '', button: '' }, false)).message)
+      reload()
+    } else if (job?.kind === 'job') {
+      if (consent) await api.aiMode(pid, data.mode, true)
+      await api.autoRun(pid, job.what!, { consent: true })
+      setData(await api.advice(pid))
+    }
+  })
+  const doIt = (i: AdviceItem) => (i.do?.kind === 'job' && i.do.sends && !data.agreed && !project.ai.local ? setAsking(i) : void start(i, false))
+  const say = (how: 'later' | 'never' | 'restore', i?: AdviceItem) => act(async () => setData(await api.sayAdvice(pid, how, i?.id ?? '', i?.text ?? '')))
+  const buttons = (i: AdviceItem) => (
+    <div className="row">
+      {i.do && (i.do.kind === 'open' ? <a className="button primary" href={`#/p/${pid}/${i.do.view}`}>{i.do.label}</a> : <button className="primary" disabled={busy} onClick={() => doIt(i)}>{busy ? 'Working…' : i.do.label}</button>)}
+      <button disabled={busy} onClick={() => void say('later', i)}>Not now</button>
+    </div>
+  )
+  const more = (i: AdviceItem) => (
+    <p className="links">
+      {project.ai.ready && <button className="link" onClick={() => onAsk(`DALIL advises: “${i.text}”. ${i.why} What does this mean for my review, and how do I do it?`)}>Explain more</button>}
+      <button className="link" disabled={busy} onClick={() => void say('never', i)}>Don't show again</button>
+    </p>
+  )
+  const mode = MODES.find((m) => m[0] === data.mode)!
+  return (
+    <section className="advice" aria-label="Advice from DALIL">
+      {data.job.running ? view !== 'auto' && <Working job={data.job} onStop={() => api.autoStop(pid)} /> : data.job.error && data.mode === 'work' && <><p className="error" role="alert">{data.job.error}</p><button disabled={busy} onClick={() => void choose('work')}>Try again</button></>}
+      {asking && (
+        <div className="ask" role="alertdialog" aria-label="Agree to send papers">
+          <p>This sends the text of papers in this project to {project.ai.name}, an outside service. DALIL asks only once for each project on this computer.</p>
+          <div className="row"><button className="primary" disabled={busy} onClick={() => void (asking === 'work' ? choose('work', true) : start(asking, true))}>Agree and start</button><button onClick={() => setAsking(null)}>Cancel</button></div>
+        </div>
+      )}
+      {!asking && first && !data.job.running && (
+        <div className="tip" data-must={first.must || undefined}>
+          <h3>{first.text}</h3>
+          <p className="muted">{first.why}</p>
+          {buttons(first)}
+          {more(first)}
+        </div>
+      )}
+      {note && <p role="status">{note}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {!data.job.running && here.length + other.length > (first ? 1 : 0) && (
+        <details className="tips">
+          <summary>{first ? `${here.length + other.length - 1} more` : `${other.length} on other pages`}</summary>
+          <ul>
+            {[...here.slice(1), ...other].map((i) => (
+              <li key={i.id}>
+                <details><summary>{i.must && <i className="bead" data-state="problem" role="img" aria-label="To fix" />}<span>{i.text}</span>{!here.includes(i) && <small>{PAGES[i.view]}</small>}</summary><p className="muted">{i.why}</p>{buttons(i)}{more(i)}</details>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <details className="tips">
+        <summary>DALIL is set to: {mode[1]}</summary>
+        <div className="modes" role="radiogroup" aria-label="How much DALIL does">
+          {MODES.map(([id, name, about]) => (
+            <label key={id}><input type="radio" name="ai-mode" checked={data.mode === id} disabled={busy || (id === 'work' && !project.ai.ready)} onChange={() => (id === 'work' && !project.ai.local && !data.agreed ? setAsking('work') : void choose(id))} /><span><b>{name}</b><small>{about}{id === 'work' && !project.ai.ready ? ' Set up the AI in Settings first.' : ''}</small></span></label>
+          ))}
+        </div>
+        {project.double && <p className="muted">Two people work independently here, so DALIL prepares nothing that could sway them.</p>}
+        {data.hidden > 0 && <button className="link" disabled={busy} onClick={() => void say('restore')}>Show {data.hidden} hidden {data.hidden === 1 ? 'tip' : 'tips'} again</button>}
+      </details>
+    </section>
+  )
+}

@@ -25,6 +25,15 @@ export function Grade({ pid, id, data, reviewerId, onSaved }: { pid: string; id:
           api.grade(pid, id, { start, ratings: sent, reviewer_id: reviewerId }).then(onSaved, (x) => setError(message(x)))
         }}
       >
+        {!data.saved && (
+          <div className="sheet">
+            <p>DALIL can fill in what the numbers show, by fixed rules. Whether the studies fit your question is for you to say, and you can change everything.</p>
+            <div className="row"><button type="button" onClick={() => {
+              setStart(data.draft.start || start)
+              setRatings(Object.fromEntries(data.down.map((d) => [d.id, data.draft.ratings[d.id] ?? ratings[d.id]])))
+            }}>Fill in what the numbers show</button></div>
+          </div>
+        )}
         <label>Start from
           <select value={start} onChange={(e) => setStart(e.target.value)}>
             <option value="" disabled>Choose</option>
