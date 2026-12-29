@@ -291,7 +291,26 @@ export interface AnalysisData {
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
   standalone: number
+  /** Networks, several results and dose-response, when turned on */
+  models: string[]
   history: { id: string; outcome: string; date: string; studies: number; estimate: string; measure: string; fixed: boolean; outdated: boolean }[]
+}
+
+export interface ModelForm {
+  id: 'network' | 'several' | 'dose'
+  name: string
+  about: string
+  inputs: { id: string; name: string; columns: { id: string; label: string }[]; outcomes: string[] }[]
+}
+export interface ModelResult {
+  id: string; kind: string; name: string; outcome: string; date: string; headline: string
+  facts: [string, string][]
+  tables: { title: string; heads: string[]; rows: string[][]; about: string }[]
+  pictures: { id: string; name: string }[]
+  warnings: string[]
+  input: string
+  rows: Record<string, string>[]
+  options: Record<string, string | number>
 }
 
 export interface Dataset {
@@ -780,6 +799,11 @@ export const api = {
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   accuracy: (pid: string, id: string, prevalence = '') => request<AccuracyResult>(`${project(pid)}/accuracy/${id}?prevalence=${encodeURIComponent(prevalence)}`),
+  modelForms: (pid: string) => request<ModelForm[]>(`${project(pid)}/models`),
+  modelRows: (pid: string, kind: string, input: string, outcome: string) => request<{ rows: Record<string, string>[] }>(`${project(pid)}/models/rows?${new URLSearchParams({ kind, input, outcome })}`),
+  runModel: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/models`, body),
+  model: (pid: string, id: string) => request<ModelResult>(`${project(pid)}/models/${id}`),
+  modelFile: (pid: string, id: string, name: string) => `${project(pid)}/models/${id}/${name}`,
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),

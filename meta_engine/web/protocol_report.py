@@ -14,7 +14,7 @@ from starlette.responses import Response
 from meta_engine import __version__
 from meta_engine.ai import completeness
 from meta_engine.analysis.appraisal import TOOLS
-from meta_engine.analysis.dataset import OPTIONAL_ROLES, OUTCOME_ROLES
+from meta_engine.analysis.dataset import OUTCOME_ROLES, optional_roles
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.core.db import Database
@@ -46,7 +46,7 @@ def split_fields(fields: list[ExtractionField]) -> tuple[list[tuple[str, Outcome
             wanted = {f"{outcome}: {label}" for label, _ in roles.values()}
             if wanted <= names:
                 outcomes.append((outcome, kind))
-                parts |= wanted | {f"{outcome}: {label}" for label, _ in OPTIONAL_ROLES.values()}
+                parts |= wanted | {f"{outcome}: {label}" for label, _ in optional_roles(kind).values()}
     return outcomes, [f for f in fields if f.name not in parts]
 
 
@@ -67,7 +67,7 @@ def _stage(db: Database, pid: str) -> str:
     done = [
         (bool(db.list_search_runs(pid)), "searches"), (bool(db.list_screening_events(pid)), "screening"),
         (any(v.is_human_verified for v in db.map_effective_extraction_values(pid).values()), "data extraction"),
-        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid) or db.list_audit_events(pid, entity_type="accuracy_run")), "data analysis"),
+        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid) or db.list_audit_events(pid, entity_type="accuracy_run") or db.list_audit_events(pid, entity_type="model_run")), "data analysis"),
     ]
     started = [name for yes, name in done if yes]
     return f"Already started when this file was made: {', '.join(started)}." if started else "When this file was made, neither the search nor any later step had started."

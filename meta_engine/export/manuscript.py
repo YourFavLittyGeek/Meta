@@ -17,6 +17,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
 from meta_engine.export.prisma import compute_prisma_counts
 from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, search_again, summary
+from meta_engine.web import models as other_models
 from meta_engine.web.common import require_project
 from meta_engine.web.protocol_report import _MEASURE_NAMES, _eligibility
 from meta_engine.web.search_report import _BLANK, _NAMES
@@ -149,6 +150,22 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     return out
 
 
+def _model_slot(run: dict[str, Any], what: str, text: str) -> Slot:
+    return Slot(text, f"{run['outcome']}: {what}", f"{run['kind']}|{run['outcome'].lower()}|{what}", run["id"])
+
+
+def _model_methods(run: dict[str, Any]) -> Line:
+    return "Normal", [_model_slot(run, "name", run["outcome"]), ": ", _model_slot(run, "model", run["methods"]), f". The numbers were typed or filled in by hand and have no quote in DALIL. Say where they come from: {_BLANK}"]
+
+
+def _model_results(run: dict[str, Any]) -> list[Line]:
+    out: list[Line] = [("Heading2", [_model_slot(run, "name", run["outcome"])]), ("Normal", [_model_slot(run, "result", run["results"])])]
+    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (DALIL has no GRADE rating for this kind of analysis)."]))
+    if run["warnings"]:
+        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", _model_slot(run, "warnings", " ".join(run["warnings"]))]))
+    return out
+
+
 def _accuracy_methods(runs: list[dict[str, Any]]) -> Line:
     names = ", ".join(r["outcome"] for r in runs)
     return "Normal", [Slot(names, "Outcome"), ": sensitivity and specificity were combined with the bivariate random-effects model with exact binomial counts, and are shown in a summary ROC plot."]
@@ -253,7 +270,7 @@ def lines(db: Database, pid: str) -> list[Line]:
     results = chosen(db, pid)
     count = [r.config.outcome_name.strip().lower() for r in results]
     of = {r.analysis_id: _Of(r, count.count(r.config.outcome_name.strip().lower()) - 1) for r in results}
-    tests = accuracy.latest(db, pid)
+    tests, modelled = accuracy.latest(db, pid), other_models.latest(db, pid)
     old, grades = dependencies.outdated(db, pid, results), list_grades(db, pid)
     runs, audit = db.list_search_runs(pid), db.list_audit_events(pid)
     protocol = lambda text: Slot(text, "Protocol")  # noqa: E731
@@ -342,7 +359,8 @@ def lines(db: Database, pid: str) -> list[Line]:
             out.append(("Normal", [f"One outcome was analysed in more than one way. Which analysis is the main one, and why: {_BLANK}"]))
     if tests:
         out.append(_accuracy_methods(tests))
-    if not results and not tests:
+    out += [_model_methods(r) for r in modelled]
+    if not results and not tests and not modelled:
         stop = design.cannot(db, project)
         out.append(("Normal", [f"{stop['text'] + ' ' if stop else ''}How the results were combined or described: {_BLANK}"]))
 
@@ -357,7 +375,9 @@ def lines(db: Database, pid: str) -> list[Line]:
     stale = accuracy.outdated(db, pid, tests)
     for run in tests:
         out += _accuracy_results(run, stale.get(run["id"], []))
-    if not results and not tests:
+    for run in modelled:
+        out += _model_results(run)
+    if not results and not tests and not modelled:
         out += [("Heading2", ["Results of the syntheses"]), ("Normal", [f"There is no saved analysis in this project: {_BLANK}"])]
     if studies:
         out += [("Heading1", ["Included studies"]), ("Normal", ["Only the studies of this project. Take the full references from your reference program."]), *(("Normal", [s]) for s in studies)]

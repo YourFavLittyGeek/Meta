@@ -62,6 +62,17 @@ OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
     "risk_of_bias": ("Risk of bias", _TEXT),
 }
 
+_CLUSTER = {"cluster_size": ("People in each cluster", _FLOAT), "icc": ("Intracluster correlation", _FLOAT)}
+# For trials that did not give each person one treatment
+DESIGN_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
+    OutcomeType.BINARY: _CLUSTER, OutcomeType.TIME_TO_EVENT: _CLUSTER, OutcomeType.CONTINUOUS: {**_CLUSTER, "pair_r": ("Correlation in a crossover trial", _FLOAT)},
+}
+
+
+def optional_roles(kind: OutcomeType) -> dict[str, tuple[str, FieldDataType]]:
+    return {**OPTIONAL_ROLES, **DESIGN_ROLES.get(kind, {})}
+
+
 LEFT_OUT = "-"  # in `choices`: do not use this paper
 
 
@@ -78,13 +89,13 @@ def field_name(outcome: str, label: str) -> str:
     return f"{outcome.strip()}: {label}"
 
 
-def create_outcome_fields(db: Database, project_id: str, outcome: str, outcome_type: OutcomeType) -> list[ExtractionField]:
-    """Create the extraction fields an outcome needs, skipping any that exist."""
+def create_outcome_fields(db: Database, project_id: str, outcome: str, outcome_type: OutcomeType, designs: bool = False) -> list[ExtractionField]:
+    """Create the extraction fields an outcome needs, skipping any that exist. `designs`: also those of cluster and crossover trials."""
     if not outcome.strip():
         raise ValueError("Name the outcome first, for example 'Mortality at 12 months'.")
     existing = {f.name.lower() for f in db.list_extraction_fields(project_id)}
     created = []
-    for label, dtype in OUTCOME_ROLES[outcome_type].values():
+    for label, dtype in [*OUTCOME_ROLES[outcome_type].values(), *(DESIGN_ROLES.get(outcome_type, {}).values() if designs else [])]:
         name = field_name(outcome, label)
         if name.lower() not in existing:
             created.append(db.create_extraction_field(ExtractionField(project_id=project_id, name=name, data_type=dtype)))
@@ -95,7 +106,7 @@ def guess_field_map(fields: list[ExtractionField], outcome: str, outcome_type: O
     """Match fields to roles by name: '<outcome>: <label>' first, then the bare label or role name."""
     by_name = {f.name.strip().lower(): f.field_id for f in fields}
     mapping = {}
-    for role, (label, _) in {**OUTCOME_ROLES[outcome_type], **OPTIONAL_ROLES}.items():
+    for role, (label, _) in {**OUTCOME_ROLES[outcome_type], **optional_roles(outcome_type)}.items():
         for candidate in (field_name(outcome, label), label, role):
             if candidate.lower() in by_name:
                 mapping[role] = by_name[candidate.lower()]
@@ -222,7 +233,7 @@ def build_study_inputs(
         absent: list[str] = []
         unverified: list[str] = []
         problems: list[str] = []
-        for role, (role_label, dtype) in {**required, **OPTIONAL_ROLES}.items():
+        for role, (role_label, dtype) in {**required, **optional_roles(outcome_type)}.items():
             if role not in field_map:
                 continue
             value = (

@@ -172,6 +172,9 @@ def participants(result: MetaAnalysisResult) -> int | None:
     total = 0
     for effect in result.included_studies:
         raw = effect.raw_inputs
+        if raw.get("people"):  # a cluster or crossover trial, whose numbers were adjusted
+            total += int(raw["people"])
+            continue
         n = [raw[k] for k in ("total", "n", "total_treat", "total_ctrl", "n_treat", "n_ctrl") if raw.get(k) is not None]
         if not n:
             return None

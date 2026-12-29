@@ -26,6 +26,10 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Follow the citations.** On the Search page, get every paper that your included papers cite, and every paper that cites them, from OpenAlex. Papers you already have are skipped, and PRISMA counts the rest as found by citation searching.
 - **Correlations.** Pool correlations from several studies with Fisher's z. Turn it on in Settings, under Advanced methods. The results were equal to the R package metafor in 90 sets of made-up studies.
 - **More plots.** A funnel plot with the studies that trim-and-fill adds, and, under Advanced methods, the Baujat, Galbraith and L'Abbé plots.
+- **Network meta-analysis.** Compare three or more treatments at once, with the network plot, every treatment against every other, direct and indirect evidence, and P-scores. Turn it on in Settings, under Advanced methods. The results were compared with the R package netmeta.
+- **Several results from one study.** Use all results of a study, such as three time points, without counting its people three times. This is the three-level model of the R package metafor, with a robust standard error beside it. Also under Advanced methods.
+- **Dose-response.** How the risk changes with the dose, as a line or a curve, compared with the R package dosresmeta. Also under Advanced methods.
+- **Cluster and crossover trials.** New columns correct the weight of trials that randomised groups of people, or that gave everybody both treatments. Also under Advanced methods. No biostatistician has reviewed these four yet, so ask one before you publish.
 - **Forest plots like RevMan or JAMA.** Choose the look above the plot. The numbers of each group stand beside it, with the subgroups in blocks. DALIL remembers your choice.
 - **Pictures as PDF and TIFF,** at 500 dots per inch, beside PNG and SVG.
 - **Fixed: the forest plot of a fixed-effect analysis.** It showed the diamond of the random-effects model, while the result above it was right. Save such pictures again.

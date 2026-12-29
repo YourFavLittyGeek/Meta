@@ -113,6 +113,12 @@ class StudyInput(BaseModel):
     time_treat: float | None = Field(default=None, gt=0)
     time_ctrl: float | None = Field(default=None, gt=0)
 
+    # Groups of people were randomised, such as schools or wards: people for each group, and how alike they are
+    cluster_size: float | None = Field(default=None, gt=1)
+    icc: float | None = Field(default=None, ge=0, lt=1)
+    # Everybody got both treatments: how closely the two values of a person go together
+    pair_r: float | None = Field(default=None, gt=-1, lt=1)
+
     # Accuracy of a test
     tp: int | None = Field(default=None, ge=0)
     fp: int | None = Field(default=None, ge=0)
@@ -142,7 +148,7 @@ class StudyInput(BaseModel):
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "r", "time", "time_treat", "time_ctrl",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "r", "cluster_size", "icc", "pair_r", "time", "time_treat", "time_ctrl",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)

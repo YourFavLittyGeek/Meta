@@ -75,11 +75,11 @@ def is_example(db: Database) -> bool:
 
 def _drop_old(folder: Path, keep: str) -> None:
     """Windows does not delete a file that is still open for a moment, so this tries again, also for what stayed the last time."""
-    gc.collect()  # closes databases that nobody uses any more
-    for _ in range(10):
+    for _ in range(40):
         left = [d for d in folder.glob("library-*") if d.is_dir() and d.name != keep and re.fullmatch(r"library-[0-9a-f]{8}", d.name)]
         if not left:
             return
+        gc.collect()  # closes databases that nobody uses any more
         for d in left:
             shutil.rmtree(d, ignore_errors=True)
         if any(d.exists() for d in left):

@@ -14,6 +14,10 @@ METHODS: dict[str, tuple[str, str]] = {
     "rates": ("Rates with person-years", "Events for each 1,000 person-years in one group, or the rate ratio of two groups. Adds two types of result to extraction and analysis."),
     "correlation": ("Correlations", "Correlations from several studies, pooled with Fisher's z. Adds a type of result to extraction and analysis."),
     "plots": ("More plots", "Baujat and Galbraith plots, which show the studies behind the differences, and the L'Abbé plot for events in two groups."),
+    "designs": ("Cluster and crossover trials", "Adds columns for trials that randomised groups of people, such as schools, or that gave everybody both treatments, and corrects their weight."),
+    "network": ("Network meta-analysis", "Compares three or more treatments at once, also those that no trial compared directly."),
+    "several": ("Several results from one study", "Uses all results of a study, and keeps a study with many results from counting too much."),
+    "dose": ("Dose-response", "How the risk changes with the dose, as a line or a curve, from studies with several dose groups."),
     "accuracy": ("Accuracy of a test", "Sensitivity and specificity pooled together with the bivariate model, and a summary ROC plot. Adds a type of result to extraction and analysis."),
 }
 

@@ -32,6 +32,7 @@ from meta_engine.web import (
     excluded_table,
     export,
     further,
+    models,
     protocol_report,
     search_report,
     study_table,
@@ -39,7 +40,7 @@ from meta_engine.web import (
 )
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
-from meta_engine.web.methods import is_on
+from meta_engine.web.methods import METHODS, is_on
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 _MOST_BYTES = 40_000_000
@@ -160,6 +161,11 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         about, name = f"{aged(r)}{len(r['result']['studies'])} studies, {str(r['date'])[:10]}", file_name(r["outcome"], "outcome")
         add("picture", f"Summary ROC plot: {r['outcome']}", about, f"accuracy/{r['id']}/sroc.svg", f"sroc-{name}", "svg", bool(aged(r)))
         add("picture", f"Forest plot: {r['outcome']}", about, f"accuracy/{r['id']}/forest.svg", f"forest-{name}", "svg", bool(aged(r)))
+    modelled, last = models.runs(db, pid), {r["id"] for r in models.latest(db, pid)}
+    modelled = sorted(modelled, key=lambda r: r["id"] not in last)
+    for r in modelled:
+        for key, (title, _) in r["pictures"].items():
+            add("picture", f"{title}: {r['outcome']}", f"{'' if r['id'] in last else 'An earlier run. '}{r['studies']} studies, {r['date'][:10]}", f"models/{r['id']}/{key}.svg", f"{r['kind']}-{key}-{file_name(r['outcome'], 'outcome')}", "svg", r["id"] not in last)
     judged = list_risk_of_bias(db, pid)
     subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
     used = {v.tool for k, v in (*judged.items(), *list_risk_of_bias(db, pid, kind=TRUST).items()) if k in subjects}
@@ -189,6 +195,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     for r in tests:
         add("table", f"Accuracy of a test: {r['outcome']}", f"{aged(r)}Every study, the pooled result and the model. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.xlsx", f"accuracy-{file_name(r['outcome'], 'outcome')}", "xlsx", bool(aged(r)))
         add("table", f"R script: {r['outcome']}", f"{aged(r)}R calculates it again and shows its numbers beside DALIL's. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.R", f"accuracy-{file_name(r['outcome'], 'outcome')}", "R", bool(aged(r)))
+    for r in modelled:
+        name, note = f"{r['kind']}-{file_name(r['outcome'], 'outcome')}", "" if r["id"] in last else "An earlier run. "
+        add("table", f"{METHODS[r['kind']][0]}: {r['outcome']}", f"{note}The result, its tables and every number. {r['date'][:10]}", f"models/{r['id']}/model.xlsx", name, "xlsx", bool(note))
+        add("table", f"R script: {r['outcome']}", f"{note}R calculates it again and shows its numbers beside DALIL's. {r['date'][:10]}", f"models/{r['id']}/model.R", name, "R", bool(note))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
@@ -285,6 +295,8 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(analysis.get_result_file, aid=parts[1], name=parts[2])
     if parts[0] == "accuracy":
         return ask(accuracy.get_file, aid=parts[1], name=parts[2])
+    if parts[0] == "models":
+        return ask(models.get_file, aid=parts[1], name=parts[2])
     if parts[0] == "risk-of-bias":
         return ask(appraisal.get_rob_figure, query.encode(), tool=parts[1].removesuffix(".svg"))
     if parts[0] == "citations":

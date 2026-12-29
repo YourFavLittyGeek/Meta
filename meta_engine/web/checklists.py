@@ -18,7 +18,7 @@ from meta_engine.analysis.appraisal import list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
-from meta_engine.web import accuracy, appraisal, double, excluded_table
+from meta_engine.web import accuracy, appraisal, double, excluded_table, models
 from meta_engine.web.common import file_name, require_project
 from meta_engine.web.protocol_report import Line
 from meta_engine.web.search_report import DOCX, _docx
@@ -110,7 +110,7 @@ def proposed(db: Database, pid: str) -> dict[str, tuple[str | None, str]]:
     found["10"] = (YES, f"You extracted it: {money[0]}. Report it, also where a study says nothing.") if money else (NO, "No variable asks for it. Add one, such as “Funding”, on the Extraction page.")
 
     results = [r for r in list_analysis_history(db, pid)]
-    pooled = bool(results) or bool(accuracy.runs(db, pid))
+    pooled = bool(results) or bool(accuracy.runs(db, pid)) or bool(models.runs(db, pid))
     if not pooled:
         none = (NOT_NEEDED, "There is no saved analysis.")
         found["11"] = found["12"] = found["15"] = none
@@ -225,7 +225,7 @@ _PRISMA = (
 
 def _there(db: Database, pid: str) -> set[str]:
     """The items whose part of the draft or file has something in it now."""
-    results, tests = list_analysis_history(db, pid), accuracy.runs(db, pid)
+    results, tests = list_analysis_history(db, pid), [*accuracy.runs(db, pid), *models.runs(db, pid)]
     papers = [appraisal._subject(p) for p in appraisal._papers(db, pid)]
     judged = bool(papers) and all(p in list_risk_of_bias(db, pid) for p in papers)
     graded = any(r.analysis_id in list_grades(db, pid) for r in results)

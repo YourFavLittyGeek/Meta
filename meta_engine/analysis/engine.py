@@ -222,9 +222,23 @@ def t_crit(alpha: float, df: int) -> float:
 # ---------------------------------------------------------------------------
 
 
+_TWO_GROUPS = (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.HR)
+
+
 def _hedges_j(df: int) -> float:
     """Exact Hedges' small-sample correction factor J(df) = Gamma(df/2)/(sqrt(df/2)*Gamma((df-1)/2))."""
     return math.exp(math.lgamma(df / 2.0) - math.log(math.sqrt(df / 2.0)) - math.lgamma((df - 1.0) / 2.0))
+
+
+def _design_effect(study: StudyInput, measure: EffectMeasure) -> tuple[float, str | None]:
+    """How many times less a cluster-randomised trial says than one that randomised its people (Cochrane Handbook 23.1.4)."""
+    if study.cluster_size is None and study.icc is None or measure not in _TWO_GROUPS:
+        return 1.0, None
+    if study.cluster_size is None or study.icc is None:
+        return 1.0, "A cluster trial needs both the people in each cluster and the intracluster correlation."
+    if study.pair_r is not None:
+        return 1.0, "DALIL cannot adjust a trial that is both a cluster and a crossover trial."
+    return 1.0 + (study.cluster_size - 1.0) * study.icc, None
 
 
 def compute_study_effect(
@@ -241,6 +255,10 @@ def compute_study_effect(
     """
     z_crit = norm_ppf(1.0 - alpha / 2.0)
     on_log = measure in _RATIO_MEASURES
+    less, reason = _design_effect(study, measure)
+    if reason:
+        return None, reason
+    people = None
 
     if measure in (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD):
         if any(v is None for v in (study.events_treat, study.total_treat, study.events_ctrl, study.total_ctrl)):
@@ -252,6 +270,10 @@ def compute_study_effect(
         b = n1 - a
         d = n2 - c
         cc_applied: float | None = None
+        if less != 1.0:  # as if the trial had fewer people, with the same risks
+            people = n1 + n2
+            a, b, c, d, n1, n2 = (v / less for v in (a, b, c, d, n1, n2))
+        counts = (a, n1, c, n2) if less != 1.0 else (study.events_treat, study.total_treat, study.events_ctrl, study.total_ctrl)
 
         if measure in (EffectMeasure.OR, EffectMeasure.RR):
             if a == 0 and c == 0:
@@ -295,12 +317,7 @@ def compute_study_effect(
                 cc_applied = cc
             direction = "RD > 0 indicates higher risk in treatment; RD < 0 lower risk."
 
-        raw_inputs = {
-            "events_treat": study.events_treat,
-            "total_treat": study.total_treat,
-            "events_ctrl": study.events_ctrl,
-            "total_ctrl": study.total_ctrl,
-        }
+        raw_inputs = dict(zip(("events_treat", "total_treat", "events_ctrl", "total_ctrl"), counts))
 
     elif measure in (EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G):
         if any(v is None for v in (study.mean_treat, study.sd_treat, study.n_treat, study.mean_ctrl, study.sd_ctrl, study.n_ctrl)):
@@ -312,13 +329,20 @@ def compute_study_effect(
         s2 = float(study.sd_ctrl)     # type: ignore[arg-type]
         n2 = float(study.n_ctrl)      # type: ignore[arg-type]
         cc_applied = None
+        pair = study.pair_r
+        if pair is not None and n1 != n2:
+            return None, "In a crossover trial the same people are in both groups, so both need the same number of people."
+        if less != 1.0:
+            people, n1, n2 = n1 + n2, n1 / less, n2 / less
+            if n1 + n2 <= 3:
+                return None, "After the adjustment for clusters, too few people are left."
 
         if measure == EffectMeasure.MD:
             est = m1 - m2
-            var = (s1 * s1) / n1 + (s2 * s2) / n2
+            var = (s1 * s1) / n1 + (s2 * s2) / n2 if pair is None else (s1 * s1 + s2 * s2 - 2 * pair * s1 * s2) / n1
             direction = "MD = treatment - control; negative means lower in treatment."
         else:
-            df = int(n1 + n2 - 2)
+            df = n1 + n2 - 2
             s_pooled = math.sqrt(((n1 - 1.0) * s1 * s1 + (n2 - 1.0) * s2 * s2) / df)
             d_val = (m1 - m2) / s_pooled
             if measure == EffectMeasure.SMD:
@@ -330,15 +354,20 @@ def compute_study_effect(
                 est = j_fac * d_val
                 var = (n1 + n2) / (n1 * n2) + (est * est) / (2.0 * (n1 + n2))
                 direction = "Hedges' g = J * (treatment - control) / pooled SD (exact small-sample correction)."
+            if pair is not None:  # Cochrane Handbook 23.2.7.2
+                var = (1.0 / n1 + est * est / (2.0 * n1)) * 2.0 * (1.0 - pair)
 
         raw_inputs = {
             "mean_treat": study.mean_treat,
             "sd_treat": study.sd_treat,
-            "n_treat": study.n_treat,
+            "n_treat": study.n_treat if less == 1.0 else n1,
             "mean_ctrl": study.mean_ctrl,
             "sd_ctrl": study.sd_ctrl,
-            "n_ctrl": study.n_ctrl,
+            "n_ctrl": study.n_ctrl if less == 1.0 else n2,
         }
+        if pair is not None:
+            people = n1
+            raw_inputs["pair_r"] = pair
 
     elif measure in PROPORTION_MEASURES:
         if study.events is None or study.total is None:
@@ -431,7 +460,12 @@ def compute_study_effect(
             "ci_lower_hr": study.ci_lower_hr,
             "ci_upper_hr": study.ci_upper_hr,
         }
+        if less != 1.0:
+            var *= less
+            raw_inputs |= {"log_hr": est, "se_log_hr": math.sqrt(var)}
 
+    if people is not None:
+        raw_inputs["people"] = people
     if not math.isfinite(est) or not math.isfinite(var) or var <= 0.0:
         return None, "Computed effect size or variance is non-finite or non-positive."
 
@@ -979,6 +1013,11 @@ def run_meta_analysis(
         reasons = "; ".join(sorted({e.reason for e in excluded}))
         raise ValueError(f"No eligible studies remain after validation and exclusions. {reasons}".strip())
 
+    used = {e.study_id: e for e in included}
+    if clusters := [s.label for s in studies if s.study_id in used and s.cluster_size is not None and used[s.study_id].effect_measure in _TWO_GROUPS]:
+        warnings.append(f"Cluster trials, counted with fewer people because those of one cluster are alike: {', '.join(clusters)}. The result depends on their intracluster correlation: try others.")
+    if pairs := [s.label for s in studies if s.study_id in used and s.pair_r is not None and "pair_r" in used[s.study_id].raw_inputs]:
+        warnings.append(f"Crossover trials, analysed as pairs: {', '.join(pairs)}. The result depends on the correlation between the two values of a person: try others.")
     warnings += _odd_numbers(studies, {e.study_id for e in included})
     if any("biases the pooled value" in e.reason for e in excluded):
         warnings.append("Studies with 0% or 100% were excluded, which biases the pooled proportion. The GLMM estimator keeps them.")

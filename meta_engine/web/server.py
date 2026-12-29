@@ -30,7 +30,7 @@ from meta_engine.analysis.dataset import (
 )
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
-from meta_engine.web.methods import need_for, offered
+from meta_engine.web.methods import is_on, need_for, offered
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -113,6 +113,7 @@ from meta_engine.web import (
     libraries,
     licences,
     local_ai,
+    models,
     paper_check,
     planner,
     practice,
@@ -201,7 +202,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
     counts = compute_prisma_counts(db, project_id)
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
-    analyses = len(list_analysis_history(db, project_id)) + len(accuracy.runs(db, project_id))
+    analyses = len(list_analysis_history(db, project_id)) + len(accuracy.runs(db, project_id)) + len(models.runs(db, project_id))
     draft, goal = planner.is_draft(db, project_id), planner.goal(db, project_id)
     auto = autopilot.is_automatic(db, project_id)
     records = counts.records_remaining_for_screening
@@ -622,7 +623,7 @@ def add_fields(db: Database, request: Request, body: Any) -> Any:
     if "variables" in body:
         return {"created": autopilot.add_variables(db, pid, body["variables"])}
     need_for(kind := OutcomeType(body.get("outcome_type")))
-    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind)
+    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind, designs=is_on("designs"))
     return {"created": len(created)}
 
 
@@ -837,6 +838,11 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/summary", summary.get_summary),
             route(p + "/summary.xlsx", summary.get_summary_file),
             route(p + "/summary.docx", summary.get_document),
+            route(p + "/models", models.get_forms),
+            route(p + "/models", models.run, "POST"),
+            route(p + "/models/rows", models.get_rows),
+            route(p + "/models/{aid}", models.get),
+            route(p + "/models/{aid}/{name}", models.get_file),
             route(p + "/accuracy/{aid}", accuracy.get),
             route(p + "/accuracy/{aid}/{name}", accuracy.get_file),
             route(p + "/analysis/{aid}/further", further.get_further),

@@ -3,6 +3,7 @@ import { api, message, TYPES, type AnalysisData, type Dataset, type Result } fro
 import { Accuracy } from './Accuracy'
 import { Further } from './Further'
 import { Grade, Summary } from './Grade'
+import { ModelView, NewModel } from './Model'
 import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
@@ -23,7 +24,9 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
     <div className="columns">
       <main>
         {error && <p className="error" role="alert">{error}</p>}
-        {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey?.startsWith('acc-') ? <Accuracy key={itemKey} pid={project.id} id={itemKey} /> : itemKey && itemKey !== 'new' ? (
+        {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey?.startsWith('mod-') ? <ModelView key={itemKey} pid={project.id} id={itemKey} /> : itemKey?.startsWith('model') ? (
+          <NewModel key={itemKey} pid={project.id} from={itemKey.split('~')[1]} onDone={(id) => { void load(); void reload(); open(id) }} />
+        ) : itemKey?.startsWith('acc-') ? <Accuracy key={itemKey} pid={project.id} id={itemKey} /> : itemKey && itemKey !== 'new' ? (
           <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
         ) : (
           data && <NewAnalysis pid={project.id} reviewerId={reviewerId} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
@@ -35,7 +38,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
             <h2>Saved analyses</h2>
             <ul className="saved">
               {data.history.map((h) => (
-                <li key={h.id}><a href={`#/p/${project.id}/analysis/${h.id}`} aria-current={h.id === itemKey ? 'page' : undefined}><strong>{h.outcome}</strong><span className="muted">{MEASURES[h.measure]} {h.estimate}, {h.studies} studies, {h.fixed ? 'fixed' : 'random'} effects, {new Date(h.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>{h.outdated && <span className="tag" data-alert>Out of date</span>}</a></li>
+                <li key={h.id}><a href={`#/p/${project.id}/analysis/${h.id}`} aria-current={h.id === itemKey ? 'page' : undefined}><strong>{h.outcome}</strong><span className="muted">{h.measure === 'MODEL' ? '' : `${MEASURES[h.measure]} `}{h.estimate}, {h.studies} studies, {h.fixed ? 'fixed' : 'random'} effects, {new Date(h.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>{h.outdated && <span className="tag" data-alert>Out of date</span>}</a></li>
               ))}
             </ul>
             {itemKey && itemKey !== 'new' && <a className="button" href={`#/p/${project.id}/analysis/new`}>New analysis</a>}
@@ -48,7 +51,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
   )
 }
 
-type Row = Record<string, string>
+export type Row = Record<string, string>
 
 function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerId: string; data: AnalysisData; onDone: (id: string) => void }) {
   const [from, setFrom] = useState(data.outcomes.length ? '0' : TYPED)
@@ -114,6 +117,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   return (
     <form className="setup wide" onSubmit={(e) => { e.preventDefault(); void run() }}>
       <h2>New analysis</h2>
+      {data.models.length > 0 && <p className="muted">For a network of treatments, several results from one study, or dose-response: <a href={`#/p/${pid}/analysis/model`}>other models</a></p>}
       {data.stop && (
         <section className="sheet">
           <h3>This review is planned as: {data.stop.name.toLowerCase()}</h3>
@@ -207,7 +211,7 @@ function Choose({ paper, chosen, onChange }: { paper: Dataset['papers'][number];
 }
 
 /** Typed numbers survive a reload, until they are replaced. */
-function useTypedRows(pid: string): [Row[], (rows: Row[]) => void] {
+export function useTypedRows(pid: string): [Row[], (rows: Row[]) => void] {
   const key = `meta-rows-${pid}`
   const [rows, setRows] = useState<Row[]>(() => {
     try {
@@ -224,7 +228,7 @@ function useTypedRows(pid: string): [Row[], (rows: Row[]) => void] {
   }]
 }
 
-function Grid({ columns, rows, onChange }: { columns: { id: string; label: string }[]; rows: Row[]; onChange: (rows: Row[]) => void }) {
+export function Grid({ columns, rows, onChange }: { columns: { id: string; label: string }[]; rows: Row[]; onChange: (rows: Row[]) => void }) {
   const fill = (at: number, col: number, cells: string[][]) => {
     const next = rows.map((r) => ({ ...r }))
     cells.forEach((line, i) => {

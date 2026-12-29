@@ -117,7 +117,14 @@ def _table(result: MetaAnalysisResult) -> tuple[list[str], list[str]]:
         columns.append(_column("add", (number(e.continuity_correction_applied or 0) for e in effects)))
         if any(e.continuity_correction_applied for e in effects):
             how.append("# `add` is the 0.5 that is added to the counts of studies where a zero stops the calculation")
-    return names + columns, [*how, "# The effect (yi) and its variance (vi) for each study", f"studies <- escalc({call}, data = studies)"]
+    pairs: list[str] = []
+    if any(e.raw_inputs.get("pair_r") is not None for e in effects):
+        columns.append(_column("pair", (number(e.raw_inputs.get("pair_r")) for e in effects)))
+        vi = "(sd1^2 + sd2^2 - 2 * pair * sd1 * sd2) / n1" if measure == M.MD else "(1 / n1 + yi^2 / (2 * n1)) * 2 * (1 - pair)"
+        pairs = ["# Crossover trials: everybody is in both groups, and `pair` says how closely the two values go together", f"studies$vi <- with(studies, ifelse(is.na(pair), vi, {vi}))"]
+    if any(e.raw_inputs.get("people") and e.raw_inputs.get("pair_r") is None for e in effects):
+        how.append("# Cluster trials have fewer people here than in their papers: their numbers were divided by the design effect")
+    return names + columns, [*how, "# The effect (yi) and its variance (vi) for each study", f"studies <- escalc({call}, data = studies)", *pairs]
 
 
 def _models(result: MetaAnalysisResult) -> list[str]:
