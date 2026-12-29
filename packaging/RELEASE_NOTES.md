@@ -8,6 +8,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **Attach files in the chat.** The question box on the start screen, the planning chat and Ask DALIL take Excel, RIS, EndNote, Word and PDF files: use the paper clip, drop them in, or paste. Start a new project or continue an old one in the conversation. There is no separate form to fill in.
 - **Continue a review you started somewhere else.** Add your Excel file, your EndNote, Zotero or RIS library, your protocol in Word and your PDFs. DALIL reads the papers, your decisions and your data, shows what does not fit, and saves nothing before you agree. You can write everything in the chat instead, from “I already started a review” to “bring it in”.
 - **The eye is there from the first day.** An empty library shows a faint eye, and it fills with threads as you add papers.
 - **Your numbers beside the paper.** DALIL finds each number from your file in the PDF, and you confirm the sentence.

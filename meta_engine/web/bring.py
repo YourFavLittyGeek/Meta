@@ -94,28 +94,66 @@ def _save(db: Database, bid: str, state: dict[str, Any]) -> None:
 
 
 def start(db: Database, request: Request, body: Any) -> Any:
-    """Begins an import: for a new project, or into the one named in `pid`."""
-    pid = str(body.get("pid") or "") or None
+    """Begins an import: for a new project, or into the one named in `pid`. With `files`, the answer waits for them."""
+    pid, draft = str(body.get("pid") or "") or None, None
+    if pid and planner.is_draft(db, pid):  # still being planned: what was said there becomes the design of the import
+        pid, draft = None, pid
     if pid:
-        project = require_project(db, pid)
+        require_project(db, pid)
         if db.double_screening(pid):
             raise ValueError("Two people decide independently in this project, so decisions cannot be brought in from a file.")
-        if planner.is_draft(db, pid):
-            raise ValueError(f"Confirm the plan of “{project.title}” first. Then you can bring your files in.")
     bid = new_id().replace("-", "")
-    state = {"pid": pid, "files": [], "stage": None, "design": {}, "words": {}, "arms": {}, "picks": {}, "decisions": {}, "searches": [], "counts": {}, "rest": "open", "checked": [], "name": "", "messages": [], "made": None}
+    state = {"pid": pid, "files": [], "stage": None, "design": {}, "words": {}, "arms": {}, "picks": {}, "decisions": {}, "searches": [], "counts": {}, "rest": "open", "checked": [], "name": "", "messages": [], "made": None, "draft": draft}
+    if draft:
+        state["design"] = _planned(db, draft)
     text = str(body.get("text") or "").strip()[:planner.MAX_TEXT]
     if text:
         state["design"]["text"] = text
-        state["messages"] = [{"role": "user", "text": text}, {"role": "assistant", "text": _first_answer(state, text)}]
+        answer, changes = _first_answer(state, text)
+        state["messages"] = [{"role": "user", "text": text}]
+        if body.get("files") is True:
+            state["noted"] = changes
+        else:
+            state["messages"].append({"role": "assistant", "text": answer, "changes": changes})
     _save(db, bid, state)
     return {"id": bid}
 
 
-def _first_answer(state: dict[str, Any], text: str) -> str:
+def _planned(db: Database, pid: str) -> dict[str, Any]:
+    """What a plan in the making already holds, for the design of an import."""
+    chat = planner._Chat(db, pid)
+    parts = {k: v for k, v in (chat.info.get("parts") or {}).items() if v}
+    out = {"title": require_project(db, pid).title, "text": chat.words, "framework": chat.info.get("framework"), **parts}
+    return {k: v for k, v in out.items() if v}
+
+
+def _first_answer(state: dict[str, Any], text: str) -> tuple[str, list[str]]:
     changes = _by_rules(state, text) or []
     _take_design(state, text)
-    return "Good, we go on from where you are. Add your files here, or paste your table into this box. Tell me anything about them in your own words." + (f" I noted: {'; '.join(changes)}." if changes else "")
+    return "Good, we go on from where you are. Attach your files here, or paste your table. Tell me anything about them in your own words.", changes
+
+
+def _heard(db: Database, bid: str, state: dict[str, Any], name: str) -> dict[str, Any]:
+    """The file stands in the conversation like a message, and is answered. Files that come together get one answer."""
+    talk = state["messages"]
+    if talk and talk[-1].get("about_files"):
+        talk.pop()
+    if not talk or talk[-1]["role"] != "user":
+        talk.append({"role": "user", "text": ""})
+    talk[-1].setdefault("files", []).append(name)
+    view = _view(db, bid, state)
+    s, read_ = view["summary"], []
+    if view["files"]:
+        parts = [f"{s[k]:,} {label}" for k, label in (("included", "included"), ("excluded_fulltext", "excluded by full text"), ("excluded_abstract", "excluded by title and abstract"), ("not_retrieved", "not found"), ("to_read", "to read"), ("open", "to screen"), ("values", "values")) if s[k]]
+        read_.append(f"I read {s['papers']:,} {'paper' if s['papers'] == 1 else 'papers'}{': ' + ', '.join(parts) if parts and view['stage'] != 'papers' else ' to screen'}.")
+    if view["design"]["file"]:
+        found = [e["label"].lower() for e in view["design"]["elements"] if e["value"]]
+        read_.append(f"Your design is from {view['design']['file']}{': I found the ' + ', '.join(found) if found else ', but I found no headings in it. Tell me the question in your own words'}.")
+    vague = [c["name"] for f in view["files"] for t in f["sheets"] if t["used"] for c in t["columns"] if c.get("unsure")]
+    if vague:
+        read_.append(f"I am not sure what {', '.join(f'“{v}”' for v in vague[:4])}{' and others' if len(vague) > 4 else ''} {'means' if len(vague) == 1 else 'mean'}.")
+    talk.append({"role": "assistant", "text": " ".join([*read_, _next(view)]), "changes": state.get("noted") or [], "about_files": True})
+    return _view(db, bid, state)
 
 
 def _take_design(state: dict[str, Any], text: str) -> list[str]:
@@ -139,16 +177,18 @@ def add_file(db: Database, request: Request, body: bytes) -> Any:
             found = _take_design(state, text)
             state["design"] |= {"text": text, "file": name}
             state["design_parts"] = found
+            view = _heard(db, bid, state, name)
             _save(db, bid, state)
-        return get(db, request, None)
+        return view
     if name.lower().endswith(".doc"):
         raise ValueError("This is an old Word file. Open it in Word and save it as .docx.")
     tables = read.sheets(name, body)
     with _lock:
         state = _open(db, bid)
         _add_tables(state, name, tables, name.lower().endswith(read.REFERENCES))
+        view = _heard(db, bid, state, name)
         _save(db, bid, state)
-    return get(db, request, None)
+    return view
 
 
 def _add_tables(state: dict[str, Any], name: str, tables: list[dict[str, Any]], references: bool) -> dict[str, Any]:
@@ -190,8 +230,9 @@ def add_zotero(db: Database, request: Request, body: Any) -> Any:
     with _lock:
         state = _open(db, bid)
         _add_tables(state, f"Zotero: {path}", [read.references([zotero.record(p, lib, "", "") for p in papers])], True)
+        view = _heard(db, bid, state, f"Zotero: {path}")
         _save(db, bid, state)
-        return _view(db, bid, state)
+        return view
 
 
 def _source(name: str) -> str:
@@ -433,7 +474,7 @@ def _settle(state: dict[str, Any], w: _Whole) -> None:
         clash = []
         for level, said in p.said.items():
             if len(said) > 1 and not pick:
-                clash.append(" and ".join({"include": "included", "exclude": "excluded", "not_retrieved": "not retrieved"}[d] for d in said))
+                clash.append(" and ".join({"include": "included", "exclude": "excluded", "not_retrieved": "not retrieved"}[d] for d in said).capitalize())
             chosen = next((d for d, (row, _) in said.items() if row == pick), next(iter(said)))
             if len(said) == 1 or pick:
                 p.decision[level] = (chosen, said[chosen][1])
@@ -862,7 +903,7 @@ def _facts(view: dict[str, Any]) -> str:
         lines.append(f"FILE {f['name']}: {'results of a search' if f['search'] else 'data'}{', every paper ' + f['every'] + 'd' if f['every'] else ''}")
         for s in f["sheets"]:
             lines.append(f" Sheet {s['name'] or '1'}, {s['rows']} rows{'' if s['used'] else ', not used'}")
-            lines += [f"  Column “{c['name']}”, first “{c['example'][:40]}”: {c['role']} {c.get('outcome', '')} {c.get('what', '')} {c.get('side', '')}".rstrip() for c in s["columns"][:60]]
+            lines += [f"  Column “{c['name']}”, first “{c['example'][:40]}”: {c['role']} {c.get('outcome', '')} {c.get('what', '')} {c.get('side', '')}".rstrip() + (" UNSURE" if c.get("unsure") else "") for c in s["columns"][:60]]
     lines += [f"Word “{x['word']}” in {x['papers']} papers: {x['means'] or 'not known'}" for x in view["words"][:20]]
     lines += [f"Group “{a['word']}”: {a['side']}" for a in view["arms"][:10]]
     lines += [f"TO LOOK AT{' FIRST' if i['sure'] else ''}: {i['text']}. {i['why']}" for i in view["issues"][:12]]
@@ -917,9 +958,11 @@ def _from_ai(state: dict[str, Any], c: Change, said_by_person: str, papers: list
 
 
 def say(db: Database, request: Request, body: Any) -> Any:
-    """One message. Clear ones are understood by fixed rules; the rest goes to the AI."""
-    bid, text = request.path_params["bid"], str(body.get("text") or "").strip()
-    if not text:
+    """One message. Clear ones are understood by fixed rules; the rest goes to the AI. With `look`, the AI looks at new files by itself."""
+    bid, text, look = request.path_params["bid"], str(body.get("text") or "").strip(), body.get("look") is True
+    if look:
+        text = ""
+    elif not text:
         raise ValueError("Type a message first.")
     if len(text) > 400_000:
         raise ValueError("This is too long for a message. Save it as a file and add that.")
@@ -928,7 +971,7 @@ def say(db: Database, request: Request, body: Any) -> Any:
         whole = _whole(db, state)
         shown = {"role": "user", "text": text if len(text) < 1500 else text[:1500] + "…"}
         finish = bool(_FINISH.match(text))
-        changes = [] if finish else _by_rules(tried := copy.deepcopy(state), text, whole.papers)
+        changes = [] if finish or look else _by_rules(tried := copy.deepcopy(state), text, whole.papers)
         if finish or changes:
             state = state if finish else tried
             view = _view(db, bid, state)
@@ -938,6 +981,8 @@ def say(db: Database, request: Request, body: Any) -> Any:
             return _view(db, bid, state)
         view = _view(db, bid, state)
     settings = assistant.get_settings()
+    if look and (not settings.llm_ready or not view["files"] and not view["design"]["file"]):
+        return view
     if not settings.llm_ready:
         with _lock:
             state = _open(db, bid)
@@ -949,9 +994,9 @@ def say(db: Database, request: Request, body: Any) -> Any:
             return _view(db, bid, state)
     consent = body.get("consent") is True
     autopilot._require_ai(consent)
-    talk = "\n".join(f"{'REVIEWER' if m['role'] == 'user' else 'DALIL'}: {m['text']}" for m in state["messages"][-8:])
+    talk = "\n".join(f"{'REVIEWER' if m['role'] == 'user' else 'DALIL'}: {m['text']}{' (adds ' + ', '.join(m['files']) + ')' if m.get('files') else ''}" for m in state["messages"][-8:])
     rules = prompts.text("import_chat", roles=", ".join(read.ROLES), what=", ".join(read.WHAT), elements=", ".join(e["field"] for e in view["design"]["elements"]), outcome_types=", ".join(o.value for o in OUTCOME_ROLES))
-    answer = autopilot._ai_call(settings, consent, f"{rules}\nIMPORT\n{_facts(view)}\nEND OF IMPORT\n\n{talk}\nREVIEWER: {text[:20_000]}", Answer)
+    answer = autopilot._ai_call(settings, consent, f"{rules}\nIMPORT\n{_facts(view)}\nEND OF IMPORT\n\n{talk}\n{_LOOK if look else f'REVIEWER: {text[:20_000]}'}", Answer)
     with _lock:
         state = _open(db, bid)
         papers = _whole(db, state).papers
@@ -967,18 +1012,22 @@ def say(db: Database, request: Request, body: Any) -> Any:
                 refused.append(str(exc) if type(exc) is ValueError else "One change could not be made.")
         view = _view(db, bid, state)
         reply = _text(answer.reply, 1500) or _next(view)
+        finish = finish and not look  # only the person says when
         if finish:
             reply = _finish_reply(view)
         if refused:
             reply = " ".join([reply, *dict.fromkeys(refused[:4])])
-        state["messages"] += [shown, {"role": "assistant", "text": reply, "changes": list(dict.fromkeys(done)), **({"finish": True} if finish and view["ready"] else {})}]
+        state["messages"] += [*([] if look else [shown]), {"role": "assistant", "text": reply, "changes": list(dict.fromkeys(done)), **({"finish": True} if finish and view["ready"] else {})}]
         _save(db, bid, state)
         return _view(db, bid, state)
 
 
+_LOOK = "The reviewer just added the files above. Correct only columns marked UNSURE and words that are not known, and only when their meaning is clear. Take the design from what the reviewer wrote. Then say in \"reply\" what you see and ask the one question that matters most."
+
+
 def _next(view: dict[str, Any]) -> str:
     if not view["files"]:
-        return "Now add your files, or paste your table here."
+        return "Now attach your files, or paste your table here."
     if first := next((i for i in view["issues"] if i["sure"]), None):
         return f"Next: {first['text']}. {first['why']}"
     if first := next((i for i in view["issues"] if i["kind"] in ("word", "loose", "rest")), None):
@@ -1020,6 +1069,10 @@ def confirm(db: Database, request: Request, body: Any) -> Any:
             raise ValueError(f"{first['text']}. {first['why']}")
         with db.transaction():
             pid = _bring(db, state, w)
+            if state.get("draft") and planner.is_draft(db, state["draft"]):  # the plan went into this project
+                from meta_engine.web.shelf import STATE
+
+                db.append_audit_event(project_id=state["draft"], entity_type=STATE, entity_id=state["draft"], action="trashed")
         state["made"] = {"pid": pid, "new": not state["pid"]}
         _save(db, bid, state)
     return {"pid": pid}
