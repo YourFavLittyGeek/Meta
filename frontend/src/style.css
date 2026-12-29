@@ -1303,8 +1303,8 @@ main.home[data-eye] { background: #020308; }
 [data-theme='light'] main.home[data-eye] { background: linear-gradient(180deg, #fbfcff, #eef3fc); }
 [data-glass] main.home[data-eye] { background: none; }
 .home[data-eye] h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.home[data-eye] .ask-box { position: relative; z-index: 2; align-self: end; margin-bottom: 0; padding-bottom: 0; gap: 10px; }
-.home[data-eye] .starters { flex-wrap: nowrap; }
+.home[data-eye] .ask-box { grid-template-columns: minmax(0, 1fr); position: relative; z-index: 2; align-self: end; margin-bottom: 0; padding-bottom: 0; gap: 10px; }
+.home[data-eye] .starters { flex-wrap: wrap; }
 .home[data-eye] .starters :is(button, a.button) { padding: 0 11px; white-space: nowrap; }
 .orb { position: absolute; z-index: 0; border-radius: 50%; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
