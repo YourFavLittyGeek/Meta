@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, type Preferences, type ListedProject, type Project } from './api'
+import { api, type ListedProject, type Project } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
 import { Icon as Mark } from './Logo'
 import { ProjectMenu } from './ProjectMenu'
@@ -85,7 +85,6 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   const [folded, setFolded] = useState(() => saved(FOLDED) === '1')
   const [shown, setShown] = useState<Project | null>(null) // the project that is open, as its page has it
   const [needs, setNeeds] = useState<Record<string, number>>({})
-  const [ai, setAi] = useState<Preferences['ai'] | null>(null)
   const [over, setOver] = useState(false) // opened inside a project: closes again after a choice
   const phone = matchMedia('(max-width: 760px)').matches
   const small = inProject || phone ? !over : choice === 'small'
@@ -98,11 +97,8 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   }, [area])
   useEffect(() => {
     const show = (e: Event) => setShown((e as CustomEvent<Project>).detail)
-    const ask = () => void api.preferences().then((p) => setAi(p.ai), () => {})
-    ask()
     addEventListener('project-shown', show)
-    addEventListener('ai-changed', ask)
-    return () => { removeEventListener('project-shown', show); removeEventListener('ai-changed', ask) }
+    return () => { removeEventListener('project-shown', show) }
   }, [])
   // What waits for the reviewer, counted while the sidebar is open: one project at a time, and not in the way of the page
   useEffect(() => {
@@ -185,12 +181,6 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
         </div>
       )}
       {link('#/settings', 'sliders', 'Settings', area === 'settings')}
-      {!small && ai && (
-        <a className="side-card ai" href="#/settings" onClick={() => setOver(false)}>
-          <i className="tile" data-tone={ai.local ? 2 : 3}><Icon name={ai.local ? 'chip' : 'cloud'} /></i>
-          <span><b>{!ai.ready ? 'No AI chosen' : ai.provider === 'gemini' ? 'Google Gemini' : ai.model}</b><em>{!ai.ready ? 'Choose one in Settings' : ai.local ? 'AI on this computer' : ai.provider === 'gemini' ? 'Online AI' : 'AI on another computer'}</em></span>
-        </a>
-      )}
     </nav>
   )
 }

@@ -337,13 +337,13 @@ def _without_pdf(db: Database, body: Any) -> Any:
 
 def find_pdf(db: Database, request: Request, body: Any) -> Any:
     """Look for the full text of one paper in every place that is on in Plugins. The page asks for one paper after the other."""
-    from meta_engine.web import autopilot, libraries
+    from meta_engine.web import autopilot, example, libraries
 
     row = _without_pdf(db, body)
     doi, pmid = normalize_doi(row.about.doi), normalize_pmid(row.about.pmid)
     if not doi and not pmid:
         return {"found": False, "why": "It has no DOI or PubMed number. Add one with Edit."}
-    client = OpenAccessClient(preprints=True)
+    client = example.Finder(db) if example.is_example(db) else OpenAccessClient(preprints=True)
     try:
         for content in client.pdfs(doi, pmid):
             if not autopilot._usable(row.about.title, content):

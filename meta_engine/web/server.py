@@ -90,6 +90,7 @@ from meta_engine.web import (
     backup,
     citations,
     conversations,
+    example,
     conversions,
     dependencies,
     double,
@@ -601,11 +602,11 @@ def _receive_backup(db_path: str) -> Any:
     """A backup can be far larger than the memory, so it goes straight to the disk."""
 
     def ready(size: int) -> Path:
-        with Database(db_path) as db:
+        with Database(example.shown(db_path)) as db:
             return backup.new_file(db, size)
 
     def look(path: Path) -> Any:
-        with Database(db_path) as db:
+        with Database(example.shown(db_path)) as db:
             return backup.look(db, path)
 
     async def endpoint(request: Request) -> Response:
@@ -634,7 +635,7 @@ def _endpoint(db_path: str, handler: Any, content_type: str = "application/json"
     def call(request: Request, body: Any) -> Response:
         if request.method == "POST":
             network.use_system_proxy()  # a laptop changes networks while the app is open
-        with Database(db_path) as db:
+        with Database(example.shown(db_path)) as db:
             result = handler(db, request, body)
         return result if isinstance(result, Response) else JSONResponse(result)
 
@@ -685,6 +686,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/suggest", setup.suggest, "POST"),
             route("/api/settings", preferences.get_preferences),
             route("/api/settings", preferences.save_preferences, "POST"),
+            route("/api/example", lambda db, request, body: example.change(path, body), "POST"),
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/ready", readiness.get),

@@ -336,9 +336,18 @@ def _usable(title: str, content: bytes, unreadable: bool = True) -> bool:
             return False
 
 
-def _get_pdfs(db: Database, job: Job, pid: str) -> None:
-    todo = [i for i in _chosen(db, pid) if not _has_pdf(db, i) and i.retrieval == RetrievalStatus.NOT_SOUGHT]
-    client = OpenAccessClient()
+def _finder(db: Database) -> Any:
+    """Who knows free PDFs. The made-up papers of the example library are known to nobody else."""
+    from meta_engine.web import example  # that module uses this one
+
+    return example.Finder(db) if example.is_example(db) else OpenAccessClient()
+
+
+def _get_pdfs(db: Database, job: Job, pid: str, again: bool = False) -> None:
+    """`again`: also the papers that had no free PDF the last time."""
+    wanted = {RetrievalStatus.NOT_SOUGHT, RetrievalStatus.SOUGHT} if again else {RetrievalStatus.NOT_SOUGHT}
+    todo = [i for i in _chosen(db, pid) if not _has_pdf(db, i) and i.retrieval in wanted]
+    client = _finder(db)
     offline = 0
     try:
         for n, item in enumerate(todo):
@@ -596,7 +605,7 @@ def run(db: Database, request: Request, body: Any) -> Any:
         chosen = practice.paper_ids(db, pid)
         _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, False, chosen))
     elif what == "pdfs":
-        _start(db, pid, what, lambda own, job: _get_pdfs(own, job, pid))
+        _start(db, pid, what, lambda own, job: _get_pdfs(own, job, pid, body.get("again") is True))
     elif what == "read":
         _require_ai(consent)
         _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False, first=1 if body.get("one") is True else None))

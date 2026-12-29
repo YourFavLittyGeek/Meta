@@ -1,10 +1,9 @@
-import Graph from 'graphology'
-import louvain from 'graphology-communities-louvain'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type Library, type LibraryPaper, type StarText } from './api'
 import { Marked } from './Evidence'
 import { Light, StarMenu, Years, type Group } from './MapControls'
 import { Stars, type Line, type Star, type Topic } from './stars'
+import { GO_TO, topicsOf } from './topics'
 import { savePicture } from './Picture'
 import { Reader } from './Reader'
 import { Upload } from './Upload'
@@ -19,34 +18,6 @@ const short = (p: { author: string; year: number | null; title: string }) => [p.
 const count = (n: number) => `${n} ${n === 1 ? 'paper' : 'papers'}`
 const verdict = (p: LibraryPaper) => (['include', 'screened', 'open'] as const).find((v) => p.in.some((i) => i.verdict === v)) ?? 'exclude'
 const disagrees = (p: LibraryPaper) => p.in.some((i) => i.verdict === 'exclude') && p.in.some((i) => i.verdict === 'include' || i.verdict === 'screened')
-
-/** Groups of papers about similar things, each named after the words that stand out in it. */
-function topicsOf(data: Library): { of: number[]; names: string[] } {
-  const g = new Graph({ type: 'undirected' })
-  data.papers.forEach((_, i) => g.addNode(i))
-  for (const [a, b, w] of data.ideas) g.mergeEdge(a, b, { weight: w })
-  for (const [a, b] of data.cites) if (g.hasEdge(a, b)) g.updateEdgeAttribute(a, b, 'weight', (w) => (w as number) + 0.15); else g.addEdge(a, b, { weight: 0.15 })
-  let seed = 7
-  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647 // the same groups each time
-  const found = louvain(g, { getEdgeWeight: 'weight', resolution: 0.8, rng })
-  const groups = new Map<number, number[]>()
-  data.papers.forEach((_, i) => groups.set(found[i], [...(groups.get(found[i]) ?? []), i]))
-  const big = [...groups.values()].filter((m) => m.length >= 3).sort((a, b) => b.length - a.length).slice(0, COLORS.length)
-  const of = data.papers.map(() => -1)
-  const used = new Set<string>()
-  const said = new Map<string, number>()
-  for (const p of data.papers) for (const [t] of p.terms) said.set(t, (said.get(t) ?? 0) + 1)
-  const names = big.map((mine, k) => {
-    const sum = new Map<string, number>()
-    for (const i of mine) { of[i] = k; for (const [t] of data.papers[i].terms) sum.set(t, (sum.get(t) ?? 0) + 1) }
-    // Said by many papers of the group and by few others
-    const best = [...sum].map(([t, n]): [string, number] => [t, (n / mine.length) * (n / said.get(t)!) ** 0.7 * (t.includes(' ') ? 1.35 : 1)]).sort((a, b) => b[1] - a[1]).map(([t]) => t)
-    const name = best.find((t) => !used.has(t) && ![...used].some((u) => u.split(' ').some((x) => t.split(' ').includes(x)))) ?? best.find((t) => !used.has(t)) ?? 'Other'
-    used.add(name)
-    return name[0].toUpperCase() + name.slice(1)
-  })
-  return { of, names }
-}
 
 /** The shortest way from one paper to another along the lines. */
 function wayBetween(a: string, b: string, near: (id: string) => Set<string>) {
@@ -123,6 +94,12 @@ export function LibraryMap({ pid }: { pid?: string }) {
     return () => { s.close(); stars.current = null }
   }, [ready])
   useEffect(() => { stars.current?.show(sky) }, [sky, ready])
+  // A topic chosen in the eye of the start page opens here
+  useEffect(() => {
+    const wanted = ready && topics.names.indexOf(sessionStorage.getItem(GO_TO) ?? '')
+    if (ready) sessionStorage.removeItem(GO_TO)
+    if (wanted !== false && wanted >= 0) goTo(wanted)
+  }, [ready])
 
   const text = find.trim().toLowerCase()
   const matches = useMemo(() => (text.length > 1 ? data?.papers.filter((p) => `${p.title} ${p.author} ${p.year} ${p.terms.map(([t]) => t).join(' ')}`.toLowerCase().includes(text)) ?? [] : []), [text, data])

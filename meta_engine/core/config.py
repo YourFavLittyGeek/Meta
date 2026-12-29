@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     elsevier_api_key: str | None = Field(default=None)
     wiley_enabled: bool = Field(default=True)
     wiley_api_key: str | None = Field(default=None)
+    fulltext_auto: bool = Field(default=True)  # look for free PDFs without being asked, once screening is done
     library_link: str | None = Field(default=None)  # the user's university, with {doi} in it
 
     # --- Gated Institutional API Connectors (OFF by default) ---

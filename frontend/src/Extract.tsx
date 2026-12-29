@@ -14,7 +14,7 @@ const unchecked = (fields: Field[], after = -1) =>
 export function Extract(props: ViewProps) {
   const { project, itemKey, open } = props
   const { papers, field_count } = project
-  const paper = papers.find((p) => p.key === itemKey) ?? papers.find((p) => p.has_pdf && p.verified < field_count) ?? papers[0] ?? null
+  const paper = papers.find((p) => p.key === itemKey) ?? papers.find((p) => p.has_pdf && p.verified < field_count) ?? papers.find((p) => p.has_pdf) ?? papers[0] ?? null
   // Keep the paper that was opened: the default choice changes once its values are verified
   const current = paper?.key
   useEffect(() => {

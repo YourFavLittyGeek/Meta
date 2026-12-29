@@ -422,6 +422,10 @@ export interface Preferences {
   /** Advanced methods, off until they are turned on */
   methods: { id: string; on: boolean; name: string; about: string }[]
   library_link: string
+  /** Look for free PDFs without being asked, once screening is done */
+  fulltext_auto: boolean
+  /** The made-up example library is shown, and the user's own projects are out of sight */
+  example: boolean
 }
 
 export interface ListedProject extends ProjectSummary { state: 'active' | 'archived' | 'trashed'; since: string }
@@ -657,6 +661,7 @@ export const api = {
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
     post<{ message: string; searches?: Record<string, string> }>(`${project(pid)}/assistant/apply`, { action, consent }),
+  showExample: (on: boolean, again = false) => post<{ on: boolean }>('/api/example', { on, again }),
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
   autoJob: (pid: string) => request<Job>(`${project(pid)}/auto/job`),

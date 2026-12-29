@@ -79,6 +79,12 @@ export function Plugins() {
         <p className="muted">Where DALIL looks for the PDF of a paper, in My papers and in your projects. It always starts with PubMed Central and OpenAlex, which are free. Only the DOI or PubMed number of the paper is sent.</p>
         <ul className="options plugins">
           <li>
+            <label className="option">
+              <div className="grow"><strong>Find PDFs by itself</strong><p className="muted">When you open Full text after screening, DALIL looks for the free PDFs right away. When this is off, it waits until you press the button. Automatic mode always looks when you confirm its screening.</p></div>
+              <input type="checkbox" role="switch" className="switch" aria-label="Find PDFs by itself" checked={data.fulltext_auto} onChange={(e) => api.savePreferences({ fulltext_auto: e.target.checked }).then(setData, (x) => setError(message(x)))} />
+            </label>
+          </li>
+          <li>
             <div className="option"><div className="grow"><strong>Your university library</strong><p className="muted">Opens papers that are not free in your browser, through your library's login. Your library's website shows its link, often under “off-campus access”. Write {'{doi}'} where the DOI goes.</p></div></div>
             <Line label="Link of your library" setting="library_link" value={data.library_link} placeholder="https://login.proxy.example.edu/login?url=https://doi.org/{doi}" onSaved={setData} />
           </li>
