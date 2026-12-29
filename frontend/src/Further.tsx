@@ -83,6 +83,12 @@ export function Further({ pid, id, outcome }: { pid: string; id: string; outcome
           ))}
         </details>
       )}
+      {data.plots.map((p) => (
+        <details key={p.id}><summary>{p.name}</summary>
+          <Picture url={file(`${p.id}.svg`)} name={`${p.id}-${outcome}`} alt={p.name} />
+          <p className="muted">{p.about}</p>
+        </details>
+      ))}
       {!!something && <div><a className="button" href={file('further.xlsx')} download>Save these as Excel</a></div>}
     </>
   )

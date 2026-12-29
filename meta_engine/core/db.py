@@ -213,7 +213,7 @@ class Database:
 
     def _hide_waiting(self, events: list[AuditEvent]) -> list[AuditEvent]:
         """What one of two independent people judged or entered stays empty until the other one has done it too."""
-        parts = {"risk_of_bias": "bias", "own_value": "values"}  # the kind of event, and its name in the setting
+        parts = {"risk_of_bias": "bias", "trust": "bias", "own_value": "values"}  # the kind of event, and its name in the setting
         doubles = {p: self.double_screening(p) for p in {e.project_id for e in events if e.entity_type in parts and e.project_id}}
         key = lambda e: (e.project_id, e.entity_type, e.entity_id, e.payload.get("outcome", ""))  # noqa: E731
         seen: dict[tuple[Any, ...], tuple[set[str | None], bool]] = {}

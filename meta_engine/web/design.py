@@ -8,11 +8,6 @@ from meta_engine.ai import completeness
 from meta_engine.core.db import Database
 from meta_engine.core.models import Project
 
-_MISSING_TOOL = {
-    "umbrella": "None of these tools is made for judging reviews. The usual one, AMSTAR 2, is not in DALIL yet.",
-}
-
-
 def of_project(db: Database, project: Project) -> str:
     """From the confirmed plan. Projects without one are read by their title, question and framework."""
     plan: dict[str, Any] = {}
@@ -30,7 +25,3 @@ def cannot(db: Database, project: Project) -> dict[str, str] | None:
     if completeness.turned_on(design) or not (text := completeness.stop_text(design)):
         return None
     return {"name": str(completeness.DESIGNS[design]["name"]), "text": text}
-
-
-def missing_tool(db: Database, project: Project) -> str:
-    return _MISSING_TOOL.get(of_project(db, project), "")

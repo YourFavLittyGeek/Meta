@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from meta_engine import __version__
-from meta_engine.analysis.appraisal import TOOLS, list_grades, list_risk_of_bias
+from meta_engine.analysis.appraisal import TOOLS, TRUST, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
-from meta_engine.analysis.models import ONE_GROUP, CIMethod, Estimator, MetaAnalysisResult
+from meta_engine.analysis.models import ONE_GROUP, CIMethod, EffectMeasure, Estimator, MetaAnalysisResult
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
@@ -107,7 +107,7 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     if r.config.outcome_type not in ONE_GROUP:
         none = 1.0 if pooled.on_log_scale else 0.0
         inside = pooled.display_ci_lower <= none <= pooled.display_ci_upper
-        text += [f" The interval {'includes' if inside else 'does not include'} the value of no difference."]
+        text += [f" The interval {'includes' if inside else 'does not include'} {'a correlation of 0' if measure == EffectMeasure.ZCOR else 'the value of no difference'}."]
     out.append(("Normal", text))
     if not one:
         h, spread = pooled.heterogeneity, []  # type: ignore[var-annotated]
@@ -325,6 +325,10 @@ def lines(db: Database, pid: str) -> list[Line]:
         out.append(("Normal", ["Risk of bias was judged with: ", Slot(", ".join(tools), "Risk of bias"), f". {how}"]))
     else:
         out.append(("Normal", [f"How risk of bias was judged: {_BLANK}"]))
+    if trust := [v for k, v in list_risk_of_bias(db, pid, kind=TRUST).items() if k in papers]:
+        serious = sum(v.overall == "serious concerns" for v in trust)
+        out.append(("Normal", ["Whether the trials can be trusted was judged with INSPECT-SR. Trials judged: ", Slot(f"{len(trust):,}", "Trials judged with INSPECT-SR", "extraction|trust"),
+                               f", with serious concerns about {serious:,}. What was done with those: {_BLANK}" if serious else ". None raised serious concerns."]))
     if any(r.analysis_id in grades for r in results):
         out.append(("Normal", ["The certainty of the evidence was rated with GRADE."]))
 

@@ -62,7 +62,8 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     if not searches and not files:
         out.append(("Normal", "No database has been searched yet."))
     if cited := [r for r in runs if r.method == SearchMethod.CITATIONS]:
-        out += [("Heading2", "Citation searching"), ("Normal", f"The reference lists of included papers and the papers that cite them were searched through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
+        out += [("Heading2", "Citation searching"), ("Normal", f"Through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
+        out += [("Normal", f"{str(r.executed_at)[:10]}. {r.query_string}: {saved.get(r.run_id, 0):,}.") for r in cited]
     out += [("Heading2", "Other sources"), ("Normal", f"{'Websites' if any(r.source_db in REGISTERS for r in runs) else 'Study registries, websites,'} and contact with authors: {_BLANK}")]
 
     out.append(("Heading1", "Limits"))

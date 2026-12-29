@@ -15,6 +15,7 @@ from meta_engine.analysis import further
 from meta_engine.analysis.dataset import OUTCOME_ROLES
 from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
+from meta_engine.analysis.more_plots import why_not
 from meta_engine.analysis.plots import format_effect, render_bubble_plot_svg, render_contour_funnel_svg
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, new_id
@@ -77,6 +78,8 @@ def _scale(result: MetaAnalysisResult) -> str:
     measure = result.config.effect_measure
     if measure == EffectMeasure.PLOGIT:
         return "The odds are multiplied by (95% CI)"
+    if measure == EffectMeasure.ZCOR:
+        return "Change of Fisher's z (95% CI)"
     if measure == EffectMeasure.PFT:
         return "Change on the Freeman-Tukey scale (95% CI)"
     name = MEASURE_NAMES[measure.value]
@@ -108,17 +111,31 @@ def _steps(db: Database, pid: str, result: MetaAnalysisResult) -> list[dict[str,
     return [{"label": s.label, "year": s.year, "studies": s.studies, "result": f"{show(s.estimate)} ({show(s.low)} to {show(s.high)})"} for s in further.cumulative(result, years(db, pid, result))]
 
 
+PLOTS = (
+    ("baujat", "Baujat plot", "Studies far to the right cause most of the differences, and those at the top change the result most. Check their numbers first."),
+    ("galbraith", "Galbraith plot", "Studies outside the band differ from the pooled result by more than chance explains."),
+    ("labbe", "L'Abbé plot", "Shows whether the effect depends on the risk that people have without treatment."),
+)
+
+
+def more(result: MetaAnalysisResult) -> list[dict[str, str]]:
+    """The further plots that fit this analysis."""
+    return [{"id": kind, "name": name, "about": about} for kind, name, about in PLOTS if not why_not(kind, result)]
+
+
 def get_further(db: Database, request: Request, body: Any) -> Any:
     """Only what is turned on. A method that does not fit the analysis says why."""
     pid = request.path_params["pid"]
     result = analysis._find(db, request)
-    out: dict[str, Any] = {"small_study": None, "influence": None, "cumulative": None, "regression": None}
+    out: dict[str, Any] = {"small_study": None, "influence": None, "cumulative": None, "regression": None, "plots": []}
     if is_on("small_study") and analysis.has_funnel(result):
         out["small_study"] = _try(lambda: [asdict(t) for t in further.odds_ratio_tests(result)])
     if is_on("influence"):
         out["influence"] = _try(lambda: [asdict(x) for x in further.influence(result)])
     if is_on("cumulative"):
         out["cumulative"] = _try(lambda: _steps(db, pid, result))
+    if is_on("plots"):
+        out["plots"] = more(result)
     if is_on("regression"):
         offered = covariates(db, pid, result)
         out["regression"] = {

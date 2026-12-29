@@ -16,6 +16,7 @@ from meta_engine.analysis import rob2
 from meta_engine.core.db import Database
 
 LOW, SOME, HIGH = "low", "some concerns", "high"
+BIAS, TRUST = "risk_of_bias", "trust"
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,19 @@ class Tool:
     answers: tuple[str, ...]
     overall: tuple[str, ...]
     items: tuple[str, ...]
+    own: dict[int, tuple[str, ...]] = field(default_factory=dict)  # parts with answers of their own
+    checks: tuple[tuple[str, ...], ...] = ()  # questions to look at for each part. The part itself stays a judgement
+    rule: str = ""  # who made the rule for the overall judgement, where it is not the tool itself
+    kind: str = BIAS
 
+    def options(self, item: int) -> tuple[str, ...]:
+        return self.own.get(item, self.answers)
+
+
+CHECK_ANSWERS = {"yes": "Yes, a possible problem", "no": "No", "unclear": "Unclear", "na": "Not applicable"}
+_NOS_SELECTION, _STAR, _NOT_STAR, _TWO = "Selection: ", "one star", "no star", "two stars"
+_CONFOUNDED = "low, except for uncontrolled confounding"
+_AMSTAR_CRITICAL = (1, 3, 6, 8, 10, 12, 14)
 
 # Item texts are short descriptions. The published guidance of each tool explains how to judge them.
 TOOLS = {
@@ -56,6 +69,58 @@ TOOLS = {
                 "Confounding", "Selection of participants", "Classification of interventions", "Deviations from the intended interventions",
                 "Missing data", "Measurement of the outcome", "Selection of the reported result",
             ),
+        ),
+        Tool(
+            "robins_e", "ROBINS-E", "Studies of an exposure, such as cohorts", (LOW, SOME, HIGH, "very high"), (_CONFOUNDED, SOME, HIGH, "very high"),
+            (
+                "Confounding", "Measurement of the exposure", "Selection of participants", "Interventions after the exposure",
+                "Missing data", "Measurement of the outcome", "Selection of the reported result",
+            ),
+            own={0: (_CONFOUNDED, SOME, HIGH, "very high")},  # nobody can rule out confounding without randomisation
+        ),
+        *(
+            Tool(
+                f"nos_{kind}", f"Newcastle-Ottawa, {kind}", use, (_STAR, _NOT_STAR), (LOW, "moderate", HIGH), items, own={4: (_TWO, _STAR, _NOT_STAR)},
+                rule="the thresholds that AHRQ reviews use for the stars",
+            )
+            for kind, use, items in (
+                ("cohort", "Cohort studies, judged with stars", (
+                    f"{_NOS_SELECTION}exposed group is typical", f"{_NOS_SELECTION}unexposed group comes from the same people", f"{_NOS_SELECTION}exposure is recorded reliably",
+                    f"{_NOS_SELECTION}nobody had the outcome at the start", "Comparability: groups were made alike, one star for the main factor and one for others",
+                    "Outcome: assessed reliably", "Outcome: follow-up was long enough", "Outcome: few people were lost",
+                )),
+                ("case-control", "Case-control studies, judged with stars", (
+                    f"{_NOS_SELECTION}cases are defined and confirmed", f"{_NOS_SELECTION}cases are typical", f"{_NOS_SELECTION}controls come from the same community",
+                    f"{_NOS_SELECTION}controls never had the disease", "Comparability: groups were made alike, one star for the main factor and one for others",
+                    "Exposure: recorded reliably", "Exposure: found the same way in both groups", "Exposure: non-response is alike in both groups",
+                )),
+            )
+        ),
+        Tool(
+            "amstar2", "AMSTAR 2", "Systematic reviews, for an umbrella review", ("yes", "no"), ("high confidence", "moderate confidence", "low confidence", "critically low confidence"),
+            (
+                "Question names people, intervention, comparison and outcome", "Protocol fixed before the review (critical)", "Choice of study designs explained",
+                "Thorough search (critical)", "Two people selected the studies", "Two people collected the data", "Excluded studies listed with reasons (critical)",
+                "Included studies described in detail", "Risk of bias judged with a suitable tool (critical)", "Funding of the studies reported",
+                "Right methods for pooling (critical)", "Effect of risk of bias on the pooled result checked", "Risk of bias considered in the discussion (critical)",
+                "Differences between results explained", "Publication bias examined (critical)", "Conflicts of interest of the review reported",
+            ),
+            own={i: ("yes", "partial yes", "no") for i in (1, 3, 6, 7, 8)} | {i: ("yes", "no", "no meta-analysis") for i in (10, 11, 14)},
+        ),
+        Tool(
+            "inspect_sr", "INSPECT-SR", "Whether a randomised trial can be trusted", ("no concerns", SOME, "serious concerns"), ("no concerns", SOME, "serious concerns"),
+            ("Notices after publication", "Conduct, governance and transparency", "Text and figures", "Results"),
+            checks=(
+                ("Was the study retracted?", "Is there an expression of concern or another notice about it?", "Were other studies of this team retracted or questioned?"),
+                ("Are there concerns about the ethical approval?", "Was it registered late, or not at all?", "Do the paper and the registration differ in something important?",
+                 "Is it implausible how fast people were recruited?", "Are the methods implausible for the resources the team describes?"),
+                ("Is text copied, or does it not fit this study?", "Were figures manipulated or used twice?"),
+                ("Do the data contradict the rules for who could take part?", "Are the group sizes implausible for the way of allocation?", "Are any baseline data implausible?",
+                 "Do figures, tables and text differ?", "Is the number of people lost implausible?", "Do the numbers of participants not add up?",
+                 "Are any results implausible, for example far too large an effect?", "Are any means or SDs of whole-number data impossible?", "Are there errors in the statistics?",
+                 "Do the data contradict each other in another way?", "Do several papers about the study describe it differently?"),
+            ),
+            kind=TRUST,
         ),
         Tool(
             "quadas2", "QUADAS-2", "Studies of how accurate a test is", ("low", "high", "unclear"), ("low", "at risk"),
@@ -90,16 +155,33 @@ def suggest_overall(tool_id: str, answers: list[str]) -> str | None:
             if worst in answers:
                 return worst
         return "low"
+    if tool_id == "robins_e":  # the worst part decides
+        return max(answers, key=(LOW, _CONFOUNDED, SOME, HIGH, "very high").index)
+    if tool_id == "inspect_sr":
+        return max(answers, key=("no concerns", SOME, "serious concerns").index)
+    if tool_id.startswith("nos_"):
+        stars = [(_NOT_STAR, _STAR, _TWO).index(a) for a in answers]
+        selection, alike, outcome = sum(stars[:4]), stars[4], sum(stars[5:])
+        return HIGH if selection < 2 or not alike or outcome < 2 else "moderate" if selection == 2 else LOW
+    if tool_id == "amstar2":
+        critical = sum(answers[i] == "no" for i in _AMSTAR_CRITICAL)
+        other = answers.count("no") - critical
+        return TOOLS[tool_id].overall[3 if critical > 1 else 2 if critical else 1 if other > 1 else 0]
     if tool_id == "quadas2":  # the parts on applicability do not count as bias
         return "low" if set(answers[:4]) == {"low"} else "at risk"
     return None
+
+
+def check_ids(tool: Tool) -> dict[str, tuple[str, str]]:
+    """The questions of a tool with their number and text, by an id that never changes."""
+    return {f"{tool.id}.{i + 1}.{n + 1}": (f"{i + 1}.{n + 1}", text) for i, group in enumerate(tool.checks) for n, text in enumerate(group)}
 
 
 def save_risk_of_bias(db: Database, project_id: str, subject_id: str, value: RiskOfBias) -> None:
     tool = TOOLS.get(value.tool)
     if tool is None:
         raise ValueError("Choose a tool.")
-    if len(value.answers) != len(tool.items) or any(a not in tool.answers for a in value.answers):
+    if len(value.answers) != len(tool.items) or any(a not in tool.options(i) for i, a in enumerate(value.answers)):
         raise ValueError("Answer every question first.")
     if value.overall not in tool.overall:
         raise ValueError("Give an overall judgement.")
@@ -113,14 +195,17 @@ def save_risk_of_bias(db: Database, project_id: str, subject_id: str, value: Ris
             if leads_to and leads_to != value.answers[n] and not explained:
                 raise ValueError(f"{item}: your answers lead to “{leads_to}” by the rules of RoB 2. Explain in the note why you judge it differently.")
     else:
-        value.signals, value.effect = {}, "assignment"
+        known = check_ids(tool)
+        value.signals, value.effect = {k: v for k, v in value.signals.items() if k in known and v in CHECK_ANSWERS}, "assignment"
+        if tool.kind == TRUST:
+            value.outcome = ""  # a trial can be trusted or not, whatever it measured
     suggested = suggest_overall(value.tool, value.answers)
     if suggested and suggested != value.overall and not explained:
-        raise ValueError(f"The rule of {tool.name} gives “{suggested}”. Explain in the note why you judge it differently.")
+        raise ValueError(f"The rule of {tool.rule or tool.name} gives “{suggested}”. Explain in the note why you judge it differently.")
     _require_reviewer(db, project_id, value.reviewer_id)
     double, action = db.double_screening(project_id), "judged"
     if double and double["bias"]:
-        now = bias_states(db, project_id).get((subject_id, value.outcome))
+        now = bias_states(db, project_id, tool.kind).get((subject_id, value.outcome))
         if now is None or now.waiting:
             if value.reviewer_id not in double["reviewers"]:
                 names = " and ".join(r.display_name for i in double["reviewers"] if (r := db.get_reviewer(i)))
@@ -128,7 +213,7 @@ def save_risk_of_bias(db: Database, project_id: str, subject_id: str, value: Ris
         else:
             action = "settled"  # both can see each other's judgement by now, so from here on it is a joint one
     db.append_audit_event(
-        project_id=project_id, actor_reviewer_id=value.reviewer_id, entity_type="risk_of_bias", entity_id=subject_id,
+        project_id=project_id, actor_reviewer_id=value.reviewer_id, entity_type=tool.kind, entity_id=subject_id,
         action=action, payload=value.model_dump(),
     )
 
@@ -151,12 +236,12 @@ def _alike(a: RiskOfBias, b: RiskOfBias) -> bool:
     return (a.tool, a.answers, a.overall) == (b.tool, b.answers, b.overall)
 
 
-def bias_states(db: Database, project_id: str) -> dict[tuple[str, str], BiasState]:
+def bias_states(db: Database, project_id: str, kind: str = BIAS) -> dict[tuple[str, str], BiasState]:
     """By study, or directly added paper, and outcome."""
     double = db.double_screening(project_id)
     since = double["since"] if double and double["bias"] else None
     states: dict[tuple[str, str], BiasState] = {}
-    for e in db.list_audit_events(project_id, entity_type="risk_of_bias"):
+    for e in db.list_audit_events(project_id, entity_type=kind):
         state = states.setdefault((e.entity_id, e.payload.get("outcome", "")), BiasState())
         who = e.actor_reviewer_id or ""
         state.judged_by.add(who)
@@ -173,7 +258,7 @@ def bias_states(db: Database, project_id: str) -> dict[tuple[str, str], BiasStat
     return states
 
 
-def list_risk_of_bias(db: Database, project_id: str, outcome: str | None = None) -> dict[str, RiskOfBias]:
+def list_risk_of_bias(db: Database, project_id: str, outcome: str | None = None, kind: str = BIAS) -> dict[str, RiskOfBias]:
     """The judgement that counts for each study or directly added paper.
 
     For an outcome, its own judgement goes before the one for all outcomes. Without one, any judgement shows that the study was judged.
@@ -181,7 +266,7 @@ def list_risk_of_bias(db: Database, project_id: str, outcome: str | None = None)
     general: dict[str, RiskOfBias] = {}
     own: dict[str, RiskOfBias] = {}
     unsettled: set[str] = set()
-    for (subject, about), state in bias_states(db, project_id).items():
+    for (subject, about), state in bias_states(db, project_id, kind).items():
         if state.final and not about:
             general[subject] = state.final
         elif state.final and (outcome is None or about == outcome):
@@ -257,6 +342,9 @@ def list_grades(db: Database, project_id: str) -> dict[str, Grade]:
 _MARKS = {
     "low": ("#1b7f4b", "+"), "yes": ("#1b7f4b", "+"), "some concerns": ("#d9a400", "–"), "moderate": ("#d9a400", "–"),
     "high": ("#c0392b", "×"), "no": ("#c0392b", "×"), "serious": ("#c0392b", "×"), "critical": ("#7b1e14", "!"), "at risk": ("#c0392b", "×"),
+    "very high": ("#7b1e14", "!"), _CONFOUNDED: ("#1b7f4b", "+"), _TWO: ("#1b7f4b", "★★"), _STAR: ("#1b7f4b", "★"), _NOT_STAR: ("#c0392b", "–"),
+    "no concerns": ("#1b7f4b", "+"), "serious concerns": ("#c0392b", "×"), "partial yes": ("#d9a400", "–"), "no meta-analysis": ("#c8cdcf", ""),
+    "high confidence": ("#1b7f4b", "+"), "moderate confidence": ("#d9a400", "–"), "low confidence": ("#c0392b", "×"), "critically low confidence": ("#7b1e14", "!"),
     "unclear": ("#7f8c8d", "?"), "no information": ("#7f8c8d", "?"), "not applicable": ("#c8cdcf", ""),
 }
 
@@ -267,13 +355,14 @@ def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, ou
     esc, left, step, top = html.escape, 270, 44, 64
     n = len(tool.items)
     width = max(left + step * (n + 2) + 20, 700)
+    room = sum(38 + 7 * len(a) for a in dict.fromkeys((*(a for i in range(n) for a in tool.options(i)), *tool.overall)))
     about = esc(f': {outcome}' if outcome else '')
     legend_y = top + 34 * len(rows) + 24
-    height = legend_y + 20 * n + 54
+    height = legend_y + 20 * n + 54 + 26 * (room // (width - 200))
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="Arial, sans-serif" font-size="13" fill="#1a1a1a">',
         f'<rect width="{width}" height="{height}" fill="#fff"/>',
-        f'<text x="20" y="28" font-size="16" font-weight="bold">Risk of bias ({esc(tool.name)}){about}</text>',
+        f'<text x="20" y="28" font-size="16" font-weight="bold">{"Trustworthiness" if tool.kind == TRUST else "Risk of bias"} ({esc(tool.name)}){about}</text>',
     ]
     for c in range(n + 1):
         x = left + step * c + (step if c == n else 0)
@@ -289,8 +378,10 @@ def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, ou
     for i, item in enumerate(tool.items):
         out.append(f'<text x="20" y="{legend_y + 20 * i + 8}">{i + 1}. {esc(item)}</text>')
     x, y = 26, legend_y + 20 * n + 22
-    for answer in dict.fromkeys((*tool.answers, *tool.overall)):
+    for answer in dict.fromkeys((*(a for i in range(n) for a in tool.options(i)), *tool.overall)):
         colour, mark = _MARKS[answer]
+        if x + 38 + 7 * len(answer) > width:
+            x, y = 26, y + 26
         out.append(f'<circle cx="{x}" cy="{y}" r="9" fill="{colour}"/><text x="{x}" y="{y + 4}" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">{mark}</text><text x="{x + 15}" y="{y + 4}">{esc(answer.capitalize())}</text>')
         x += 38 + 7 * len(answer)
     return "\n".join([*out, "</svg>"])

@@ -22,6 +22,13 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **Trial registers.** Search ClinicalTrials.gov on the Search page, for trials that were never published. From WHO ICTRP, import the XML file of its website. We built that import from the description of the format and have not tried it with a file from the real site yet. PRISMA names registers as registers.
 - **Bring a review up to date.** "Search again" on the Search page repeats your last searches and saves only what is new. Your decisions stay, and only the new papers are left to screen.
 - **Most likely papers first.** Turn it on beside the list in Screening. DALIL learns from your decisions, on your computer and without an AI service. It is only an order: every paper still needs your decision.
+- **More tools to judge studies.** ROBINS-E for exposures, the Newcastle-Ottawa Scale with its stars, AMSTAR 2 for reviews in an umbrella review, and INSPECT-SR, which asks whether a trial can be trusted at all. We took the 21 questions of INSPECT-SR from published reviews that used it, because its own page could not be opened. Compare them with the official form before you publish.
+- **Follow the citations.** On the Search page, get every paper that your included papers cite, and every paper that cites them, from OpenAlex. Papers you already have are skipped, and PRISMA counts the rest as found by citation searching.
+- **Correlations.** Pool correlations from several studies with Fisher's z. Turn it on in Settings, under Advanced methods. The results were equal to the R package metafor in 90 sets of made-up studies.
+- **More plots.** A funnel plot with the studies that trim-and-fill adds, and, under Advanced methods, the Baujat, Galbraith and L'Abbé plots.
+- **Forest plots like RevMan or JAMA.** Choose the look above the plot. The numbers of each group stand beside it, with the subgroups in blocks. DALIL remembers your choice.
+- **Pictures as PDF and TIFF,** at 500 dots per inch, beside PNG and SVG.
+- **Fixed: the forest plot of a fixed-effect analysis.** It showed the diamond of the random-effects model, while the result above it was right. Save such pictures again.
 - **The prediction interval follows Cochrane.** It now uses one degree of freedom more, as RevMan does, so it is a little narrower. Analyses that you saved before keep their old interval and say so. Run them again for the new one.
 
 **New in 1.13**

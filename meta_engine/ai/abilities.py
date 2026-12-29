@@ -22,6 +22,8 @@ _ADVANCED = (
     (r"\bbivariate\b|\bHSROC\b|\bsummary ROC\b|\b(?:pool\w*|meta-?analy\w+)\b.{0,30}\b(?:sensitivity|specificity|test accuracy|diagnostic accuracy)\b", "a joint model of test accuracy", "accuracy"),
     (r"\bmeta-?regressions?\b", "a meta-regression", "regression"), (r"\b(?:person|patient)[\s-]?years?\b|\bincidence rates?\b", "pooled rates per person-years", "rates"),
     (r"\bcumulative meta-?analys[ie]s\b", "a cumulative meta-analysis", "cumulative"), (r"\b(?:Harbord|Peters)(?:'s?)?\b|\bcontour[\s-]+(?:enhanced )?funnel\b", "Harbord's and Peters' tests", "small_study"),
+    (r"\b(?:pool\w*|meta-?analy\w+)\b.{0,20}\bcorrelations?\b|\bFisher'?s? z\b", "pooled correlations", "correlation"),
+    (r"\b(?:Baujat|Galbraith|L'?Abb[eé])\b", "Baujat, Galbraith and L'Abbé plots", "plots"),
 )
 # "Can you do ...", "Run ... for me". Not "why", "should I", or a request for one of the assistant's own actions
 _REQUEST = re.compile(r"^(?:(?:please|now|hi|hello|ok|then|dalil)[\s,.]+)*(?:can|could|does|will|is (?:it|dalil)|are you able|run|do (?:a|an|the)|start|perform|calculate|pool|make|i (?:want|need)|i'd like)\b", re.I)

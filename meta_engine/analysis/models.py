@@ -18,6 +18,7 @@ class OutcomeType(str, Enum):
     SINGLE_MEAN = "single_mean"  # single-arm mean
     RATE = "rate"  # single-arm: events per person-time
     RATE_RATIO = "rate_ratio"  # events per person-time in two groups
+    CORRELATION = "correlation"  # how two things go together in one group of people
     ACCURACY = "accuracy"  # a test against a reference standard: pooled in accuracy.py, not by the engine
 
 
@@ -38,6 +39,7 @@ class EffectMeasure(str, Enum):
     MEAN = "MEAN"
     IR = "IR"  # incidence rate for 1,000 person-years, on the log scale
     IRR = "IRR"  # incidence rate ratio
+    ZCOR = "ZCOR"  # correlation, pooled as Fisher's z
 
 
 class ModelType(str, Enum):
@@ -103,6 +105,9 @@ class StudyInput(BaseModel):
     sd: float | None = Field(default=None, gt=0)
     n: int | None = Field(default=None, gt=1)
 
+    # Correlation, with `n`
+    r: float | None = Field(default=None, gt=-1, lt=1)
+
     # Person-years, with `events` or with `events_treat` and `events_ctrl`
     time: float | None = Field(default=None, gt=0)
     time_treat: float | None = Field(default=None, gt=0)
@@ -137,7 +142,7 @@ class StudyInput(BaseModel):
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "time", "time_treat", "time_ctrl",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "r", "time", "time_treat", "time_ctrl",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)

@@ -137,7 +137,7 @@ def test_a_review_of_test_accuracy(web, monkeypatch) -> None:  # noqa: F811
     now = client.get(f"{base}/protocol").json()
     assert client.post(f"{base}/protocol", json={**now, "framework": "pird", "note": "A test and how accurate it is"}).status_code == 200
     rob = client.get(f"{base}/risk-of-bias").json()
-    assert rob["default_tool"] == "quadas2" and not rob["missing_tool"]
+    assert rob["default_tool"] == "quadas2"
     assert "until you turn that on" in client.get(f"{base}/analysis").json()["stop"]["text"]
     monkeypatch.setenv("METHOD_ACCURACY_ENABLED", "true")
     get_settings.cache_clear()

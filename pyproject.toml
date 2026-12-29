@@ -18,6 +18,7 @@ dependencies = [
     "rapidfuzz",
     "rispy",
     "pandas",
+    "pillow>=10.0",
     "numpy>=1.26",
     "openpyxl",
     "pdfplumber",

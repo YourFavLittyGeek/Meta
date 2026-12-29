@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import math
 
-from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
+from meta_engine.analysis.models import EffectMeasure, Estimator, MetaAnalysisResult
 from meta_engine.analysis.single_arm import PROPORTION_MEASURES, SINGLE_ARM_MEASURES, expit
 
 _MEASURE_LABELS = {
@@ -14,6 +14,7 @@ _MEASURE_LABELS = {
     EffectMeasure.MEAN: "Mean",
     EffectMeasure.IR: "Rate per 1,000 person-years",
     EffectMeasure.IRR: "Rate ratio",
+    EffectMeasure.ZCOR: "Correlation",
 }
 
 
@@ -64,10 +65,11 @@ def _trunc_ellipsis(text: str, max_chars: int) -> str:
 def render_forest_plot_svg(
     result: MetaAnalysisResult,
     *,
-    use_random: bool = True,
+    use_random: bool | None = None,
     title: str | None = None,
 ) -> str:
     """Render a deterministic SVG forest plot with study squares, CIs, weights, and pooled diamond."""
+    use_random = result.config.estimator != Estimator.FE if use_random is None else use_random  # the model of the analysis
     pooled = result.pooled_random if use_random else result.pooled_fixed
     studies = result.included_studies
     on_log = pooled.on_log_scale
@@ -98,6 +100,8 @@ def render_forest_plot_svg(
     x_max += pad
     if is_prop:
         x_min, x_max = max(0.0, x_min), min(1.0, x_max)
+    elif measure == EffectMeasure.ZCOR:
+        x_min, x_max = max(-1.0, x_min), min(1.0, x_max)
 
     # Layout dimensions
     width = 960
@@ -137,6 +141,7 @@ def render_forest_plot_svg(
     # Null reference line
     null_x = sx(null_val)
     pooled_y = header_h + n_rows * row_h + row_h / 2.0
+    parts += [f'<rect x="16" y="{header_h + i * row_h}" width="{width - 32}" height="{row_h}" fill="#f9fafb"/>' for i in range(1, len(studies), 2)]  # below the line
     if has_null:
         parts.append(
             f'<line x1="{null_x:.1f}" y1="{header_h}" x2="{null_x:.1f}" y2="{pooled_y + 18:.1f}" '
@@ -154,8 +159,6 @@ def render_forest_plot_svg(
         box = 5.0 + 9.0 * math.sqrt(max(0.0, w_pct) / max(max_w, 1e-9))
         lbl = s.label if len(s.label) <= 34 else s.label[:31] + "..."
         ci_txt = _format_ci(measure, s.display_estimate, s.display_ci_lower, s.display_ci_upper)
-        if idx % 2 == 1:
-            parts.append(f'<rect x="16" y="{header_h + idx * row_h}" width="{width - 32}" height="{row_h}" fill="#f9fafb"/>')
         parts.append(f'<text x="20" y="{cy + 4:.1f}" font-size="11" fill="#111827">{_esc(lbl)}</text>')
         parts.append(f'<line x1="{x1:.1f}" y1="{cy:.1f}" x2="{x2:.1f}" y2="{cy:.1f}" stroke="#1e40af" stroke-width="1.6"/>')
         parts.append(
@@ -219,10 +222,11 @@ def render_forest_plot_svg(
 def render_funnel_plot_svg(
     result: MetaAnalysisResult,
     *,
-    use_random: bool = True,
+    use_random: bool | None = None,
     title: str | None = None,
 ) -> str:
     """Render a deterministic SVG funnel plot (inverted SE axis vs effect estimate)."""
+    use_random = result.config.estimator != Estimator.FE if use_random is None else use_random  # the model of the analysis
     pooled = result.pooled_random if use_random else result.pooled_fixed
     studies = result.included_studies
     on_log = pooled.on_log_scale
@@ -293,6 +297,8 @@ def render_funnel_plot_svg(
         tick = f"{math.exp(tv) if on_log else tv:.2f}"
         if measure == EffectMeasure.PLOGIT:
             tick = format_effect(measure, expit(tv))
+        elif measure == EffectMeasure.ZCOR:
+            tick = format_effect(measure, math.tanh(tv))
         parts.append(f'<text x="{tx:.1f}" y="{pad_t + plot_h + 18}" text-anchor="middle" font-size="10" fill="#374151">{tick}</text>')
         sv = frac * max_se
         sy_pos = sy(sv)
@@ -316,6 +322,8 @@ def _shown(result: MetaAnalysisResult, value: float) -> str:
     measure = result.config.effect_measure
     if measure == EffectMeasure.PLOGIT:
         return format_effect(measure, expit(value))
+    if measure == EffectMeasure.ZCOR:
+        return format_effect(measure, math.tanh(value))
     return format_effect(measure, math.exp(value) if result.included_studies[0].on_log_scale else value)
 
 

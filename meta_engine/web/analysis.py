@@ -28,6 +28,7 @@ from meta_engine.analysis.engine import (
     save_analysis_result,
 )
 from meta_engine.analysis.export import export_meta_excel
+from meta_engine.analysis.forest_table import STYLES, render_forest_table_svg
 from meta_engine.analysis.models import (
     CIMethod,
     EffectMeasure,
@@ -38,18 +39,25 @@ from meta_engine.analysis.models import (
     StudyInput,
     ZeroEventMethod,
 )
+from meta_engine.analysis.more_plots import (
+    render_baujat_svg,
+    render_filled_funnel_svg,
+    render_labbe_svg,
+    render_radial_svg,
+)
 from meta_engine.analysis.plots import (
     format_effect,
     render_forest_plot_svg,
     render_funnel_plot_svg,
 )
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
+from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
 from meta_engine.web import accuracy, conversions, dependencies, design, figures
 from meta_engine.web.common import NotFound, file_name, require_project
-from meta_engine.web.methods import need_for, offered
+from meta_engine.web.methods import need, need_for, offered
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -59,6 +67,7 @@ MEASURES = {
     OutcomeType.TIME_TO_EVENT: ["HR"],
     OutcomeType.RATE: ["IR"],
     OutcomeType.RATE_RATIO: ["IRR"],
+    OutcomeType.CORRELATION: ["ZCOR"],
     OutcomeType.ACCURACY: ["ACCURACY"],
 }
 _FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
@@ -264,6 +273,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             {"studies": s.k_studies, "estimate": f"{format_effect(measure, s.display_estimate)} (95% CI {format_effect(measure, s.display_ci_lower)} to {format_effect(measure, s.display_ci_upper)})"}
             for s in result.sensitivity_rob
         ] if not fixed else [],
+        "style": get_settings().forest_style, "styles": [{"id": k, "name": v} for k, v in STYLES.items()],
         "grade": grade_view(db, request.path_params["pid"], result),
         "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
         "subgroups": [
@@ -290,14 +300,23 @@ def _download(content: bytes, media_type: str, name: str) -> Response:
     return Response(content, media_type=media_type, headers=headers)
 
 
+_MORE = {"baujat.svg": render_baujat_svg, "galbraith.svg": render_radial_svg, "labbe.svg": render_labbe_svg}
+
+
 def get_result_file(db: Database, request: Request, body: Any) -> Response:
     result, name = _find(db, request), request.path_params["name"]
     kind, _, ending = name.partition(".")
     saved = f"{kind}-{file_name(result.config.outcome_name, 'outcome')}.{ending}"
     if name == "forest.svg":
-        return _download(render_forest_plot_svg(result).encode(), "image/svg+xml", saved)
+        style = get_settings().forest_style
+        return _download((render_forest_plot_svg(result) if style == "dalil" else render_forest_table_svg(result, style)).encode(), "image/svg+xml", saved)
     if name == "funnel.svg":
         return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", saved)
+    if name == "funnel-filled.svg":
+        return _download(render_filled_funnel_svg(result).encode(), "image/svg+xml", saved)
+    if name in _MORE:
+        need("plots")
+        return _download(_MORE[name](result).encode(), "image/svg+xml", saved)
     if name == "analysis.xlsx":
         with tempfile.TemporaryDirectory() as folder:
             return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, saved)

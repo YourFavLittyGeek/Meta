@@ -54,6 +54,7 @@ OUTCOME_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
         "events_ctrl": ("Events, control", _INT),
         "time_ctrl": ("Person-years, control", _FLOAT),
     },
+    OutcomeType.CORRELATION: {"r": ("Correlation", _FLOAT), "n": ("N", _INT)},
     OutcomeType.ACCURACY: {"tp": ("True positives", _INT), "fp": ("False positives", _INT), "fn": ("False negatives", _INT), "tn": ("True negatives", _INT)},
 }
 OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {

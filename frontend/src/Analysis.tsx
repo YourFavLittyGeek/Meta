@@ -8,7 +8,7 @@ import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
   PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
-  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio',
+  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio', ZCOR: 'Correlation',
   ACCURACY: 'Sensitivity and specificity',
 }
 const TYPED = 'typed'
@@ -300,7 +300,13 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
       </dl>
       </section>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
-      <Picture url={file('forest.svg')} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
+      <label className="row">Look of the forest plot
+        <select className="auto" value={r.style} onChange={(e) => {
+          const style = e.target.value
+          api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
+        }}>{r.styles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+      </label>
+      <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
       <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
       {r.subgroups.length > 0 && (
         <section>
@@ -313,6 +319,7 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
         </section>
       )}
       <details><summary>Funnel plot</summary><Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" /></details>
+      {!!r.trimmed?.added && <details><summary>Trim-and-fill plot</summary><Picture url={file('funnel-filled.svg')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></details>}
       <Further pid={pid} id={id} outcome={r.outcome} />
       <div className="row">
         <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>

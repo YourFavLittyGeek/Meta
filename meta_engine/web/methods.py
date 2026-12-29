@@ -12,6 +12,8 @@ METHODS: dict[str, tuple[str, str]] = {
     "cumulative": ("Cumulative result", "The result as it stood after each year of publication."),
     "regression": ("Meta-regression", "Whether a feature of the studies, such as the mean age, explains why their results differ."),
     "rates": ("Rates with person-years", "Events for each 1,000 person-years in one group, or the rate ratio of two groups. Adds two types of result to extraction and analysis."),
+    "correlation": ("Correlations", "Correlations from several studies, pooled with Fisher's z. Adds a type of result to extraction and analysis."),
+    "plots": ("More plots", "Baujat and Galbraith plots, which show the studies behind the differences, and the L'Abbé plot for events in two groups."),
     "accuracy": ("Accuracy of a test", "Sensitivity and specificity pooled together with the bivariate model, and a summary ROC plot. Adds a type of result to extraction and analysis."),
 }
 
@@ -31,7 +33,7 @@ def need(name: str) -> None:
 
 def behind(kind: OutcomeType) -> str:
     """The method that a type of result needs, or nothing."""
-    return "rates" if kind in RATES else "accuracy" if kind == OutcomeType.ACCURACY else ""
+    return "rates" if kind in RATES else {OutcomeType.ACCURACY: "accuracy", OutcomeType.CORRELATION: "correlation"}.get(kind, "")
 
 
 def offered(kind: OutcomeType) -> bool:

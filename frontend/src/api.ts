@@ -276,10 +276,12 @@ export interface SearchData {
   again: string[]
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
-  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null }[]
+  runs: { id: string; source: string; date: string; query: string | null; citations: boolean; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null }[]
   records: number
   studies: number
   known: { text: string; missing: string[] }
+  /** A paper passed screening, so its citations can be followed */
+  cite: boolean
   duplicates: { total: number; pairs: { score: number; a: RawRecord; b: RawRecord }[] }
 }
 
@@ -327,6 +329,8 @@ export interface Result {
   egger_p: number | null
   hartung_knapp: boolean
   bias_valid: boolean
+  style: string
+  styles: { id: string; name: string }[]
   trimmed: { added: number; side: string; estimate: string } | null
   without_high_risk: { studies: number; estimate: string }[]
   grade: GradeData
@@ -358,6 +362,9 @@ export interface SummaryRow {
   absolute: { words: { without: string; with_it: string; difference: string } | null; source: string; chosen: boolean; per: number | null } | null
 }
 
+/** What the reference lists of your papers hold, and how many papers cite them */
+export interface CitationLook { papers: number; included: boolean; known: number; back: number; forward: number; most: number }
+
 export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
 
 export interface RobPaper {
@@ -374,15 +381,18 @@ export interface RobPaper {
   opinions: (Judgement & { reviewer: string })[]
 }
 
+export type RobKind = 'risk_of_bias' | 'trust'
+
 export interface RobData {
-  tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  tools: { id: string; name: string; use: string; answers: string[][]; overall: string[]; items: string[]; rule: string }[]
+  /** What is judged: how biased a study is, or whether it can be trusted. The second is for randomised trials */
+  kind: RobKind
+  trust: boolean
   questions: Record<string, { number: string; text: string; answers: string[] }>
   answers: Record<string, string>
   effects: Record<string, string>
   guidance: string
   default_tool: string
-  /** Why none of the tools fits this kind of review. Empty when one does */
-  missing_tool: string
   outcomes: string[]
   double: boolean
   figures: string[]
@@ -626,6 +636,7 @@ interface Rows<T> { rows: T[]; problem: string }
 export interface FurtherData {
   small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
   influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
+  plots: { id: string; name: string; about: string }[]
   cumulative: Rows<{ label: string; year: number; studies: number; result: string }> | null
   regression: {
     offered: { id: string; name: string; studies: number }[]
@@ -746,6 +757,8 @@ export const api = {
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
   searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
+  followCitations: (pid: string) => request<CitationLook>(`${project(pid)}/search/citations`),
+  addCitations: (pid: string, ways: { back: boolean; forward: boolean }) => post<SearchData>(`${project(pid)}/search/citations`, ways),
   searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
   likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
@@ -778,7 +791,7 @@ export const api = {
   summaryDocument: (pid: string) => `${project(pid)}/summary.docx`,
   baseline: (pid: string, id: string, body: object) => post<SummaryRow[]>(`${project(pid)}/analysis/${id}/baseline`, body),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
-  rob: (pid: string, outcome: string, reviewer: string) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}`),
+  rob: (pid: string, outcome: string, reviewer: string, kind: RobKind) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}&kind=${kind}`),
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
   suggestRob: (pid: string, body: object) => post<RobRules>(`${project(pid)}/risk-of-bias/suggest`, body),
   robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
@@ -797,7 +810,7 @@ export const api = {
   dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
-  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}.png`,
+  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}`,
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),
@@ -842,6 +855,7 @@ export const TYPES: Record<string, string> = {
   time_to_event: 'Hazard ratio',
   rate: 'Rate with person-years, one group',
   rate_ratio: 'Rates with person-years, two groups',
+  correlation: 'Correlation',
   accuracy: 'Accuracy of a test',
 }
 

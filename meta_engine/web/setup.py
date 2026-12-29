@@ -46,7 +46,7 @@ from meta_engine.pipeline.deduplicator import (
     find_open_duplicate_studies,
     reject_duplicate_pair,
 )
-from meta_engine.web import known, search_again, search_words
+from meta_engine.web import citation_search, known, search_again, search_words
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import suggest_setup
 
@@ -203,13 +203,14 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
         ],
         "runs": [
             {
-                "id": r.run_id, "source": r.source_db.value, "date": r.executed_at, "query": r.query_string,
+                "id": r.run_id, "source": r.source_db.value, "date": r.executed_at, "query": r.query_string, "citations": r.method == SearchMethod.CITATIONS,
                 "file": r.source_filename, "found": r.raw_hit_count,
                 "saved": saved[r.run_id], "known": had.get(r.run_id),
                 "partial": bool(r.is_partial) or saved[r.run_id] + had.get(r.run_id, 0) < r.raw_hit_count or r.status.value in ("failed", "partial", "running"), "error": r.error_details,
             }
             for r in reversed(runs)
         ],
+        "cite": bool(citation_search._seeds(db, project.project_id)[0]),
         "again": [s.value for s in search_again.last_runs(runs) if active.get(s.value)],
         "studies": len(db.list_canonical_studies(project.project_id)),
         "records": len(records),

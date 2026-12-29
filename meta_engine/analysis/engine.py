@@ -55,6 +55,7 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
     OutcomeType.RATE: {EffectMeasure.IR},
     OutcomeType.RATE_RATIO: {EffectMeasure.IRR},
+    OutcomeType.CORRELATION: {EffectMeasure.ZCOR},
     OutcomeType.ACCURACY: set(),
 }
 
@@ -395,6 +396,17 @@ def compute_study_effect(
         direction = "Rate ratio > 1 indicates more events for the same person-time in treatment; < 1 fewer."
         raw_inputs = {"events_treat": study.events_treat, "time_treat": study.time_treat, "events_ctrl": study.events_ctrl, "time_ctrl": study.time_ctrl}
 
+    elif measure == EffectMeasure.ZCOR:
+        if study.r is None or study.n is None:
+            return None, "Missing required inputs for a correlation (the correlation and the number of people)."
+        if study.n < 4:
+            return None, "Fisher's z needs at least 4 people."
+        cc_applied = None
+        est = math.atanh(study.r)
+        var = 1.0 / (study.n - 3)
+        direction = "Correlation: above 0 both go up together, below 0 one goes down as the other goes up."
+        raw_inputs = {"r": study.r, "n": study.n}
+
     else:  # HR
         cc_applied = None
         if study.log_hr is not None and study.se_log_hr is not None:
@@ -429,6 +441,8 @@ def compute_study_effect(
     disp_est = math.exp(est) if on_log else est
     disp_l = math.exp(ci_l) if on_log else ci_l
     disp_u = math.exp(ci_u) if on_log else ci_u
+    if measure == EffectMeasure.ZCOR:
+        disp_est, disp_l, disp_u = (math.tanh(v) for v in (est, ci_l, ci_u))
     if measure in PROPORTION_MEASURES:
         # Report what the study observed, with an exact (Clopper-Pearson) interval
         disp_est = study.events / study.total  # type: ignore[operator]
@@ -756,12 +770,10 @@ def _run_subgroup_analysis(
     )
 
 
-def _trim_and_fill(
-    effects: list[StudyEffect], *, estimator: Estimator, alpha: float, ci_method: CIMethod
-) -> tuple[int, str, PooledEstimate]:
+def _fill(effects: list[StudyEffect], estimator: Estimator) -> tuple[int, str, list[StudyEffect]]:
     """Duval-Tweedie trim-and-fill with the L0 estimator, following the steps of metafor's trimfill().
 
-    Returns the number of studies filled in, the side they seem to be missing from, and the pooled result with them.
+    Returns the number of studies filled in, the side they seem to be missing from, and all studies with them.
     """
     yi = np.array([e.estimate for e in effects], dtype=float)
     vi = np.array([e.variance for e in effects], dtype=float)
@@ -796,8 +808,7 @@ def _trim_and_fill(
     for n in range(k - k0, k):
         source = effects[int(order[n])]
         filled.append(source.model_copy(update={"study_id": f"filled_{source.study_id}", "estimate": flip * (2.0 * center - float(y[n]))}))
-    pooled, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=estimator, alpha=alpha, ci_method=ci_method)
-    return k0, side, pooled
+    return k0, side, filled
 
 
 def _run_publication_bias(
@@ -852,7 +863,8 @@ def _run_publication_bias(
     k0 = side = adjusted = None
     problem = ""
     try:
-        k0, side, adjusted = _trim_and_fill(effects, estimator=pooled_random.estimator, alpha=alpha, ci_method=pooled_random.ci_method)
+        k0, side, filled = _fill(effects, pooled_random.estimator)
+        adjusted, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=pooled_random.estimator, alpha=alpha, ci_method=pooled_random.ci_method)
     except ValueError as exc:
         problem = f" {exc}"
 
@@ -881,8 +893,8 @@ def _run_publication_bias(
 
 
 def is_high_risk(judgement: str | None) -> bool:
-    """High in RoB 2 and most checklists; serious or critical in ROBINS-I."""
-    return (judgement or "").strip().lower() in ("high", "serious", "critical")
+    """High in RoB 2 and most checklists; serious or critical in ROBINS-I; very high in ROBINS-E. In AMSTAR 2 a high confidence is good."""
+    return (judgement or "").strip().lower() in ("high", "very high", "serious", "critical", "low confidence", "critically low confidence")
 
 
 def contradiction(study: StudyInput) -> str | None:
@@ -1066,6 +1078,7 @@ def run_meta_analysis(
         *(["GLMM: study weights, Q and I² are inverse-variance approximations on the logit scale; the model itself uses exact binomial counts."] if is_glmm else []),
         *(["Freeman-Tukey back-transformation uses the harmonic mean sample size and can mislead when study sizes differ greatly; check it against the GLMM."] if config.effect_measure == EffectMeasure.PFT else []),
         *(["The interval of a rate assumes that the events are independent. When one person can have the event several times, the true interval is wider."] if config.outcome_type in RATES else []),
+        *(["Correlations are pooled as Fisher's z and shown as correlations. A correlation is no proof that one thing causes the other."] if config.outcome_type == OutcomeType.CORRELATION else []),
         "Zero-event studies are handled strictly according to the configured zero_event_method; no continuity correction is applied unless explicitly requested.",
     ]
 

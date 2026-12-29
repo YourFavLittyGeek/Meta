@@ -7,7 +7,9 @@ import re
 import threading
 import uuid
 import zipfile
+import zlib
 from collections import OrderedDict
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
@@ -15,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from meta_engine.analysis import rob2
-from meta_engine.analysis.appraisal import TOOLS, bias_states, list_grades, list_risk_of_bias
+from meta_engine.analysis.appraisal import BIAS, CHECK_ANSWERS, TOOLS, TRUST, bias_states, check_ids, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.web import (
@@ -29,6 +31,7 @@ from meta_engine.web import (
     draft,
     excluded_table,
     export,
+    further,
     protocol_report,
     search_report,
     study_table,
@@ -36,6 +39,7 @@ from meta_engine.web import (
 )
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.methods import is_on
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 _MOST_BYTES = 40_000_000
@@ -67,9 +71,48 @@ def _picture(key: str) -> bytes:
     return found
 
 
+_DOTS = 500  # per inch: more than the 300 that journals ask of pictures, so a full page still has enough
+
+
+def _tiff(png: bytes) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "TIFF", compression="tiff_lzw", dpi=(_DOTS, _DOTS))
+    return out.getvalue()
+
+
+def _pdf(png: bytes) -> bytes:
+    """One page as large as the picture. The dots are packed without loss, because lines and letters look bad as JPEG."""
+    from PIL import Image
+
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    w, h = (n * 72 / _DOTS for n in image.size)
+    dots, draw = zlib.compress(image.tobytes(), 6), f"q {w:.3f} 0 0 {h:.3f} 0 0 cm /P Do Q".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3f} {h:.3f}] /Contents 4 0 R /Resources << /XObject << /P 5 0 R >> >> >>".encode(),
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw),
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (*image.size, len(dots), dots),
+    ]
+    out, places = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    start = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % p for p in places)
+    return bytes(out) + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start
+
+
+_FORMATS: dict[str, tuple[str, Callable[[bytes], bytes]]] = {"png": ("image/png", bytes), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
+
+
 def get_picture(db: Database, request: Request, body: Any) -> Response:
-    name = file_name(request.path_params["name"].removesuffix(".png"), "picture")
-    return export._file(_picture(request.path_params["key"]), "image/png", f"{name}.png")
+    stem, _, ending = request.path_params["name"].rpartition(".")
+    if ending not in _FORMATS:
+        raise NotFound("There is no such file.")
+    kind, turn = _FORMATS[ending]
+    return export._file(turn(_picture(request.path_params["key"])), kind, f"{file_name(stem, 'picture')}.{ending}")
 
 
 def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -102,6 +145,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         about, name, at = f"{state(r)}{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
         add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg", bool(state(r)))
         add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg", bool(state(r)))
+        if r.publication_bias.trim_and_fill_k0 and r.publication_bias.trim_and_fill_side:
+            add("picture", f"Trim-and-fill: {r.config.outcome_name}", about, f"{at}/funnel-filled.svg", f"trim-and-fill-{name}", "svg", bool(state(r)))
+        for plot in further.more(r) if is_on("plots") else []:
+            add("picture", f"{plot['name']}: {r.config.outcome_name}", about, f"{at}/{plot['id']}.svg", f"{plot['id']}-{name}", "svg", bool(state(r)))
     tests, newest = accuracy.runs(db, pid), {r["id"] for r in accuracy.latest(db, pid)}
     stale = accuracy.outdated(db, pid, tests)
     tests = sorted(tests, key=lambda r: r["id"] not in newest)
@@ -115,9 +162,9 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("picture", f"Forest plot: {r['outcome']}", about, f"accuracy/{r['id']}/forest.svg", f"forest-{name}", "svg", bool(aged(r)))
     judged = list_risk_of_bias(db, pid)
     subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
-    used = {v.tool for k, v in judged.items() if k in subjects}
+    used = {v.tool for k, v in (*judged.items(), *list_risk_of_bias(db, pid, kind=TRUST).items()) if k in subjects}
     for tool in (t for t in TOOLS if t in used):
-        add("picture", f"Risk of bias: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
+        add("picture", f"{'Risk of bias' if TOOLS[tool].kind == BIAS else 'Trustworthiness'}: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
     for outcome in dict.fromkeys(o for (_, o), state in bias_states(db, pid).items() if o and state.final):
         own = {v.tool for k, v in list_risk_of_bias(db, pid, outcome).items() if k in subjects}
         for tool in (t for t in TOOLS if t in own):
@@ -172,8 +219,8 @@ def get_rob_table(db: Database, request: Request, body: Any) -> Response:
     pid = request.path_params["pid"]
     require_project(db, pid)
     titles = {appraisal._subject(p): p for p in appraisal._papers(db, pid)}
-    states = {k: v for k, v in bias_states(db, pid).items() if k[0] in titles}
-    found = [(titles[subject], outcome or "All outcomes", state.final) for (subject, outcome), state in states.items() if state.final]
+    states = [(k, v) for kind in (BIAS, TRUST) for k, v in bias_states(db, pid, kind).items() if k[0] in titles]
+    found = [(titles[subject], outcome or "All outcomes", state.final) for (subject, outcome), state in states if state.final]
     if not found:
         raise NotFound("No study has been judged yet.")
     place = {k: n for n, k in enumerate(titles)}
@@ -199,15 +246,20 @@ def get_rob_table(db: Database, request: Request, body: Any) -> Response:
         for paper, outcome, j in found:
             if j.tool == tool.id:
                 sheet.append([_cell(paper["title"]), paper["year"], *([_cell(outcome)] if several else []), *(a.capitalize() for a in j.answers), j.overall.capitalize(), _cell(j.note)])
-    if answered := [f for f in found if f[2].signals]:
+    if answered := [f for f in found if f[2].signals and f[2].tool == "rob2"]:
         questions = [q for q in rob2.QUESTIONS if any(q in j.signals for *_, j in answered)]
         sheet = sheet_of("RoB 2 questions", ["Study", "Year", "Outcome", "Effect that is judged", *(" ".join(rob2.QUESTIONS[q]) for q in questions)], (1,))
         for paper, outcome, j in answered:
             sheet.append([_cell(paper["title"]), paper["year"], _cell(outcome), rob2.EFFECTS[j.effect], *(rob2.ANSWERS.get(j.signals.get(q, "")) for q in questions)])
-    if any(state.pair for state in states.values()):
+    if answered := [f for f in found if f[2].signals and f[2].tool != "rob2"]:
+        checks = check_ids(TOOLS["inspect_sr"])
+        sheet = sheet_of("INSPECT-SR checks", ["Study", "Year", *(" ".join(c) for c in checks.values())], (1,))
+        for paper, _, j in answered:
+            sheet.append([_cell(paper["title"]), paper["year"], *(CHECK_ANSWERS.get(j.signals.get(q, "")) for q in checks)])
+    if any(state.pair for _, state in states):
         names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
         sheet = sheet_of("Both assessors", ["Study", "Year", "Outcome", "Assessor", "Tool", "Overall", "Parts", "Note"], (1, 7, 8))
-        for (subject, outcome), state in sorted(states.items(), key=lambda s: place[s[0][0]]):
+        for (subject, outcome), state in sorted(states, key=lambda s: place[s[0][0]]):
             for who, j in state.pair.items():
                 tool = TOOLS[j.tool]
                 sheet.append([

@@ -181,7 +181,7 @@ def test_a_register_is_searched_and_counted_as_one(project) -> None:
     record = next(r for r in client.get(f"{b}/screening").json() if r["title"].endswith("trial 1"))
     assert record["trial"] == {"id": "NCT00000001", "url": "https://clinicaltrials.gov/study/NCT00000001", "status": "Active, not recruiting", "results": True}
     assert record["authors"] == ["Example Institute"] and record["year"] == 2021 and "People: 90 (planned)." in record["abstract"] and "Interventional, randomized" in record["abstract"]
-    assert "ClinicalTrials.gov (register): n = 2" in client.get(f"{b}/prisma.svg").text
+    assert "Registers: n = 2" in client.get(f"{b}/prisma.svg").text
     assert "did not understand" in client.post(f"{b}/search", json={"source": "clinicaltrials", "query": "bad", "limit": 100}).json()["error"]
     assert "Import its results" in client.post(f"{b}/search", json={"source": "ictrp", "query": "migraine", "limit": 100}).json()["error"]
 

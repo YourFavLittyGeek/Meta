@@ -24,16 +24,19 @@ from pydantic import BaseModel, Field
 from meta_engine.core.db import Database
 from meta_engine.core.models import (
     REGISTERS,
+    RawRecord,
     RetrievalStatus,
     ScreeningEvent,
     ScreeningStage,
     ScreeningVerdict,
+    SearchMethod,
     SearchRunStatus,
     SOURCE_NAMES,
 )
 from meta_engine.pipeline import trials
 from meta_engine.pipeline.screener import ScreeningState, derive_screening_state
 
+CITED = "citation_searching"
 _COMPLETED_INCLUDE_STATES = {ScreeningState.HUMAN_INCLUDE, ScreeningState.ADJUDICATED_INCLUDE}
 _COMPLETED_EXCLUDE_STATES = {ScreeningState.HUMAN_EXCLUDE, ScreeningState.ADJUDICATED_EXCLUDE}
 _COMPLETED_STATES = _COMPLETED_INCLUDE_STATES | _COMPLETED_EXCLUDE_STATES
@@ -128,6 +131,25 @@ def _check_search_completeness(db: Database, project_id: str) -> tuple[int, list
     return incomplete, warnings
 
 
+def _sources(db: Database, project_id: str, records: list[RawRecord]) -> dict[str, int]:
+    """Records by where they were found. What came through citations is no result of a database, even though OpenAlex told about it."""
+    cited = {r.run_id for r in db.list_search_runs(project_id) if r.method == SearchMethod.CITATIONS}
+    return dict(sorted(Counter(CITED if r.run_id in cited else r.source_db.value for r in records).items()))
+
+
+def _source_lines(found: dict[str, int]) -> list[str]:
+    """In the groups of PRISMA 2020. The total of a group is given only where there is more than one group."""
+    groups = [("Databases and files", [k for k in found if k not in REGISTERS and k != CITED]), ("Registers", [k for k in found if k in REGISTERS]), ("Citation searching", [CITED] if CITED in found else [])]
+    groups = [(name, keys) for name, keys in groups if keys]
+    lines: list[str] = []
+    for name, keys in groups:
+        if len(groups) > 1 or name != "Databases and files":
+            lines.append(f"{name}: n = {sum(found[k] for k in keys)}")
+        if keys != [CITED]:
+            lines += [f"{'· ' if len(groups) > 1 else ''}{SOURCE_NAMES.get(k, k)}: n = {found[k]}" for k in keys]
+    return lines
+
+
 def _compute_separated_counts(db: Database, project_id: str) -> PRISMAFlowCounts:
     """Event-based PRISMA 2020 accounting over raw_records -> reports -> studies."""
     raw_records = db.list_raw_records(project_id)
@@ -138,7 +160,7 @@ def _compute_separated_counts(db: Database, project_id: str) -> PRISMAFlowCounts
     incomplete_runs, run_warnings = _check_search_completeness(db, project_id)
     warnings.extend(run_warnings)
 
-    identified_per_db = dict(sorted(Counter(r.source_db.value for r in raw_records).items()))
+    identified_per_db = _sources(db, project_id, raw_records)
     identified_total = len(raw_records)
     records_imported = len(raw_records)
 
@@ -389,7 +411,7 @@ def _compute_legacy_canonical_counts(db: Database, project_id: str) -> PRISMAFlo
     incomplete_runs, run_warnings = _check_search_completeness(db, project_id)
     warnings.extend(run_warnings)
 
-    identified_per_db = dict(sorted(Counter(r.source_db.value for r in raw_records).items()))
+    identified_per_db = _sources(db, project_id, raw_records)
     identified_total = len(raw_records)
     records_imported = len(raw_records)
 
@@ -679,7 +701,7 @@ def render_prisma_svg(
 
     # Dynamic wrapped text lines — ZERO truncation limits!
     db_lines = _wrap_lines(
-        [f"{SOURCE_NAMES.get(k, k)}{' (register)' if k in REGISTERS else ''}: n = {v}" for k, v in counts.identified_per_db.items()] or ["No records yet"],
+        _source_lines(counts.identified_per_db) or ["No records yet"],
         width=46,
     )
     if counts.incomplete_search_runs > 0:

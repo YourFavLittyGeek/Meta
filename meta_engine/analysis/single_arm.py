@@ -47,6 +47,8 @@ def back_transform(measure: EffectMeasure, value: float, n_harmonic: float | Non
     if measure == EffectMeasure.PFT:
         assert n_harmonic is not None
         return _inverse_freeman_tukey(value, n_harmonic)
+    if measure == EffectMeasure.ZCOR:
+        return math.tanh(value)
     return value
 
 

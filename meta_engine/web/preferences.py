@@ -11,6 +11,7 @@ from typing import Any
 from starlette.requests import Request
 
 from meta_engine import __version__
+from meta_engine.analysis.forest_table import STYLES
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -114,6 +115,8 @@ def save_preferences(db: Database, request: Request, body: Any) -> Any:
             if value and not _PROXY.fullmatch(value):
                 raise ValueError("Type the proxy like this: proxy.example.org:8080")
             changes[name] = value if "://" in value or not value else f"http://{value}"
+        elif name == "forest_style" and value in STYLES:
+            changes[name] = value
         elif name == "llm_provider" and value in ("gemini", "ollama"):
             changes[name] = value
         else:

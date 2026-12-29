@@ -38,8 +38,9 @@ _EFFECTS: dict[EffectMeasure, tuple[dict[str, str], str]] = {
     M.MEAN: ({"mean": "mean", "sd": "sd", "n": "n"}, 'measure = "MN", mi = mean, sdi = sd, ni = n'),
     M.IR: ({"events": "events", "time": "years"}, 'measure = "IRLN", xi = events + add, ti = years / 1000, add = 0, to = "none"'),
     M.IRR: ({"events_treat": "events1", "time_treat": "years1", "events_ctrl": "events2", "time_ctrl": "years2"}, 'measure = "IRR", x1i = events1 + add, t1i = years1, x2i = events2 + add, t2i = years2, add = 0, to = "none"'),
+    M.ZCOR: ({"r": "r", "n": "n"}, 'measure = "ZCOR", ri = r, ni = n'),
 }
-_SHOW = {M.PLOGIT: "plogis(x)", M.PFT: "transf.ipft.hm(x, targs = list(ni = studies$total))"}
+_SHOW = {M.ZCOR: "tanh(x)", M.PLOGIT: "plogis(x)", M.PFT: "transf.ipft.hm(x, targs = list(ni = studies$total))"}
 _CORRECTED = (M.OR, M.RR, M.RD, M.PLOGIT, M.IR, M.IRR)
 
 
@@ -217,7 +218,7 @@ def write(result: MetaAnalysisResult) -> str:
     lines += [
         "", "# ---- Pictures ---- (with Rscript they go to the file Rplots.pdf)",
         *(["# On the double arcsine scale: only the pooled value can be turned back into a share"] if c.effect_measure == M.PFT else []),
-        f"forest(fit_{name}, slab = studies$study" + (", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else "") + ', header = "Study")',
+        f"forest(fit_{name}, slab = studies$study" + (", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else ", transf = tanh" if c.effect_measure == M.ZCOR else "") + ', header = "Study")',
         f"funnel(fit_{name}" + (", atransf = exp" if ratio else "") + ")", "", "sessionInfo()  # the versions of R and its packages, for your methods section", "",
     ]
     return "\n".join(lines)
