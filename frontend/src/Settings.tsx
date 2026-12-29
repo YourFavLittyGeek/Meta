@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
+import { flightOn, setFlight } from './flight'
 import { KeyForm } from './KeyForm'
 import { quotesShown, showQuotes } from './quotes'
 import { recall, remember } from './store'
@@ -34,6 +35,7 @@ export function Settings() {
             <h2>Appearance</h2>
             <Theme />
             <Lines />
+            <Flight />
           </section>
           {data && (
             <>
@@ -84,6 +86,11 @@ export function Settings() {
 function Lines() {
   const [on, setOn] = useState(quotesShown)
   return <label className="confirm"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); showQuotes(e.target.checked) }} />Type film and series lines in the empty question box</label>
+}
+
+function Flight() {
+  const [on, setOn] = useState(flightOn)
+  return <label className="confirm"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setFlight(e.target.checked) }} />Fly past your papers to the library map when you click the pupil of the eye</label>
 }
 
 /** Everything on the page belongs to the other library afterwards, so the page starts again */

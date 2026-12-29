@@ -1457,3 +1457,11 @@ main.home[data-eye] { background: #020308; }
 [data-theme='dark']:not([data-glass]) :is(.tool, .quiet-find) { border-radius: 15px; color: var(--ink); }
 [data-theme='dark']:not([data-glass]) .tool.primary { color: var(--on-amber); }
 [data-theme='dark']:not([data-glass]) .papers-bar { min-height: 44px; }
+
+/* The way through the pupil to the library map. It lies over everything. */
+.fall { position: fixed; z-index: 1000; inset: 0; overflow: hidden; opacity: 0; color: #fff; cursor: default; }
+.fall canvas { display: block; width: 100%; height: 100%; }
+.fall div { position: absolute; left: 50%; bottom: 5vh; width: min(380px, 60vw); translate: -50%; text-align: center; opacity: 0; }
+.fall b { display: block; font: 300 clamp(44px, 10vh, 84px)/1.15 'Host Grotesk', 'IBM Plex Sans', sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 0 22px #000, 0 0 8px #000; }
+.fall i { display: block; height: 2px; margin-top: 10px; background: linear-gradient(90deg, #f0a52a calc(var(--at, 0) * 100%), rgb(255 255 255 / .28) 0); }
+.fall small { position: absolute; right: 20px; bottom: 16px; font-size: 12px; color: rgb(255 255 255 / .6); }

@@ -8,6 +8,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **Through the pupil to the library map.** Click the pupil of the eye, and you fall past your papers from the oldest to the newest, until each one becomes a star of the map. The first time takes 14 seconds, later times 6. A click or a key skips it, and Settings turns it off.
 - **All values in one table.** Extraction has a table with a row for each paper and a column for each variable. One button lets the AI fill the empty cells. Its drafts are marked, and a click shows the sentence and page. Nothing counts before you check it.
 - **Ask for a plot.** In Ask DALIL, "show me the forest plot" or "the funnel plot" shows the one of your saved analysis. DALIL draws it from your numbers.
 - **Quiet, Advice or Work with me** is now a switch at the top of each project.
