@@ -67,11 +67,15 @@ export class Stars {
     this.listen()
     const size = new ResizeObserver(() => {
       const dpr = Math.min(2, devicePixelRatio || 1) // sharper than this costs time and shows no difference
+      const first = !this.w
       this.w = el.clientWidth; this.h = el.clientHeight
       this.beside = Math.max(0, -el.offsetLeft)
       this.canvas.width = this.w * dpr; this.canvas.height = this.h * dpr
       this.sky = null
-      if (!this.moved) { this.view = this.fitted(); this.goal = null } else if (this.held !== null) this.fly(this.held)
+      if (!this.moved) { this.view = this.fitted(); this.goal = null } else if (this.held !== null) {
+        if (first) this.view = this.fitted() // asked for before the page had a size: it starts from the whole map and goes in
+        this.fly(this.held)
+      }
       this.wake()
     })
     size.observe(el)
@@ -111,9 +115,10 @@ export class Stars {
   /** Goes to one topic, which then stays in the middle. */
   fly(topic: number) {
     const g = this.groups[topic]
-    if (!g || !this.w) return
+    if (!g) return
     this.held = topic
     this.moved = true
+    if (!this.w) return
     const view = { yaw: 0, pitch: TILT, zoom: Math.min(5, Math.max(0.3, Math.min(this.w - this.beside, this.h - 190) / (g.r * 2.5))), x: 0, y: 0 }
     const [x, y] = this.middle(topic, view)
     this.go({ ...view, x: -x, y: 6 - y })

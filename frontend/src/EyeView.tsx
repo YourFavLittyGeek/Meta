@@ -96,7 +96,6 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
   }
   return (
     <div className="orb" ref={orb} data-on={on >= 0 || undefined} data-shut>
-      <div className="orb-glass" />
       <canvas ref={canvas} aria-hidden="true" style={{ cursor: on >= 0 ? 'pointer' : undefined }} onPointerMove={(e) => setOn(find(e))} onPointerLeave={() => setOn(-1)} onClick={() => { if (on >= 0) open(on) }} />
       {r > 0 && slices.map((s, k) => {
         if (!s.name) return null

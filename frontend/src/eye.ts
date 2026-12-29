@@ -35,7 +35,7 @@ void main() {
   float root = exp(-max(d, 0.) * 62.);
   float quiet = 1. - .3 * any * (1. - up);
   glow = (body * (1. + .65 * up) * (.25 + 1.5 * seed.z * seed.z) + root * (.03 + .02 * up)) * quiet;
-  color = light > .5 ? tint : mix(tint, vec3(.86, .92, 1.), clamp(root * .85 + up * .28, 0., 1.));
+  color = light > .5 ? tint * .5 : mix(tint, vec3(.86, .92, 1.), clamp(root * .85 + up * .28, 0., 1.));
   if (light > .5) glow = min(1., glow * 1.9);
 }`
 const TIP = SHARED + `
@@ -43,7 +43,7 @@ void main() {
   float up = lift[int(strand.w)]; gl_Position = vec4(at(1.), 0, 1);
   float size = (.8 + seed.w * .9 + up * .7) * dotted; gl_PointSize = size + 2.; soft = size; side = 0.;
   glow = (.24 + .36 * seed.z) * (1. + 1.1 * up) * (1. - .4 * any * (1. - up)) * smoothstep(.1, .8, grow);
-  color = light > .5 ? tint : mix(tint, vec3(1.), .35 + .6 * up);
+  color = light > .5 ? tint * .5 : mix(tint, vec3(1.), .35 + .6 * up);
 }`
 const FRAG = (dot: boolean) => `#version 300 es
 precision highp float; in vec3 color; in float side, glow, soft; uniform float light; out vec4 o;
@@ -95,6 +95,7 @@ void main() {
   float cover = (1. - smoothstep(.42, .92, t)) * mix(1., smoothstep(.22, .62, fibre + cords * .4), smoothstep(.16, .52, t)) * smoothstep(.1, .6, grow);
   float glowing = 0.; if (sector.z > .001) { float b = mod(-a - sector.x, 6.2831853); glowing = sector.z * smoothstep(0., .05, b) * (1. - smoothstep(sector.y - .05, sector.y, b)); }
   c *= 1. + .55 * glowing * shade;
+  c *= mix(1., .72, light);
   // The pupil itself is an opening: flat black, nothing shines in it
   c = mix(c, vec3(.002, .003, .006), hole); cover = max(cover, hole);
   o = vec4(c * cover, cover);
@@ -206,6 +207,7 @@ export class Eye {
 
   private draw() {
     const { gl, canvas, lift, parts, clock } = this
+    const light = document.documentElement.dataset.theme === 'light' ? 1 : 0 // ink on a light page: white threads would vanish
     const open = 1 - (1 - this.grow) ** 3, any = Math.max(...lift), pupil = HOLE * (1 + this.wide), unit = 2 / canvas.width
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0)
@@ -219,7 +221,7 @@ export class Eye {
       gl.uniform1f(u.grow, open)
       gl.uniform1f(u.pupil, pupil)
       gl.uniform1f(u.unit, unit)
-      gl.uniform1f(u.light, 0)
+      gl.uniform1f(u.light, light)
       gl.uniform1f(u.any, any)
       gl.uniform1f(u.dotted, canvas.width / (2 * this.r))
       if (p === this.line.p) { gl.bindVertexArray(this.lines); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (STEPS + 1) * 2, this.count) }
@@ -231,7 +233,7 @@ export class Eye {
     gl.uniform1f(u.pupil, pupil)
     gl.uniform1f(u.grow, open)
     gl.uniform1f(u.unit, unit)
-    gl.uniform1f(u.light, 0)
+    gl.uniform1f(u.light, light)
     gl.uniform3f(u.sector, lit?.from ?? 0, lit?.wide ?? 0, lit ? any : 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     this.seen(this.grow)

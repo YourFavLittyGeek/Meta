@@ -4,7 +4,7 @@ import { Composer } from './Composer'
 import { Logo } from './Logo'
 import { switchLibrary } from './Settings'
 import { Scene } from './Scene'
-import { anyQuote, QUOTES } from './quotes'
+import { anyQuote, QUOTES, quotesShown } from './quotes'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
 const EyeView = lazy(() => import('./EyeView'))
@@ -104,8 +104,8 @@ export function Home() {
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer
-          box={box} focus rows={eye ? 1 : 3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent}
-          label="Your question, and what to collect from each paper" placeholder={eye ? 'What do you want to find out?' : undefined} behind={eye ? undefined : <Quote />}
+          box={box} focus rows={eye ? 2 : 3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent}
+          label="Your question, and what to collect from each paper" behind={quotesShown() ? <Quote /> : undefined}
           below={asks && ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label> : ''}
         />
         {error && <p className="error" role="alert">{error}</p>}
