@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { AllValues, OPEN_VALUE } from './AllValues'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import type { Calculated, Converting } from './Convert'
 import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
@@ -18,6 +19,8 @@ export function Extract(props: ViewProps) {
   const { project, itemKey, open } = props
   const { papers, field_count } = project
   const open_ = (p: Paper) => Math.max(p.verified, p.entered[props.reviewerId] ?? 0) < field_count
+  const [table, setTable] = useState(() => sessionStorage.getItem('values-table') === '1')
+  const look = (all: boolean) => { sessionStorage.setItem('values-table', all ? '1' : '0'); setTable(all) }
   const paper = papers.find((p) => p.key === itemKey) ?? papers.find((p) => p.has_pdf && open_(p)) ?? papers.find((p) => p.has_pdf) ?? papers[0] ?? null
   // Keep the paper that was opened: the default choice changes once its values are verified
   const current = paper?.key
@@ -26,7 +29,27 @@ export function Extract(props: ViewProps) {
   }, [current, itemKey, open])
   const index = paper ? papers.indexOf(paper) : -1
   const nextPaper = [...papers.slice(index + 1), ...papers.slice(0, Math.max(index, 0))].find(open_)
-  return <PaperView key={current ?? 'none'} {...props} paper={paper} go={open} nextPaper={nextPaper?.key ?? null} />
+  const views = (
+    <div className="seg" role="group" aria-label="What to show">
+      <button aria-pressed={!table} onClick={() => look(false)}>One paper</button>
+      <button aria-pressed={table} onClick={() => look(true)}>All values</button>
+    </div>
+  )
+  if (table) return (
+    <div className="columns">
+      <main>
+        {views}
+        <AllValues project={project} reload={props.reload} onOpen={(key) => { look(false); open(key) }} />
+      </main>
+      <aside aria-label="Project status">
+        {props.panel}
+        <AddFields project={project} reload={props.reload} />
+        <AddVariables project={project} reload={props.reload} />
+        {project.field_count > 0 && <p className="muted">All values as a file: <a href={api.extractedFile(project.id, 'xlsx')} download>Excel with evidence</a>, <a href={api.extractedFile(project.id, 'csv')} download>CSV for R</a></p>}
+      </aside>
+    </div>
+  )
+  return <PaperView key={current ?? 'none'} {...props} paper={paper} go={open} nextPaper={nextPaper?.key ?? null} views={views} />
 }
 
 
@@ -34,14 +57,18 @@ interface PaperProps extends ViewProps {
   paper: Paper | null
   go: (key: string) => void
   nextPaper: string | null
+  views: React.ReactNode
 }
 
-function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, revision }: PaperProps) {
+function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, revision, views }: PaperProps) {
   const [data, setData] = useState<PaperData | null>(null)
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
-  const [result, setResult] = useState<string | null>(null)
+  // A value opened from the table of all values: its result and its field
+  const [wanted] = useState<{ key: string; result: string | null; field: string } | null>(() => { const w = JSON.parse(sessionStorage.getItem(OPEN_VALUE) ?? 'null'); return w?.key === paper?.key ? w : null })
+  const asked = useRef(wanted?.field ?? '')
+  const [result, setResult] = useState<string | null>(wanted?.result ?? null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [lastQuote, setLastQuote] = useState<{ label: string; quote: string; page: number } | null>(null)
   const [reading, setReading] = useState<Reading | null>(null)
@@ -65,7 +92,9 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
         if (!live) return
         setData(d)
         // When the AI finishes in the background, the field that someone is working on stays open
-        if (!busy.current || !d.fields.some((f) => f.id === busy.current)) show(unchecked(d.fields))
+        if (!busy.current || !d.fields.some((f) => f.id === busy.current)) show(d.fields.find((f) => f.id === asked.current) ?? unchecked(d.fields))
+        asked.current = ''
+        sessionStorage.removeItem(OPEN_VALUE)
       },
       (e) => live && setError(message(e)),
     )
@@ -145,6 +174,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   return (
     <div className="columns">
       <main>
+        {views}
         <div className="paper-bar">
           {paper && (
             <label>

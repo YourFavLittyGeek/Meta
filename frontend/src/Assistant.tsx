@@ -130,7 +130,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
       <section className="assistant" aria-label="Assistant">
         <h2>Assistant</h2>
         <p className="muted">It needs an AI model: one that runs on this computer, or Google Gemini with a free key.</p>
-        <a className="button" href="#/settings">Set up the AI</a>
+        <a className="button" href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set up the AI</a>
       </section>
     )
   }
@@ -151,7 +151,13 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
           {turns.map((t, n) => (
             <li key={n} className={t.role === 'user' ? 'user' : t.role === 'assistant' ? 'assistant-reply' : 'muted'}>
               <p>{t.text}</p>
-              {t.actions?.map((a, i) => (
+              {t.actions?.map((a, i) => a.type === 'plot' ? (
+                <figure className="card plot" key={i}>
+                  <figcaption><strong>{a.title}</strong></figcaption>
+                  <img src={api.resultFile(pid, a.analysis!, a.file!)} alt={a.title} />
+                  <div className="row"><a className="button" href={api.resultFile(pid, a.analysis!, a.file!)} download>Save</a><a className="button" href={`#/p/${pid}/analysis`}>Open Analysis</a></div>
+                </figure>
+              ) : (
                 <div className="card" key={i}>
                   <strong>{a.title}</strong>
                   {a.detail && <p>{a.detail}</p>}

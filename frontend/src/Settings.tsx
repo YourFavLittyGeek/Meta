@@ -2,15 +2,20 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { KeyForm } from './KeyForm'
-import { remember } from './store'
+import { quotesShown, showQuotes } from './quotes'
+import { recall, remember } from './store'
 import { Restore } from './Restore'
 import { ScreeningTest } from './ScreeningTest'
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
+const TABS = ['General', 'AI', 'Methods', 'Data and internet']
+const TAB = 'settings-tab' // kept while DALIL is open
 
 export function Settings() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState(() => recall(TAB) || 'General')
+  useEffect(() => remember(TAB, tab), [tab])
   const load = useCallback(() => api.preferences().then(setData, (e) => setError(message(e))), [])
   useEffect(() => {
     document.title = 'Settings · DALIL'
@@ -20,31 +25,46 @@ export function Settings() {
     <main className="page settings">
       <h1>Settings</h1>
       {error && <p className="error" role="alert">{error}</p>}
-      <section>
-        <h2>Appearance</h2>
-        <Theme />
-      </section>
-      {data && (
+      <div className="set-tabs" role="tablist" aria-label="Kinds of settings">
+        {TABS.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+      </div>
+      {tab === 'General' && (
         <>
           <section>
-            <h2>AI</h2>
-            <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
-            <Local provider={data.ai.provider} onChanged={load} />
-            <Gemini data={data} onSaved={setData} />
-            <ModelTest />
-            <ScreeningTest />
+            <h2>Appearance</h2>
+            <Theme />
+            <Lines />
           </section>
-          <section>
-            <h2>Example library</h2>
-            <Example on={data.example} />
-          </section>
-          <section>
-            <h2>Advanced methods</h2>
-            <p className="muted">Each one was compared with R on many data sets and gave the same numbers, except for the accuracy of a test: in 4 of 200 sets R stopped too early and its numbers differed. No biostatistician has reviewed them yet, so ask one before you publish. They appear on the Analysis page.</p>
-            {data.methods.map((m) => (
-              <label key={m.id} className="confirm"><input type="checkbox" checked={m.on} onChange={(e) => api.savePreferences({ [`method_${m.id}_enabled`]: e.target.checked }).then(setData, (x) => setError(message(x)))} /><span><strong>{m.name}</strong><br /><span className="muted">{m.about}</span></span></label>
-            ))}
-          </section>
+          {data && (
+            <>
+              <section>
+                <h2>Example library</h2>
+                <Example on={data.example} />
+              </section>
+              <p className="muted">DALIL {data.version}. Built with free, open-source tools: <a href="/licences.txt" target="_blank" rel="noreferrer">read their licences</a>.</p>
+            </>
+          )}
+        </>
+      )}
+      {data && tab === 'AI' && (
+        <section>
+          <p className="muted">Powers the assistant and the suggestions. DALIL works without it, and every suggestion waits for your approval.</p>
+          <Local provider={data.ai.provider} onChanged={load} />
+          <Gemini data={data} onSaved={setData} />
+          <ModelTest />
+          <ScreeningTest />
+        </section>
+      )}
+      {data && tab === 'Methods' && (
+        <section>
+          <p className="muted">Extra methods for the Analysis page. Each one was compared with R on many data sets and gave the same numbers, except for the accuracy of a test: in 4 of 200 sets R stopped too early and its numbers differed. No biostatistician has reviewed them yet, so ask one before you publish.</p>
+          {data.methods.map((m) => (
+            <label key={m.id} className="confirm"><input type="checkbox" checked={m.on} onChange={(e) => api.savePreferences({ [`method_${m.id}_enabled`]: e.target.checked }).then(setData, (x) => setError(message(x)))} /><span><strong>{m.name}</strong><br /><span className="muted">{m.about}</span></span></label>
+          ))}
+        </section>
+      )}
+      {data && tab === 'Data and internet' && (
+        <>
           <section>
             <h2>Internet connection</h2>
             <Connection data={data} onSaved={setData} />
@@ -55,15 +75,15 @@ export function Settings() {
             <p className="muted">All projects and PDFs are kept in this folder. Copy it while DALIL is closed to save everything at once.</p>
             <code>{data.folder}</code>
           </section>
-          <section>
-            <h2>Open-source licences</h2>
-            <p className="muted">DALIL is built with free, open-source tools. <a href="/licences.txt" target="_blank" rel="noreferrer">Read their licences</a>.</p>
-          </section>
-          <p className="muted">DALIL {data.version}</p>
         </>
       )}
     </main>
   )
+}
+
+function Lines() {
+  const [on, setOn] = useState(quotesShown)
+  return <label className="confirm"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); showQuotes(e.target.checked) }} />Type film and series lines in the empty question box</label>
 }
 
 /** Everything on the page belongs to the other library afterwards, so the page starts again */
@@ -96,7 +116,7 @@ function Example({ on }: { on: boolean }) {
   )
 }
 
-const THEMES = { auto: 'Like this computer', dark: 'Dark', light: 'Light', 'glass-night': 'Night glass', 'glass-clear': 'Clear glass', 'glass-day': 'Daylight glass' }
+const THEMES = { auto: 'Like this computer', dark: 'Dark', 'glass-night': 'Night glass', 'glass-day': 'Daylight glass' }
 declare global { interface Window { showTheme: (name: string) => void } } // in public/theme.js
 const savedTheme = () => {
   try {

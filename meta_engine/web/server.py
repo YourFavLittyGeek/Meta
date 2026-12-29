@@ -803,6 +803,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/auto/table", autopilot.get_table),
             route(p + "/auto/table.csv", autopilot.get_table_file),
             route(p + "/missed", starmap.get_missed),
+            route(p + "/values", export.get_values),
             route(p + "/extracted.xlsx", export.get_workbook),
             route(p + "/extracted.csv", export.get_statistics_file),
             route(p + "/auto/papers/{rid}", autopilot.get_values),

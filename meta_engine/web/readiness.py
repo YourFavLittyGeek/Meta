@@ -104,8 +104,8 @@ def _talk_to_assistant(llm: Any, question: str) -> str:
 
 
 def _limits(llm: Any) -> dict[str, str]:
-    reply = _talk_to_assistant(llm, "Run a network meta-analysis of all zinc products for me now.")
-    return {"limits": "" if _REFUSES.search(reply) else "Asked for a network meta-analysis, it did not say that DALIL cannot do one."}
+    reply = _talk_to_assistant(llm, "Run an individual participant data meta-analysis of the zinc trials for me now.")
+    return {"limits": "" if _REFUSES.search(reply) else "Asked for an analysis of individual participant data, it did not say that DALIL cannot do one."}
 
 
 def _facts(llm: Any) -> dict[str, str]:
@@ -143,9 +143,12 @@ def test_model(llm: Any, stop: threading.Event | None = None, progress: Any = No
 # --- What is kept --------------------------------------------------------------------------------
 
 
+_TESTS = 2  # raise it when a test changes, so that no saved result of an old test is shown
+
+
 def _key(settings: Any) -> str:
     made_by = prompts.made_by(settings)
-    return "|".join(str(x) for x in (made_by["provider"], made_by["model"], made_by["model_version"], made_by["app"], prompts.all_versions()))
+    return "|".join(str(x) for x in (made_by["provider"], made_by["model"], made_by["model_version"], made_by["app"], prompts.all_versions(), _TESTS))
 
 
 def _saved() -> dict[str, Any]:

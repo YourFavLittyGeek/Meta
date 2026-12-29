@@ -72,7 +72,7 @@ export function LibraryTree({ data, scope, tags, tag, go, onTag, onSearch, run }
           {data.searches.map((s) => <li key={s.id}><div className="line-of"><button className="lib" title={s.name} onClick={() => onSearch(s.look)}><Icon name="search" /><span>{s.name}</span></button><button className="dots-button" aria-label={`Remove the search ${s.name}`} title="Remove" onClick={() => void run(async () => { await api.removeSearch(s.id); return `The search “${s.name}” is removed.` })}>×</button></div></li>)}
         </Branch>}
         {tags.length > 0 && <Branch id="tags" label="Tags" icon="tag" count={tags.length}>
-          {tags.map(([t, n]) => <li key={t}><button className="lib" aria-pressed={t === tag} onClick={() => onTag(t)}><Icon name="tag" /><span>{t}</span><small>{n}</small></button></li>)}
+          {tags.map(([t, n]) => <li key={t}><button className="lib tag-line" aria-pressed={t === tag} onClick={() => onTag(t)}><Icon name="tag" /><span>{t}</span><small>{n}</small></button></li>)}
         </Branch>}
         <li>{lib({ kind: 'loose' }, 'In no library', 'loose')}</li>
         <li>{lib({ kind: 'duplicates' }, 'Duplicates', 'twins', false)}</li>

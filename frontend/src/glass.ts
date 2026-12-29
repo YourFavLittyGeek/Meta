@@ -41,12 +41,11 @@ export function bendLight() {
       const [w, h] = [el.offsetWidth, el.offsetHeight]
       if (!glass || !w || !h) { el.style.removeProperty('--lens'); continue }
       const round = parseFloat(getComputedStyle(el).getPropertyValue('--r')) || 16
-      const clear = glass === 'clear'
-      const key = [w, h, round, clear].join()
+      const key = [w, h, round].join()
       if (!made.has(key)) {
         if (made.size > 40) { made.clear(); svg.replaceChildren() }
         const id = `lens-${key.replaceAll(',', '-')}`
-        svg.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${shape(w, h, round, clear ? 22 : 14)}" width="${w}" height="${h}" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${clear ? 70 : 40}" xChannelSelector="R" yChannelSelector="G"/></filter>`)
+        svg.insertAdjacentHTML('beforeend', `<filter id="${id}" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${shape(w, h, round, 14)}" width="${w}" height="${h}" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="40" xChannelSelector="R" yChannelSelector="G"/></filter>`)
         made.set(key, `url(#${id})`)
       }
       el.style.setProperty('--lens', made.get(key)!)

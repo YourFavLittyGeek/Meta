@@ -536,6 +536,9 @@ aside .composer.slim textarea { font-size: 14px; }
 .quote { position: absolute; inset: 0 8px auto 0; pointer-events: none; font-size: 15px; line-height: 1.5; color: var(--soft); }
 .quote .source { font-size: 13px; opacity: 0; transition: opacity .5s; }
 .quote .source[data-on] { opacity: .8; }
+.sky-page { animation: map-in .45s ease-out; }
+@keyframes map-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sky-page { animation: none; } }
 .caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -.12em; background: #f0a52a; }
 .send { width: 38px; min-height: 31px; padding: 0; border: 0; border-radius: 50%; background: #f0a52a; color: #16100a; }
 .send:disabled { background: var(--tint); color: var(--soft); opacity: 1; }
@@ -896,10 +899,15 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .journey *, .journey li::before, .journey li::after { transition: none !important; } }
 
 /* My papers */
-.add-many { display: grid; gap: 10px; max-width: 860px; padding: 13px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); }
-.add-many h2 { font-size: 15px; font-weight: 600; }
-.add-many .drop { position: relative; display: grid; justify-items: center; text-align: center; gap: 5px; padding: 21px 13px; border: 1px dashed var(--edge); border-radius: 10px; cursor: pointer; }
-.add-many .nowrap { flex-wrap: nowrap; }
+.add-panel { display: grid; gap: 10px; padding: 8px 10px 10px; border: 1px solid var(--edge); border-radius: 16px; background: var(--panel); }
+.add-panel .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.add-panel .ways button { background: none; color: var(--soft); }
+.add-panel .ways button[aria-pressed='true'] { background: var(--tint); color: var(--ink); }
+.add-panel form, .add-panel .drop-box { display: grid; gap: 8px; }
+.add-panel .nowrap { flex-wrap: nowrap; align-items: stretch; }
+.add-panel textarea { min-height: 0; resize: none; background: var(--field); border: 1px solid var(--edge); border-radius: 10px; }
+.add-panel .drop { position: relative; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 16px 13px; border: 1px dashed var(--edge); border-radius: 10px; cursor: pointer; }
+.papers-bar .find-pdfs { flex: none; }
 .my-papers { display: grid; grid-template-columns: 226px minmax(0, 1fr); align-items: start; min-width: 0; }
 .my-papers[data-open] { grid-template-columns: 226px minmax(0, 1fr) 310px; }
 .my-papers > main { padding: 7px 16px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; align-content: start; min-width: 0; }
@@ -1154,14 +1162,6 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
   --lift: 0 10px 34px rgb(0 4 20 / .38), 0 1px 3px rgb(0 4 20 / .3);
   --behind: radial-gradient(60% 55% at 4% 104%, #a85e1599, transparent 70%), radial-gradient(70% 70% at 78% -12%, #1f5fa8aa, transparent 70%), radial-gradient(50% 60% at 30% 20%, #0f3b6b88, transparent 75%), #081127;
 }
-[data-glass='clear'] {
-  --ink: #f5f8ff; --soft: #c3cfe9; --line: #1c2b52; --edge: #37497a; --frame: transparent; --ground: #0a1531; --panel: #0f1d40; --tint: #1b2a52;
-  --button: #22335f; --hover: #2f4274; --field: #081028; --glass: rgb(10 18 42 / .24);
-  --menu: rgb(10 18 42 / .74); --blur: blur(5px) saturate(1.5) brightness(.92); --menu-blur: blur(24px) saturate(1.6); --touch: rgb(200 216 255 / .13); --press: rgb(200 216 255 / .24);
-  --rim: linear-gradient(135deg, rgb(255 255 255 / .9), rgb(255 255 255 / .16) 28%, rgb(255 255 255 / .1) 66%, rgb(255 255 255 / .62));
-  --lift: 0 10px 34px rgb(0 4 20 / .38), 0 1px 3px rgb(0 4 20 / .3);
-  --behind: radial-gradient(55% 60% at 2% 100%, #a85a0ccc, transparent 68%), radial-gradient(75% 80% at 84% -8%, #2478c9, transparent 72%), radial-gradient(60% 70% at 26% 10%, #125089, transparent 75%), #0a1c42;
-}
 [data-glass='day'] {
   --ink: #0b1630; --soft: #3f4c68; --line: #d8e2f0; --edge: #b3c2d8; --frame: transparent; --ground: #fdfeff; --panel: #fff; --tint: #e6eefb;
   --button: #e3ecf9; --hover: #d3e0f4; --field: #fff; --glass: rgb(255 255 255 / .56);
@@ -1298,7 +1298,7 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
   [data-glass] :is(.side, .tools, .pop, .sky-find label, .sky-hub, .sky-years, .bar, .save-bar, .decide)::before, [data-glass] :is(.menu, .sky-find ul) { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--soft); }
 }
 
-/* The start page with papers in the library: an eye above the question box. It is as dark in the light themes as in the others */
+/* The start page with papers in the library: an eye above the question box. On daylight glass its threads are dark */
 main.home[data-eye] { background: #020308; }
 [data-theme='light'] main.home[data-eye] { background: linear-gradient(180deg, #fbfcff, #eef3fc); }
 [data-glass] main.home[data-eye] { background: none; }
@@ -1306,35 +1306,31 @@ main.home[data-eye] { background: #020308; }
 .home[data-eye] .ask-box { position: relative; z-index: 2; align-self: end; margin-bottom: 0; padding-bottom: 0; gap: 10px; }
 .home[data-eye] .starters { flex-wrap: nowrap; }
 .home[data-eye] .starters button { padding: 0 11px; white-space: nowrap; }
-.orb { position: absolute; z-index: 0; border-radius: 50%;
-  --inside: inset 0 0 26px rgb(74 102 190 / .3), inset 10px 26px 70px rgb(44 68 146 / .34);
-  --rim: conic-gradient(#b4caff, #94abe3 30deg, #3a4260 85deg, #34364e 135deg, #6e7ca6 180deg, #7084ba 225deg, #7f96d2 270deg, #a9c0fa 325deg, #b4caff); }
+.orb { position: absolute; z-index: 0; border-radius: 50%; }
 .orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
-.orb-glass { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(168deg, rgb(40 58 112 / .5), rgb(10 16 40 / .42) 42%, rgb(0 1 6 / .5) 78%); box-shadow: var(--inside), 0 0 60px rgb(40 66 160 / .16); }
-/* On a light page the glass is closed, or the page would shine through */
-[data-theme='light'] .orb-glass { background: linear-gradient(168deg, #1b2850, #0a1028 42%, #02030a 78%); box-shadow: var(--inside); }
-/* The dark behind the words must not reach over the edge onto the light page */
-[data-theme='light'] .orb { overflow: hidden; box-shadow: 0 18px 60px rgb(16 32 84 / .28), 0 2px 10px rgb(16 32 84 / .2); }
-.orb-glass::before, .orb-glass::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--rim); -webkit-mask: var(--ring); mask: var(--ring); }
-.orb-glass::before { --ring: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px), #000 calc(100% - .8px), transparent); }
-.orb-glass::after { --ring: radial-gradient(closest-side, transparent 95.5%, rgb(0 0 0 / .12) 98%, rgb(0 0 0 / .7) 99.7%, transparent); opacity: .5; }
 .orb button { position: absolute; translate: -50% -50%; display: grid; justify-items: center; gap: calc(var(--r) * .012); min-height: 44px; max-width: max(120px, calc(var(--r) * .62)); padding: 6px 10px; border: 0; border-radius: 12px; background: none; box-shadow: none; font-family: 'Host Grotesk', 'IBM Plex Sans', sans-serif; line-height: 1.1; text-align: center; text-wrap: balance; }
 .orb[data-shut] button { visibility: hidden; }
 .orb button > * { opacity: .8; transition: opacity .35s; }
 /* The threads sink into the dark behind the words, as in fog */
 .orb button:hover:not(:disabled) { background: none; }
-.orb button::before { content: ''; position: absolute; z-index: -1; inset: -22% -26%; background: radial-gradient(closest-side, rgb(2 4 12 / .9), rgb(2 4 12 / .74) 50%, rgb(2 4 12 / 0)); }
+.orb button::before { content: ''; position: absolute; z-index: -1; inset: -22% -26%; background: radial-gradient(closest-side, rgb(2 4 12 / .38), rgb(2 4 12 / .22) 55%, rgb(2 4 12 / 0)); }
+.orb button { text-shadow: 0 1px 3px rgb(0 0 0 / .9); }
 .orb b { font-size: calc(var(--r) * .118); font-weight: 300; letter-spacing: -.045em; line-height: .95; color: #fff; font-variant-numeric: tabular-nums; }
 .orb em { font-style: normal; }
 .orb b small { margin-left: .08em; font-size: .56em; letter-spacing: 0; color: #8f95a6; }
 .orb span { font-size: max(11px, calc(var(--r) * .032)); font-weight: 500; letter-spacing: .11em; text-transform: uppercase; color: #c3c7d2; }
-.orb i { font-size: max(11.5px, calc(var(--r) * .034)); font-style: normal; font-weight: 300; color: #8f95a6; }
+.orb i { font-size: max(11.5px, calc(var(--r) * .034)); font-style: normal; font-weight: 300; color: #b9bfcd; }
 .orb[data-on] button > * { opacity: .62; }
 .orb button:is([data-on], :focus-visible) > *, .orb .total > * { opacity: 1; }
 .orb .total::before { display: none; }
 .orb .total b { font-size: calc(var(--r) * .128); }
 .orb .total b[data-long] { font-size: calc(var(--r) * .1); }
 .orb .total span { font-size: max(10.5px, calc(var(--r) * .029)); color: #a9b0c2; }
+/* On a light page the words are ink, and only the total, in the pupil, stays white */
+[data-theme='light'] .orb button:not(.total) { text-shadow: 0 1px 3px #fff; }
+[data-theme='light'] .orb button:not(.total)::before { background: radial-gradient(closest-side, rgb(255 255 255 / .6), rgb(255 255 255 / .35) 55%, rgb(255 255 255 / 0)); }
+[data-theme='light'] .orb button:not(.total) b { color: #0b1433; }
+[data-theme='light'] .orb button:not(.total) :is(span, i, small) { color: #3d4763; }
 @media (max-width: 760px) {
   .home[data-eye] .starters { display: none; }
 }
@@ -1430,3 +1426,34 @@ main.home[data-eye] { background: #020308; }
 .prisma-list .findings > li > .link { align-self: start; }
 .to-tips { display: none; }
 @media (max-width: 1180px) { .to-tips { display: inline-flex; flex: none; min-height: 28px; font-size: 13px; } }
+
+/* Settings, in four tabs */
+.set-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.set-tabs button, .set-tabs button:hover:not(:disabled) { background: none; color: var(--soft); border-radius: 0; box-shadow: inset 0 -2px transparent; font-weight: 500; }
+.set-tabs button[aria-selected='true'], .set-tabs button[aria-selected='true']:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 -2px var(--amber); }
+
+/* The values of all papers */
+.all-values { display: grid; gap: 10px; min-width: 0; }
+.all-values .table { overflow: auto; max-height: 60dvh; }
+.all-values th, .all-values td { text-align: left; white-space: nowrap; }
+.all-values thead th { position: sticky; top: 0; background: var(--panel); }
+.all-values button.value { background: none; min-height: 26px; padding: 0 6px; font-variant-numeric: tabular-nums; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.all-values button.value[data-draft] { background: var(--amber-tint); color: var(--amber-ink); border: 1px dashed currentColor; }
+.all-values button.value[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--amber); }
+.all-values blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--amber); }
+
+.card.plot { margin: 8px 0 0; }
+.card.plot img { display: block; width: 100%; background: #fff; border-radius: 8px; margin: 6px 0; }
+.mode-switch { position: relative; display: inline-flex; flex: none; }
+.mode-switch .seg button { font-size: 12.5px; min-height: 26px; }
+.mode-switch .pop-ask { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: grid; gap: 8px; width: 300px; padding: 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); box-shadow: 0 12px 40px rgb(0 0 0 / .4); font-size: 13px; }
+
+/* The tags on the left have the colour of the tags in the list */
+.lib.tag-line svg { color: var(--amber); }
+.lib.tag-line span { color: var(--amber-ink); }
+
+/* The dark theme has the rounded bar of the glass themes, in its own colours */
+[data-theme='dark']:not([data-glass]) .tools { display: flex; align-items: center; gap: 2px; min-width: 0; height: 38px; padding: 0 4px; border-radius: 19px; background: var(--tint); box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 0 0 1px var(--edge), 0 10px 26px rgb(0 0 0 / .45); }
+[data-theme='dark']:not([data-glass]) :is(.tool, .quiet-find) { border-radius: 15px; color: var(--ink); }
+[data-theme='dark']:not([data-glass]) .tool.primary { color: var(--on-amber); }
+[data-theme='dark']:not([data-glass]) .papers-bar { min-height: 44px; }

@@ -103,7 +103,7 @@ export function Auto(props: ViewProps) {
               {([['values', 'Check the values'], ['table', 'Finished table']] as const).map(([id, name]) => can(id) ? <a key={id} href={`#/p/${pid}/auto/${id}`} aria-current={shown === id || undefined}>{name}</a> : <span key={id}>{name}</span>)}
             </div>
           )}
-          {!project.ai.ready && <div className="notice"><p>Automatic mode needs an AI. <a href="#/settings">Set it up in Settings</a>.</p></div>}
+          {!project.ai.ready && <div className="notice"><p>Automatic mode needs an AI. <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>Set it up in Settings</a>.</p></div>}
           {!reviewerId && <div className="notice"><p>Enter your name in the panel first, so what you confirm is recorded under it.</p></div>}
           {state?.job.running && (
             <Working job={state.job} paper={state.papers.find((p) => p.id === state.job.paper)?.title} onStop={() => act(() => api.autoStop(pid))} />

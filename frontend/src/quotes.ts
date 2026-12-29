@@ -1,4 +1,7 @@
 /** Said by, in: one of these waits in the empty box on the home page. */
+const LINES = 'quotes'
+export const quotesShown = () => { try { return localStorage.getItem(LINES) !== '0' } catch { return true } }
+export const showQuotes = (on: boolean) => { try { localStorage.setItem(LINES, on ? '1' : '0') } catch { /* Storage is blocked: they stay on */ } }
 export const QUOTES: [string, string][] = [
   ["Nobody exists on purpose, nobody belongs anywhere, everybody's gonna die. Come watch TV.", 'Morty, Rick and Morty'],
   ["Your boos mean nothing. I've seen what makes you cheer.", 'Rick, Rick and Morty'],

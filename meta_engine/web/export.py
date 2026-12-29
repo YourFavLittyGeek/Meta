@@ -18,7 +18,7 @@ from meta_engine.pipeline.extractor import ValueState, classify_value_state
 from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.ocr import saved_pages
 from meta_engine.pipeline.results import WHOLE, list_results
-from meta_engine.web import conversions
+from meta_engine.web import conversions, double_values
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import require_project
 
@@ -63,7 +63,7 @@ def rows(db: Database, pid: str) -> tuple[list[ExtractionField], list[dict[str, 
                 })
             out.append({
                 "study": short, "title": study.title, "author": author, "year": study.year, "doi": study.doi, "pmid": study.pmid,
-                "result": name, "included": item.state.effective_decision == ScreeningVerdict.INCLUDE, "cells": cells,
+                "result": name, "key": rid, "result_id": None if owner == rid else owner, "included": item.state.effective_decision == ScreeningVerdict.INCLUDE, "cells": cells,
             })
     return fields, out
 
@@ -81,6 +81,21 @@ def _typed(field: ExtractionField, cell: dict[str, Any]) -> Any:
     except ValueError:
         return _cell(cell["value"])
     return _cell(cell["value"] if field.data_type == FieldDataType.LIST else text)
+
+
+def get_values(db: Database, request: Request, body: Any) -> Any:
+    """Every value of every paper, for the table in the app. Each draft is marked as one."""
+    pid = request.path_params["pid"]
+    require_project(db, pid)
+    fields, papers = rows(db, pid)
+    # With two people reading, nothing unconfirmed is shown, or one would see what the other entered
+    two = double_values.active(db, pid)
+    hidden = {"value": None, "quote": None, "page": None, "scan": False, "sure": False, "status": "Not confirmed yet"}
+    return {
+        "fields": [{"id": f.field_id, "name": f.name, "unit": f.unit} for f in fields],
+        "rows": [{**{k: p[k] for k in ("key", "result_id", "result", "study", "title")},
+                  "cells": [hidden if two and not c["sure"] else {k: c[k] for k in ("value", "quote", "page", "scan", "sure", "status")} for c in p["cells"]]} for p in papers],
+    }
 
 
 def column_names(fields: list[ExtractionField]) -> list[str]:

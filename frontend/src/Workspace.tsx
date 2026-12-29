@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type Project } from './api'
-import { Advice, adviceHere, useAdvice } from './Advice'
+import { Advice, adviceHere, Modes, useAdvice } from './Advice'
 import { Analysis } from './Analysis'
 import { Assistant, type Turn } from './Assistant'
 import { Auto } from './Auto'
@@ -147,6 +147,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
       <header>
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
+        {!project.draft && <Modes key={project.id} project={project} data={advice} setData={setAdvice} />}
         {here > 0 && <button className="to-tips" onClick={() => document.querySelector('.advice')?.scrollIntoView({ block: 'center' })}>{here} {here === 1 ? 'tip' : 'tips'}</button>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}

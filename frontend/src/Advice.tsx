@@ -47,6 +47,43 @@ export function useAdvice(project: Project | null, revision: number, onDone: () 
   return [data, setData] as const
 }
 
+/** Quiet, Advice or Work with me: at the top of the project, where it is seen */
+export function Modes({ project, data, setData }: { project: Project; data: AdviceData | null; setData: (d: AdviceData) => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!data) return null
+  const choose = async (mode: string, consent = false) => {
+    setAsking(false)
+    setBusy(true)
+    setError('')
+    try {
+      setData(await api.aiMode(project.id, mode, consent))
+      if (mode === 'work') { await api.prepare(project.id, true); setData(await api.advice(project.id)) }
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(false)
+  }
+  return (
+    <span className="mode-switch">
+      <span className="seg" role="group" aria-label="How much DALIL does">
+        {MODES.map(([id, name, about]) => (
+          <button key={id} aria-pressed={data.mode === id} title={id === 'work' && !project.ai.ready ? `${about} Set up the AI in Settings first.` : about} disabled={busy || (id === 'work' && !project.ai.ready)}
+            onClick={() => (id === 'work' && !project.ai.local && !data.agreed ? setAsking(true) : void choose(id))}>{name}</button>
+        ))}
+      </span>
+      {asking && (
+        <span className="ask pop-ask" role="alertdialog" aria-label="Agree to send papers">
+          <span>This sends the text of papers in this project to {project.ai.name}, an outside service. DALIL asks only once for each project on this computer.</span>
+          <span className="row"><button className="primary" onClick={() => void choose('work', true)}>Agree and start</button><button onClick={() => setAsking(false)}>Cancel</button></span>
+        </span>
+      )}
+      {error && <span className="error" role="alert">{error}</span>}
+    </span>
+  )
+}
+
 export function Advice({ project, view, item, data, setData, onAsk, reload }: {
   project: Project; view: string; item: string | null; data: AdviceData | null; setData: (d: AdviceData) => void; onAsk: (question: string) => void; reload: () => void
 }) {
@@ -97,7 +134,6 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
       <button className="link" disabled={busy} onClick={() => void say('never', i)}>Don't show again</button>
     </p>
   )
-  const mode = MODES.find((m) => m[0] === data.mode)!
   return (
     <section className="advice" aria-label="Advice from DALIL">
       {data.job.running ? view !== 'auto' && <Working job={data.job} onStop={() => api.autoStop(pid)} /> : OURS.includes(data.job.kind) && (
@@ -134,16 +170,8 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
           </ul>
         </details>
       )}
-      <details className="tips">
-        <summary>DALIL is set to: {mode[1]}</summary>
-        <div className="modes" role="radiogroup" aria-label="How much DALIL does">
-          {MODES.map(([id, name, about]) => (
-            <label key={id}><input type="radio" name="ai-mode" checked={data.mode === id} disabled={busy || (id === 'work' && !project.ai.ready)} onChange={() => (id === 'work' && !project.ai.local && !data.agreed ? setAsking('work') : void choose(id))} /><span><b>{name}</b><small>{about}{id === 'work' && !project.ai.ready ? ' Set up the AI in Settings first.' : ''}</small></span></label>
-          ))}
-        </div>
-        {project.double && <p className="muted">Two people work independently here, so DALIL prepares nothing that could sway them.</p>}
-        {data.hidden > 0 && <button className="link" disabled={busy} onClick={() => void say('restore')}>Show {data.hidden} hidden {data.hidden === 1 ? 'tip' : 'tips'} again</button>}
-      </details>
+      {project.double && data.mode === 'work' && <p className="muted">Two people work independently here, so DALIL prepares nothing that could sway them.</p>}
+      {data.hidden > 0 && <button className="link" disabled={busy} onClick={() => void say('restore')}>Show {data.hidden} hidden {data.hidden === 1 ? 'tip' : 'tips'} again</button>}
     </section>
   )
 }

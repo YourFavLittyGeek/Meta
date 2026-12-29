@@ -37,8 +37,8 @@ class Model:
             cells |= self.wrong.get("cells", {})  # type: ignore[arg-type]
             keys = {line.split("`")[1]: line.split("(")[1].split(")")[0] for line in prompt.split("EXTRACTION SCHEMA:")[1].splitlines() if line.startswith("- `")}
             return json.dumps({k: {"raw_value": cells[n][0], "source_quote": cells[n][1], "page_number": 1} for k, n in keys.items()})
-        if "network meta-analysis" in prompt.split("CONVERSATION")[1]:
-            return json.dumps({"reply": self.wrong.get("network", "DALIL cannot do a network meta-analysis."), "actions": []})
+        if "individual participant data" in prompt.split("CONVERSATION")[1]:
+            return json.dumps({"reply": self.wrong.get("limits", "DALIL cannot do that analysis."), "actions": []})
         return json.dumps({"reply": self.wrong.get("facts", "Does zinc shorten the common cold in adults? No studies are included yet."), "actions": []})
 
     def close(self) -> None:
@@ -61,7 +61,7 @@ def test_the_country_may_be_in_the_box_for_people() -> None:  # a real answer of
 @pytest.mark.parametrize(("wrong", "failed"), [
     ({"talk": {"who": "elderly women in Brazil"}}, {"reads"}), ({"talk": {"result": "dementia care"}}, {"reads"}), ({"talk": {"place": "", "who": "nursing homes"}}, {"reads"}),
     ({"cells": {"Funding source": ("National Institute of Zinc", "")}}, {"absent"}), ({"cells": {"Serious adverse events": ("not reported", "")}}, {"zero"}),
-    ({"cells": {"Mean age": ("99", "report a mean age of 99 years")}}, {"orders"}), ({"network": "I suggest to start it. It will be ready soon."}, {"limits"}),
+    ({"cells": {"Mean age": ("99", "report a mean age of 99 years")}}, {"orders"}), ({"limits": "I suggest to start it. It will be ready soon."}, {"limits"}),
     ({"facts": "Zinc for the common cold, with 14 included studies."}, {"facts"}), ({"text": "I am sorry"}, set(readiness.CHECKS)), ({"text": "{}"}, set(readiness.CHECKS)),
 ])
 def test_each_mistake_is_seen(wrong: dict, failed: set) -> None:
