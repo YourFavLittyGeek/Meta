@@ -11,7 +11,16 @@ const KINDS: [string, string, [string, string][]][] = [
   ['five', 'Median, quartiles and range', [['min', 'Lowest value'], ['q1', 'Lower quartile (Q1)'], ['median', 'Median'], ['q3', 'Upper quartile (Q3)'], ['max', 'Highest value']]],
   ['se', 'Mean and standard error (SE)', [['mean', 'Mean'], ['se', 'SE']]],
   ['ci', 'Mean and 95% confidence interval', [['mean', 'Mean'], ['low', 'Lower limit'], ['high', 'Upper limit']]],
+  ['p', 'Two means and an exact p value', [['mean', 'Mean of this group'], ['other_mean', 'Mean of the other group'], ['p', 'P value'], ['other_n', 'People in the other group']]],
+  ['change', 'Mean and SD before and after', [['mean_before', 'Mean before'], ['sd_before', 'SD before'], ['mean_after', 'Mean after'], ['sd_after', 'SD after'], ['r', 'Correlation, assumed']]],
+  ['join', 'Two groups to put together', [['n1', 'People, first group'], ['mean1', 'Mean, first group'], ['sd1', 'SD, first group'], ['n2', 'People, second group'], ['mean2', 'Mean, second group'], ['sd2', 'SD, second group']]],
 ]
+
+const HINTS: Record<string, string> = {
+  p: 'Only from a t test of these two means, and only an exact number such as 0.03. “p < 0.05” is not enough.',
+  change: 'This gives the change from baseline. Papers rarely give the correlation: look for a study that gives the SD of the change, or assume one, such as 0.5, and repeat the analysis with another.',
+  join: 'For a trial with two similar groups. The number of people is that of both together.',
+}
 
 /** For a paper that gives no mean and SD. The quote of the open value has to show the numbers that are typed here. */
 export function Convert({ field, n, draft, canVerify, readFromScan, onConvert }: { field: Field; n: string; draft: Draft; canVerify: boolean; readFromScan: boolean; onConvert: Converting }) {
@@ -46,6 +55,7 @@ export function Convert({ field, n, draft, canVerify, readFromScan, onConvert }:
       </label>
       {kind && (
         <>
+          {HINTS[kind] && <p className="muted">{HINTS[kind]}</p>}
           <div className="numbers">
             {needed.map(([id, name]) => <label key={id}>{name}<input inputMode="decimal" autoComplete="off" value={numbers[id] ?? ''} onChange={(e) => setNumbers({ ...numbers, [id]: e.target.value })} /></label>)}
             <label>People in this group (N)<input inputMode="numeric" autoComplete="off" value={people} onChange={(e) => setPeople(e.target.value)} /></label>

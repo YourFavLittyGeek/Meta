@@ -669,7 +669,8 @@ def _pool_effects(
 
     pi_l = pi_u = None
     if eff_model == ModelType.RANDOM and len(effects) >= 3:
-        half = t_crit(alpha, len(effects) - 2) * math.sqrt(tau2 + se * se)
+        # k - 1 degrees of freedom, as in the Cochrane Handbook and RevMan since 2024. Older programs use k - 2
+        half = t_crit(alpha, len(effects) - 1) * math.sqrt(tau2 + se * se)
         pi_l, pi_u = disp(mu - half), disp(mu + half)
     het = _compute_heterogeneity(yi, vi, tau2, center=mu if eff_estimator == Estimator.MH else None)
     weights_pct = [float(wi / float(np.sum(weights)) * 100.0) for wi in weights]
@@ -688,6 +689,7 @@ def _pool_effects(
         display_ci_upper=disp(ci_u),
         display_pi_lower=pi_l,
         display_pi_upper=pi_u,
+        pi_df=len(effects) - 1 if pi_l is not None else None,
         ci_method=CIMethod.HKSJ if hksj else CIMethod.NORMAL,
         z_value=z_val,
         p_value=p_val,

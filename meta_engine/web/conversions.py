@@ -7,10 +7,11 @@ from typing import Any
 
 from starlette.requests import Request
 
-from meta_engine.analysis.convert import KINDS, METHODS, NAMES, to_mean_sd
+from meta_engine.analysis.convert import KINDS, METHODS, NAMES, NOT_QUOTED, to_mean_sd
 from meta_engine.core.db import Database
 from meta_engine.core.models import ExtractionField
-from meta_engine.pipeline.extractor import numbers_in, record_human_verification
+from meta_engine.pipeline.extractor import numbers_in
+from meta_engine.web import double_values
 from meta_engine.web.common import require_project
 
 LOG = "conversion"
@@ -72,16 +73,13 @@ def convert(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("These numbers look skewed. Confirm that you want to use the calculated values all the same.")
     doc = _parse(str(_report_pdf(db, pid, rid)))
     quote, page, checked = grounded(doc, body)
-    if absent := [NAMES[k] for k, v in numbers.items() if v not in numbers_in(quote)]:
+    if absent := [NAMES[k] for k, v in numbers.items() if k not in NOT_QUOTED and v not in numbers_in(quote)]:
         raise ValueError(f"The quote does not have the number for: {', '.join(absent)}. Select a sentence that shows all of them.")
     with db.transaction():
         for name, value in (("Mean", out["mean"]), ("SD", out["sd"])):
-            version, _ = record_human_verification(
+            double_values.save(
                 db, pid, group[name].field_id, str(body.get("reviewer_id")), report_id=rid, research_study_id=result.id if result else None,
                 raw_value=value, source_quote=quote, page_number=page, parsed_doc=checked,
-            )
-            db.append_audit_event(
-                project_id=pid, actor_reviewer_id=str(body.get("reviewer_id")), entity_type=LOG, entity_id=version.version_id, action="calculated",
-                payload={"kind": kind, "numbers": numbers, "n": int(n), "part": name, "method": METHODS[kind], "skewed": made.skewed},
+                made={"kind": kind, "numbers": numbers, "n": int(n), "part": name, "method": METHODS[kind], "skewed": made.skewed},
             )
     return get_paper(db, request, None)

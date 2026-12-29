@@ -188,8 +188,8 @@ def write(result: MetaAnalysisResult) -> str:
         rows += [("Q", h.q, "Q"), ("Q, p value", h.q_pvalue, "pchisq(Q, df, lower.tail = FALSE)"), ("I2 (%)", h.i2, "I2")]
     if random.display_pi_lower is not None:
         lines += [
-            "# The range for a new study (Riley, Higgins and Deeks 2011)",
-            f"half <- qt(1 - {number(c.alpha)} / 2, nrow(studies) - 2) * sqrt(fit_random$tau2 + fit_random$se^2)", "range <- show(c(fit_random$beta) + c(-half, half))", "",
+            "# The range for a new study (Cochrane Handbook 10.10.4.3)",
+            f"half <- qt(1 - {number(c.alpha)} / 2, {random.pi_df or random.k_studies - 2}) * sqrt(fit_random$tau2 + fit_random$se^2)", "range <- show(c(fit_random$beta) + c(-half, half))", "",
         ]
         rows += [("Prediction interval, low", random.display_pi_lower, "range[1]"), ("Prediction interval, high", random.display_pi_upper, "range[2]")]
     if result.subgroups:

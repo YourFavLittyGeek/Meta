@@ -55,7 +55,6 @@ from meta_engine.pipeline.extractor import (
     classify_value_state,
     extract_report_data,
     find_exact_quote,
-    record_human_verification,
     validate_extracted_cell,
 )
 from meta_engine.pipeline.fulltext import (
@@ -83,17 +82,21 @@ from meta_engine.pipeline.results import (
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.web import (
     accuracy,
+    ai_statement,
     analysis,
     appraisal,
     assistant,
     autopilot,
     backup,
+    checklists,
     citations,
     conversations,
     example,
+    excluded_table,
     conversions,
     dependencies,
     double,
+    double_values,
     draft,
     dropbox,
     export,
@@ -261,8 +264,16 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
     for (report_id, field_id), value in db.map_effective_extraction_values(pid).items():
         if value.is_human_verified and field_id in field_ids:
             verified[report_id] = verified.get(report_id, 0) + 1
+    double, entered = db.double_screening(pid), {}
+    if double and double["values"]:
+        for (report_id, field_id), people in db.who_entered_values(pid, double["since"]).items():
+            for r in people if field_id in field_ids else ():
+                entered.setdefault(report_id, {}).setdefault(r, set()).add(field_id)
+    sure = {k for k, v in db.map_effective_extraction_values(pid).items() if v.is_human_verified} if entered else set()
     for paper in papers:
         paper["verified"] = verified.get(paper["key"], 0)
+        # How many values each of the two people is done with, also those that wait for the other one
+        paper["entered"] = {r: paper["verified"] + sum((paper["key"], f) not in sure for f in ids) for r, ids in entered.get(paper["key"], {}).items()}
     settings = get_settings()
     return {
         "id": pid,
@@ -282,7 +293,8 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "papers": papers,
         "field_count": len(fields),
         "reviewers": [{"id": r.reviewer_id, "name": r.display_name} for r in db.list_reviewers(pid) if not r.is_ai],
-        "double": (db.double_screening(pid) or {}).get("reviewers"),
+        "double": double["reviewers"] if double else None,
+        "double_values": bool(double and double["values"]),
         "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items() if offered(o)],
         "ai": {"local": settings.llm_stays_local, "ready": settings.llm_ready, "name": assistant.provider_name()},
     }
@@ -323,7 +335,7 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
 
 
 def _views(
-    db: Database, pid: str, rid: str, result: Result | None, doc: ParsedDocument
+    db: Database, pid: str, rid: str, result: Result | None, doc: ParsedDocument, reviewer: str = ""
 ) -> list[tuple[ExtractionField, list[ExtractionValueVersion], dict[str, Any]]]:
     """The fields of one result of a paper, each with whatever does not fit about its value in `checks`."""
     fields = db.list_extraction_fields(pid)
@@ -335,6 +347,8 @@ def _views(
     sums = check_numbers(fields, mine, result=result, parts=parts)
     second = second_readings(db, pid).get(result.id if result else rid)
     calculated = conversions.saved(db, pid)
+    two = double_values.active(db, pid)
+    both, names = (double_values.entries(db, pid), _names(db, pid)) if two else ({}, {})
     rows = []
     for f in fields:
         history = db.list_extraction_value_history(pid, f.field_id, report_id=rid, research_study_id=result.id if result else None)
@@ -354,6 +368,9 @@ def _views(
             view["checks"].append(f"Read from a scanned page. Compare it with the picture of the page.{lost}")
         view["read_twice"] = agrees == "same"
         view["read_once"] = agrees == "once"
+        view["opinions"] = []
+        if two and view["status"] != "verified":
+            double_values.shown(view, both.get((result.id if result else rid, f.field_id), {}), names, reviewer)
         rows.append((f, history, view))
     return rows
 
@@ -369,7 +386,7 @@ def get_paper(db: Database, request: Request, body: Any) -> Any:
         "pages": doc.total_pages,
         "scanned_pages": doc.ocr_needed_pages,
         "orders": planted_orders(doc.full_markdown()),
-        "fields": [view for _, _, view in _views(db, pid, rid, result, doc)],
+        "fields": [view for _, _, view in _views(db, pid, rid, result, doc, request.query_params.get("reviewer", ""))],
     }
 
 
@@ -453,7 +470,7 @@ def verify(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Enter the value, or choose Not reported.")
     if value != "not reported":
         quote, page, doc = grounded(doc, body)  # type: ignore[arg-type]
-    record_human_verification(
+    double_values.save(
         db, pid, str(body.get("field_id")), str(body.get("reviewer_id")), report_id=rid, research_study_id=result.id if result else None, raw_value=value,
         source_quote=quote or None, page_number=page if quote else None, parsed_doc=doc,
     )
@@ -798,6 +815,12 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/protocol.docx", protocol_report.get_report),
             route(p + "/included-studies.docx", study_table.get_table),
+            route(p + "/excluded-studies.docx", excluded_table.get_table),
+            route(p + "/prisma-checklist.docx", checklists.get_prisma_file),
+            route(p + "/amstar", checklists.get_amstar),
+            route(p + "/amstar", checklists.save_amstar, "POST"),
+            route(p + "/amstar-2.docx", checklists.get_amstar_file),
+            route(p + "/use-of-ai.docx", ai_statement.get_file),
             route(p + "/double", double.get),
             route(p + "/double", double.change, "POST"),
             route(p + "/reviewers.xlsx", double.get_table),

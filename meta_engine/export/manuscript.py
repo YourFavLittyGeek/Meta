@@ -293,14 +293,19 @@ def lines(db: Database, pid: str) -> list[Line]:
     if two:
         out.append(("Normal", [f"Two reviewers screened titles and abstracts, and then full texts, independently. The software hid each decision until both had decided. Disagreements were settled by {_BLANK}."]))
         for s in double.stages(db, pid):
-            if s["stage"] != "bias" and s["total"] and s["both"] < s["total"]:
+            if s["stage"] not in ("bias", "values") and s["total"] and s["both"] < s["total"]:
                 out.append(("Normal", [f"{s['name']}: only ", Slot(f"{s['both']:,} of {s['total']:,}", f"Decided by both: {s['name']}", f"agreement|{s['stage']}|both"), f" were decided by both reviewers independently. Say how the others were decided: {_BLANK}"]))
     elif not db.list_screening_events(pid):
         out.append(("Normal", [f"How studies were selected, and by how many reviewers: {_BLANK}"]))
     else:
         out.append(("Normal", [f"Titles and abstracts were screened first, and then full texts. How many reviewers decided, and how disagreements were settled: {_BLANK}"]))
     confirmed = sum(v.is_human_verified for v in {**db.map_effective_extraction_values(pid), **db.map_result_values(pid)}.values())
-    if confirmed:
+    pairs = next((s for s in double.stages(db, pid) if s["stage"] == "values"), None)
+    if confirmed and pairs and pairs["both"]:
+        out.append(("Normal", ["Two reviewers collected the data independently in DALIL. The software hid each entry, and every suggestion of an AI, until both had entered theirs. Each value was saved with a quote from the paper and its page. Both entered the same for ",
+                               Slot(f"{pairs['same']:,} of {pairs['both']:,}", "Values that both entered the same", "agreement|values"), " values. Differences were settled ", f"{_BLANK}. Confirmed values: ",
+                               Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), *([f", of which {confirmed - pairs['both']:,} were entered by one reviewer"] if confirmed > pairs["both"] else []), "."]))
+    elif confirmed:
         out.append(("Normal", ["Data were collected in DALIL. Each value was saved with a quote from the paper and its page, and used only once a reviewer had confirmed it. Confirmed values: ",
                                Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), f". Whether a second reviewer extracted independently: {_BLANK}"]))
     else:

@@ -20,11 +20,14 @@ from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.web import (
     accuracy,
+    ai_statement,
     analysis,
     appraisal,
+    checklists,
     dependencies,
     double,
     draft,
+    excluded_table,
     export,
     protocol_report,
     search_report,
@@ -129,6 +132,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("table", "Decisions of both reviewers", "Who decided what, how it was settled, and how far they agree (Cohen's kappa)", "reviewers.xlsx", "decisions-of-both-reviewers", "xlsx")
     if study_table.ready(db, pid):
         add("table", "Characteristics of included studies", "One row for each study, with the confirmed values, as a Word table", "included-studies.docx", "included-studies", "docx")
+    if excluded_table.ready(db, pid):
+        add("table", "Excluded full texts", "Each with its reason, as a Word table for the appendix. Cochrane and AMSTAR 2 ask for it", "excluded-studies.docx", "excluded-full-texts", "docx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
@@ -143,6 +148,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     if any(r.analysis_id in rated for r in results):
         add("table", "Summary of findings", "Results with what they mean for 1,000 people and their certainty (GRADE), as a Word table", "summary.docx", "summary-of-findings", "docx")
         add("table", "Summary of findings, as Excel", "The same table, with the reasons in cells", "summary.xlsx", "summary-of-findings", "xlsx")
+    if db.list_canonical_studies(pid):
+        add("table", "PRISMA 2020 checklist", "Filled in with where each item stands, and what is left for you. Most journals ask for it", "prisma-checklist.docx", "prisma-2020-checklist", "docx")
+        add("table", "AMSTAR 2 self-check", "How far a strict reader could trust this review. Read and answer it on its page first", "amstar-2.docx", "amstar-2-self-check", "docx")
+        add("table", "Statement on the use of AI", "Which AI did what, when, and how it was checked, from the log of this project", "use-of-ai.docx", "use-of-ai", "docx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values for R, SPSS or Stata", "Only confirmed values, as CSV", "extracted.csv", "extracted-data-for-R", "csv")
     if db.list_canonical_studies(pid):
@@ -230,7 +239,8 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
-        "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
+        "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "excluded-studies.docx": excluded_table.get_table,
+        "prisma-checklist.docx": checklists.get_prisma_file, "amstar-2.docx": checklists.get_amstar_file, "use-of-ai.docx": ai_statement.get_file, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])
 
 

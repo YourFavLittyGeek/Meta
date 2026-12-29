@@ -8,20 +8,23 @@ import type { ViewProps } from './Workspace'
 
 const PdfPane = lazy(() => import('./PdfPane').then((m) => ({ default: m.PdfPane })))
 
+/** Confirmed, or entered by this person and hidden until the second one has entered theirs */
+const done = (f: Field) => f.status === 'verified' || f.status === 'waiting'
 const unchecked = (fields: Field[], after = -1) =>
-  [...fields.slice(after + 1), ...fields.slice(0, after + 1)].find((f) => f.status !== 'verified')
+  [...fields.slice(after + 1), ...fields.slice(0, after + 1)].find((f) => !done(f))
 
 export function Extract(props: ViewProps) {
   const { project, itemKey, open } = props
   const { papers, field_count } = project
-  const paper = papers.find((p) => p.key === itemKey) ?? papers.find((p) => p.has_pdf && p.verified < field_count) ?? papers.find((p) => p.has_pdf) ?? papers[0] ?? null
+  const open_ = (p: Paper) => Math.max(p.verified, p.entered[props.reviewerId] ?? 0) < field_count
+  const paper = papers.find((p) => p.key === itemKey) ?? papers.find((p) => p.has_pdf && open_(p)) ?? papers.find((p) => p.has_pdf) ?? papers[0] ?? null
   // Keep the paper that was opened: the default choice changes once its values are verified
   const current = paper?.key
   useEffect(() => {
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
   const index = paper ? papers.indexOf(paper) : -1
-  const nextPaper = [...papers.slice(index + 1), ...papers.slice(0, Math.max(index, 0))].find((p) => p.verified < field_count)
+  const nextPaper = [...papers.slice(index + 1), ...papers.slice(0, Math.max(index, 0))].find(open_)
   return <PaperView key={current ?? 'none'} {...props} paper={paper} go={open} nextPaper={nextPaper?.key ?? null} />
 }
 
@@ -53,7 +56,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   useEffect(() => {
     if (!key) return
     let live = true
-    api.paper(pid, key, result).then(
+    api.paper(pid, key, result, reviewerId).then(
       (d) => {
         if (!live) return
         setData(d)
@@ -64,7 +67,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
     return () => {
       live = false
     }
-  }, [pid, key, result, project.field_count, revision])
+  }, [pid, key, result, project.field_count, project.double_values, reviewerId, revision])
 
   const unsaved = Object.keys(drafts).length > 0
   useEffect(() => {
@@ -114,7 +117,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const fields = data?.fields ?? []
   const open = fields.find((f) => f.id === openId)
   const draft = open && (drafts[open.id] ?? draftOf(open))
-  const done = fields.filter((f) => f.status === 'verified').length
+  const count = fields.filter(done).length
+  const waiting = fields.some((f) => f.status === 'waiting')
   const next = unchecked(fields)
 
   return (
@@ -147,7 +151,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
         )}
         {paper && key && data && fields.length > 0 && (
           <Results key={key} project={project} paperKey={key} data={data} result={result} onShow={showResult}
-            onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
+            onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id, reviewerId).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
         )}
         {paper && !!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. DALIL is told not to follow it, but check every value with care.</p>}
         {paper && key && (
@@ -185,8 +189,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
       <aside aria-label="Project status">
         {data && fields.length > 0 && key && (
           <section aria-live="polite">
-            <h2>{done === fields.length ? (result ? 'This result is done' : 'This paper is done') : `${done} of ${fields.length} values verified`}</h2>
-            <progress max={fields.length} value={done} aria-label="Values verified" />
+            <h2>{count === fields.length ? (waiting ? 'Your part of this paper is done' : result ? 'This result is done' : 'This paper is done') : `${count} of ${fields.length} values ${project.double_values ? 'done' : 'verified'}`}</h2>
+            <progress max={fields.length} value={count} aria-label="Values verified" />
             {next ? (
               <button className="next" onClick={() => show(next, drafts[next.id])}>Next: {next.value ? 'check' : 'find'} {next.name}</button>
             ) : nextPaper ? (
@@ -194,7 +198,8 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             ) : (
               <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
             )}
-            {next && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
+            {project.double_values && <p className="muted">Two people read the values. You see each other's only once both have entered one, and DALIL suggests nothing until then.</p>}
+            {next && !project.double_values && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
           </section>
         )}
         {panel}

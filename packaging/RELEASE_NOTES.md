@@ -15,6 +15,10 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 - **One star opens everything on the map.** Point at the star at the bottom left to see your ideas. Choose one, and the map flies to it and keeps it in the middle while you turn it. Under "Map settings" are the lines, the colours, which papers to show, the papers you may have missed, and saving a picture.
 - **Three glass themes.** Night, Clear and Daylight, in Settings beside Dark and Light. The sidebar, the menus and the tools are glass, and the stars of the library map go on behind them. What you read stays on a solid page. If your computer is set to less transparency or more contrast, the glass becomes solid too. The edges of the small pieces also bend the light on Windows, but not on a Mac.
 - **More room for the list in My papers.** The name of the library, the search, the filters and all buttons are one thin row of icons above the list.
+- **Two people read the values independently.** With two reviewers, both can now also extract. Neither sees a value of the other, or a suggestion of the AI, before both have entered theirs. The same value counts at once, and a difference is shown with both quotes to settle together. The draft reports how often you agreed.
+- **Four files that journals ask for.** Under Files: the excluded full texts with their reasons, the PRISMA 2020 checklist with where each item stands, a self-check with AMSTAR 2 that you can answer on its own page, and a statement on the use of AI from the log of your project.
+- **More ways to a mean and SD.** From two means and an exact p value, from values before and after, and from two groups put together.
+- **The prediction interval follows Cochrane.** It now uses one degree of freedom more, as RevMan does, so it is a little narrower. Analyses that you saved before keep their old interval and say so. Run them again for the new one.
 
 **New in 1.13**
 

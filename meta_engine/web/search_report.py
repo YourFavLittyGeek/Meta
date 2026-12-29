@@ -95,15 +95,17 @@ def _docx(lines: Sequence[tuple[str, Any]], wide: bool = False) -> bytes:
         return f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>' + "<w:r><w:br/></w:r>".join(f'<w:r>{look}<w:t xml:space="preserve">{clean(t)}</w:t></w:r>' for t in text.split("\n")) + "</w:p>"
 
     def table(rows: list[list[Any]]) -> str:
-        width = (page[0] - 2600) // len(rows[0])
+        # Wide enough for what stands in them: a number needs less room than a sentence
+        need = [min(48, max(9, *(len(line) for row in rows for line in str(row[i] or "").split("\n")))) for i in range(len(rows[0]))]
+        widths = [(page[0] - 2600) * n // sum(need) for n in need]
         edges = "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
         made = "".join(
             "<w:tr><w:trPr><w:cantSplit/>" + ("" if n else "<w:tblHeader/>") + "</w:trPr>"
-            + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{paragraph("Cell", "" if c is None else str(c), bold=not n)}</w:tc>' for c in row) + "</w:tr>"
+            + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{paragraph("Cell", "" if c is None else str(c), bold=not n)}</w:tc>' for c, width in zip(row, widths)) + "</w:tr>"
             for n, row in enumerate(rows)
         )
-        return (f'<w:tbl><w:tblPr><w:tblW w:w="{width * len(rows[0])}" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
-                f'<w:tblGrid>{f"""<w:gridCol w:w="{width}"/>""" * len(rows[0])}</w:tblGrid>{made}</w:tbl><w:p/>')
+        return (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
+                f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{w}"/>""" for w in widths)}</w:tblGrid>{made}</w:tbl><w:p/>')
 
     body = "".join(table(text) if style == "Table" else paragraph(style, text) for style, text in lines)
 

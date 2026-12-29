@@ -150,7 +150,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
         ("Heading2", "11. Study records"),
         ("Normal", "Data management: records, decisions, PDFs and extracted values are kept in DALIL on the computer of the review team. Records with the same DOI or database number are joined automatically, and records with similar titles only when a reviewer confirms it."),
         ("Normal", f"Selection: {_selection(db, pid)}"),
-        ("Normal", f"Data collection: each value is saved with a quote from the paper and its page, and counts only once a reviewer has confirmed it. Whether a second reviewer extracts independently: {blank}"),
+        ("Normal", f"Data collection: each value is saved with a quote from the paper and its page, and counts only once a reviewer has confirmed it. " + (f"Two reviewers collect the values independently. The software hides each entry until both are in. Differences are settled by {blank}." if (db.double_screening(pid) or {}).get("values") else f"Whether a second reviewer extracts independently: {blank}")),
         ("Normal", "Use of AI: " + ("an AI makes suggestions for " if ai else "if an AI makes suggestions for ") + ("screening or data collection. " if ai else "screening or data collection, ") + "a reviewer makes every decision, and the model and its instructions are recorded."),
         ("Heading2", "12. Data items"),
     ]

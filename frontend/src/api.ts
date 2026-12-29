@@ -1,4 +1,4 @@
-export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified'
+export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified' | 'waiting' | 'differ'
 
 export interface Field {
   id: string
@@ -21,6 +21,8 @@ export interface Field {
   convertible: { n: string } | null
   /** The second reading did not find this number, which proves nothing either way */
   read_once: boolean
+  /** What both people entered, once both have and it differs */
+  opinions: { reviewer: string; value: string; quote: string | null; page: number | null }[]
 }
 
 export interface PaperResult {
@@ -49,6 +51,8 @@ export interface Paper {
   has_pdf: boolean
   from_search: boolean
   verified: number
+  /** With two people who read the values: how many each is done with */
+  entered: Record<string, number>
 }
 
 export interface Criterion {
@@ -129,6 +133,8 @@ export interface Project {
   reviewers: { id: string; name: string }[]
   /** The two who screen independently, or null when one person decides */
   double: string[] | null
+  /** Both also read the values out of the papers */
+  double_values: boolean
   outcome_types: { id: string; labels: string[] }[]
   ai: { name: string; local: boolean; ready: boolean }
 }
@@ -178,6 +184,7 @@ export interface SentencePart {
 
 export interface Double {
   reviewers: { id: string; name: string }[] | null
+  values: boolean
   stages: { stage: string; name: string; total: number; done: [number, number]; both: number; same: number; kappa: number | null; low: number | null; high: number | null }[]
   decided: number
   /** They also judge the risk of bias independently */
@@ -594,6 +601,12 @@ export interface FinalCheckData {
   groups: { name: string; items: { must: boolean; text: string; why: string; view: string | null; papers: string[] }[]; passed: string[] }[]
 }
 
+export interface Amstar {
+  rows: { id: string; text: string; critical: boolean; why: string; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
+  open: number
+  rating: string
+}
+
 /** A picture or table that can be saved. `path` is below the address of the project */
 export interface AccuracyResult {
   id: string; outcome: string; date: string; studies: number; people: [number, number]
@@ -648,7 +661,10 @@ const post = <T,>(url: string, body: unknown) =>
 const project = (pid: string) => `/api/projects/${pid}`
 const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 
-const shown = (result: string | null) => (result ? `?result=${result}` : '')
+const shown = (result: string | null, reviewer = '') => {
+  const asked = new URLSearchParams({ ...(result && { result }), ...(reviewer && { reviewer }) }).toString()
+  return asked && `?${asked}`
+}
 
 export const api = {
   startChat: (text: string, consent: boolean) => post<{ id: string }>('/api/chats', { text, consent }),
@@ -760,11 +776,13 @@ export const api = {
   robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
   finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
+  amstar: (pid: string) => request<Amstar>(`${project(pid)}/amstar`),
+  answerAmstar: (pid: string, id: string, answer: string) => post<Amstar>(`${project(pid)}/amstar`, { id, answer }),
   draft: (pid: string) => request<DraftData>(`${project(pid)}/draft`),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   double: (pid: string) => request<Double>(`${project(pid)}/double`),
-  changeDouble: (pid: string, on: boolean, names: string[], bias: boolean) => post<Double>(`${project(pid)}/double`, { on, names, bias }),
+  changeDouble: (pid: string, body: { on?: boolean; names?: string[]; bias?: boolean; values?: boolean; add?: 'values' }) => post<Double>(`${project(pid)}/double`, body),
   backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
   restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
@@ -775,14 +793,14 @@ export const api = {
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),
-  paper: (pid: string, key: string, result: string | null) => request<PaperData>(paper(pid, key) + shown(result)),
+  paper: (pid: string, key: string, result: string | null, reviewer: string) => request<PaperData>(paper(pid, key) + shown(result, reviewer)),
   addResult: (pid: string, key: string, name: string, separate: boolean) => post<{ id: string }>(`${paper(pid, key)}/results`, { name, separate }),
   removeResult: (pid: string, key: string, id: string) => post<object>(`${paper(pid, key)}/results`, { remove: id }),
   findResults: (pid: string, key: string, consent: boolean) =>
     post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
-  verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
-  convert: <T,>(pid: string, key: string, result: string | null, body: object) => post<T>(`${paper(pid, key)}/convert${shown(result)}`, body),
+  verify: (pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<PaperData>(`${paper(pid, key)}/verify${shown(result, body.reviewer_id)}`, body),
+  convert: <T,>(pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<T>(`${paper(pid, key)}/convert${shown(result, body.reviewer_id)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
   screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
   fulltext: (pid: string, reviewer: string) => request<FullText[]>(`${project(pid)}/fulltext?reviewer=${reviewer}`),

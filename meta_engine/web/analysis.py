@@ -272,7 +272,10 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         ] if result.subgroups else [],
         "subgroup_p": result.subgroups.p_between if result.subgroups else None,
         "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
-        "warnings": result.warnings,
+        "warnings": [
+            *result.warnings,
+            *(["This prediction interval was calculated by an older version, with one degree of freedom less than Cochrane uses now. Run the analysis again for the present one."] if prediction and pooled.pi_df is None else []),
+        ],
         "outdated": dependencies.outdated(db, request.path_params["pid"], [result]).get(result.analysis_id, []),
     }
 

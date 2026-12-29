@@ -216,6 +216,9 @@ th { font-weight: 500; font-size: 13px; background: var(--tint); }
 .findings > li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .findings strong { font-weight: 600; }
 .findings .button { align-self: start; }
+.amstar .findings { padding: 14px; gap: 0; }
+.amstar .findings select { align-self: start; width: 158px; }
+@media (max-width: 640px) { .amstar .findings > li { flex-wrap: wrap; } .amstar .findings > li > div { flex-basis: calc(100% - 24px); } .amstar .findings select { margin-left: 18px; } }
 .findings details { margin-top: 5px; font-size: 13px; }
 .findings details ul { margin: 5px 0 0; padding-left: 14px; }
 li button .tags { display: inline-flex; margin-left: 6px; }
@@ -669,6 +672,7 @@ aside > :nth-child(1 of :not(.tabs, .assistant)) { padding-top: 0; }
 .convert p { margin: 6px 0; }
 .two { display: grid; gap: 10px; }
 .two h3 { font-size: 13px; font-weight: 600; }
+.two-values { list-style: none; padding: 0; gap: 10px; }
 .two .plain { list-style: none; font-size: 13px; color: var(--soft); }
 .backup-row { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .backup-row .grow { flex: 1 1 300px; }

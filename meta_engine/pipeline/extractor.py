@@ -226,6 +226,7 @@ def numbers_in(text: str) -> set[float]:
     """Every number in a text, also with the other sign: a minus is often lost or written as a dash."""
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("\u00b7", ".").replace("\u2212", "-"))
     found = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)}
+    found |= {float(f"0{n}") for n in re.findall(r"(?<![\d.])\.\d+", text)}  # p = .03
     return found | {-n for n in found}
 
 
@@ -818,20 +819,18 @@ def extract_report_data(
                 close_fn()
 
 
-def record_human_verification(
+def check_human_value(
     db: Database,
     project_id: str,
     field_id: str,
     reviewer_id: str,
     *,
-    report_id: str | None = None,
-    research_study_id: str | None = None,
     raw_value: str | None = None,
     source_quote: str | None = None,
     page_number: int | None = None,
     parsed_doc: ParsedDocument | None = None,
-) -> tuple[ExtractionValueVersion, CellValidationResult]:
-    """Append a human-verified extraction version after deterministic validation.
+) -> CellValidationResult:
+    """The rules for a value that a person confirms. Nothing is saved.
 
     A reported value always needs a source quote and page number. When `parsed_doc` is
     supplied they are also checked against the document itself.
@@ -872,6 +871,26 @@ def record_human_verification(
                 "both a verified source_quote and a valid page_number are required."
             )
 
+    return val_res
+
+
+def record_human_verification(
+    db: Database,
+    project_id: str,
+    field_id: str,
+    reviewer_id: str,
+    *,
+    report_id: str | None = None,
+    research_study_id: str | None = None,
+    raw_value: str | None = None,
+    source_quote: str | None = None,
+    page_number: int | None = None,
+    parsed_doc: ParsedDocument | None = None,
+) -> tuple[ExtractionValueVersion, CellValidationResult]:
+    """Append a human-verified extraction version after deterministic validation."""
+    val_res = check_human_value(
+        db, project_id, field_id, reviewer_id, raw_value=raw_value, source_quote=source_quote, page_number=page_number, parsed_doc=parsed_doc
+    )
     ver = db.append_extraction_value_version(
         project_id=project_id,
         field_id=field_id,

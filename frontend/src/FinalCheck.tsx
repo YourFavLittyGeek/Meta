@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api, message, type FinalCheckData } from './api'
+import { AmstarPage } from './AmstarPage'
 import type { ViewProps } from './Workspace'
 
 /** The weak points of the review, found by fixed rules, so they can be fixed or reported before anyone else finds them. */
-export function FinalCheck({ project, reviewerId, panel, revision, reload }: ViewProps) {
+export function FinalCheck(props: ViewProps) {
+  return props.itemKey === 'amstar' ? <AmstarPage {...props} /> : <Check {...props} />
+}
+
+function Check({ project, reviewerId, panel, revision, reload }: ViewProps) {
   const pid = project.id
   const [data, setData] = useState<FinalCheckData | null>(null)
   const [error, setError] = useState('')
@@ -87,6 +92,12 @@ export function FinalCheck({ project, reviewerId, panel, revision, reload }: Vie
               </ul>
             </section>
           ))}
+          {data && data.groups.length > 0 && (
+            <section className="sheet row">
+              <div className="grow"><h3>AMSTAR 2 self-check</h3><p className="muted">16 questions that readers use to judge a review. DALIL answers what it can see in this project.</p></div>
+              <a className="button" href={`#/p/${pid}/check/amstar`}>Open</a>
+            </section>
+          )}
           {data && data.groups.length > 0 && <p className="muted">This list cannot tell whether your question, your choices or your conclusions are right. That stays with you.</p>}
         </div>
       </main>

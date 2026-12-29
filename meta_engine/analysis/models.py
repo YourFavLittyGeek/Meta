@@ -205,6 +205,7 @@ class PooledEstimate(BaseModel):
     # 95% range for the true value in a new setting (random-effects, k >= 3)
     display_pi_lower: float | None = None
     display_pi_upper: float | None = None
+    pi_df: int | None = None  # degrees of freedom of the prediction interval. Results from before 1.14 have none and used k - 2
     k_studies: int
     heterogeneity: HeterogeneityStats
 

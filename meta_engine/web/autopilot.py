@@ -688,6 +688,8 @@ def confirm_values(db: Database, request: Request, body: Any) -> Any:
     seen, checked = body.get("seen"), body.get("checked") or []
     if not isinstance(seen, dict):
         raise ValueError("Request refused.")
+    if (double := db.double_screening(pid)) and double["values"]:
+        raise ValueError("Two people read the values independently in this project. Do it on the Extraction page.")
     doc, rows = _paper_fields(db, pid, rid)
     study = next((i for i in list_fulltext_items(db, pid) if i.report and i.report.report_id == rid), None)
     if study is None:
