@@ -25,6 +25,9 @@ const seeded = (text: string) => {
 
 /** The map in 3D: every topic is a ball of stars. React decides what is on it, and this draws it. */
 export class Stars {
+  /** The map on the page, for the way to it. While `wait` is on, it stands still and draws nothing. */
+  static now: Stars | null = null
+  static wait = false
   private canvas = document.createElement('canvas')
   private c = this.canvas.getContext('2d')!
   private w = 0
@@ -64,6 +67,7 @@ export class Stars {
   constructor(private el: HTMLElement, private onChoose: (id: string | null) => void) {
     this.canvas.style.cssText = 'display:block;width:100%;height:100%'
     el.append(this.canvas)
+    Stars.now = this
     this.listen()
     const size = new ResizeObserver(() => {
       const dpr = Math.min(2, devicePixelRatio || 1) // sharper than this costs time and shows no difference
@@ -109,6 +113,14 @@ export class Stars {
     if (!this.moved) this.view = this.fitted()
     this.wake()
   }
+  look() { this.wake() }
+  /** Where the stars are in the window */
+  places_on_page() {
+    if (!this.w || !this.h) return []
+    this.project()
+    const { left, top } = this.canvas.getBoundingClientRect()
+    return this.spots.filter((s) => !s.ghost).map((s) => ({ id: s.id, x: left + s.x, y: top + s.y, color: s.color }))
+  }
   light_up(found: Set<string> | null) { this.lit = found; this.wake() }
   connect(path: string[]) { this.path = path; this.since = performance.now(); this.wake() }
   all() { this.moved = false; this.held = null; this.go(this.fitted()) }
@@ -143,7 +155,7 @@ export class Stars {
   }
   /** The map as it is now. */
   picture() { this.draw(performance.now()); return new Promise<Blob>((done, fail) => this.canvas.toBlob((b) => (b ? done(b) : fail(new Error('The map could not be saved.'))), 'image/png')) }
-  close() { cancelAnimationFrame(this.frame); this.stops.forEach((s) => s()); this.canvas.remove() }
+  close() { if (Stars.now === this) Stars.now = null; cancelAnimationFrame(this.frame); this.stops.forEach((s) => s()); this.canvas.remove() }
 
   // --- Places --------------------------------------------------------------------------------------
 
@@ -308,6 +320,7 @@ export class Stars {
     // Nobody looks at it, or nothing moves: stop drawing, and save the battery
     if (document.hidden || performance.now() - this.touched > (this.calm ? 400 : IDLE)) { this.frame = 0; return }
     this.frame = requestAnimationFrame(this.tick)
+    if (Stars.wait) { this.last = 0; return }
     const busy = this.fingers.size > 0 || !!this.goal || performance.now() - this.since < 1000
     if (!busy && now - this.last < (this.spots.length > 900 ? 48 : 30)) return
     const dt = this.last ? Math.min(100, now - this.last) : 16

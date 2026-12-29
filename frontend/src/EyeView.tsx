@@ -3,10 +3,42 @@ import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import type { Library } from './api'
 import { Eye, HOLE, type Part } from './eye'
+import { flies, FLOWN, plays } from './flight'
+import { recall, remember } from './store'
 import { GO_TO, topicsOf } from './topics'
 
 interface Slice extends Part { share: number; kind: 'topic' | 'other' | 'more' }
 const TURN = Math.PI * 2
+
+/** The eye and its words as one picture of the size of the window */
+function still(orb: HTMLElement, eye: HTMLCanvasElement, b: DOMRect) {
+  const sharp = Math.min(2, devicePixelRatio || 1), all = document.createElement('canvas'), c = all.getContext('2d')!
+  all.width = innerWidth * sharp
+  all.height = innerHeight * sharp
+  c.scale(sharp, sharp)
+  c.fillStyle = '#04060e'
+  c.fillRect(0, 0, innerWidth, innerHeight)
+  c.drawImage(eye, b.left, b.top, b.width, b.height)
+  c.textBaseline = 'middle'
+  const walk = document.createTreeWalker(orb, NodeFilter.SHOW_TEXT), range = document.createRange()
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.parentElement!.closest('.total')) continue // the pupil is empty when you fall into it
+    const css = getComputedStyle(n.parentElement!), rows = new Map<number, { text: string; x: number }>()
+    // The browser breaks the lines, so every letter is asked for its place
+    for (let i = 0; i < n.textContent!.length; i++) {
+      range.setStart(n, i)
+      range.setEnd(n, i + 1)
+      const at = range.getBoundingClientRect(), y = at.top + at.height / 2, row = rows.get(y)
+      if (row) row.text += n.textContent![i]
+      else if (at.width) rows.set(y, { text: n.textContent![i], x: at.left })
+    }
+    c.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+    c.letterSpacing = css.letterSpacing === 'normal' ? '0px' : css.letterSpacing
+    c.fillStyle = '#e8eeff'
+    for (const [y, row] of rows) c.fillText(css.textTransform === 'uppercase' ? row.text.toUpperCase() : row.text, row.x, y)
+  }
+  return all
+}
 
 /** The papers as an eye: the total in the pupil, and a part of the iris for every topic. */
 export default function EyeView({ data, onFail }: { data: Library; onFail: () => void }) {
@@ -86,6 +118,20 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     if (topic) sessionStorage.setItem(GO_TO, topic)
     location.hash = '#/library'
   }
+  /** Through the pupil: past the papers to the map. Without it, or when it cannot run, the map just opens. */
+  const dive = async () => {
+    if (!plays()) return go()
+    const here = location.hash
+    try {
+      const { fall } = await flies()
+      if (!orb.current || location.hash !== here) return // gone to another page meanwhile
+      const b = orb.current.getBoundingClientRect()
+      fall({ papers: data.papers, eye: still(orb.current, eye.current!.picture(), b), x: b.left + r, y: b.top + r, r, short: !!recall(FLOWN), open: go })
+      remember(FLOWN, 'yes')
+    } catch {
+      go()
+    }
+  }
   const open = (k: number) => { const s = slices[k]; if (s.kind === 'more') setSkip(skip + named); else go(s.kind === 'topic' ? s.name : '') }
   const find = (e: React.PointerEvent) => {
     eye.current?.wake()
@@ -109,7 +155,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
           </button>
         )
       })}
-      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : go())} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
+      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : void dive())} onPointerEnter={() => { if (plays()) flies().catch(() => {}) }} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
         <b data-to={inside} data-long={inside > 999 || undefined}>{inside.toLocaleString('en')}</b><span>{skip ? '‹ Back' : inside === 1 ? 'paper' : 'papers'}</span>
       </button>}
     </div>

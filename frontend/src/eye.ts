@@ -185,6 +185,9 @@ export class Eye {
     if (!this.frame && !document.hidden) { this.last = this.woke; this.frame = requestAnimationFrame(this.step) }
   }
 
+  /** The eye as it is now, on a dark ground. It can only be copied before the next frame. */
+  picture() { this.draw(0); return this.canvas }
+
   private look = () => { if (!document.hidden) this.wake() }
 
   private step = (now: number) => {
@@ -205,9 +208,8 @@ export class Eye {
     this.frame = !document.hidden && (moving || (!calm && now - this.woke < RESTS_AFTER)) ? requestAnimationFrame(this.step) : 0
   }
 
-  private draw() {
+  private draw(light = document.documentElement.dataset.theme === 'light' ? 1 : 0) { // ink on a light page: white threads would vanish
     const { gl, canvas, lift, parts, clock } = this
-    const light = document.documentElement.dataset.theme === 'light' ? 1 : 0 // ink on a light page: white threads would vanish
     const open = 1 - (1 - this.grow) ** 3, any = Math.max(...lift), pupil = HOLE * (1 + this.wide), unit = 2 / canvas.width
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 0)
