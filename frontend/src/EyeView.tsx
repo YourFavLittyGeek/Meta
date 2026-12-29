@@ -9,7 +9,7 @@ interface Slice extends Part { share: number; kind: 'topic' | 'other' | 'more' }
 const TURN = Math.PI * 2
 
 /** The papers as an eye: the total in the pupil, and a part of the iris for every topic. */
-export default function EyeView({ data, pid, onFail }: { data: Library; pid: string; onFail: () => void }) {
+export default function EyeView({ data, onFail }: { data: Library; onFail: () => void }) {
   const orb = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const eye = useRef<Eye | null>(null)
@@ -59,7 +59,7 @@ export default function EyeView({ data, pid, onFail }: { data: Library; pid: str
     // As large as the room above the question box allows
     const home = el.closest('main')!, box = home.querySelector('.ask-box')!
     const fit = () => {
-      const w = home.clientWidth, top = innerWidth <= 760 ? 50 : 12
+      const w = home.clientWidth, top = 12
       const room = box.getBoundingClientRect().top - home.getBoundingClientRect().top - top - 14
       const next = Math.round(Math.max(90, Math.min(w * .48, room / 2)))
       Object.assign(el.style, { left: `${w / 2 - next}px`, top: `${top}px`, width: `${2 * next}px`, height: `${2 * next}px` })
@@ -84,7 +84,7 @@ export default function EyeView({ data, pid, onFail }: { data: Library; pid: str
 
   const go = (topic = '') => {
     if (topic) sessionStorage.setItem(GO_TO, topic)
-    location.hash = pid ? `#/p/${pid}/map` : '#/library'
+    location.hash = '#/library'
   }
   const open = (k: number) => { const s = slices[k]; if (s.kind === 'more') setSkip(skip + named); else go(s.kind === 'topic' ? s.name : '') }
   const find = (e: React.PointerEvent) => {

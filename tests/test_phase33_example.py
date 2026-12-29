@@ -57,7 +57,7 @@ def test_the_example_shows_every_step(shown) -> None:
     done = [p for p in projects.values() if all(s["done"] for s in p["stages"])]
     assert len(done) == 2 and sum(p["automatic"] for p in projects.values()) == 2
     papers = shown.get("/api/references").json()["papers"]
-    assert len(papers) > 250 and all(p["journal"].startswith("Made-up") and p["doi"].startswith("10.5555/") for p in papers)
+    assert len(papers) > 250 and all(p["journal"].startswith("Example") and p["doi"].startswith("10.5555/") for p in papers)
     assert len(shown.get("/api/library").json()["ideas"]) > 100
     for p in done:  # nobody is asked to judge a paper that could not be obtained
         assert all(q["judgement"] for q in shown.get(f"/api/projects/{p['id']}/risk-of-bias").json()["papers"])

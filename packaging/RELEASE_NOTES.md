@@ -8,8 +8,8 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
-- **Your papers as an eye on the start screen.** With papers in your library, the start screen shows them as an eye above the question box. The total is in the pupil, and every topic is a part of the iris, with its share of your papers. Click a topic to open it on the library map, or show one project only.
-- **An example library.** Settings opens four neurology reviews with made-up papers, PDFs, results and conversations, to try DALIL or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes. Everything in the example is marked as made up.
+- **Your papers as an eye on the start screen.** With papers in your library, the start screen shows them as an eye above the question box. The total is in the pupil, and every topic is a part of the iris, with its share of your papers. Click a topic to open it on the library map.
+- **An example library.** Settings opens four neurology reviews with made-up papers, PDFs, results and conversations, to try DALIL or to show it to others. Your own projects are out of sight meanwhile, and nothing in them changes. Settings also takes you back.
 - **Free PDFs without automatic mode.** In a project you do by hand, DALIL now looks for free PDFs by itself when you open Full text after screening. "Look again" repeats the search, for example after you added a source in Plugins. You can turn it off there.
 - **The library map fills the page.** The search is a line on the sky, and the years are a band of small stars at the bottom, one for each paper. Drag along it, or press play. The map inside a project works the same way.
 - **One star opens everything on the map.** Point at the star at the bottom left to see your ideas. Choose one, and the map flies to it and keeps it in the middle while you turn it. Under "Map settings" are the lines, the colours, which papers to show, the papers you may have missed, and saving a picture.

@@ -85,15 +85,9 @@ input[type='checkbox'] { width: 18px; min-height: 18px; flex: none; accent-color
 .ring { transform: rotate(-90deg); fill: none; stroke-width: 4; }
 .ring circle { stroke: var(--button); }
 .ring circle + circle { stroke: var(--amber); }
-.side .side-card.ai { min-height: 46px; margin-bottom: 0; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; }
-.side .side-card.ai:hover { background: var(--tint); }
-.side-card .tile { width: 30px; height: 25px; border-radius: 9px; }
-.side-card.ai > span { min-width: 0; display: grid; line-height: 1.35; }
-.side-card :is(b, em) { font-style: normal; font-weight: 500; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-card em { font-weight: 400; font-size: 12px; color: var(--soft); }
 [data-theme='light'] .side a[aria-current]:not(.brand) { background: var(--panel); }
 [data-theme='light'] .side .projects > li[data-open] > a:not(:hover) { background: none; }
-@media (max-height: 760px) { .side-card:not(.ai) { display: none; } }
+@media (max-height: 760px) { .side-card { display: none; } }
 .side[data-small] small, .side[data-small] .waits { display: none; }
 /* As icons, only the open project keeps its place */
 .side[data-small] .side-list > ul { display: block; padding-top: 8px; }
@@ -1198,8 +1192,8 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 [data-glass] .side { background: none; isolation: isolate; }
 [data-glass] .side a[aria-current]:not(.brand, .new), [data-glass] .side a.new[aria-current] { background: var(--press); font-weight: 600; box-shadow: inset 0 1px 0 rgb(255 255 255 / .16); }
 [data-glass] .side .projects > li[data-open] > .line-of > a { background: none; box-shadow: none; }
-[data-glass] .side :is(a.new, .side-card, .side-card.ai) { border-color: transparent; background: none; }
-[data-glass] .side :is(a.new, .side-card.ai):hover { background: var(--touch); }
+[data-glass] .side :is(a.new, .side-card) { border-color: transparent; background: none; }
+[data-glass] .side a.new:hover { background: var(--touch); }
 @media (min-width: 761px) {
   [data-glass] .shell { --beside: 246px; }
   [data-glass] .shell:has(.side[data-small]) { --beside: 67px; }
@@ -1308,11 +1302,6 @@ main.home[data-eye] { background: #020308; }
 .home[data-eye] .ask-box { position: relative; z-index: 2; align-self: end; margin-bottom: 0; padding-bottom: 0; gap: 10px; }
 .home[data-eye] .starters { flex-wrap: nowrap; }
 .home[data-eye] .starters button { padding: 0 11px; white-space: nowrap; }
-.no-papers { position: absolute; left: 0; right: 0; top: 30%; }
-.which { position: absolute; z-index: 3; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 190px; max-height: 45%; overflow: auto; scrollbar-width: none; }
-.which button { display: block; flex: none; max-width: 100%; text-align: left; min-height: 32px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.which button:hover { color: var(--ink); }
-.which button[aria-pressed='true'], .which button[aria-pressed='true']:hover:not(:disabled) { background: rgb(128 146 196 / .2); color: var(--ink); }
 .orb { position: absolute; z-index: 0; border-radius: 50%;
   --inside: inset 0 0 26px rgb(74 102 190 / .3), inset 10px 26px 70px rgb(44 68 146 / .34);
   --rim: conic-gradient(#b4caff, #94abe3 30deg, #3a4260 85deg, #34364e 135deg, #6e7ca6 180deg, #7084ba 225deg, #7f96d2 270deg, #a9c0fa 325deg, #b4caff); }
@@ -1342,18 +1331,6 @@ main.home[data-eye] { background: #020308; }
 .orb .total b { font-size: calc(var(--r) * .128); }
 .orb .total b[data-long] { font-size: calc(var(--r) * .1); }
 .orb .total span { font-size: max(10.5px, calc(var(--r) * .029)); color: #a9b0c2; }
-@media (max-width: 1240px) { .which { max-width: 146px; } }
 @media (max-width: 760px) {
   .home[data-eye] .starters { display: none; }
-  .side[data-small] .side-card.example { margin: 0; min-height: 34px; }
-  .side[data-small] .side-card.example { display: flex; flex: none; width: 40px; padding: 0; }
-  .side[data-small] .side-card.example svg { display: block; }
-  .which { left: 0; right: 0; top: 6px; flex-direction: row; max-width: none; padding: 0 8px; }
-  .which button { max-width: 170px; }
 }
-
-/* While the example library is shown, nobody should take it for real papers */
-.side .side-card.example { width: auto; min-height: 40px; margin-top: 6px; border-color: var(--amber); text-align: left; }
-.side .side-card.example > span { min-width: 0; display: grid; line-height: 1.35; }
-.side[data-small] .side-card.example > span { display: none; }
-.side .side-card.example svg { color: var(--amber-ink); flex: none; }

@@ -1,7 +1,7 @@
 """The example library: four made-up neurology reviews to look around in, or to show to others.
 
 It is a database of its own in a folder of its own. While it is shown, the user's projects are out of sight and nothing
-can change them. Every paper in it says that it is made up, also in its PDF. It needs no internet and no AI.
+can change them. Every paper is in the "Example Journal of Neurology", and the end of its PDF says that it is made up. It needs no internet and no AI.
 """
 
 from __future__ import annotations
@@ -37,8 +37,7 @@ from meta_engine.web import analysis, autopilot, conversations, libraries, plann
 from meta_engine.web.example_texts import FAMILIES, PLACES, PROJECTS
 
 FOLDER, STATE = "example", "shown.json"
-JOURNAL = "Made-up Journal of Neurology"
-SAYS = "MADE-UP EXAMPLE PAPER. Nothing in it is real research."
+JOURNAL = "Example Journal of Neurology"
 DOI = "10.5555/dalil-example-"  # 10.5555 is kept for examples, so no real paper has such a number
 INCLUDE, EXCLUDE, UNSURE = ScreeningVerdict.INCLUDE, ScreeningVerdict.EXCLUDE, ScreeningVerdict.UNCERTAIN
 WITHOUT_PDF, LEFT_OUT = 2, 4  # of the papers that pass screening: those nobody could get, and those excluded at full text
@@ -129,7 +128,7 @@ def _pdf(pages: list[list[tuple[str, int, bool]]]) -> bytes:
     kids = []
     for number, lines in enumerate(pages, 1):
         y, ops = 770, ["BT"]
-        for text, size, bold in [(SAYS, 8, True), ("", 10, False), *lines]:
+        for text, size, bold in lines:
             y -= round(size * 1.45)
             safe = text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
             ops.append(f"/{'B' if bold else 'R'} {size} Tf 1 0 0 1 62 {y} Tm ({safe}) Tj")
@@ -319,7 +318,7 @@ def _full_text(db: Database, pid: str, reviewer: str, about: dict[str, Any], pap
         record_retrieval(db, pid, studies[p["doi"]], RetrievalStatus.NOT_RETRIEVED, reason="No library access")
     for n, p in enumerate(others[WITHOUT_PDF:]):
         add_study_pdf(db, pid, studies[p["doi"]], _paper(p))
-        decide(db, pid, reviewer, ScreeningStage.FULLTEXT, EXCLUDE, studies[p["doi"]], rule_code=code[about["exclude"][2 if n == 0 else 1]])
+        decide(db, pid, reviewer, ScreeningStage.FULLTEXT, EXCLUDE, studies[p["doi"]], rule_code=code[about["exclude"][2 if n % 2 == 0 else 0]])
     for n, p in enumerate(trials):
         study = studies[p["doi"]]
         report = add_study_pdf(db, pid, study, _paper(p)).report_id
@@ -335,7 +334,7 @@ def _judge(db: Database, pid: str, reviewer: str, about: dict[str, Any], include
     low, some, high = TOOLS["rob2"].answers
     for n, study in enumerate(included):
         answers = [low, some if n % 3 == 1 else low, high if n == 4 else low, some if n % 4 == 2 else low, low]
-        save_risk_of_bias(db, pid, study, RiskOfBias(tool="rob2", answers=answers, overall=suggest_overall("rob2", answers) or some, reviewer_id=reviewer, note="Made-up judgement for the example."))
+        save_risk_of_bias(db, pid, study, RiskOfBias(tool="rob2", answers=answers, overall=suggest_overall("rob2", answers) or some, reviewer_id=reviewer, note="Judgement for the example."))
     found = analysis.run_analysis(db, _ask(pid), {"outcome": about["outcome"][0], "type": about["outcome"][1], "measure": "RR"})
     save_grade(db, pid, found["id"], Grade(start="high", reviewer_id=reviewer, ratings={
         "risk_of_bias": Rating(levels=-1, reason="People knew which group they were in"), "inconsistency": Rating(levels=0), "indirectness": Rating(levels=0),

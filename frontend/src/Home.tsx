@@ -45,32 +45,28 @@ export function Home() {
   const [text, setText] = useState('')
   const [ai, setAi] = useState<Preferences['ai'] | null>(null)
   const [agreed, setAgreed] = useState(recall(GEMINI) === '1')
+  const [asks] = useState(!agreed) // once agreed, the box is not shown on later visits
   const [busy, setBusy] = useState(false)
   // Enter came before it is known which AI would read the text. It is sent as soon as that is known, if it may be
   const [early, setEarly] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   // With papers in the library, they are shown as an eye above the box. Without, the page starts with the logo
   const [papers, setPapers] = useState<Library | null>(null)
-  const [projects, setProjects] = useState<Library['projects']>([])
-  const [which, setWhich] = useState('')
   const [eye, setEye] = useState(recall(HAS_PAPERS) === '1')
   const [fresh, setFresh] = useState(false) // nothing in here yet
   const drawable = useRef(true)
   useEffect(() => {
     let current = true
-    api.library(which || undefined).then((found) => {
+    api.library().then((found) => {
       if (!current) return
-      if (!which) {
-        const any = found.papers.length > 0
-        remember(HAS_PAPERS, any ? '1' : '')
-        setEye(any && drawable.current)
-        setFresh(!any && !found.projects.length)
-        setProjects(found.projects)
-      }
+      const any = found.papers.length > 0
+      remember(HAS_PAPERS, any ? '1' : '')
+      setEye(any && drawable.current)
+      setFresh(!any && !found.projects.length)
       setPapers(found)
-    }, () => { if (current && !which) setEye(false) })
+    }, () => { if (current) setEye(false) })
     return () => { current = false }
-  }, [which])
+  }, [])
   useEffect(() => {
     document.title = 'DALIL'
     api.preferences().then((p) => setAi(p.ai), (e) => { setError(message(e)); setEarly(false) })
@@ -104,21 +100,13 @@ export function Home() {
   return (
     <main className="home" data-eye={eye || undefined}>
       {!eye && <Scene />}
-      {eye && !!papers?.papers.length && <Suspense><EyeView data={papers} pid={which} onFail={() => { drawable.current = false; setEye(false) }} /></Suspense>}
-      {eye && projects.length > 1 && (
-        <div className="which" role="group" aria-label="Papers shown">
-          {[{ id: '', title: 'All papers' }, ...projects].map((p) => <button key={p.id} title={p.title} aria-pressed={which === p.id} onClick={() => setWhich(p.id)}>{p.title}</button>)}
-        </div>
-      )}
-      {eye && papers?.papers.length === 0 && <p className="muted center no-papers">This project has no papers yet.</p>}
+      {eye && !!papers?.papers.length && <Suspense><EyeView data={papers} onFail={() => { drawable.current = false; setEye(false) }} /></Suspense>}
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer
           box={box} focus rows={eye ? 1 : 3} text={text} onText={setText} onSend={() => (ai ? void send() : setEarly(true))} disabled={busy || early} blocked={consent}
           label="Your question, and what to collect from each paper" placeholder={eye ? 'What do you want to find out?' : undefined} behind={eye ? undefined : <Quote />}
-          below={ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label>
-            : ai?.ready ? <span className="muted">{ai.model}, on this computer</span>
-            : ai ? <a className="muted" href="#/settings">Set up the AI</a> : ''}
+          below={asks && ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label> : ''}
         />
         {error && <p className="error" role="alert">{error}</p>}
         {!eye && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}

@@ -40,7 +40,7 @@ PROJECTS: list[dict[str, Any]] = [
         ],
         "chats": [
             ("Which trial has the most weight?", "**The third trial in the forest plot**, with 456 people. It has the most new bleeds, so it says the most about the average. Leaving it out does not change the direction of the result."),
-            ("Write one sentence about the result for my slide.", "In eight made-up trials, strict blood pressure control was followed by fewer new brain bleeds than usual targets. The full numbers are on the Analysis page."),
+            ("Write one sentence about the result for my slide.", "In eight trials, strict blood pressure control was followed by fewer new brain bleeds than usual targets. The full numbers are on the Analysis page."),
         ],
     },
     {
@@ -68,7 +68,7 @@ PROJECTS: list[dict[str, Any]] = [
                 "Do night alarms help carers sleep?", "Bed sensors for convulsive seizures")),
         ],
         "chats": [
-            ("Why is the certainty not high?", "Two parts lowered it. **Risk of bias:** people knew which diet they ate, and they counted their own seizures. **Imprecision:** only 800 people took part in all seven made-up trials."),
+            ("Why is the certainty not high?", "Two parts lowered it. **Risk of bias:** people knew which diet they ate, and they counted their own seizures. **Imprecision:** only 800 people took part in all seven trials."),
             ("Which papers were left out at full text?", "Four. Three did not study a ketogenic diet, and one was not a randomised trial. The reasons are in the PRISMA diagram."),
             ("Is there a sign that small trials are missing?", "Seven trials are too few for a funnel plot test to say much. Ten is the usual minimum, so DALIL leaves the test out."),
         ],
@@ -99,7 +99,7 @@ PROJECTS: list[dict[str, Any]] = [
         ],
         "chats": [
             ("What still needs my attention?", "DALIL has read all six papers. You have confirmed the values of two. **Check the other four** on the Extraction page: each value has its sentence from the paper beside it."),
-            ("Can I pool different memory tests?", "Yes, with a **standardised mean difference**. If all papers used the same test, the plain mean difference is easier to explain. Here every made-up trial used a score of 0 to 30."),
+            ("Can I pool different memory tests?", "Yes, with a **standardised mean difference**. If all papers used the same test, the plain mean difference is easier to explain. Here every trial used a score of 0 to 30."),
         ],
     },
     {
