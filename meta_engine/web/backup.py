@@ -105,7 +105,7 @@ def restore(db: Database, request: Request, body: Any) -> Any:
             if job.thread:
                 job.thread.join(3)
             if job.running:
-                raise ValueError("DALIL is still finishing its last step in this project. Try again in a moment.")
+                raise ValueError("Murph is still finishing its last step in this project. Try again in a moment.")
         kept = _folder(db) / f"{file_name(db.get_project(pid).title, 'project')}-before-{utc_now_iso()[:19].replace(':', '')}{project_file.ENDING}"  # type: ignore[union-attr]
         project_file.save(db, pid, kept)  # the project as it is now is never lost
         if merge:

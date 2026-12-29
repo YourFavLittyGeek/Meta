@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Ready, type ReadyResult } from './api'
-import { Icon } from './Logo'
+import { Murph } from './Murph'
 
 const DOTS = { ok: 'verified', warn: 'check', problem: 'check', none: undefined, working: undefined } as const
 
@@ -32,7 +32,7 @@ export function Preparing() {
   return (
     <div className="preparing" role="dialog" aria-modal="true" aria-labelledby="preparing">
       <div>
-        <h1 id="preparing"><Icon />{running ? 'Preparing DALIL' : problem ? 'DALIL can start, but look at this' : 'DALIL is ready'}</h1>
+        <h1 id="preparing"><Murph size={64} mood={running ? 'thinking' : problem ? 'warning' : 'done'} />{running ? 'Preparing Murph' : problem ? 'Murph can start, but look at this' : 'Murph is ready'}</h1>
         <ul className="steps" aria-live="polite">
           {ready.lines.map((l) => (
             <li key={l.id} data-state={l.state}>
@@ -44,7 +44,7 @@ export function Preparing() {
         {!running && ready.result && ready.result.checks.some((c) => !c.ok) && <Results result={ready.result} />}
         <p className="muted">{running ? 'The AI is tested once with made-up texts. You can start now, the test goes on by itself.' : 'The AI only suggests. You decide, and everything also works by hand.'}</p>
         <div className="row">
-          <button className="primary" autoFocus onClick={close}>Open DALIL</button>
+          <button className="primary" autoFocus onClick={close}>Open Murph</button>
           {running && ready.lines.some((l) => l.id === 'test') && <button onClick={() => void api.changeReady('stop').then(setReady, () => setClosed(true))}>Stop the test</button>}
         </div>
       </div>

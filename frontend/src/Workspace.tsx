@@ -11,14 +11,16 @@ import { Extract } from './Extract'
 import { Files } from './Files'
 import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
-import { OPEN_CHAT } from './History'
+import { ASK, OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
+import { Murph } from './Murph'
 import { Overview } from './Panel'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
 import { RiskOfBias } from './RiskOfBias'
 import { Screen } from './Screen'
 import { Search } from './Search'
+import { Working } from './Working'
 
 const LibraryMap = lazy(() => import('./Library').then((m) => ({ default: m.LibraryMap })))
 const StarMap = ({ project, panel }: ViewProps) => (
@@ -78,6 +80,20 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     })().catch(() => {}) // the page works without its history
     return () => { current = false }
   }, [pid])
+  // The button for Murph shows the conversation, also when the panel is below the page or was scrolled away
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    const show = () => { setTab('ask'); setAsked((n) => n + 1) }
+    addEventListener(ASK, show)
+    return () => removeEventListener(ASK, show)
+  }, [])
+  useEffect(() => {
+    if (!asked) return
+    const box = document.querySelector<HTMLElement>('.assistant'), notice = box?.querySelector('.noticed:last-child')
+    box?.scrollIntoView({ block: 'nearest' })
+    notice?.scrollIntoView({ block: 'nearest' })
+    box?.querySelector('textarea')?.focus({ preventScroll: true })
+  }, [asked])
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const call = ++latest.current
@@ -93,7 +109,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   useEffect(() => void reload(), [reload])
   useEffect(() => {
     if (!project) return
-    document.title = `${project.title} · DALIL`
+    document.title = `${project.title} · Murph`
     dispatchEvent(new CustomEvent('project-shown', { detail: project })) // the sidebar shows its stages
   }, [project])
 
@@ -122,24 +138,31 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, check: FinalCheck, files: Files, brought: Brought, compare: Compare,
   }[known]
   const stage = stageOf(project, known, itemKey)
-  // DALIL sends a paper it could not read to its own page, and adding PDFs early does no harm
+  // Murph sends a paper it could not read to its own page, and adding PDFs early does no harm
   const early = known === 'auto' || known === 'pdfs' || (known === 'extract' && !!itemKey && project.automatic)
   const locked = stage?.locked && !early ? stage : null
   // Work in the background must not wipe a form that is being filled in
   const refresh = () => { if (!unsaved) setRevision((r) => r + 1); void reload() }
   const here = adviceHere(advice, known, itemKey).length
+  const noticed = advice?.job.running ? 'thinking' as const : advice?.items.some((i) => i.must) ? 'warning' as const : 'rest' as const
+  const first = adviceHere(advice, known, itemKey)[0] ?? advice?.items[0]
+  const showMurph = () => dispatchEvent(new Event(ASK))
   const panel = (
     <>
       <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
         <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
-        <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask DALIL</button>
+        <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask Murph</button>
       </div>
       <Assistant
         project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
         onChanged={() => { setRevision((r) => r + 1); void reload() }}
+        noticed={noticed}
+        notice={<Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setTab('ask') }} reload={refresh} />}
       />
       <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload}>
-        <Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setTab('ask') }} reload={refresh} />
+        {advice?.job.running && known !== 'auto' ? <Working job={advice.job} onStop={() => api.autoStop(pid)} /> : first && (
+          <button className="says" data-must={first.must || undefined} onClick={showMurph}><Murph size={34} mood={noticed} /><span><b>{first.text}</b><small>{advice!.items.length > 1 ? `Murph has ${advice!.items.length} tips. ` : 'A tip from Murph. '}Open the chat</small></span></button>
+        )}
       </Overview>
     </>
   )
@@ -149,7 +172,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
         {!project.draft && <Modes key={project.id} project={project} data={advice} setData={setAdvice} />}
-        {here > 0 && <button className="to-tips" onClick={() => document.querySelector('.advice')?.scrollIntoView({ block: 'center' })}>{here} {here === 1 ? 'tip' : 'tips'}</button>}
+        {!project.draft && <button className="to-murph" aria-label={here ? `Ask Murph, ${here} ${here === 1 ? 'tip' : 'tips'} for this page` : 'Ask Murph'} title="Ask Murph" onClick={showMurph}><Murph size={34} mood={noticed} />{here > 0 && <small>{here}</small>}</button>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Journey project={project} view={known} item={itemKey} />

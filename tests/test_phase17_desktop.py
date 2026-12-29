@@ -157,7 +157,7 @@ def test_any_installed_model_can_be_deleted_for_good(client, ollama):
     ollama.models = ["medgemma2:26b", "mistral:7b", "own:latest"]
     client.post("/api/local-ai", json={"action": "set_up", "model": "medgemma2:26b"})
     assert finish(client)["in_use"] == "medgemma2:26b"
-    data = remove("mistral:7b").json()  # not on DALIL's list, and not in use
+    data = remove("mistral:7b").json()  # not on Murph's list, and not in use
     assert data["installed"] == ["medgemma2:26b", "own:latest"] and data["in_use"] == "medgemma2:26b"
     data = remove("medgemma2:26b").json()
     assert data["installed"] == ["own:latest"] and data["in_use"] is None
@@ -222,9 +222,13 @@ def test_projects_from_before_the_new_name_are_kept(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     new = desktop.data_folder()
-    assert new.name == "DALIL"
+    assert new.name == "Murph"
     old = new.with_name("META")
     old.mkdir(parents=True)
     assert desktop.data_folder() == new
+    dalil = new.with_name("DALIL")
+    dalil.mkdir()
+    (dalil / "meta_engine.db").write_bytes(b"x")
+    assert desktop.data_folder() == dalil
     (old / "meta_engine.db").write_bytes(b"x")
     assert desktop.data_folder() == old

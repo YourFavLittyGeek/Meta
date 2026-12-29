@@ -2,16 +2,16 @@
 
 ## 1. Four different claims
 
-| Claim | What it means | DALIL with a local model |
+| Claim | What it means | Murph with a local model |
 | --- | --- | --- |
 | Open-weight model | The model file can be downloaded | Yes |
-| Open-source software | The program's code can be read | Ollama yes. DALIL itself is "all rights reserved" |
+| Open-source software | The program's code can be read | Ollama yes. Murph itself is "all rights reserved" |
 | Works offline | The task finishes without internet | Partly shown here, see section 4 |
 | Verified zero network | Nothing even tries to connect | **Not shown yet.** Needs the Mac test in section 5 |
 
-A local model alone does not make DALIL "100% private". Do not claim that.
+A local model alone does not make Murph "100% private". Do not claim that.
 
-## 2. What DALIL 1.8.0 does today
+## 2. What Murph 1.8.0 does today
 
 | Area | Finding | Where |
 | --- | --- | --- |
@@ -29,10 +29,10 @@ A local model alone does not make DALIL "100% private". Do not claim that.
 | # | Gap | Risk | Proposal |
 | --- | --- | --- | --- |
 | 1 | **No strict offline switch.** Searches, free PDFs, OpenAlex citations and the network check are separate features | Medium | One setting that refuses every connection except to this computer |
-| 2 | **Ollama's cloud features are not switched off.** DALIL does not set `OLLAMA_NO_CLOUD` | Low to medium: a cloud model has to be chosen first | Set `OLLAMA_NO_CLOUD=1` where DALIL starts Ollama. An Ollama that the user started keeps its own setting |
+| 2 | **Ollama's cloud features are not switched off.** Murph does not set `OLLAMA_NO_CLOUD` | Low to medium: a cloud model has to be chosen first | Set `OLLAMA_NO_CLOUD=1` where Murph starts Ollama. An Ollama that the user started keeps its own setting |
 | 3 | A cloud model behind the local Ollama address would count as local, because consent looks only at the address | Medium | Refuse model names with a cloud tag, or ask Ollama where the model runs |
 | 4 | The exact model is not recorded. `extraction_runs.model_version` exists but nothing fills it | Reproducibility | Save the digest from `/api/tags` |
-| 5 | The database, PDFs, scan text and a future search index are not encrypted by DALIL | Lost computer | Tell users to turn on FileVault or BitLocker. Own encryption is not worth its complexity now |
+| 5 | The database, PDFs, scan text and a future search index are not encrypted by Murph | Lost computer | Tell users to turn on FileVault or BitLocker. Own encryption is not worth its complexity now |
 | 6 | With MLX models, Ollama can keep conversation state on disk, for 24 hours by default | Text of papers stays on disk | Set `OLLAMA_KV_CACHE_DISK_SIZE=0` if MLX models are offered |
 | 7 | Text inside a PDF can try to instruct the AI | Wrong suggestions | Already limited: a quote must be in the paper and a person confirms. Keep it so, and give the reading model no tools |
 
@@ -40,7 +40,7 @@ Gap 3 was found by reading the code. It was not tried with a real cloud model.
 
 ## 4. What was tested here
 
-DALIL 1.8.0 ran on Linux in a network namespace without any connection (`benchmark/offline.py`):
+Murph 1.8.0 ran on Linux in a network namespace without any connection (`benchmark/offline.py`):
 
 | Step | Result |
 | --- | --- |
@@ -54,10 +54,10 @@ This shows that reading and scan recognition need no downloads at run time. It d
 
 ## 5. Offline acceptance test for the Mac
 
-1. Install DALIL, download the model, and process one paper. Quit both programs.
+1. Install Murph, download the model, and process one paper. Quit both programs.
 2. Turn Wi-Fi off, unplug the network and restart the computer.
 3. Add a new PDF, one of them scanned. Read, index, search, ask, and confirm a value. Every step must finish.
-4. Repeat **with the network on** while recording connections of DALIL and Ollama:
+4. Repeat **with the network on** while recording connections of Murph and Ollama:
    `sudo lsof -i -n -P | grep -iE 'dalil|ollama|python'` every second, and a firewall such as LuLu that asks for each connection.
 5. Pass: no connection other than `127.0.0.1` in offline mode. Any other address is a failure, even if the task worked.
 

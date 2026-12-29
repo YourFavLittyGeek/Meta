@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AllValues, OPEN_VALUE } from './AllValues'
 import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
 import type { Calculated, Converting } from './Convert'
+import { Thinking } from './Thinking'
 import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
 import { draftOf, Fields, type Draft } from './Fields'
 import { NEW, Variables } from './Plan'
@@ -204,7 +205,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
           <Results key={key} project={project} paperKey={key} data={data} result={result} onShow={showResult}
             onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id, reviewerId).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
         )}
-        {paper && !!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. DALIL is told not to follow it, but check every value with care.</p>}
+        {paper && !!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. Murph is told not to follow it, but check every value with care.</p>}
         {paper && key && (
           <div className="split">
             <Suspense fallback={<section className="pdf" />}>
@@ -255,7 +256,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             ) : (
               <a className="button next" href={`#/p/${pid}/rob`}>Next: judge the risk of bias</a>
             )}
-            {project.double_values && <p className="muted">Two people read the values. You see each other's only once both have entered one, and DALIL suggests nothing until then.</p>}
+            {project.double_values && <p className="muted">Two people read the values. You see each other's only once both have entered one, and Murph suggests nothing until then.</p>}
             {next && !project.double_values && <Propose key={result} project={project} paperKey={key} result={result} onDone={(d) => { setData(d); show(unchecked(d.fields)); void reload() }} />}
           </section>
         )}
@@ -285,7 +286,8 @@ function Propose({ project, paperKey, result, onDone }: { project: Project; pape
   }
   return (
     <>
-      {!asking && <button disabled={busy} onClick={() => (project.ai.local ? void run() : setAsking(true))}>{busy ? 'Reading the paper…' : 'Ask DALIL to propose values'}</button>}
+      {!asking && <button disabled={busy} onClick={() => (project.ai.local ? void run() : setAsking(true))}>{busy ? 'Reading the paper…' : 'Ask Murph to propose values'}</button>}
+      {busy && <Thinking murph what="Reading the paper" />}
       {asking && (
         <div className="ask">
           <p>This sends the text of this paper to {project.ai.name}, an outside service. You still check every value.</p>
@@ -348,9 +350,9 @@ function Results({ project, paperKey, data, result, onShow, onChanged }: {
             </select>
             <button className="primary" disabled={busy || !name.trim()}>Add</button>
           </form>
-          {project.ai.ready && !asking && <div><button disabled={busy} onClick={() => (project.ai.local ? void find() : setAsking(true))}>{busy ? 'Working…' : 'Let DALIL look for them'}</button></div>}
+          {project.ai.ready && !asking && <div><button disabled={busy} onClick={() => (project.ai.local ? void find() : setAsking(true))}>{busy ? 'Working…' : 'Let Murph look for them'}</button>{busy && !found && <Thinking murph />}</div>}
           {asking && <><p>This sends the text of this paper to {project.ai.name}, an outside service.</p><div className="row"><button className="primary" onClick={() => void find()}>Send this paper</button><button onClick={() => setAsking(false)}>Cancel</button></div></>}
-          {found?.length === 0 && <p>DALIL found no {data.results.length ? 'other ' : ''}groups with their own numbers.</p>}
+          {found?.length === 0 && <p>Murph found no {data.results.length ? 'other ' : ''}groups with their own numbers.</p>}
           {found?.map((g) => (
             <div key={g.name} className="row nowrap"><div className="grow"><strong>{g.name}</strong> <span className="muted">{g.separate ? 'its own group' : 'same people'}</span><p className="muted">“{g.quote}” page {g.page}</p></div><button disabled={busy} onClick={() => void add(g.name, g.separate, false)}>Add</button></div>
           ))}

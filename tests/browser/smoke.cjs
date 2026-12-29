@@ -1,5 +1,5 @@
 // Opens the built app in a real browser and does what a new user does first. Any error on a page fails it.
-// Start DALIL with an empty database and no AI, then: node tests/browser/smoke.cjs http://127.0.0.1:8600
+// Start Murph with an empty database and no AI, then: node tests/browser/smoke.cjs http://127.0.0.1:8600
 const { chromium } = require('playwright')
 const base = process.argv[2] ?? 'http://127.0.0.1:8600'
 

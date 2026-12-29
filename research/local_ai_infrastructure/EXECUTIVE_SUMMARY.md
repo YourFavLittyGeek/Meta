@@ -1,18 +1,18 @@
-# Executive Summary: Local AI for DALIL
+# Executive Summary: Local AI for Murph
 
 2026-12-23. Describes v1.8.0. Step 1 below has been done since: `IMPLEMENTED_FIXES.md`.
 
 ## Recommendation
 
-**Keep DALIL's design and Ollama. On a 32 GB Mac, test `gemma4:26b-a4b-it-qat` (15.6 GB) as the new local model. Improve the reading of tables
+**Keep Murph's design and Ollama. On a 32 GB Mac, test `gemma4:26b-a4b-it-qat` (15.6 GB) as the new local model. Improve the reading of tables
 before anything else.**
 
-DALIL already has most of what the brief asks for: exchangeable AI providers, exact quotes, program checks, a second reading, human
+Murph already has most of what the brief asks for: exchangeable AI providers, exact quotes, program checks, a second reading, human
 confirmation and offline scan reading. Missing are structured documents, search in full texts and reliable tables.
 
 ## Main findings
 
-1. **Tables are a weak point that can be measured.** In 19 trials, DALIL's reader got 62% of the numeric table cells right and Docling 86%
+1. **Tables are a weak point that can be measured.** In 19 trials, Murph's reader got 62% of the numeric table cells right and Docling 86%
    (difference 24 points, 95% interval 9 to 44). The AI also receives the page text, where 97% of the rows are intact. The effect on
    final values is therefore smaller and not yet known.
 2. **The brief's models are outdated.** Qwen3-8B needs four times as much context memory as Gemma 4 26B. Qwen3-VL is not needed, because Gemma 4

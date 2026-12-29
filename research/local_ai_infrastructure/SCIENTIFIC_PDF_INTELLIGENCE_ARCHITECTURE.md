@@ -1,6 +1,6 @@
 # Scientific PDF Intelligence Architecture
 
-## 1. What DALIL already has (v1.8.0)
+## 1. What Murph already has (v1.8.0)
 
 | Part | State | Decision |
 | --- | --- | --- |
@@ -22,19 +22,19 @@ Values in brackets are 95% bootstrap intervals over papers.
 | **Docling 2.159.2** | **86.2%** (70-98) | **87.3%** (75-95) | 3.0% | 42 |
 | PyMuPDF 2.3, lines | 69.0% (42-90) | 75.9% (56-90) | 7.3% | 5.7 |
 | PyMuPDF 2.3, text | 64.5% (39-85) | 64.6% (46-78) | 8.8% | 6.2 |
-| DALIL 1.8.0 | 62.0% (42-82) | 64.2% (44-81) | 17.3% | 0.9 |
+| Murph 1.8.0 | 62.0% (42-82) | 64.2% (44-81) | 17.3% | 0.9 |
 
-- **Docling minus DALIL: +24.2 points (95% interval 9.3 to 43.8).** Docling was better in 11 papers, equal in 7 and worse in 1.
-- DALIL against PyMuPDF: no clear difference. PyMuPDF is also AGPL or paid, so it is not an option for a closed-source DALIL.
-- **97.4% of the rows are intact in DALIL's plain page text.** The AI gets this text as well as the tables, so a badly read table does not
+- **Docling minus Murph: +24.2 points (95% interval 9.3 to 43.8).** Docling was better in 11 papers, equal in 7 and worse in 1.
+- Murph against PyMuPDF: no clear difference. PyMuPDF is also AGPL or paid, so it is not an option for a closed-source Murph.
+- **97.4% of the rows are intact in Murph's plain page text.** The AI gets this text as well as the tables, so a badly read table does not
   always lead to a wrong value. How often it does was not measured.
-- Together, DALIL's reader and Docling contain 91.6% of the rows (727 of 794). Docling alone: 87.3%.
+- Together, Murph's reader and Docling contain 91.6% of the rows (727 of 794). Docling alone: 87.3%.
 
 **Limits.** The scoring ignores whether a number sits under the right **column heading**, which matters for treatment against control. Only
 CC BY trials were used, with no scans. Times are from a shared Linux computer with two threads. A few papers dominate: one has 603 of the
 cells. Docling still missed 241 of 447 cells in PMC6442116 and 68 of 93 in PMC5106623, so its output needs checking too.
 
-## 3. Two faults in DALIL's own table reader
+## 3. Two faults in Murph's own table reader
 
 Seen in the output, worth fixing whatever else is decided:
 
@@ -70,7 +70,7 @@ Always check that the XML and the PDF are the same version of the article (DOI a
 
 ### Current state
 
-DALIL accepts an AI value only with an exact quote that is on the stated page. Human confirmations are never overwritten.
+Murph accepts an AI value only with an exact quote that is on the stated page. Human confirmations are never overwritten.
 
 **A gap, tested here** (`benchmark/value_in_quote.py`): for the sentence "97 of 410 adults", `validate_extracted_cell` marks **79** as valid
 with a verified quote. The web screen does catch it and shows "79 does not appear in the quote" (`web/server.py:255`). So the reviewer is

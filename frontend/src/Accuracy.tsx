@@ -29,7 +29,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
           <div><dt>Differences between studies</dt><dd>Standard deviation {r.sd[0].toFixed(2)} for sensitivity and {r.sd[1].toFixed(2)} for specificity, on the logit scale{r.correlation !== null && `. Correlation ${r.correlation.toFixed(2)}`}</dd></div>
         </dl>
       </section>
-      <p className="warn">No biostatistician has reviewed this method in DALIL yet. Ask one before you publish.</p>
+      <p className="warn">No biostatistician has reviewed this method in Murph yet. Ask one before you publish.</p>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
       <Picture url={file('sroc.svg')} name={`sroc-${r.outcome}`} alt={`Summary ROC plot. Sensitivity ${r.sensitivity}, specificity ${r.specificity}`} />
       <Picture url={file('forest.svg')} name={`forest-${r.outcome}`} alt="Forest plot of sensitivity and specificity" />

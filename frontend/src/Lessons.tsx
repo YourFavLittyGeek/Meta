@@ -50,7 +50,7 @@ export function LessonsPage({ item }: { item: string | null }) {
   const at = LESSONS.findIndex((l) => l.id === item)
   const lesson = LESSONS[at]
   const next = LESSONS[at + 1]
-  useEffect(() => { document.title = `${lesson?.title ?? 'Lessons'} · DALIL`; scrollTo(0, 0) }, [lesson])
+  useEffect(() => { document.title = `${lesson?.title ?? 'Lessons'} · Murph`; scrollTo(0, 0) }, [lesson])
   if (!lesson) return (
     <main className="page">
       <h1>Lessons</h1>

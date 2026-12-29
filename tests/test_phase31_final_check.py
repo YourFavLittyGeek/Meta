@@ -194,7 +194,7 @@ def test_search_and_values(web) -> None:  # noqa: F811
     assert "Only one database was searched" in texts and "The last search is from January 2020" in texts
     values = {i["text"]: i["papers"] for i in _group(data, "Extracted values")["items"]}
     assert values == {
-        "1 value from DALIL is not confirmed": ["Added paper"], "1 number is not in its quote": ["F1 = 88 in Added paper"], "1 number has no quote": ["F2 = 7 in Added paper"],
+        "1 value from Murph is not confirmed": ["Added paper"], "1 number is not in its quote": ["F1 = 88 in Added paper"], "1 number has no quote": ["F2 = 7 in Added paper"],
     }
     assert "Trial <one>" in _group(data, "Risk of bias")["items"][0]["papers"]
     assert client.get("/api/projects/none/final-check").status_code == 404

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, message } from './api'
+import { Thinking } from './Thinking'
 
 export interface Ai { name: string; agreed: boolean; preparing: boolean; onStart: () => void }
 
@@ -28,11 +29,12 @@ export function Ask({ ai, what, about, start, pid, primary = true, plain = false
   }
   return (
     <div className={plain ? 'ask-ai' : 'sheet'}>
-      {asking ? <p>This sends text from this project, also from papers, to {ai.name}, an outside service. DALIL asks only once for each project on this computer.</p> : about && <p>{about}</p>}
+      {asking ? <p>This sends text from this project, also from papers, to {ai.name}, an outside service. Murph asks only once for each project on this computer.</p> : about && <p>{about}</p>}
       <div className="row">
-        <button type="button" className={primary ? 'primary' : undefined} disabled={busy || ai.preparing} onClick={() => (ai.agreed || asking ? void go() : setAsking(true))}>{ai.preparing ? 'DALIL is working…' : asking ? 'Agree and start' : what}</button>
+        <button type="button" className={primary ? 'primary' : undefined} disabled={busy || ai.preparing} onClick={() => (ai.agreed || asking ? void go() : setAsking(true))}>{ai.preparing ? 'Murph is working…' : asking ? 'Agree and start' : what}</button>
         {asking && <button type="button" onClick={() => setAsking(false)}>Cancel</button>}
       </div>
+      {(busy || ai.preparing) && <Thinking murph what="Murph is working" />}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   )

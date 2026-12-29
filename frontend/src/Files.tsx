@@ -5,7 +5,7 @@ import { DraftPage } from './DraftPage'
 import { filesOpen } from './Journey'
 import type { ViewProps } from './Workspace'
 
-/** Every picture and table DALIL made for this project. */
+/** Every picture and table Murph made for this project. */
 export function Files(props: ViewProps) {
   return props.itemKey === 'draft' ? <DraftPage {...props} /> : <List {...props} />
 }

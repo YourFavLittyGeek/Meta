@@ -273,7 +273,7 @@ def _start(db: Database, pid: str, kind: str, work: Callable[[Database, Job], No
     with _lock:
         old = _jobs.get(key)
         if old and old.running:
-            raise ValueError("DALIL is still working on this project.")
+            raise ValueError("Murph is still working on this project.")
         job = Job(kind, thread=threading.Thread(target=run, daemon=True))
         _jobs[key] = job
         job.thread.start()  # type: ignore[union-attr]
@@ -491,7 +491,7 @@ def _read(db: Database, pid: str) -> set[str]:
 
 
 def reading(db: Database, pid: str) -> tuple[set[str], dict[str, str]]:
-    """Papers DALIL has read, and why it could not read others."""
+    """Papers Murph has read, and why it could not read others."""
     job = _jobs.get(_key(db, pid))
     return _read(db, pid), dict(job.failed) if job else {}
 
@@ -672,7 +672,7 @@ _tried: dict[tuple[str, str], set[str]] = {}
 
 
 def prepare(db: Database, request: Request, body: Any) -> Any:
-    """In the mode “Work with me”: start on what can be prepared. Each paper is tried once while DALIL is open, so a failure does not repeat itself."""
+    """In the mode “Work with me”: start on what can be prepared. Each paper is tried once while Murph is open, so a failure does not repeat itself."""
     from meta_engine.web import advice
 
     pid, key = request.path_params["pid"], _key(db, request.path_params["pid"])
@@ -715,7 +715,7 @@ def confirm_screening(db: Database, request: Request, body: Any) -> Any:
             reason = ai.rule_code if same and decision == ScreeningVerdict.EXCLUDE and ai.rule_code in codes else None  # type: ignore[union-attr]
             decide(
                 db, pid, reviewer, ScreeningStage.ABSTRACT, decision, study_id, rule_code=reason,
-                rationale="Confirmed DALIL's suggestion" if same else "Changed from DALIL's suggestion" if ai else None,
+                rationale="Confirmed Murph's suggestion" if same else "Changed from Murph's suggestion" if ai else None,
             )
     def work(own: Database, job: Job) -> None:
         _get_pdfs(own, job, pid)

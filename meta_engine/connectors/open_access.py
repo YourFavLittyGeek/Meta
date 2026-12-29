@@ -35,7 +35,7 @@ _WILEY = ("10.1002/", "10.1111/", "10.1046/", "10.1113/", "10.1096/", "10.1034/"
 PREPRINT, ACCEPTED = "preprint", "accepted manuscript"
 _VERSIONS = {"submittedVersion": PREPRINT, "acceptedVersion": ACCEPTED}
 RETRY_AFTER = 2.0
-_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; DALIL systematic review app)", "Accept": "application/pdf,*/*;q=0.8"}
+_HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; Murph systematic review app)", "Accept": "application/pdf,*/*;q=0.8"}
 
 
 def _public(url: httpx.URL) -> bool:

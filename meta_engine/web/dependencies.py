@@ -190,7 +190,7 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
                     built[settings] = None  # its fields have other names now
             rows = built[settings]
             if rows is None:
-                why.append("DALIL cannot find its numbers any more, because its extraction fields were renamed or removed.")
+                why.append("Murph cannot find its numbers any more, because its extraction fields were renamed or removed.")
             else:
                 new = {s["study_id"]: s for s in rows}
                 numbers = [*OUTCOME_ROLES[kind], "subgroup", "human_verified"]

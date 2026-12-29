@@ -96,8 +96,8 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
           {field.description && <p className="muted">{field.description}</p>}
           {field.note && <p className={field.status === 'problem' ? 'warn' : 'muted'}>{field.note}</p>}
           {field.checks.map((c) => <p key={c} className="warn">{c}</p>)}
-          {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">DALIL read this twice and got the same answer.</p>}
-          {field.read_once && <p className="muted">DALIL did not find this number in its second reading.</p>}
+          {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">Murph read this twice and got the same answer.</p>}
+          {field.read_once && <p className="muted">Murph did not find this number in its second reading.</p>}
           {field.opinions.length > 0 && (
             <ul className="plain two-values">
               {field.opinions.map((o) => (

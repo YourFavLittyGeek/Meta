@@ -55,7 +55,7 @@ def rows(db: Database, pid: str) -> tuple[list[ExtractionField], list[dict[str, 
                 elif v.is_human_verified:
                     status = "Confirmed" if present else "Not reported (confirmed)"
                 else:
-                    status = "Suggested, not confirmed" if present else "Not found by DALIL, not confirmed"
+                    status = "Suggested, not confirmed" if present else "Not found by Murph, not confirmed"
                 cells.append({
                     "value": v.raw_value if v and present else None, "normal": v.normalized_value if v and present else None,
                     "sure": bool(v and v.is_human_verified), "quote": v.source_quote if v and present else None,
@@ -158,7 +158,7 @@ def workbook(db: Database, pid: str) -> bytes:
     for f, name in zip(fields, names):
         about.append([_cell(f.name), name, _KINDS[f.data_type], f.unit, _cell(f.description), _cell(", ".join(f.allowed_values or []))])
     helped = book.create_sheet("AI")
-    helped.append(["What the AI did", "Model", "Version of the model", "Version of DALIL", "Instructions, with version and checksum", "Times (papers, for include or exclude)", "First", "Last"])
+    helped.append(["What the AI did", "Model", "Version of the model", "Version of Murph", "Instructions, with version and checksum", "Times (papers, for include or exclude)", "First", "Last"])
     for line in ai_use(db, pid):
         helped.append([_cell(v) if isinstance(v, str) else v for v in line])
     open_ones = PatternFill("solid", start_color="FFF4CC")

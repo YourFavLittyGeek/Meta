@@ -1,6 +1,6 @@
 """Reads collections, papers and the places of PDFs from the Zotero that is open on this computer.
 
-Zotero answers other programs on this computer at one address, when its owner allows it in the settings. DALIL only asks:
+Zotero answers other programs on this computer at one address, when its owner allows it in the settings. Murph only asks:
 nothing here changes anything in Zotero, and nothing leaves this computer.
 """
 
@@ -73,7 +73,7 @@ class Zotero:
         except ValueError:
             found = None
         if answer.status_code != 200 or not isinstance(found, list):
-            raise ValueError(f"Zotero gave an answer that DALIL cannot read (code {answer.status_code}).")
+            raise ValueError(f"Zotero gave an answer that Murph cannot read (code {answer.status_code}).")
         return [x for x in found if isinstance(x, dict)]
 
     def collections(self) -> list[dict[str, str]]:

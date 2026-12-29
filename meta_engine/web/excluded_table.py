@@ -55,7 +55,7 @@ def lines(db: Database, pid: str) -> list[Line]:
         raise NotFound("No full text has been excluded yet.")
     out: list[Line] = [("Title", "Excluded full texts"), ("Normal", f"{project.title}. {len(rows)} excluded after reading the full text.")]
     if unclear:
-        out.append(("Normal", f"{unclear} {'has' if unclear == 1 else 'have'} no reason yet. Choose one on the Full text page of DALIL and save this file again."))
+        out.append(("Normal", f"{unclear} {'has' if unclear == 1 else 'have'} no reason yet. Choose one on the Full text page of Murph and save this file again."))
     if rows:
         out.append(("Table", [["Study", "Paper", "Reason"], *(list(r) for r in rows)]))
     if lost:

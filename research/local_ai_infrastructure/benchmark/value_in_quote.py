@@ -1,4 +1,4 @@
-"""Does DALIL 1.8.0 accept a value that its own quote contradicts? Read-only use of the released validator."""
+"""Does Murph 1.8.0 accept a value that its own quote contradicts? Read-only use of the released validator."""
 import sys; sys.path.insert(0,sys.argv[1]); sys.dont_write_bytecode=True
 from meta_engine.pipeline.extractor import validate_extracted_cell
 from meta_engine.pipeline.pdf_parser import ParsedDocument,ParsedPage

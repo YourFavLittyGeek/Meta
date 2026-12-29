@@ -1,4 +1,4 @@
-"""Paired bootstrap over papers: Docling minus DALIL, numeric cells correct. Reads the per-paper lines of score.py from stdin"""
+"""Paired bootstrap over papers: Docling minus Murph, numeric cells correct. Reads the per-paper lines of score.py from stdin"""
 import sys,re,random,json
 P=[]
 for l in sys.stdin:

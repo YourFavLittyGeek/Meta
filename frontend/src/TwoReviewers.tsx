@@ -18,10 +18,10 @@ export function TwoReviewers({ project, reload }: { project: Project; reload: ()
       <summary>{data.reviewers ? 'Two reviewers' : 'Screen with two reviewers'}</summary>
       {!data.reviewers ? (
         <form className="two" onSubmit={(e) => { e.preventDefault(); void change(true) }}>
-          <p className="muted">Both judge every paper. Neither sees the other's decision before both have decided, and DALIL calculates how far you agree.</p>
+          <p className="muted">Both judge every paper. Neither sees the other's decision before both have decided, and Murph calculates how far you agree.</p>
           {([0, 1] as const).map((i) => <label key={i} className="small-label">{i ? 'Second reviewer' : 'First reviewer'}<input value={names[i]} maxLength={100} onChange={(e) => setNames(i ? [names[0], e.target.value] : [e.target.value, names[1]])} /></label>)}
           <label className="confirm"><input type="checkbox" checked={bias} onChange={(e) => setBias(e.target.checked)} /> Both also judge the risk of bias</label>
-          <label className="confirm"><input type="checkbox" checked={values} onChange={(e) => setValues(e.target.checked)} /> Both also read the values out of the papers. DALIL then suggests none</label>
+          <label className="confirm"><input type="checkbox" checked={values} onChange={(e) => setValues(e.target.checked)} /> Both also read the values out of the papers. Murph then suggests none</label>
           {data.decided > 0 && <p className="warn">{data.decided === 1 ? '1 paper was' : `${data.decided} papers were`} already decided by one person. {data.decided === 1 ? 'It stays' : 'They stay'} as decided and {data.decided === 1 ? 'does' : 'do'} not count for the agreement.</p>}
           <div><button disabled={!names[0].trim() || !names[1].trim()}>Use two reviewers</button></div>
         </form>

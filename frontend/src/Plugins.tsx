@@ -40,7 +40,7 @@ export function Plugins() {
   const [data, setData] = useState<Preferences | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    document.title = 'Plugins · DALIL'
+    document.title = 'Plugins · Murph'
     api.preferences().then(setData, (e) => setError(message(e)))
   }, [])
   const turnFull = (id: string, on: boolean) => {
@@ -58,7 +58,7 @@ export function Plugins() {
     <main className="page">
       <h1>Plugins</h1>
       <h2>Search</h2>
-      <p className="muted">Databases that DALIL can search for you. When one is off, you can still import its results from a file.</p>
+      <p className="muted">Databases that Murph can search for you. When one is off, you can still import its results from a file.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data && (
         <ul className="options plugins">
@@ -77,11 +77,11 @@ export function Plugins() {
       )}
       {data && <>
         <h2>Full text</h2>
-        <p className="muted">Where DALIL looks for the PDF of a paper, in My papers and in your projects. It always starts with PubMed Central and OpenAlex, which are free. Only the DOI or PubMed number of the paper is sent.</p>
+        <p className="muted">Where Murph looks for the PDF of a paper, in My papers and in your projects. It always starts with PubMed Central and OpenAlex, which are free. Only the DOI or PubMed number of the paper is sent.</p>
         <ul className="options plugins">
           <li>
             <label className="option">
-              <div className="grow"><strong>Find PDFs by itself</strong><p className="muted">When you open Full text after screening, DALIL looks for the free PDFs right away. When this is off, it waits until you press the button. Automatic mode always looks when you confirm its screening.</p></div>
+              <div className="grow"><strong>Find PDFs by itself</strong><p className="muted">When you open Full text after screening, Murph looks for the free PDFs right away. When this is off, it waits until you press the button. Automatic mode always looks when you confirm its screening.</p></div>
               <input type="checkbox" role="switch" className="switch" aria-label="Find PDFs by itself" checked={data.fulltext_auto} onChange={(e) => api.savePreferences({ fulltext_auto: e.target.checked }).then(setData, (x) => setError(message(x)))} />
             </label>
           </li>

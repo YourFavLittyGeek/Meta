@@ -47,7 +47,7 @@ export function saveFrom(url: string, name: string) {
   link.remove()
 }
 
-/** Goes through DALIL's own address, because the app window cannot save a file that exists only in the page. */
+/** Goes through Murph's own address, because the app window cannot save a file that exists only in the page. */
 export async function savePicture(picture: Blob, name: string, format: Format = 'png') {
   const { id } = await api.keepPicture(picture)
   saveFrom(api.pictureUrl(id, `${plain(name)}.${format}`), `${plain(name)}.${format}`)

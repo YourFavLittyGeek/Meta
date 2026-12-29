@@ -47,20 +47,20 @@ export function Restore() {
         <div className="option">
           <div>
             <strong>Restore a project, or merge a colleague's work</strong>
-            <p className="muted">From a file that ends in .dalil. To share the work, save one on the Files page and send it. When your colleague sends it back, open it here.</p>
+            <p className="muted">From a file that ends in .murph, or .dalil from before the new name. To share the work, save one on the Files page and send it. When your colleague sends it back, open it here.</p>
           </div>
           <button disabled={!!busy} onClick={() => input.current?.click()}>{busy || 'Choose a file'}</button>
         </div>
-        <input ref={input} type="file" accept=".dalil" hidden aria-label="Backup file" onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void choose(chosen) }} />
+        <input ref={input} type="file" accept=".murph,.dalil" hidden aria-label="Backup file" onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void choose(chosen) }} />
         {error && <p className="error" role="alert">{error}</p>}
         {done && <div role="status"><p><strong>{done.title}</strong> is {done.merged ? 'merged' : 'restored'}. <a href={`#/p/${done.id}`}>Open it</a></p>{done.merged && <Came m={done.merged} />}{!!done.merged?.disagree && <p className="warn">You disagree on {many(done.merged.disagree, 'paper')}. Settle them on the Screening and Full text pages.</p>}{!!done.merged?.differ && <p className="warn">You read {many(done.merged.differ, 'value')} differently. Settle them on the Extraction page.</p>}{done.kept && <p className="muted">The project as it was before is saved here: <code>{done.kept}</code></p>}</div>}
       </li>
       {file && (
         <li>
           <strong>{file.title}</strong>
-          <p>Saved on {when(file.made)} with DALIL {file.app}. {many(file.papers, 'paper')}, {many(file.decisions, 'decision')}, {many(file.values, 'value')}, {many(file.pdfs, 'PDF')}.</p>
+          <p>Saved on {when(file.made)} with Murph {file.app}. {many(file.papers, 'paper')}, {many(file.decisions, 'decision')}, {many(file.values, 'value')}, {many(file.pdfs, 'PDF')}.</p>
           {file.missing > 0 && <p className="warn">{many(file.missing, 'PDF was', 'PDFs were')} already missing when this backup was made.</p>}
-          {file.here && <p>This project is already here{file.here.title !== file.title && ` as “${file.here.title}”`}, last changed on {when(file.here.changed)}. Merging keeps the work of both. Replacing puts the file in its place. DALIL first saves a backup of the project as it is now.</p>}
+          {file.here && <p>This project is already here{file.here.title !== file.title && ` as “${file.here.title}”`}, last changed on {when(file.here.changed)}. Merging keeps the work of both. Replacing puts the file in its place. Murph first saves a backup of the project as it is now.</p>}
           {file.merge && <Came m={file.merge} />}
           {file.why && <p className="warn">They cannot be merged. {file.why}</p>}
           <div className="row">

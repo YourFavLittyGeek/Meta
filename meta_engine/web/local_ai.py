@@ -188,7 +188,7 @@ def _download(url: str, target: Path, size: int, sha256: str) -> None:
 def _install_program() -> None:
     wanted = _file()
     if wanted is None:
-        raise RuntimeError("DALIL can install the local AI on macOS and Windows only. Install Ollama from ollama.com, start it, and try again.")
+        raise RuntimeError("Murph can install the local AI on macOS and Windows only. Install Ollama from ollama.com, start it, and try again.")
     name, size, sha256 = wanted
     root = folder()
     root.mkdir(parents=True, exist_ok=True)
@@ -254,7 +254,7 @@ def _last_words() -> str:
 
 
 def stop_program() -> None:
-    """Stop Ollama, but only when DALIL started it. Its helpers hold the model in memory, so they go too."""
+    """Stop Ollama, but only when Murph started it. Its helpers hold the model in memory, so they go too."""
     global _process
     process, _process = _process, None
     if process is None or process.poll() is not None:
@@ -327,7 +327,7 @@ def _remove(model: str) -> None:
         httpx.post(f"{_base()}/api/generate", json={"model": model, "keep_alive": 0}, timeout=30.0, trust_env=False)
         httpx.request("DELETE", f"{_base()}/api/delete", json={"model": model}, timeout=60.0, trust_env=False).raise_for_status()
     except httpx.HTTPError as exc:
-        raise ValueError("The model could not be removed. Try again, or restart DALIL first.") from exc
+        raise ValueError("The model could not be removed. Try again, or restart Murph first.") from exc
     left = _models()
     if left is None or model in left:
         raise ValueError("Ollama did not confirm that the model is gone. Look at the list again.")
@@ -368,7 +368,7 @@ def _set_up(model: str) -> None:
 
 
 def start_if_chosen() -> None:
-    """At launch: bring the local AI back when it is the one in use and DALIL can start it."""
+    """At launch: bring the local AI back when it is the one in use and Murph can start it."""
     settings = get_settings()
     if settings.llm_provider != "ollama" or not _is_local() or _binary() is None:
         return

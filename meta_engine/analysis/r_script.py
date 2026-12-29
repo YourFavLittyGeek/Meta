@@ -1,4 +1,4 @@
-"""An R script that repeats a saved analysis from the numbers of the studies, and shows R's results beside DALIL's.
+"""An R script that repeats a saved analysis from the numbers of the studies, and shows R's results beside Murph's.
 
 R calculates everything again: effects and intervals with the package metafor, the accuracy of a test with lme4.
 """
@@ -71,8 +71,8 @@ def _column(name: str, values: Iterable[str]) -> str:
 def _head(title: str, date: str, *packages: str) -> list[str]:
     needed = ", ".join(text(p) for p in packages)
     return [
-        f"# {_note(title)}", f"# Calculated by DALIL on {date[:10]}. Script written by DALIL {__version__}.",
-        "# R calculates everything again from the numbers of the studies. The last table shows its results beside DALIL's.",
+        f"# {_note(title)}", f"# Calculated by Murph on {date[:10]}. Script written by Murph {__version__}.",
+        "# R calculates everything again from the numbers of the studies. The last table shows its results beside Murph's.",
         f"# If R says that a package is missing, run this once: install.packages(c({needed}))", "", f"library({packages[0]})", "",
     ]
 
@@ -156,13 +156,13 @@ def _test(p: PooledEstimate) -> str:
 def _compare(rows: Sequence[tuple[str, float | None, str]], close: float, note: str = "") -> list[str]:
     kept = [(name, value, code) for name, value, code in rows if value is not None and math.isfinite(value)]
     return [
-        "# ---- R beside DALIL ----", "check <- data.frame(",
-        _column("result", (text(n) for n, _, _ in kept)) + ",", _column("DALIL", (number(float(v)) for _, v, _ in kept)) + ",",  # type: ignore[arg-type]
+        "# ---- R beside Murph ----", "check <- data.frame(",
+        _column("result", (text(n) for n, _, _ in kept)) + ",", _column("Murph", (number(float(v)) for _, v, _ in kept)) + ",",  # type: ignore[arg-type]
         "  R = c(" + ",\n    ".join(code for _, _, code in kept) + ")", ")",
         *([f"# {note}"] if note else []),
-        f"check$same <- abs(check$DALIL - check$R) <= {close:g} * pmax(1, abs(check$DALIL))",
+        f"check$same <- abs(check$Murph - check$R) <= {close:g} * pmax(1, abs(check$Murph))",
         "print(format(check, digits = 6), row.names = FALSE)",
-        'cat(if (isTRUE(all(check$same))) "\\nR gives the same results as DALIL.\\n" else "\\nSome results differ. Look at the rows with FALSE.\\n")',
+        'cat(if (isTRUE(all(check$same))) "\\nR gives the same results as Murph.\\n" else "\\nSome results differ. Look at the rows with FALSE.\\n")',
     ]
 
 
@@ -174,7 +174,7 @@ def write(result: MetaAnalysisResult) -> str:
     lines = _head(f"{c.outcome_name}: {c.effect_measure.value}, {result.k_included} studies", str(result.created_at), "metafor", *(["lme4"] if glmm else []))
     lines += ["studies <- data.frame(", ",\n".join([*columns, "  stringsAsFactors = FALSE"]), ")"]
     if result.excluded_studies:
-        lines += ["", "# Left out by DALIL:"] + [f"#   {_note(e.label)}: {_note(e.reason)}" for e in result.excluded_studies]
+        lines += ["", "# Left out by Murph:"] + [f"#   {_note(e.label)}: {_note(e.reason)}" for e in result.excluded_studies]
     lines += ["", *how, "", *_models(result), "", "# From the scale of the calculation to the one of the report", f"show <- function(x) {'exp(x)' if ratio else _SHOW.get(c.effect_measure, 'x')}", ""]
     main, name = (result.pooled_fixed, "common") if fixed else (result.pooled_random, "random")
     lines += ["fit_common <- common(studies)", f"fit_random <- random(studies{_test(result.pooled_random)})", "print(fit_" + name + ")", ""]
@@ -221,7 +221,7 @@ def write(result: MetaAnalysisResult) -> str:
             "# Without each study in turn", f"without <- sapply(seq_len(nrow(studies)), function(i) {{\n  left <- studies[-i, ]\n  c(random(left{_test(random)})$beta)\n}})",
             "print(data.frame(without = studies$study, pooled = " + ("sapply(seq_along(without), function(i) transf.ipft.hm(without[i], targs = list(ni = studies$total[-i])))" if c.effect_measure == M.PFT else "show(without)") + "), digits = 4, row.names = FALSE)", "",
         ] if not (glmm and len(result.leave_one_out) < result.k_included) else []
-    lines += _compare(rows, 0.005 if glmm else 1e-4, "R and DALIL look for the best model in different ways, so the last decimals can differ" if glmm else "")
+    lines += _compare(rows, 0.005 if glmm else 1e-4, "R and Murph look for the best model in different ways, so the last decimals can differ" if glmm else "")
     lines += [
         "", "# ---- Pictures ---- (with Rscript they go to the file Rplots.pdf)",
         *(["# On the double arcsine scale: only the pooled value can be turned back into a share"] if c.effect_measure == M.PFT else []),
@@ -255,7 +255,7 @@ def write_accuracy(r: Accuracy, outcome: str, date: str) -> str:
     ]
     lines += _compare(rows, 0.005, "")
     lines += [
-        "if (!isTRUE(all(check$same))) cat(", '  "lme4 can go wrong with a few difficult data sets. If its log-likelihood is below DALIL\'s, it stopped too early.\\n",',
+        "if (!isTRUE(all(check$same))) cat(", '  "lme4 can go wrong with a few difficult data sets. If its log-likelihood is below Murph\'s, it stopped too early.\\n",',
         '  "If only the intervals differ, its standard errors are often wrong. Ask a biostatistician before you use either result.\\n")',
     ]
     return "\n".join([*lines, "", "sessionInfo()  # the versions of R and its packages, for your methods section", ""])

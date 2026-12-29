@@ -49,7 +49,7 @@ function Check({ project, reviewerId, panel, revision, reload, agreed, preparing
       <main>
         <div className="final">
           <h2>Final check</h2>
-          <p className="muted">What a strict reader would ask before you publish. DALIL finds these with fixed rules, and it changes nothing.</p>
+          <p className="muted">What a strict reader would ask before you publish. Murph finds these with fixed rules, and it changes nothing.</p>
           {error && <p className="error" role="alert">{error}</p>}
           {!data && !error && <p className="muted">Loading…</p>}
           {data && items.length > 0 && <p className="tally"><span><i className="bead" data-state="problem" />{must} to fix</span><span><i className="bead" data-state="check" />{items.length - must} to think about</span></p>}
@@ -59,7 +59,7 @@ function Check({ project, reviewerId, panel, revision, reload, agreed, preparing
               <h3>Retracted papers and wrong details</h3>
               <p>{online.date
                 ? <>Looked up on {new Date(online.date).toLocaleDateString()} in {online.asked.join(' and ')}.{online.waiting > 0 && ` ${online.waiting.toLocaleString()} ${online.waiting === 1 ? 'paper has' : 'papers have'} been added since.`}</>
-                : 'Not looked up yet. DALIL asks OpenAlex and PubMed whether a paper was retracted, and whether its title, year and first author fit its DOI.'}</p>
+                : 'Not looked up yet. Murph asks OpenAlex and PubMed whether a paper was retracted, and whether its title, year and first author fit its DOI.'}</p>
               {online.failed.length > 0 && <p className="warn">{online.failed.join(' and ')} could not be reached. Try again later.</p>}
               <div className="row">
                 <button className={online.date && !online.waiting ? undefined : 'primary'} disabled={busy} onClick={() => void look()}>{busy ? 'Looking up…' : online.date ? 'Look up again' : `Look up ${online.numbered.toLocaleString()} ${online.numbered === 1 ? 'paper' : 'papers'}`}</button>
@@ -123,7 +123,7 @@ function Check({ project, reviewerId, panel, revision, reload, agreed, preparing
           )}
           {data && data.groups.length > 0 && (
             <section className="sheet row">
-              <div className="grow"><h3>AMSTAR 2 self-check</h3><p className="muted">16 questions that readers use to judge a review. DALIL answers what it can see in this project.</p></div>
+              <div className="grow"><h3>AMSTAR 2 self-check</h3><p className="muted">16 questions that readers use to judge a review. Murph answers what it can see in this project.</p></div>
               <a className="button" href={`#/p/${pid}/check/amstar`}>Open</a>
             </section>
           )}

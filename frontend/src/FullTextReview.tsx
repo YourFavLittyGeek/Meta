@@ -18,7 +18,7 @@ const FILTERS: [string, string, (r: FullText) => boolean][] = [
 const VERDICT: Record<string, string> = { include: 'include', uncertain: 'screened', exclude: 'exclude' }
 
 interface Props extends ViewProps {
-  /** Shown above the paper: what DALIL is doing, and what it can do */
+  /** Shown above the paper: what Murph is doing, and what it can do */
   top?: React.ReactNode
   job?: Job
   onChanged?: () => Promise<unknown>
@@ -70,7 +70,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
               {record.has_pdf ? <>
                 {side === 'panel' && <button onClick={() => setSide('pdf')}>Show the PDF</button>}
                 <Upload icon label="Change the PDF" pid={project.id} studyId={record.id} onDone={() => { setVersion(Date.now()); void after() }} />
-                <span className="muted">{record.read ? 'Read by DALIL' : ''}</span>
+                <span className="muted">{record.read ? 'Read by Murph' : ''}</span>
               </> : record.retrieval === 'retrieved' && <Upload label="Add the PDF" primary pid={project.id} studyId={record.id} onDone={() => { setSide('pdf'); void after() }} />}
             </div>
             {record.failed && !record.read && <p className="warn">{record.failed} <a href={`#/p/${project.id}/extract/${record.report}`}>Fill in the values by hand</a></p>}
@@ -146,7 +146,7 @@ function PaperList({ records, current, job, onOpen }: { records: FullText[]; cur
     if (job?.running && job.kind.includes('read') && job.paper === r.id) return ['live', `Reading ${Math.round(job.share * 100)}%`]
     if (r.retrieval === 'not_retrieved') return ['', 'Not available']
     if (!r.has_pdf) return r.retrieval === 'retrieved' ? ['', 'On paper'] : ['need', 'Needs PDF']
-    return r.read ? ['', 'Read by DALIL'] : r.failed ? ['need', 'Could not be read'] : ['', 'PDF added']
+    return r.read ? ['', 'Read by Murph'] : r.failed ? ['need', 'Could not be read'] : ['', 'PDF added']
   }
   return (
     <section className="papers" aria-label="Papers">

@@ -67,7 +67,7 @@ export function Modes({ project, data, setData }: { project: Project; data: Advi
   }
   return (
     <span className="mode-switch">
-      <span className="seg" role="group" aria-label="How much DALIL does">
+      <span className="seg" role="group" aria-label="How much Murph does">
         {MODES.map(([id, name, about]) => (
           <button key={id} aria-pressed={data.mode === id} title={id === 'work' && !project.ai.ready ? `${about} Set up the AI in Settings first.` : about} disabled={busy || (id === 'work' && !project.ai.ready)}
             onClick={() => (id === 'work' && !project.ai.local && !data.agreed ? setAsking(true) : void choose(id))}>{name}</button>
@@ -75,7 +75,7 @@ export function Modes({ project, data, setData }: { project: Project; data: Advi
       </span>
       {asking && (
         <span className="ask pop-ask" role="alertdialog" aria-label="Agree to send papers">
-          <span>This sends the text of papers in this project to {project.ai.name}, an outside service. DALIL asks only once for each project on this computer.</span>
+          <span>This sends the text of papers in this project to {project.ai.name}, an outside service. Murph asks only once for each project on this computer.</span>
           <span className="row"><button className="primary" onClick={() => void choose('work', true)}>Agree and start</button><button onClick={() => setAsking(false)}>Cancel</button></span>
         </span>
       )}
@@ -130,12 +130,12 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
   )
   const more = (i: AdviceItem) => (
     <p className="links">
-      {project.ai.ready && <button className="link" onClick={() => onAsk(`DALIL advises: “${i.text}”. ${i.why} What does this mean for my review, and how do I do it?`)}>Explain more</button>}
+      {project.ai.ready && <button className="link" onClick={() => onAsk(`Murph advises: “${i.text}”. ${i.why} What does this mean for my review, and how do I do it?`)}>Explain more</button>}
       <button className="link" disabled={busy} onClick={() => void say('never', i)}>Don't show again</button>
     </p>
   )
   return (
-    <section className="advice" aria-label="Advice from DALIL">
+    <section className="advice" aria-label="Advice from Murph">
       {data.job.running ? view !== 'auto' && <Working job={data.job} onStop={() => api.autoStop(pid)} /> : OURS.includes(data.job.kind) && (
         <>
           {data.job.error ? <p className="error" role="alert">{data.job.error}</p> : data.job.failed > 0 && <p className="warn">{data.job.failed} {data.job.failed === 1 ? 'paper' : 'papers'} could not be prepared. Do {data.job.failed === 1 ? 'it' : 'them'} by hand.</p>}
@@ -144,7 +144,7 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
       )}
       {asking && (
         <div className="ask" role="alertdialog" aria-label="Agree to send papers">
-          <p>This sends the text of papers in this project to {project.ai.name}, an outside service. DALIL asks only once for each project on this computer.</p>
+          <p>This sends the text of papers in this project to {project.ai.name}, an outside service. Murph asks only once for each project on this computer.</p>
           <div className="row"><button className="primary" disabled={busy} onClick={() => void (asking === 'work' ? choose('work', true) : start(asking, true))}>Agree and start</button><button onClick={() => setAsking(null)}>Cancel</button></div>
         </div>
       )}
@@ -170,7 +170,7 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
           </ul>
         </details>
       )}
-      {project.double && data.mode === 'work' && <p className="muted">Two people work independently here, so DALIL prepares nothing that could sway them.</p>}
+      {project.double && data.mode === 'work' && <p className="muted">Two people work independently here, so Murph prepares nothing that could sway them.</p>}
       {data.hidden > 0 && <button className="link" disabled={busy} onClick={() => void say('restore')}>Show {data.hidden} hidden {data.hidden === 1 ? 'tip' : 'tips'} again</button>}
     </section>
   )

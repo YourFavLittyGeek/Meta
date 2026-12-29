@@ -3,7 +3,7 @@
 Use the **M4 Pro with 48 GB**. The M3 Pro with 36 GB can run it too, but slower.
 
 1. Install Ollama from https://ollama.com/download and open it. Close other large programs, and connect the power cable.
-2. In Terminal, get DALIL's test version:
+2. In Terminal, get Murph's test version:
    ```
    git clone -b claude/modest-fermi-xqxo47 https://github.com/YourFavLittyGeek/Meta dalil-test
    cd dalil-test
@@ -28,12 +28,12 @@ Later, if wanted: `medgemma2:26b` (18.7 GB, read its licence first) and `gemma4:
 
 ## What it measures
 
-Each model extracts about 90 numbers from 10 open-access trials with DALIL's own prompts and checks. The publisher's XML gives the right answers.
+Each model extracts about 90 numbers from 10 open-access trials with Murph's own prompts and checks. The publisher's XML gives the right answers.
 
 | Column | Meaning |
 | --- | --- |
 | right | The number is correct |
-| +checks ok | Correct, and DALIL's checks accept it |
+| +checks ok | Correct, and Murph's checks accept it |
 | missed | "Not reported" although it is there |
 | wrong | Another number |
 | **wrong+checks ok** | **Wrong, but no check notices. The most important column** |

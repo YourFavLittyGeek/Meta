@@ -143,7 +143,7 @@ def change(db: Database, request: Request, body: Any) -> Any:
             raise ValueError("Enter both names.")
         job = autopilot._jobs.get(autopilot._key(db, pid))
         if job and job.running:
-            raise ValueError("DALIL is working in this project. Wait until it is done.")
+            raise ValueError("Murph is working in this project. Wait until it is done.")
         with db.transaction():
             who = [_reviewer(db, pid, str(n)) for n in names]
             if who[0] == who[1]:

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type ListedProject, type Project } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
-import { Icon as Mark } from './Logo'
+import { askMurph } from './History'
+import { Murph } from './Murph'
 import { ProjectMenu } from './ProjectMenu'
 import { Tile } from './Tile'
 
@@ -90,7 +91,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   const phone = matchMedia('(max-width: 760px)').matches
   const small = inProject || phone ? !over : choice === 'small'
   useEffect(() => {
-    api.everyProject().then(setEvery, () => {}) // the page itself reports when DALIL is not running
+    api.everyProject().then(setEvery, () => {}) // the page itself reports when Murph is not running
     setOver(false)
     const again = () => void api.everyProject().then(setEvery, () => {})
     addEventListener('projects-changed', again)
@@ -139,10 +140,11 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
   return (
     <nav className="side" aria-label="Main" data-small={small || undefined} data-over={(inProject && !small) || undefined}>
       <div className="side-top">
-        <a className="brand" href="#/" aria-label="DALIL, home" onClick={onNew}><Mark /><strong>DALIL</strong></a>
+        <a className="brand" href="#/" aria-label="Murph, home" onClick={onNew}><Murph size={30} /><strong>Murph</strong></a>
         <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
       </div>
       <a className="new" href="#/" title={small ? 'New project' : undefined} aria-label="New project" aria-current={area === '' ? 'page' : undefined} onClick={() => { setOver(false); onNew() }}><Icon name="add" /><span>New project</span></a>
+      <button type="button" className="ask-murph" title={small ? 'Ask Murph' : undefined} aria-label="Ask Murph" onClick={() => { setOver(false); void askMurph(view ? area : null) }}><Murph size={22} /><span>Ask Murph</span></button>
       {link('#/today', 'list', 'Today', area === 'today', undefined, waiting)}
       {link('#/papers', 'book', 'My papers', area === 'papers')}
       {link('#/chats', 'talk', 'Conversations', area === 'chats')}

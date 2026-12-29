@@ -894,8 +894,8 @@ def _render_tab_meta_analysis(db: Database, project: Project) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="DALIL — Systematic Review Engine", layout="wide")
-    st.title("DALIL — Local-First Systematic Review & Meta-Analysis")
+    st.set_page_config(page_title="Murph — Systematic Review Engine", layout="wide")
+    st.title("Murph — Local-First Systematic Review & Meta-Analysis")
     settings = get_settings()
     with Database(settings.db_path) as db:
         tabs = st.tabs([

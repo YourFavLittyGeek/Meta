@@ -140,7 +140,7 @@ def _project(client) -> str:
     client.post(f"{base}/chat", json={"skip": True, "consent": True})
     plan = _chat(client, base)["plan"]
     assert plan and client.post(f"{base}/chat/confirm", json={"name": "R"}).json()["error"].startswith("Still open: population")
-    # "Any population", on purpose, and without what DALIL collects for every review of this kind
+    # "Any population", on purpose, and without what Murph collects for every review of this kind
     client.post(f"{base}/chat", json={"plan": plan | {"open": ["population"], "variables": [v for v in plan["variables"] if v["name"] in ("Country", "Design")]}})
     done = client.post(f"{base}/chat/confirm", json={"name": "R"})
     assert done.json() == {"view": "auto"}, done.text

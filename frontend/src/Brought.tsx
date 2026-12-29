@@ -29,7 +29,7 @@ export function Brought({ project, panel, reload }: ViewProps) {
   return (
     <div className="columns">
       <main><div className="setup wide">
-        <div className="intro"><h1>Your review is in DALIL</h1><p className="muted">{next ? `Go on with ${next.name.toLowerCase()}.` : 'Every stage is done.'}</p></div>
+        <div className="intro"><h1>Your review is in Murph</h1><p className="muted">{next ? `Go on with ${next.name.toLowerCase()}.` : 'Every stage is done.'}</p></div>
         {error && <p className="error" role="alert">{error}</p>}
         {data && d && <>
           <section className="sheet">
@@ -38,8 +38,8 @@ export function Brought({ project, panel, reload }: ViewProps) {
               <li><span className="grow">{some(data.papers, 'paper')}<small className="muted">From {data.files.join(', ')}</small></span></li>
               {data.stage !== 'papers' && <li><span className="grow">Decisions<small className="muted">{d.included.toLocaleString()} included, {d.excluded_fulltext.toLocaleString()} excluded by full text, {d.excluded_abstract.toLocaleString()} excluded by title and abstract, {d.not_retrieved.toLocaleString()} not found</small></span></li>}
               {data.values > 0 && <li><span className="grow">{some(data.values, 'value')}<small className="muted">Each one keeps the cell it came from. {data.unquoted ? `${data.unquoted.toLocaleString()} have no quote from the paper yet.` : 'All have a quote from the paper.'}</small></span>{data.unquoted > 0 && <a className="button" href={`#/p/${pid}/compare`}>Compare with the PDFs</a>}</li>}
-              {data.kept > 0 && <li><span className="grow">{some(data.kept, 'paper')} already had a decision in DALIL<small className="muted">That decision stays.</small></span></li>}
-              {data.left > 0 && <li><span className="grow">{some(data.left, 'value')} left out<small className="muted">They were confirmed in DALIL before, or are not of the right kind.</small></span></li>}
+              {data.kept > 0 && <li><span className="grow">{some(data.kept, 'paper')} already had a decision in Murph<small className="muted">That decision stays.</small></span></li>}
+              {data.left > 0 && <li><span className="grow">{some(data.left, 'value')} left out<small className="muted">They were confirmed in Murph before, or are not of the right kind.</small></span></li>}
               {left > 0 && <li><span className="grow">{some(left, 'PDF')} fit no paper for sure<small className="muted">Add them again and choose the paper yourself.</small></span><a className="button" href={`#/p/${pid}/pdfs`} onClick={() => sessionStorage.removeItem(`pdfs-left-${pid}`)}>Add PDFs</a></li>}
             </ul>
             {next && <div className="row"><a className="button primary" href={pageOf(project, next, '')}>Go on: {next.name}</a><a className="button" href={`#/p/${pid}/protocol`}>Look at the protocol</a></div>}
@@ -64,11 +64,11 @@ export function Compare({ project, reviewerId, panel, reload }: ViewProps) {
   return (
     <div className="columns">
       <main><div className="setup wide">
-        <div className="intro"><h1>Compare your numbers with the PDFs</h1><p className="muted">DALIL looks for each number of your file in its paper. Read the sentence, then confirm it. No AI is used.</p></div>
+        <div className="intro"><h1>Compare your numbers with the PDFs</h1><p className="muted">Murph looks for each number of your file in its paper. Read the sentence, then confirm it. No AI is used.</p></div>
         {error && <p className="error" role="alert">{error}</p>}
         {!data ? !error && <p className="muted">Loading…</p> : <>
           {!data.papers.length && <p>Every number from your file has a quote from its paper, or none came from a file.</p>}
-          {without > 0 && <p className="notice"><span>{some(without, 'paper')} {without === 1 ? 'has' : 'have'} no PDF yet, so DALIL cannot look there. <a href={`#/p/${pid}/pdfs`}>Add PDFs</a></span></p>}
+          {without > 0 && <p className="notice"><span>{some(without, 'paper')} {without === 1 ? 'has' : 'have'} no PDF yet, so Murph cannot look there. <a href={`#/p/${pid}/pdfs`}>Add PDFs</a></span></p>}
           {open.map((p, n) => <Paper key={p.key} pid={pid} paper={p} first={n === 0} reviewerId={reviewerId} onDone={() => void reload()} />)}
         </>}
       </div></main>

@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
+import { Murph } from './Murph'
+
+const WUBBA = 'Wubba Lubba Dub-Dub'
+let greeted = false // it comes first, once each time the window is opened
 
 /** Shown one after another while the AI works. */
 const LINES = [
   // Science fiction and fantasy
-  'Wubba lubba dub dub', 'Pickle Rick is on it', 'Asking a Meeseeks', 'Opening a portal to the library', 'Accio papers', 'Up to no good, solemnly',
+  WUBBA, 'Pickle Rick is on it', 'Asking a Meeseeks', 'Opening a portal to the library', 'Accio papers', 'Up to no good, solemnly',
   'Checking the Restricted Section', 'Following the white rabbit', 'Learning kung fu', 'Bending the spoon', 'There is no spoon', 'Using the Force',
   'These are the papers you are looking for', 'Never tell me the odds', 'Punching it, Chewie', 'Making the Kessel Run', 'Do or do not, there is no try',
   'Making it so', 'Boldly going where no reviewer has gone before', 'Beaming up the results', 'Calibrating the flux capacitor', 'Reaching 88 miles per hour', 'Great Scott',
@@ -34,8 +38,9 @@ const LINES = [
 const EACH = 9
 
 /** While the AI works: a line from a film or a series, and how long it has taken. A screen reader hears `what`. */
-export function Thinking({ what = 'Thinking' }: { what?: string }) {
-  const [order] = useState(() => LINES.map((line) => ({ line, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => x.line))
+export function Thinking({ what = 'Thinking', murph }: { what?: string; murph?: boolean }) {
+  const [order] = useState(() => LINES.map((line) => ({ line, at: Math.random() })).sort((a, b) => a.at - b.at).map((x) => (x.line === WUBBA && !greeted ? { ...x, at: -1 } : x)).sort((a, b) => a.at - b.at).map((x) => x.line))
+  useEffect(() => { greeted = true }, [])
   const [seconds, setSeconds] = useState(0)
   useEffect(() => {
     const started = Date.now()
@@ -45,6 +50,7 @@ export function Thinking({ what = 'Thinking' }: { what?: string }) {
   const n = Math.floor(seconds / EACH)
   return (
     <p className="thinking">
+      {murph && <Murph mood="thinking" size={30} />}
       <span className="unseen" role="status">{what}</span>
       <span className="line" key={n} aria-hidden="true">{order[n % order.length]}<i className="dots"><i>.</i><i>.</i><i>.</i></i></span>
       <span className="time" aria-hidden="true">{seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`}</span>

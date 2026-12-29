@@ -164,7 +164,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   return (
     <>
       <h2>Check the search</h2>
-      <p className="muted">This comes from your plan. Next, DALIL reads the abstracts and suggests what to include.</p>
+      <p className="muted">This comes from your plan. Next, Murph reads the abstracts and suggests what to include.</p>
       {error && <p className="error" role="alert">{error}</p>}
       {data?.runs.map((r) => <p key={r.id}>{SOURCES[r.source]}: {r.found.toLocaleString()} found, {r.saved.toLocaleString()} saved.{r.saved < r.found && <span className="warn"> The rest was not looked at. Raise the limit for a complete review.</span>}</p>)}
       {data && !rows.length && <p className="warn">PubMed and OpenAlex are switched off. Turn one on under <a href="#/plugins">Plugins</a>.</p>}
@@ -187,7 +187,7 @@ function SearchStep({ project, act, busy, agreed, consent, state }: StepProps) {
   )
 }
 
-const GROUPS = [['uncertain', 'DALIL is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
+const GROUPS = [['uncertain', 'Murph is unsure'], ['include', 'Suggested to include'], ['exclude', 'Suggested to exclude'], ['none', 'No suggestion']] as const
 
 function ScreenStep(props: StepProps) {
   if (props.project.double) return <TwoDecide {...props} />
@@ -203,9 +203,9 @@ function TwoDecide({ project, state, act, busy, agreed, consent }: StepProps) {
       <p>{open ? `${open} of ${state.records.length} papers still need a decision from one or both reviewers. Each of you judges them alone on the Screening page.` : 'Both reviewers have decided on every paper.'}</p>
       {state.waiting > 0 && !busy && (
         <section className="sheet">
-          <p>DALIL can suggest a decision for {state.waiting === 1 ? 'one paper' : `${state.waiting} papers`}. It is hidden until you have decided, unless you choose to see it.</p>
+          <p>Murph can suggest a decision for {state.waiting === 1 ? 'one paper' : `${state.waiting} papers`}. It is hidden until you have decided, unless you choose to see it.</p>
           {consent}
-          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read {state.waiting === 1 ? 'it' : 'them'}</button></div>
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let Murph read {state.waiting === 1 ? 'it' : 'them'}</button></div>
         </section>
       )}
       <div><a className="button primary" href={`#/p/${project.id}/screen`}>Open the Screening page</a></div>
@@ -233,13 +233,13 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
   }
   return (
     <>
-      <h2>Check DALIL's suggestions</h2>
+      <h2>Check Murph's suggestions</h2>
       <p className="muted">Look through each group and change what is wrong. Papers left as Unsure are kept and read in full. Nothing counts until you confirm.</p>
       {state.waiting > 0 && !busy && (
         <section className="sheet">
           <p>{state.waiting} {state.waiting === 1 ? 'paper has' : 'papers have'} no suggestion yet.</p>
           {consent}
-          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let DALIL read {state.waiting === 1 ? 'it' : 'them'}</button></div>
+          <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let Murph read {state.waiting === 1 ? 'it' : 'them'}</button></div>
         </section>
       )}
       {GROUPS.map(([id, name]) => {
@@ -303,7 +303,7 @@ function NewVariables({ project, state, act, busy, agreed, consent }: Omit<StepP
   )
 }
 
-/** The same screen as by hand, with what DALIL can do for these papers above it. */
+/** The same screen as by hand, with what Murph can do for these papers above it. */
 function PapersStep(props: StepProps & { notices: React.ReactNode }) {
   const { project, state, act, refresh, reload, busy, agreed, consent, notices } = props
   const [twice, setTwice] = useState(true)
@@ -321,7 +321,7 @@ function PapersStep(props: StepProps & { notices: React.ReactNode }) {
       {notices}
       {!busy && active.length > 0 && (
         <section className="todo">
-          <p><strong>{have.length} of {active.length} papers have a PDF</strong>{have.length > unread.length && <span className="muted"> · {have.length - unread.length} read by DALIL</span>}</p>
+          <p><strong>{have.length} of {active.length} papers have a PDF</strong>{have.length > unread.length && <span className="muted"> · {have.length - unread.length} read by Murph</span>}</p>
           {unread.length > 0 && !practising && <>{consent}<label className="confirm"><input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} /><span>Read every number twice<span className="muted"> · Safer, but takes longer</span></span></label></>}
           <div className="row">
             {unread.length > 0 && !practising && <button className="primary" disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'read', { consent: agreed, twice }))}>Collect the values from {unread.length} {unread.length === 1 ? 'paper' : 'papers'}</button>}
@@ -386,7 +386,7 @@ function ValuesStep({ project, state, act, busy, reviewerId }: StepProps) {
                 <td>{f.name}</td>
                 <td><strong>{f.ready === 'absent' ? 'Not found' : (f.value ?? '')}</strong>{f.value && f.ready !== 'absent' && f.unit ? ` ${f.unit}` : ''}</td>
                 <td>{f.quote && f.ready !== 'absent' && <>“{f.quote}” <span className="muted">page {f.page}</span></>}</td>
-                <td className={f.status === 'problem' || f.checks.length ? 'warn' : 'muted'}>{f.checks.length > 0 ? <>{f.checks.join(' ')}{f.ready && <label className="confirm"><input type="checkbox" checked={looked.includes(f.id)} onChange={(e) => setLooked(e.target.checked ? [...looked, f.id] : looked.filter((x) => x !== f.id))} />I checked it in the paper</label>}</> : f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? (f.read_twice ? 'Quote is on the page. Read twice, same answer' : f.read_once ? 'Quote is on the page. The second reading did not find it' : 'Quote is on the page') : f.note || 'DALIL gave no answer'}</td>
+                <td className={f.status === 'problem' || f.checks.length ? 'warn' : 'muted'}>{f.checks.length > 0 ? <>{f.checks.join(' ')}{f.ready && <label className="confirm"><input type="checkbox" checked={looked.includes(f.id)} onChange={(e) => setLooked(e.target.checked ? [...looked, f.id] : looked.filter((x) => x !== f.id))} />I checked it in the paper</label>}</> : f.status === 'verified' ? 'Confirmed' : f.ready === 'absent' ? 'Look in the paper. Saves as not reported' : f.ready ? (f.read_twice ? 'Quote is on the page. Read twice, same answer' : f.read_once ? 'Quote is on the page. The second reading did not find it' : 'Quote is on the page') : f.note || 'Murph gave no answer'}</td>
               </tr>
             ))}
           </tbody>

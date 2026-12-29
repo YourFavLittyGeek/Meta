@@ -235,7 +235,7 @@ def combine(mine: Path, other: Path, target: Path | None) -> dict[str, Any]:
     if here["project_id"] != there["project_id"]:
         raise ValueError("This file is another project. Both people have to start from the same project file.")
     if here["schema"] != there["schema"] or {t: set(c) for t, c in columns.items()} != {t: set(c) for t, c in other_columns.items()}:
-        raise ValueError("The two computers have different versions of DALIL. Update both, and save the file again.")
+        raise ValueError("The two computers have different versions of Murph. Update both, and save the file again.")
     if missing := set(_KEYS) - set(rows):
         raise project_file.BadBackup(f"This file has no {sorted(missing)[0].replace('_', ' ')}. Nothing was changed.")
     try:

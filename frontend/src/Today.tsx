@@ -24,7 +24,7 @@ export function Today() {
     setLoaded(true)
   }, [])
   useEffect(() => {
-    document.title = 'Today · DALIL'
+    document.title = 'Today · Murph'
     void load()
     addEventListener('focus', load)
     addEventListener('projects-changed', load)
@@ -52,7 +52,7 @@ export function Today() {
           <h2><Tile id={r.id} title={r.title} /><a href={`#/p/${r.id}`}>{r.title}</a>{r.items.length > 0 && <small>{r.items.length}</small>}</h2>
           {r.working && (
             <div role="status">
-              <p className="muted">DALIL is working. {r.working.step}{r.working.total ? `: ${r.working.done} of ${r.working.total}` : '…'}</p>
+              <p className="muted">Murph is working. {r.working.step}{r.working.total ? `: ${r.working.done} of ${r.working.total}` : '…'}</p>
               <progress {...(r.working.total ? { value: r.working.done, max: r.working.total } : {})} aria-label={r.working.step || 'Starting'} />
             </div>
           )}

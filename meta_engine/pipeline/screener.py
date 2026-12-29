@@ -1134,13 +1134,13 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     decision, why = item.decision, item.rationale.strip()
     if unlisted and decision == ScreeningVerdict.EXCLUDE:
         decision = ScreeningVerdict.UNCERTAIN
-        why = f"DALIL would exclude it, but could not link it to one of your reasons to exclude, so please look at this one yourself. {why}".strip()
+        why = f"Murph would exclude it, but could not link it to one of your reasons to exclude, so please look at this one yourself. {why}".strip()
     against = [c.part.strip() for c in item.checks if c.met == "no"]
     # A missing outcome alone is no reason to exclude, unless one of the reviewer's own rules says so
     about_outcome = bool(_OUTCOME_RULE.search(rule)) or bool(_long_words(rule) & _long_words(outcome))
     if decision == ScreeningVerdict.EXCLUDE and against and all(p.lower().startswith("outcome") for p in against) and not about_outcome:
         decision = ScreeningVerdict.UNCERTAIN
-        why = f"DALIL would exclude it only because of the outcome, but the reason it chose is about something else, so please look at this one yourself. {why}".strip()
+        why = f"Murph would exclude it only because of the outcome, but the reason it chose is about something else, so please look at this one yourself. {why}".strip()
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()

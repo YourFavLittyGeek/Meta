@@ -6,7 +6,7 @@ import { lessonOf } from './lessons'
 
 export type Stage = Project['stages'][number]
 const BY_HAND: Record<string, string> = { Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma' }
-const WITH_DALIL: Record<string, string> = { Search: 'auto/search', Screening: 'auto/screen', 'Full text': 'auto/papers', Extraction: 'auto/values' }
+const WITH_MURPH: Record<string, string> = { Search: 'auto/search', Screening: 'auto/screen', 'Full text': 'auto/papers', Extraction: 'auto/values' }
 const AUTO_STEP: Record<string, string> = { search: 'Search', screen: 'Screening', papers: 'Full text', values: 'Extraction', table: 'Extraction' }
 
 /** The stage a page belongs to. The star map and the files belong to none. */
@@ -15,11 +15,11 @@ export function stageOf(project: Project, view: string, item: string | null): St
   return project.stages.find((s) => s.name === name)
 }
 
-/** Four stages have two pages, with DALIL and by hand. You stay on the side you are on. */
+/** Four stages have two pages, with Murph and by hand. You stay on the side you are on. */
 export function pageOf(project: Project, stage: Stage, view: string) {
   const byHand = ['search', 'screen', 'fulltext', 'extract', 'pdfs'].includes(view)
   const auto = view === 'auto' || (project.automatic && !byHand)
-  return `#/p/${project.id}/${(auto && !stage.unused && WITH_DALIL[stage.name]) || BY_HAND[stage.name]}`
+  return `#/p/${project.id}/${(auto && !stage.unused && WITH_MURPH[stage.name]) || BY_HAND[stage.name]}`
 }
 
 /** The first stage with work left, so a project opens where you stopped. */
@@ -84,12 +84,12 @@ export function Now({ project, view, item }: { project: Project; view: string; i
   if (view === 'check') return <section className="now"><h2>Final check</h2><p className="muted">Look here before you publish, and whenever you like.</p>{filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Save the files</a>}</section>
   const stage = stageOf(project, view, item) ?? nextStage(project)
   if (!stage) return null
-  const auto = view === 'auto' || (project.automatic && !!WITH_DALIL[stage.name] && !Object.values(BY_HAND).includes(view))
+  const auto = view === 'auto' || (project.automatic && !!WITH_MURPH[stage.name] && !Object.values(BY_HAND).includes(view))
   const at = project.stages.indexOf(stage)
   const lesson = lessonOf(stage.name)
   const after = project.stages.slice(at + 1).find((s) => !s.unused)
   const rule = auto && stage.name === 'Full text' ? 'every paper has its PDF, or is marked as not available' : DONE_WHEN[stage.name]
-  const both = !!WITH_DALIL[stage.name] && !stage.unused && !stage.locked && (project.automatic || project.ai.ready) && ['auto', 'search', 'screen', 'fulltext', 'extract'].includes(view)
+  const both = !!WITH_MURPH[stage.name] && !stage.unused && !stage.locked && (project.automatic || project.ai.ready) && ['auto', 'search', 'screen', 'fulltext', 'extract'].includes(view)
   return (
     <section className="now">
       <h2>{stage.name}</h2>
@@ -99,7 +99,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
       {['protocol', 'auto', 'analysis'].includes(view) && stage.done && after && !after.locked && <a className="button" href={pageOf(project, after, view)}>Next stage: {after.name}</a>}
       {both && (
         <div className="seg" role="group" aria-label="How to do this stage">
-          <a href={`#/p/${project.id}/${project.automatic ? WITH_DALIL[stage.name] : 'auto'}`} aria-current={view === 'auto' || undefined}>With DALIL</a>
+          <a href={`#/p/${project.id}/${project.automatic ? WITH_MURPH[stage.name] : 'auto'}`} aria-current={view === 'auto' || undefined}>With Murph</a>
           <a href={`#/p/${project.id}/${BY_HAND[stage.name]}`} aria-current={view !== 'auto' || undefined}>By hand</a>
         </div>
       )}

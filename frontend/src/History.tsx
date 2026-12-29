@@ -4,6 +4,20 @@ import { Tile } from './Tile'
 
 /** Tells the project page which conversation to open */
 export const OPEN_CHAT = 'open-chat'
+/** Asks the project page to show its conversation */
+export const ASK = 'ask-murph'
+
+/** The button for Murph: the conversation of this project, or the last one there was, or a new one on the start page. */
+export async function askMurph(pid: string | null) {
+  if (pid) return void dispatchEvent(new Event(ASK))
+  const last = (await api.conversations().catch(() => []))[0]
+  if (last) open(last)
+  else { location.hash = '#/'; document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus() }
+}
+const open = (c: Conversation) => {
+  if (c.kind === 'assistant') sessionStorage.setItem(OPEN_CHAT, c.id)
+  location.hash = c.kind === 'planning' ? `#/p/${c.project}/chat` : `#/p/${c.project}`
+}
 
 /** "14:05" today, "Yesterday", then the date */
 export const when = (iso: string) => {
@@ -20,12 +34,8 @@ export function HistoryPage() {
   const [find, setFind] = useState('')
   const [error, setError] = useState('')
   const load = () => api.conversations().then(setAll, (e) => setError(message(e)))
-  useEffect(() => { document.title = 'Conversations · DALIL'; void load() }, [])
+  useEffect(() => { document.title = 'Conversations · Murph'; void load() }, [])
   const shown = useMemo(() => all?.filter((c) => `${c.title} ${c.project_title}`.toLowerCase().includes(find.trim().toLowerCase())), [all, find])
-  const open = (c: Conversation) => {
-    if (c.kind === 'assistant') sessionStorage.setItem(OPEN_CHAT, c.id)
-    location.hash = c.kind === 'planning' ? `#/p/${c.project}/chat` : `#/p/${c.project}`
-  }
   return (
     <main className="page wide">
       <h1>Conversations</h1>

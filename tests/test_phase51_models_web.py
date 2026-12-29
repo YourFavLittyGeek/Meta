@@ -54,7 +54,7 @@ def test_everything_in_the_app(web, on) -> None:  # noqa: F811
             assert "nan" not in svg and "Relapse &amp; more" in svg
         book = openpyxl.load_workbook(io.BytesIO(client.get(f"{a}/model.xlsx").content))
         assert {"Result", "Numbers", "Table 1"} <= set(book.sheetnames)
-        assert "R beside DALIL" in client.get(f"{a}/model.R").text and client.get(f"{a}/other.svg").status_code == 404
+        assert "R beside Murph" in client.get(f"{a}/model.R").text and client.get(f"{a}/other.svg").status_code == 404
     history = client.get(f"{base}/analysis").json()["history"]
     assert len(history) == 4 and all(h["id"].startswith("mod-") for h in history)
     listed = [f for f in client.get(f"{base}/files").json() if f["path"].startswith("models/")]

@@ -1,15 +1,15 @@
 {
  "assistant": {
-  "version": 8,
-  "sha256": "ef45cea0d22ae7f6f357def7a80f6021fdf927109c1fd278cb0fcb5e0eb6ed6c"
+  "version": 9,
+  "sha256": "9b84f60831c44cc994b7812c67e39edced8de4f662583a7547fd43e5e5218e54"
  },
  "extraction": {
   "version": 1,
   "sha256": "96bad5824b6c57f09ffa7d8ffaaf657e6b8df04fc7ad46110743ae7112e1cb2b"
  },
  "import_chat": {
-  "version": 1,
-  "sha256": "f110527d674be1aba9997d7b0dc796320a6f5725a427f5788e38afdfdaab524b"
+  "version": 2,
+  "sha256": "f33a5848cd1c240932176cf6a49a2eae45b3258914accbe3368ddfb37918b630"
  },
  "plan_change": {
   "version": 1,
@@ -20,8 +20,8 @@
   "sha256": "717451422ffa6cb78f5b6bc08c0166a275bd032510d66d384f5085c8c837ae7f"
  },
  "plan_talk": {
-  "version": 1,
-  "sha256": "522f34a3561c200cf227c21d01bcd7e7c6143b34f2fc6dfd10411b803d62e620"
+  "version": 2,
+  "sha256": "8b214b32219cfdfef00ce43c980bbf314054f8cff70e64fb037dcb89ec9d4676"
  },
  "plan_write": {
   "version": 1,

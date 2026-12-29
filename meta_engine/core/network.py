@@ -199,12 +199,12 @@ def explain(exc: BaseException, host: str = "") -> str:
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         if code == 407:
-            return "Your network's proxy asks for a sign-in, which DALIL cannot give. Ask your IT team."
+            return "Your network's proxy asks for a sign-in, which Murph cannot give. Ask your IT team."
         if code in (403, 451, 511) or "text/html" in exc.response.headers.get("content-type", ""):
             return f"{host} is blocked by this network (answer {code})."
         return f"{host} answered with error {code}. Try again later."
     if "407" in text or "proxy authentication" in text:
-        return "Your network's proxy asks for a sign-in, which DALIL cannot give. Ask your IT team."
+        return "Your network's proxy asks for a sign-in, which Murph cannot give. Ask your IT team."
     if any(isinstance(c, ssl.SSLError) for c in causes) and "certificate" in text or "certificate_verify_failed" in text or "x509" in text:
         return f"This computer does not trust the certificate shown for {host}. Your network probably replaces it. Ask your IT team."
     if isinstance(exc, httpx.ProxyError):

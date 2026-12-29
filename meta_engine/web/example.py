@@ -181,7 +181,7 @@ def _paper(p: dict[str, Any]) -> bytes:
     second = [*_heading("Methods"), *_paragraph(f"{p['place']} We measured {p['measured']}. The people who measured did not know who was in which group."),
               *_paragraph(p["followed"]), *_heading("Results"), *_paragraph(p["result"]), *_paragraph("The groups were alike at the start in age, sex and how long they had been ill.")]
     third = [*_heading("Discussion"), *_paragraph(f"In this study, {p['found']}. The study was small, and people came from a few hospitals only."),
-             *_paragraph("Larger studies with a longer follow-up are needed before care is changed."), *_heading("Funding"), *_paragraph("There was no funding, because this paper was made up for the example library of DALIL.")]
+             *_paragraph("Larger studies with a longer follow-up are needed before care is changed."), *_heading("Funding"), *_paragraph("There was no funding, because this paper was made up for the example library of Murph.")]
     return _pdf([first, second, third])
 
 
@@ -309,7 +309,7 @@ def _screen(db: Database, pid: str, reviewer: str, about: dict[str, Any], papers
             rationale=why,
         ))
         if n < decided:
-            decide(db, pid, reviewer, ScreeningStage.ABSTRACT, verdict, studies[p["doi"]], rule_code=code, rationale="Confirmed DALIL's suggestion")
+            decide(db, pid, reviewer, ScreeningStage.ABSTRACT, verdict, studies[p["doi"]], rule_code=code, rationale="Confirmed Murph's suggestion")
 
 
 def _read(db: Database, pid: str, reviewer: str, about: dict[str, Any], paper: dict[str, Any], report: str, checked: bool) -> None:

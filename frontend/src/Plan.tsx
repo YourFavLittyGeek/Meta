@@ -147,7 +147,7 @@ function Ready({ plan, check, onOpen, onFill }: { plan: Plan; check: PlanCheck; 
           <button type="button" onClick={() => onFill(p.field)}>Fill it in</button><button type="button" onClick={() => onOpen(p.field)}>Any {p.label.toLowerCase()}</button></div>
       ))}
       {check.points.filter((p) => p.state === 'suggested').map((p) => <p className="muted" key={p.label}>{p.label}: {p.text}.</p>)}
-      {(open.length > 0 || check.added > 0) && <p className="muted">{open.length > 0 && `Left open: ${open.join(', ')}. `}{check.added > 0 && `DALIL suggested ${check.added} of the rules below. Going on approves them.`}</p>}
+      {(open.length > 0 || check.added > 0) && <p className="muted">{open.length > 0 && `Left open: ${open.join(', ')}. `}{check.added > 0 && `Murph suggested ${check.added} of the rules below. Going on approves them.`}</p>}
     </section>
   )
 }
@@ -226,8 +226,8 @@ function Rules({ title, kind, rows, onChange }: { title: string; kind: 'yes' | '
       <ul className={`marks ${kind}`}>
         {rows.map((r, i) => (
           <li key={i}>
-            <textarea className="inline" rows={1} aria-label={`${title}, rule ${i + 1}`} value={r.text} aria-describedby={r.added ? `by-dalil-${kind}-${i}` : undefined} onChange={(e) => onChange(rows.map((x, n) => (n === i ? { text: e.target.value.replace(/\n/g, ' ') } : x)))} />
-            {r.added && <small className="by-dalil" id={`by-dalil-${kind}-${i}`} title="You did not write this. Change or remove it if it is not right.">suggested</small>}
+            <textarea className="inline" rows={1} aria-label={`${title}, rule ${i + 1}`} value={r.text} aria-describedby={r.added ? `by-murph-${kind}-${i}` : undefined} onChange={(e) => onChange(rows.map((x, n) => (n === i ? { text: e.target.value.replace(/\n/g, ' ') } : x)))} />
+            {r.added && <small className="by-murph" id={`by-murph-${kind}-${i}`} title="You did not write this. Change or remove it if it is not right.">suggested</small>}
             <button type="button" className="x" aria-label={`Remove ${r.text}`} onClick={() => onChange(rows.filter((_, n) => n !== i))}>×</button>
           </li>
         ))}

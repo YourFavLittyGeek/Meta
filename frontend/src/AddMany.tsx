@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, message, type Project } from './api'
 import { DropBox } from './DropBox'
 
-/** Many PDFs at once, from outside a project. DALIL finds the paper of each file. */
+/** Many PDFs at once, from outside a project. Murph finds the paper of each file. */
 export function AddMany({ projects, onAdded }: { projects: { id: string; title: string }[]; onAdded: () => Promise<unknown> }) {
   const [pid, setPid] = useState(projects.length === 1 ? projects[0].id : '')
   const [project, setProject] = useState<Project | null>(null)

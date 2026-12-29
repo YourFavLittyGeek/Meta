@@ -3,15 +3,30 @@ export interface Part { name: string; papers: number; from: number; wide: number
 
 // Silver, steel blue, blue grey, warm grey and royal blue
 const COLOURS = [[.80, .79, .87], [.42, .61, .90], [.54, .59, .78], [.76, .66, .69], [.26, .41, .92]]
+/** The light that moves in the eye when it is Murph who looks at you. Everything is 0 on the start page. */
+export interface Glow { siri: number; flow: number; amber: number; green: number; run: number; pulse: number }
 export const HOLE = .215 // the pupil, as a part of the radius
 const STEPS = 24, MOST = 8 // topics at once, as many as `lift` holds in the shaders
 const RESTS_AFTER = 4200 // the graphics chip is needed by the AI on this computer
+
+const LIGHT = `
+uniform float siri, flow, amber, green, run, pulse;
+float lh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float ln(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(lh(i),lh(i+vec2(1,0)),f.x),mix(lh(i+vec2(0,1)),lh(i+vec2(1,1)),f.x),f.y);}
+// Light of many colours that flows under the fibres. The fourth number is how much of it is here
+vec4 liquid(vec2 p){
+  p+=(vec2(ln(p*3.+flow*.3),ln(p*3.+9.-flow*.27))-.5)*.30; vec3 c=vec3(0); float w=0.;
+  vec3 cols[6]=vec3[6](vec3(.16,.44,1.),vec3(.50,.28,1.),vec3(.08,.80,.98),vec3(1.,.26,.62),vec3(1.,.60,.12),vec3(.18,.92,.55));
+  float how[6]=float[6](1.,.85,.9,.8,1.9*amber,1.9*green);
+  for(int i=0;i<6;i++){float f=float(i),d=mod(f,2.)<.5?1.:-1.,an=f*1.62+flow*.5*d; vec2 at=vec2(cos(an),sin(an*1.05))*(.36+.05*sin(flow*.4+f)); float g=how[i]*exp(-dot(p-at,p-at)*13.); if(i<4)g*=1.-.55*max(amber,green); c+=cols[i]*g; w+=g;}
+  return vec4(c/max(w,.001),clamp(w*1.05,0.,1.));
+}`
 
 const SHARED = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 corner; layout(location=1) in vec4 strand; layout(location=2) in vec4 seed; layout(location=3) in vec3 tint;
 uniform float lift[8], pupil, time, grow, unit, light, any; uniform float dotted;
-out vec3 color; out float side, glow; out float soft;
+out vec3 color; out float side, glow; out float soft;${LIGHT}
 float bend(float q) {
   float a = strand.x, p = strand.y;
   // Neighbours lean the same way, so the threads fall in locks; at the edges of a topic they cross over
@@ -24,6 +39,12 @@ vec2 at(float t) {
   float end = mix(hole, strand.z * (1. + .15 * up) * (1. - .02 * any * (1. - up)), grow);
   float rr = mix(hole, end, t), ang = bend((rr - pupil) / .8);
   return vec2(cos(ang), -sin(ang)) * rr;
+}
+// A thread takes the colour of the light it lies in
+void tinge(vec2 p) {
+  if (siri < .001) return;
+  vec4 l = liquid(p); float k = siri * l.w;
+  color = mix(color, light > .5 ? l.rgb * .8 : mix(l.rgb, vec3(1.), .28) * (.85 + .3 * dot(color, vec3(.33))), k * .72); glow *= 1. + k * .75;
 }`
 const LINE = SHARED + `
 void main() {
@@ -37,6 +58,7 @@ void main() {
   glow = (body * (1. + .65 * up) * (.25 + 1.5 * seed.z * seed.z) + root * (.03 + .02 * up)) * quiet;
   color = light > .5 ? tint * .5 : mix(tint, vec3(.86, .92, 1.), clamp(root * .85 + up * .28, 0., 1.));
   if (light > .5) glow = min(1., glow * 1.9);
+  tinge(a);
 }`
 const TIP = SHARED + `
 void main() {
@@ -44,13 +66,14 @@ void main() {
   float size = (.8 + seed.w * .9 + up * .7) * dotted; gl_PointSize = size + 2.; soft = size; side = 0.;
   glow = (.24 + .36 * seed.z) * (1. + 1.1 * up) * (1. - .4 * any * (1. - up)) * smoothstep(.1, .8, grow);
   color = light > .5 ? tint * .5 : mix(tint, vec3(1.), .35 + .6 * up);
+  tinge(at(1.));
 }`
 const FRAG = (dot: boolean) => `#version 300 es
-precision highp float; in vec3 color; in float side, glow, soft; uniform float light; out vec4 o;
-void main() { float a = ${dot ? 'smoothstep(.5, .12, length(gl_PointCoord - .5) )' : 'smoothstep(soft + .75, soft - .35, abs(side))'} * min(glow, 1.); o = vec4(color * a, a * light); }`
+precision highp float; in vec3 color; in float side, glow, soft; uniform float light, solid; out vec4 o;
+void main() { float a = ${dot ? 'smoothstep(.5, .12, length(gl_PointCoord - .5) )' : 'smoothstep(soft + .75, soft - .35, abs(side))'} * min(glow, 1.); o = vec4(color * a, a * max(light, solid * max(color.r, max(color.g, color.b)))); }`
 // The pupil and the ring of tissue around it, drawn as in a close photograph of an eye
 const EYE = `#version 300 es
-precision highp float; in vec2 uv; uniform float pupil, grow, unit, light; uniform vec3 sector; out vec4 o;
+precision highp float; in vec2 uv; uniform float pupil, grow, unit, light; uniform vec3 sector; out vec4 o;${LIGHT}
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
   return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -96,13 +119,25 @@ void main() {
   float glowing = 0.; if (sector.z > .001) { float b = mod(-a - sector.x, 6.2831853); glowing = sector.z * smoothstep(0., .05, b) * (1. - smoothstep(sector.y - .05, sector.y, b)); }
   c *= 1. + .55 * glowing * shade;
   c *= mix(1., .72, light);
+  float add = 0.; vec3 beam = vec3(0);
+  if (siri > .001) {
+    vec4 l = liquid(uv); float k = siri * l.w * shade;
+    if (light < .5) { float lum = dot(c, vec3(.3, .5, .2)); c = mix(c, l.rgb * (lum * 1.9 + .06), k * .70) + l.rgb * k * (.07 + .22 * fibre); }
+    else c = mix(c, l.rgb * (.35 + .75 * fibre), k * .70);
+    // While it thinks, light runs around the pupil
+    float ed = abs(d - edge * 1.012), rim = smoothstep(max(px * 1.9, .007), 0., ed), soft = exp(-ed * ed * 900.);
+    float head = mod(a - flow * 1.7, 6.2831853) / 6.2831853;
+    add = (rim + soft * .45) * (run * (.10 + 1.25 * pow(head, 3.5)) + pulse * (.55 + .45 * sin(flow * 5.)) + .45 * amber + .4 * green);
+    beam = mix(mix(vec3(.74, .88, 1.), vec3(1., .70, .28), clamp(amber + pulse, 0., 1.)), vec3(.45, 1., .72), green);
+  }
   // The pupil itself is an opening: flat black, nothing shines in it
   c = mix(c, vec3(.002, .003, .006), hole); cover = max(cover, hole);
-  o = vec4(c * cover, cover);
+  o = vec4(c * cover + beam * add, max(cover, min(add, 1.)));
 }`
 const FULL = `#version 300 es
 out vec2 uv; void main() { uv = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(uv, 0, 1); }`
-const NAMES = ['lift', 'pupil', 'time', 'grow', 'unit', 'light', 'any', 'dotted', 'sector'] as const
+const NAMES = ['lift', 'pupil', 'time', 'grow', 'unit', 'light', 'any', 'dotted', 'sector', 'solid', 'siri', 'flow', 'amber', 'green', 'run', 'pulse'] as const
+const DARK: Glow = { siri: 0, flow: 0, amber: 0, green: 0, run: 0, pulse: 0 }
 type Drawing = { p: WebGLProgram; u: Record<(typeof NAMES)[number], WebGLUniformLocation | null> }
 
 export class Eye {
@@ -185,6 +220,14 @@ export class Eye {
     if (!this.frame && !document.hidden) { this.last = this.woke; this.frame = requestAnimationFrame(this.step) }
   }
 
+  /** One moment of the eye as Murph, for a small picture elsewhere. `wide` opens the pupil. */
+  portrait(light: boolean, clock: number, wide: number, glow: Glow) {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    Object.assign(this, { grow: 1, clock, wide })
+    this.draw(light ? 1 : 0, glow)
+  }
+
   /** The eye as it is now, on a dark ground. It can only be copied before the next frame. */
   picture() { this.draw(0); return this.canvas }
 
@@ -208,7 +251,7 @@ export class Eye {
     this.frame = !document.hidden && (moving || (!calm && now - this.woke < RESTS_AFTER)) ? requestAnimationFrame(this.step) : 0
   }
 
-  private draw(light = document.documentElement.dataset.theme === 'light' ? 1 : 0) { // ink on a light page: white threads would vanish
+  private draw(light = document.documentElement.dataset.theme === 'light' ? 1 : 0, glow = DARK) { // ink on a light page: white threads would vanish
     const { gl, canvas, lift, parts, clock } = this
     const open = 1 - (1 - this.grow) ** 3, any = Math.max(...lift), pupil = HOLE * (1 + this.wide), unit = 2 / canvas.width
     gl.viewport(0, 0, canvas.width, canvas.height)
@@ -216,8 +259,10 @@ export class Eye {
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    const shine = (u: Drawing['u']) => { gl.uniform1f(u.solid, glow === DARK ? 0 : 1); for (const [n, v] of Object.entries(glow)) gl.uniform1f(u[n as keyof Glow], v) }
     for (const { p, u } of [this.line, this.tip]) {
       gl.useProgram(p)
+      shine(u)
       gl.uniform1fv(u.lift, lift)
       gl.uniform1f(u.time, this.calm ? 0 : clock)
       gl.uniform1f(u.grow, open)
@@ -232,6 +277,7 @@ export class Eye {
     const { p, u } = this.iris, lit = parts[lift.indexOf(any)]
     gl.useProgram(p)
     gl.bindVertexArray(this.none)
+    shine(u)
     gl.uniform1f(u.pupil, pupil)
     gl.uniform1f(u.grow, open)
     gl.uniform1f(u.unit, unit)

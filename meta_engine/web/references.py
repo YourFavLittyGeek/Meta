@@ -379,8 +379,8 @@ def take_download(db: Database, request: Request, body: Any) -> Any:
             if autopilot._usable(row.about.title, content, unreadable=False):  # any file can be in there, so the title must be read in it
                 return {"found": True, "pdf": _attach(db, row, content), "file": f.name}
     except OSError as exc:
-        raise ValueError("DALIL may not open your Downloads folder. Choose the file yourself with “Add the PDF”.") from exc
-    return {"found": False, "why": f"None of the PDFs saved in the last two days is this paper. DALIL looked at {len(new)}." if new else "There is no new PDF in your Downloads folder."}
+        raise ValueError("Murph may not open your Downloads folder. Choose the file yourself with “Add the PDF”.") from exc
+    return {"found": False, "why": f"None of the PDFs saved in the last two days is this paper. Murph looked at {len(new)}." if new else "There is no new PDF in your Downloads folder."}
 
 
 def get_pdfs(db: Database, request: Request, body: Any) -> Response:

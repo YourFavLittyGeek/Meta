@@ -204,7 +204,7 @@ export function LibraryMap({ pid }: { pid?: string }) {
             <section className="map-sheet" aria-label="Papers you may have missed">
               <button className="link close" aria-label="Close" onClick={() => setSheet(false)}>×</button>
               <h2>Papers you may have missed</h2>
-              {!data.date && <p>DALIL can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
+              {!data.date && <p>Murph can look up who cites whom, draw those lines, and show papers that many of yours cite but your searches did not find. Only DOIs and PubMed numbers are sent, to OpenAlex.</p>}
               {data.date && !data.missed.length && <p className="muted">No other paper is cited by several of the papers that passed screening.</p>}
               {data.missed.length > 0 && <><p className="muted">Several papers that passed screening cite these, but they are not in {pid ? 'this project' : 'your library'}. Check if they fit your question.</p>
                 <ul className="names">{data.missed.map((m) => <li key={m.id}><button className="link" onClick={() => { setSheet(false); setGhosts(true); setOnly('all'); setYear(null); setFind(''); setTimeout(() => choose(m.id), 60) }}>{m.title}</button> <span className="muted">{m.year} · cited by {m.by.length}{m.review ? ' · a review' : ''}</span></li>)}</ul></>}
@@ -282,6 +282,6 @@ function Card({ data, paper, ghost, stars, links, colour, onClose, onRead, onCon
 }
 
 export function LibraryPage() {
-  useEffect(() => { document.title = 'Library map · DALIL' }, [])
+  useEffect(() => { document.title = 'Library map · Murph' }, [])
   return <main className="sky-page" aria-label="Library map"><LibraryMap /></main>
 }

@@ -1,7 +1,7 @@
 """Two papers about the same people: found by the number of a trial registry or by equal group sizes, settled by a person.
 
 Papers often report one trial several times. Each stays a paper of its own for screening and PRISMA, but its people
-may count only once in an analysis. DALIL never joins papers by itself: it asks, and keeps the answers in the audit log.
+may count only once in an analysis. Murph never joins papers by itself: it asks, and keeps the answers in the audit log.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def paper_notes(db: Database, project_id: str) -> dict[str, dict[str, Any]]:
 
 
 def read_missing_notes(db: Database, project_id: str, ids: Iterable[str]) -> None:
-    """PDFs added before DALIL looked for registry numbers."""
+    """PDFs added before Murph looked for registry numbers."""
     from meta_engine.pipeline.fulltext import resolve_pdf_path
 
     known = paper_notes(db, project_id)
