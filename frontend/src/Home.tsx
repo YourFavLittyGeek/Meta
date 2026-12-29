@@ -8,7 +8,6 @@ import { anyQuote, QUOTES, quotesShown } from './quotes'
 import { GEMINI, projectsChanged, recall, remember } from './store'
 
 const EyeView = lazy(() => import('./EyeView'))
-const HAS_PAPERS = 'has-papers' // so that the page does not jump from one form to the other when it opens
 
 const STARTERS: [string, string][] = [
   ['A treatment', 'Does … work for people with …?'],
@@ -50,9 +49,9 @@ export function Home() {
   // Enter came before it is known which AI would read the text. It is sent as soon as that is known, if it may be
   const [early, setEarly] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  // With papers in the library, they are shown as an eye above the box. Without, the page starts with the logo
+  // The papers are shown as an eye above the box, a faint one while there are none. Where it cannot be drawn, the page starts with the logo
   const [papers, setPapers] = useState<Library | null>(null)
-  const [eye, setEye] = useState(recall(HAS_PAPERS) === '1')
+  const [eye, setEye] = useState(true)
   const [fresh, setFresh] = useState(false) // nothing in here yet
   const drawable = useRef(true)
   useEffect(() => {
@@ -60,8 +59,7 @@ export function Home() {
     api.library().then((found) => {
       if (!current) return
       const any = found.papers.length > 0
-      remember(HAS_PAPERS, any ? '1' : '')
-      setEye(any && drawable.current)
+      setEye(drawable.current)
       setFresh(!any && !found.projects.length)
       setPapers(found)
     }, () => { if (current) setEye(false) })
@@ -100,7 +98,7 @@ export function Home() {
   return (
     <main className="home" data-eye={eye || undefined}>
       {!eye && <Scene />}
-      {eye && !!papers?.papers.length && <Suspense><EyeView data={papers} onFail={() => { drawable.current = false; setEye(false) }} /></Suspense>}
+      {eye && papers && <Suspense><EyeView data={papers} onFail={() => { drawable.current = false; setEye(false) }} /></Suspense>}
       <div className="ask-box">
         <h1><Logo /></h1>
         <Composer
@@ -109,7 +107,7 @@ export function Home() {
           below={asks && ai?.ready && !ai.local ? <label className="confirm"><input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); remember(GEMINI, e.target.checked ? '1' : '0') }} />Send what I type here to Google Gemini</label> : ''}
         />
         {error && <p className="error" role="alert">{error}</p>}
-        {!eye && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}
+        {(!eye || fresh) && <p className="muted center">Write your question and what you want from each paper, all in one go. You confirm every step.</p>}
         {fresh && <p className="center"><button className="link" onClick={() => void switchLibrary(true).catch((e) => setError(message(e)))}>Or look around in an example library first</button></p>}
         <div className="starters"><a className="button" href="#/bring">I already started a review</a>{STARTERS.map(([name, sentence]) => <button key={name} onClick={() => begin(sentence)}>{name}</button>)}</div>
       </div>

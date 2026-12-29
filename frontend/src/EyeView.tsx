@@ -58,6 +58,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     let other = 0
     for (const k of of) if (k >= 0) counts[k]++; else other++
     const topics = names.map((name, k) => ({ name, papers: counts[k], kind: 'topic' as Slice['kind'] })).sort((a, b) => b.papers - a.papers)
+    if (!data.papers.length) return [{ name: '', papers: 1, kind: 'other' as const }] // an empty library: one part, to carry the faint threads
     return other ? [...topics, { name: names.length ? 'Other' : '', papers: other, kind: 'other' as const }] : topics
   }, [data])
   useEffect(() => setSkip(0), [all, named])
@@ -69,7 +70,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     let from = -Math.PI / 2 - .06
     return shown.map((t) => { const wide = (t.papers / sum) * TURN, s = { ...t, from, wide, share: (t.papers / total) * 100 }; from += wide; return s })
   }, [all, skip, named, total])
-  const inside = slices.reduce((a, s) => a + s.papers, 0)
+  const inside = total ? slices.reduce((a, s) => a + s.papers, 0) : 0
 
   useEffect(() => {
     const el = orb.current!
@@ -109,9 +110,9 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
     // It opens again for other topics, but not when only the window changes
     const what = slices.map((s) => `${s.name} ${s.papers}`).join()
     setOn(-1)
-    eye.current?.show(slices, r, drawn.current !== what)
+    eye.current?.show(slices, r, drawn.current !== what, total ? 1 : .3)
     drawn.current = what
-  }, [slices, r])
+  }, [slices, r, total])
   useEffect(() => eye.current?.point(on), [on])
 
   const go = (topic = '') => {
@@ -120,7 +121,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
   }
   /** Through the pupil: past the papers to the map. Without it, or when it cannot run, the map just opens. */
   const dive = async () => {
-    if (!plays()) return go()
+    if (!total || !plays()) return go()
     const here = location.hash
     try {
       const { fall } = await flies()
@@ -135,6 +136,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
   const open = (k: number) => { const s = slices[k]; if (s.kind === 'more') setSkip(skip + named); else go(s.kind === 'topic' ? s.name : '') }
   const find = (e: React.PointerEvent) => {
     eye.current?.wake()
+    if (!total) return -1
     const b = canvas.current!.getBoundingClientRect(), x = e.clientX - b.left - r, y = e.clientY - b.top - r, d = Math.hypot(x, y)
     let a = Math.atan2(y, x)
     while (a < (slices[0]?.from ?? 0)) a += TURN
@@ -155,7 +157,7 @@ export default function EyeView({ data, onFail }: { data: Library; onFail: () =>
           </button>
         )
       })}
-      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : void dive())} onPointerEnter={() => { if (plays()) flies().catch(() => {}) }} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
+      {r > 0 && <button className="total" style={{ left: r, top: r }} onClick={() => (skip ? setSkip(Math.max(0, skip - named)) : void dive())} onPointerEnter={() => { if (total && plays()) flies().catch(() => {}) }} aria-label={skip ? 'Back to the larger topics' : `${total} papers. Open the library map`}>
         <b data-to={inside} data-long={inside > 999 || undefined}>{inside.toLocaleString('en')}</b><span>{skip ? '‹ Back' : inside === 1 ? 'paper' : 'papers'}</span>
       </button>}
     </div>

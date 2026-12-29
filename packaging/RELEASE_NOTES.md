@@ -9,6 +9,7 @@ DALIL for Mac and Windows. Python and all libraries are inside, so there is noth
 **New in this version**
 
 - **Continue a review you started somewhere else.** Add your Excel file, your EndNote, Zotero or RIS library, your protocol in Word and your PDFs. DALIL reads the papers, your decisions and your data, shows what does not fit, and saves nothing before you agree. You can write everything in the chat instead, from “I already started a review” to “bring it in”.
+- **The eye is there from the first day.** An empty library shows a faint eye, and it fills with threads as you add papers.
 - **Your numbers beside the paper.** DALIL finds each number from your file in the PDF, and you confirm the sentence.
 - **Ask DALIL to calculate.** Write “run the analysis of mortality”. DALIL shows the settings and anything odd in the numbers, and runs it when you agree.
 - **DALIL looks for wrong numbers before you calculate.** It names the study when a decimal point is in the wrong place, a standard error was entered as an SD, groups are swapped, survivors stand where deaths should, a study is there twice, or a scale differs. You check the paper and decide.
