@@ -13,9 +13,9 @@ from starlette.testclient import TestClient
 from meta_engine.ai.loader import text
 from meta_engine.core.config import Settings
 from meta_engine.core.db import Database
-from meta_engine.core.models import RawRecord, RetrievalStatus, SearchRun, StudyStatus
+from meta_engine.core.models import RawRecord, RetrievalStatus, ScreeningStage, ScreeningVerdict, SearchRun, StudyStatus
 from meta_engine.pipeline.deduplicator import deduplicate_project
-from meta_engine.pipeline.fulltext import add_study_pdf, record_retrieval
+from meta_engine.pipeline.fulltext import add_study_pdf, decide, record_retrieval
 from meta_engine.web import advice, assistant, autopilot, drafts
 from meta_engine.web.server import create_app
 from tests.test_phase4_pdf_extraction import _build_text_pdf_bytes
@@ -36,7 +36,7 @@ class Model:
 
     def generate_json(self, prompt, schema) -> str:
         self.prompts.append(prompt)
-        return json.dumps(self.answers[schema.__name__])
+        return json.dumps(self.answers.get(schema.__name__, {}))
 
     def close(self) -> None:
         pass
@@ -148,19 +148,53 @@ def test_a_draft_keeps_only_what_stands_in_the_paper_and_counts_nowhere(work) ->
         {"question": "2.1", "answer": "No information", "quote": "", "page": None},
         {"question": "9.9", "answer": "Yes", "quote": SEQUENCE, "page": 1},
     ]}
+    assert "ai-bias" not in _items(client, base)  # that stage is still closed
+    first = _study(path, pid, "Trial zero")
+    client.post(f"{base}/risk-of-bias", json={"id": first, "tool": "rob2", "answers": LOW, "overall": "low", "note": "", "reviewer_id": client.me})
     assert "ai-bias" in _items(client, base)
     assert client.post(f"{base}/risk-of-bias/draft", json={"id": study, "tool": "rob2"}).status_code == 400
     assert model.prompts == []
     assert client.post(f"{base}/risk-of-bias/draft", json={"id": study, "tool": "rob2", "consent": True}).status_code == 200
     assert _wait(client, base)["error"] == ""
-    paper = client.get(f"{base}/risk-of-bias").json()["papers"][0]
+    paper = next(p for p in client.get(f"{base}/risk-of-bias").json()["papers"] if p["id"] == study)
     draft = paper["draft"]["rob2"]
     assert draft["evidence"] == {"1.1": {"quote": SEQUENCE, "page": 1}, "1.2": {"quote": CONCEALED, "page": 2}}
     assert draft["signals"]["1.1"] == "Y" and "1.3" not in draft["signals"] and draft["signals"]["2.1"] == "NI"
-    assert paper["judgement"] is None and "ai-bias" not in _items(client, base)
+    assert paper["judgement"] is None and "ai-bias" not in _items(client, base) and "bias-ready" in _items(client, base)
     said = zipfile.ZipFile(io.BytesIO(client.get(f"{base}/use-of-ai.docx").content)).read("word/document.xml").decode()
     assert "to draft answers about the risk of bias" in said
-    assert SEQUENCE in model.prompts[0] and "—" not in text("risk_of_bias", tool="", paper="", unknown="", more="", questions="")
+    assert SEQUENCE in model.prompts[0] and "—" not in text("risk_of_bias", title="", paper_ends="", tool="", paper="", unknown="", more="", questions="")
+
+
+def test_one_paper_that_fails_does_not_stop_the_others(work, monkeypatch) -> None:
+    client, base, pid, path, model = work
+    for title in ("Trial one", "Trial two", "Trial three"):
+        _study(path, pid, title)
+    good = json.dumps({"answers": [{"question": "1.1", "answer": "Yes", "quote": SEQUENCE, "page": 1}]})
+    replies = [good, "this is no JSON", good]
+    monkeypatch.setattr(model, "generate_json", lambda prompt, schema: replies.pop(0))
+    client.post(f"{base}/auto/run", json={"what": "bias", "consent": True})
+    job = _wait(client, base)
+    papers = client.get(f"{base}/risk-of-bias").json()["papers"]
+    assert (job["error"], job["failed"], sum(bool(p["draft"]) for p in papers)) == ("", 1, 2)
+
+
+def test_values_and_bias_are_asked_while_the_paper_is_fresh(work) -> None:
+    client, base, pid, path, model = work
+    client.post(f"{base}/fields", json={"variables": [{"name": "Country", "type": "text", "description": "", "options": []}]})
+    for title in ("Trial one", "Trial two"):
+        study = _study(path, pid, title)
+        with Database(path) as db:
+            for stage in ("abstract", "fulltext"):
+                decide(db, pid, client.me, ScreeningStage(stage), ScreeningVerdict("include"), study)
+    model.answers["_Answers"] = {"answers": []}
+    client.post(f"{base}/ai-mode", json={"mode": "work", "consent": True})
+    client.post(f"{base}/prepare", json={})
+    assert _wait(client, base)["error"] == ""
+    asked = ["bias" if "risk of bias of this study" in p else "values" for p in model.prompts]
+    assert asked.count("bias") == 2 and asked[asked.index("bias") + 1] == "values"
+    starts = {p.split("END OF THE DOCUMENT")[0] for p in model.prompts}
+    assert len(starts) == 2  # both questions begin with the same text, one for each paper
 
 
 def test_two_people_never_see_a_draft(work) -> None:

@@ -236,7 +236,7 @@ class Job:
         if (asking := self.asking) and share:
             # Nobody knows how long an answer takes, so the bar slows down before the next step, and never reaches it
             share += 0.8 * max(0.0, self._after(self.asked + 1) - share) * (1 - math.exp(-(now - asking) / 90))
-        if self.kind in ("read", "read_new", "practice_read") and self.running and self.done:
+        if self.kind in ("read", "read_new", "practice_read", "fill", "bias", "prepare") and self.running and self.done:
             pace = (self.paper_began - self.began) / self.done
             left = max(0, round(pace * (self.total - self.done) - (now - self.paper_began)))
         return {
@@ -378,8 +378,8 @@ def _get_pdfs(db: Database, job: Job, pid: str, again: bool = False) -> None:
         pass  # only an extra: the map offers it again
 
 
-def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None) -> None:
-    """`only`: these papers. `new`: papers that were read before, for the variables that got no answer then."""
+def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None, then: Callable[[str, ParsedDocument, int, int], None] | None = None) -> None:
+    """`then`: more to ask about each paper, right after it was read. `only`: these papers. `new`: papers that were read before, for the variables that got no answer then."""
     from meta_engine.web.server import _parse
 
     settings = _require_ai(consent)
@@ -418,6 +418,8 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
                 if twice:
                     job.show("Checking the numbers a second time", n, len(todo))
                     second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted, job=job)
+                if then:
+                    then(report.report_id, doc, n, len(todo))
                 break
             except Stopped:
                 raise
@@ -652,10 +654,17 @@ def _preparing(db: Database, pid: str, what: str, consent: bool, skip: set[str] 
     tool = appraisal.default_tool(db, require_project(db, pid))
 
     def work(own: Database, job: Job) -> None:
+        left = {p["key"]: p for p in bias}
+
+        def judge(key: str, doc: ParsedDocument, n: int, total: int) -> None:
+            if paper := left.pop(key, None):
+                job.show("Drafting the risk of bias", n, total)
+                drafts.draft_paper(own, job, pid, consent, paper, tool, doc)
+
         if fill:
-            _read_papers(own, job, pid, consent, only=fill)
-        if bias:
-            drafts.draft_papers(own, job, pid, consent, bias, tool)
+            _read_papers(own, job, pid, consent, only=fill, then=judge)
+        if left:
+            drafts.draft_papers(own, job, pid, consent, list(left.values()), tool)
 
     return work, {f"fill {k}" for k in fill} | {f"bias {p['key']}" for p in bias}
 

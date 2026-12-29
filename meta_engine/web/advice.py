@@ -97,7 +97,7 @@ def _plan(db: Database, project: Project, started: bool) -> list[dict[str, Any]]
     if not pico.outcome.strip() and pico.framework not in ("pcc", "spider"):
         out.append(_item("no-outcome", "protocol", "Name the main outcome", "Choosing it after you saw the results would bias the review.", _open("protocol")))
     if not db.list_extraction_fields(pid) and not design.cannot(db, project):
-        out.append(_item("no-variables", "protocol", "Choose what to collect before you read the papers", "It keeps you from picking the numbers that look best later.", _open("extract")))
+        out.append(_item("no-variables", "extract", "Choose what to collect before you read the papers", "It keeps you from picking the numbers that look best later.", _open("extract")))
     if not started:
         out.append(_item("register", "protocol", "Register the protocol before you start screening", "For example in PROSPERO. Readers look for it, and some registers refuse reviews that have already begun.", None))
     return out
@@ -133,7 +133,7 @@ def _search(db: Database, project: Project, screened: int, records: int) -> list
     return out
 
 
-def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool) -> list[dict[str, Any]]:
+def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool, judging: bool) -> list[dict[str, Any]]:
     """Work that the AI can prepare now. In automatic mode, the page of each step offers it already."""
     out: list[dict[str, Any]] = []
     if not get_settings().llm_ready or db.double_screening(pid):  # two people judge without a suggestion in sight
@@ -146,8 +146,12 @@ def _by_ai(db: Database, pid: str, state: dict[str, Any], auto: bool) -> list[di
         out.append(_item("ai-read", "extract", f"DALIL can fill in the values of {_n(len(unread), 'paper')}", "Each value comes with its sentence and page. None counts before you confirm it.", _job("fill", "Fill them in")))
     from meta_engine.web import drafts
 
+    if not judging:  # that stage is still closed. In the mode “Work with me”, the drafts are made ahead all the same
+        return out
+    if there := drafts.waiting(db, pid):
+        out.append(_item("bias-ready", "rob", f"{_n(there, 'draft')} of the risk of bias {'waits' if there == 1 else 'wait'} for you", "Read the sentences, change what you see differently, and save your judgement.", _open("rob", "Judge it" if there == 1 else "Judge them")))
     if waiting := drafts.undrafted(db, pid):
-        out.append(_item("ai-bias", "rob", f"DALIL can draft the risk of bias of {_n(len(waiting), 'paper')}", "Each answer comes with its sentence. Where the paper says nothing, the draft says so. You judge.", _job("bias", "Draft them")))
+        out.append(_item("ai-bias", "rob", f"DALIL can draft the risk of bias of {_n(len(waiting), 'paper')}", "Each answer comes with its sentence. Where the paper says nothing, the draft says so. You judge.", _job("bias", "Draft it" if len(waiting) == 1 else "Draft them")))
     return out
 
 
@@ -229,7 +233,9 @@ def collect(db: Database, request: Request) -> list[dict[str, Any]]:
     records = state["records"]
     screened = sum(1 for r in records if r["decision"])
     if practice.abstracts(db, pid, autopilot._events(db, pid), False)["status"] not in ("decide", "waiting", "compare"):  # a hint would spoil the exercise
-        items += _by_ai(db, pid, state, auto)
+        from meta_engine.web.assistant import _project_info
+
+        items += _by_ai(db, pid, state, auto, any(s["name"] == "Risk of bias" and not s["locked"] for s in _project_info(db, request)["stages"]))
     items += _plan(db, project, bool(screened)) + _search(db, project, screened, len(records)) + _values(db, pid) + _bias(db, project) + _analysis(db, pid)
     if late:
         left = checklists.amstar(db, pid)["open"]

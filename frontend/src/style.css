@@ -1417,12 +1417,13 @@ main.home[data-eye] { background: #020308; }
 .modes b { font-size: 13px; font-weight: 600; }
 .modes small { color: var(--soft); font-size: 12.5px; line-height: 1.4; }
 .modes input { flex: none; width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
+.setup .draft, .setup form section > .sheet { padding: 14px; }
 .proof { font-size: 13px; overflow-wrap: anywhere; }
 .proof a { white-space: nowrap; }
 .ask-ai { display: grid; gap: 11px; }
 .seg .tag { margin-left: 6px; }
 .prisma-list > .findings { padding: 14px; gap: 0; }
-.prisma-list summary, .amstar details summary { font-size: 13px; font-weight: 400; color: var(--soft); padding: 2px 0; }
+.prisma-list summary, .final .findings summary { font-size: 13px; font-weight: 400; color: var(--soft); padding: 2px 0; }
 .prisma-list .findings details { margin-top: 0; }
 .prisma-list .offer { display: grid; gap: 6px; margin-top: 6px; }
 .prisma-list textarea { width: 100%; margin: 6px 0; }

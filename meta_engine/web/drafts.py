@@ -20,6 +20,7 @@ from meta_engine.core.models import utc_now_iso
 from meta_engine.pipeline.extractor import _without_references, find_exact_quote, numbers_in
 from meta_engine.pipeline.fulltext import resolve_pdf_path
 from meta_engine.pipeline.pdf_parser import ParsedDocument
+from meta_engine.pipeline.screener import PAPER_ENDS
 from meta_engine.web import appraisal
 from meta_engine.web.common import NotFound, require_project
 
@@ -62,6 +63,12 @@ def undrafted(db: Database, pid: str) -> list[dict[str, Any]]:
     return [p for p in appraisal.to_judge(db, pid) if p["has_pdf"] and appraisal._subject(p) not in judged and (appraisal._subject(p), tool) not in there]
 
 
+def waiting(db: Database, pid: str) -> int:
+    """Drafts that nobody has judged yet."""
+    judged, there = {s for s, _ in bias_states(db, pid, BIAS)}, {s for s, _ in saved(db, pid)}
+    return sum(appraisal._subject(p) in there - judged for p in appraisal.to_judge(db, pid))
+
+
 def _questions(tool: Tool) -> dict[str, tuple[str, list[str]]]:
     """By number: the question, and the answers it allows."""
     if tool.id == "rob2":  # its questions for the effect of being assigned to the treatment, which most reviews ask for
@@ -69,13 +76,14 @@ def _questions(tool: Tool) -> dict[str, tuple[str, list[str]]]:
     return {str(i + 1): (text, list(tool.options(i))) for i, text in enumerate(tool.items)}
 
 
-def draft_one(doc: ParsedDocument, tool: Tool, ask: Any) -> dict[str, Any]:
+def draft_one(doc: ParsedDocument, tool: Tool, title: str, ask: Any) -> dict[str, Any]:
     """Ask about one paper and keep only what stands in it."""
     questions = _questions(tool)
     rob = tool.id == "rob2"
     unknown = rob2.ANSWERS["NI"] if rob else next((a for a in _UNKNOWN if any(a in options for _, options in questions.values())), "")
+    # It begins like the prompt for the values, so that an AI on this computer reads the paper only once for both
     prompt = prompts.text(
-        "risk_of_bias", tool=tool.name, paper=_without_references(doc).full_markdown(), unknown=unknown or "not reported",
+        "risk_of_bias", title=title, tool=tool.name, paper=_without_references(doc).full_markdown(), paper_ends=PAPER_ENDS, unknown=unknown or "not reported",
         more="- “Probably” is for what the text makes likely without saying it.\n" if rob else "",
         questions="\n".join(f"{q}. {text} [{' / '.join(options)}]" for q, (text, options) in questions.items()),
     )
@@ -98,7 +106,7 @@ def draft_one(doc: ParsedDocument, tool: Tool, ask: Any) -> dict[str, Any]:
         else:
             page = a.page
         if quote:
-            given[number], evidence[number] = answer, {"quote": quote, "page": page}
+            given[number], evidence[number] = answer, {"quote": " ".join(quote.split()), "page": page}
     if not rob:
         return {"signals": {}, "answers": [given.get(str(i + 1)) for i in range(len(tool.items))], "evidence": evidence}
     short = {v: k for k, v in rob2.ANSWERS.items()}
@@ -112,24 +120,38 @@ def draft_one(doc: ParsedDocument, tool: Tool, ask: Any) -> dict[str, Any]:
 def draft_papers(db: Database, job: Any, pid: str, consent: bool, papers: list[dict[str, Any]], tool_id: str) -> None:
     from meta_engine.web import autopilot
 
-    settings, tool = autopilot._require_ai(consent), TOOLS[tool_id]
+    wrong = 0
     for n, paper in enumerate(papers):
         job.show("Drafting the risk of bias", n, len(papers))
         report = db.get_report(paper["key"])
         path = resolve_pdf_path(db, report) if report else None
         if path is None:
             continue
-        doc = autopilot.read_with_scans(str(path), job)
-        job.show("Drafting the risk of bias", n, len(papers))
-        if not any(p.markdown.strip() for p in doc.pages):
-            job.failed[paper["key"]] = "This PDF is a scan and no text could be read from it."
-            continue
-        found = draft_one(doc, tool, lambda prompt, schema: autopilot._ai_call(settings, consent, prompt, schema, job))
-        db.append_audit_event(
-            project_id=pid, entity_type=ROB, entity_id=appraisal._subject(paper), action="drafted",
-            payload={"tool": tool.id, **found, "made_by": prompts.made_by(settings, "risk_of_bias")},
-        )
+        job.open_paper(paper["study_id"] or "", 1)
+        try:
+            doc = autopilot.read_with_scans(str(path), job)
+            job.show("Drafting the risk of bias", n, len(papers))
+            draft_paper(db, job, pid, consent, paper, tool_id, doc)
+            wrong = 0
+        except ValueError as exc:  # one odd paper must not stop the others, but a broken connection does
+            wrong += 1
+            job.failed[paper["key"]] = str(exc)[:300]
+            if wrong == 2 or len(papers) == 1:
+                raise
     job.show("Drafting the risk of bias", len(papers), len(papers))
+
+
+def draft_paper(db: Database, job: Any, pid: str, consent: bool, paper: dict[str, Any], tool_id: str, doc: ParsedDocument) -> None:
+    from meta_engine.web import autopilot
+
+    settings = autopilot._require_ai(consent)
+    if not any(p.markdown.strip() for p in doc.pages):
+        raise ValueError("This PDF is a scan and no text could be read from it.")
+    found = draft_one(doc, TOOLS[tool_id], require_project(db, pid).title, lambda prompt, schema: autopilot._ai_call(settings, consent, prompt, schema, job))
+    db.append_audit_event(
+        project_id=pid, entity_type=ROB, entity_id=appraisal._subject(paper), action="drafted",
+        payload={"tool": tool_id, **found, "made_by": prompts.made_by(settings, "risk_of_bias")},
+    )
 
 
 def start_bias(db: Database, request: Request, body: Any) -> Any:

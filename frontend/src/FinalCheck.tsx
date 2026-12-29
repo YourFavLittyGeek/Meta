@@ -111,7 +111,7 @@ function Check({ project, reviewerId, panel, revision, reload, agreed, preparing
               ) : <p>It found nothing to add on {new Date(review.date).toLocaleDateString()}.</p>)}
               {review && <p className="muted">{review.changed ? 'The project has changed since. ' : ''}These are ideas, and they can be wrong. You decide.</p>}
               {project.ai.ready
-                ? <Ask plain pid={pid} primary={!review} ai={{ name: project.ai.name, agreed, preparing, onStart: refreshAdvice }} what={review ? 'Look again' : 'Read through my review'} about="It reads the state of the project, not the papers, and points out weak spots that rules cannot see." start={(consent) => api.autoRun(pid, 'review', { consent })} />
+                ? <Ask plain pid={pid} primary={!review} ai={{ name: project.ai.name, agreed, preparing, onStart: refreshAdvice }} what={review ? 'Look again' : 'Read through my review'} about={review ? '' : 'It reads the state of the project, not the papers, and points out weak spots that rules cannot see.'} start={(consent) => api.autoRun(pid, 'review', { consent })} />
                 : <p className="muted">Set up the AI in Settings to have it read through your review.</p>}
             </section>
           )}

@@ -170,7 +170,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
         {!saved && !paper.mine && data.kind !== 'trust' && toolId !== 'inspect_sr' && (draft ? (
           <div className="sheet draft">
             <p><strong>DALIL drafted this from the paper.</strong> {Object.keys(draft.evidence).length ? 'Each answer has its sentence below. ' : 'It found no sentence that answers a question. '}{(() => { const n = draft.answers.filter((a) => a === null).length; return n > 0 && `${n} of ${draft.answers.length} stay open. ` })()}Read the sentences, change what you see differently, then judge.</p>
-            <div className="row"><button type="button" className="primary" onClick={() => { setEffect('assignment'); setSignals(draft.signals); setAnswers(draft.answers) }}>{started ? 'Replace my answers with the draft' : 'Start from the draft'}</button></div>
+            {JSON.stringify([answers, signals]) !== JSON.stringify([draft.answers, draft.signals]) && <div className="row"><button type="button" className={started ? undefined : 'primary'} onClick={() => { setEffect('assignment'); setSignals(draft.signals); setAnswers(draft.answers) }}>{started ? 'Replace my answers with the draft' : 'Start from the draft'}</button></div>}
           </div>
         ) : ai && paper.report && <Ask ai={ai} what="Draft the answers from the paper" about="Each answer comes with its sentence. You judge." start={(consent) => api.draftBias(pid, paper.id, toolId, consent)} pid={pid} />)}
         <ol className="questions">

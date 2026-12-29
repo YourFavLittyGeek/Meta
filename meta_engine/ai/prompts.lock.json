@@ -32,8 +32,8 @@
   "sha256": "087ce345ee3311aabd796f9b1ac575cf465fbec52c7a10c538f4f8f805cd8ecd"
  },
  "risk_of_bias": {
-  "version": 1,
-  "sha256": "499de3221fb562bfe895c9d2d86eca1c06051d7163f0433061e3fddc5daceccf"
+  "version": 2,
+  "sha256": "662ad6d1308bff55daad2a9113867fb5939b32da3e38a74d8303895cbc47319d"
  },
  "screening": {
   "version": 1,

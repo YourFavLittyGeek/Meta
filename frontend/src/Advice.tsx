@@ -10,6 +10,7 @@ const MODES = [
 const PAGES: Record<string, string> = {
   protocol: 'Protocol', search: 'Search', screen: 'Screening', fulltext: 'Full text', extract: 'Extraction', rob: 'Risk of bias', analysis: 'Analysis', prisma: 'PRISMA', files: 'Files', check: 'Final check',
 }
+const OURS = ['fill', 'bias', 'prepare', 'review', 'checklist'] // work that this panel starts and reports on
 const AUTO: Record<string, string> = { search: 'search', screen: 'screen', papers: 'fulltext', values: 'extract', table: 'extract' }
 
 /** The page that advice belongs to, also in automatic mode */
@@ -52,8 +53,8 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
   if (!data) return null
   const pid = project.id
   const here = adviceHere(data, view, item)
-  const other = data.items.filter((i) => !here.includes(i))
-  const first = here[0]
+  const first = here[0] ?? data.items[0]
+  const rest = [...here, ...data.items.filter((i) => !here.includes(i))].filter((i) => i !== first)
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true)
     setError('')
@@ -94,7 +95,12 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
   const mode = MODES.find((m) => m[0] === data.mode)!
   return (
     <section className="advice" aria-label="Advice from DALIL">
-      {data.job.running ? view !== 'auto' && <Working job={data.job} onStop={() => api.autoStop(pid)} /> : data.job.error && data.mode === 'work' && <><p className="error" role="alert">{data.job.error}</p><button disabled={busy} onClick={() => void choose('work')}>Try again</button></>}
+      {data.job.running ? view !== 'auto' && <Working job={data.job} onStop={() => api.autoStop(pid)} /> : OURS.includes(data.job.kind) && (
+        <>
+          {data.job.error ? <p className="error" role="alert">{data.job.error}</p> : data.job.failed > 0 && <p className="warn">{data.job.failed} {data.job.failed === 1 ? 'paper' : 'papers'} could not be prepared. Do {data.job.failed === 1 ? 'it' : 'them'} by hand.</p>}
+          {data.job.error && data.mode === 'work' && <div><button disabled={busy} onClick={() => void choose('work')}>Try again</button></div>}
+        </>
+      )}
       {asking && (
         <div className="ask" role="alertdialog" aria-label="Agree to send papers">
           <p>This sends the text of papers in this project to {project.ai.name}, an outside service. DALIL asks only once for each project on this computer.</p>
@@ -104,18 +110,18 @@ export function Advice({ project, view, item, data, setData, onAsk, reload }: {
       {!asking && first && !data.job.running && (
         <div className="tip" data-must={first.must || undefined}>
           <h3>{first.text}</h3>
-          <p className="muted">{first.why}</p>
+          <p className="muted">{!here.length && `${PAGES[first.view]}. `}{first.why}</p>
           {buttons(first)}
           {more(first)}
         </div>
       )}
       {note && <p role="status">{note}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!data.job.running && here.length + other.length > (first ? 1 : 0) && (
+      {!data.job.running && rest.length > 0 && (
         <details className="tips">
-          <summary>{first ? `${here.length + other.length - 1} more` : `${other.length} on other pages`}</summary>
+          <summary>{rest.length} more</summary>
           <ul>
-            {[...here.slice(1), ...other].map((i) => (
+            {rest.map((i) => (
               <li key={i.id}>
                 <details><summary>{i.must && <i className="bead" data-state="problem" role="img" aria-label="To fix" />}<span>{i.text}</span>{!here.includes(i) && <small>{PAGES[i.view]}</small>}</summary><p className="muted">{i.why}</p>{buttons(i)}{more(i)}</details>
               </li>
