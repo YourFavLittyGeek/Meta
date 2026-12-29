@@ -283,3 +283,21 @@ def test_a_shortened_table_quote_becomes_the_whole_row() -> None:
 def test_plain_numbers_keep_their_digits() -> None:
     read = lambda v: extractor.GroundedFieldValue.model_validate(json.loads('{"raw_value": %s}' % v, parse_float=str)).raw_value  # noqa: E731
     assert [read(v) for v in ("24.80", "19", "-0.50", "true", "null", '"x"')] == ["24.80", "19", "-0.50", "yes", None, "x"]
+
+
+def test_the_table_of_all_values_marks_drafts_and_keeps_two_readers_apart(auto) -> None:  # noqa: F811
+    client, _, _ = auto
+    base = _project(client)
+    _read(client, base)
+
+    def cells() -> dict:
+        table = client.get(f"{base}/values").json()
+        names = [f["name"] for f in table["fields"]]
+        row = next(r for r in table["rows"] if r["title"] == "Hypertension among adults")
+        return dict(zip(names, row["cells"]))
+
+    draft = cells()["Hypertension: Events"]
+    assert (draft["value"], draft["sure"], draft["page"]) == ("12", False, 2) and draft["quote"]
+    client.post(f"{base}/double", json={"on": True, "names": ["Me", "Kim"], "values": True})
+    hidden = cells()["Hypertension: Events"]
+    assert hidden["value"] is None and hidden["quote"] is None and hidden["status"] == "Not confirmed yet"

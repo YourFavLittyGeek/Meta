@@ -1,5 +1,8 @@
 export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified' | 'waiting' | 'differ'
 
+export interface ValueCell { value: string | null; quote: string | null; page: number | null; scan: boolean; sure: boolean; status: string }
+export interface AllValuesData { fields: { id: string; name: string; unit: string | null }[]; rows: { key: string; result_id: string | null; result: string; study: string; title: string; cells: ValueCell[] }[] }
+
 export interface Field {
   id: string
   name: string
@@ -793,6 +796,7 @@ export const api = {
   keepPdf: (pid: string, id: string, file: File) =>
     request<{ key: string }>(`/api/references/pdf?${new URLSearchParams({ project: pid, id })}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
   missed: (pid: string) => request<{ count: number }>(`${project(pid)}/missed`),
+  values: (pid: string) => request<AllValuesData>(`${project(pid)}/values`),
   extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
   addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
