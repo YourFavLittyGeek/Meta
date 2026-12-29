@@ -118,6 +118,7 @@ def _papers(db: Database, pid: str, used: dict[str, list[str]]) -> tuple[_Group,
 
 
 def _values(db: Database, pid: str) -> _Group:
+    from meta_engine.web import bring
     from meta_engine.web.server import _papers as open_papers
 
     g = _Group("Extracted values")
@@ -125,6 +126,8 @@ def _values(db: Database, pid: str) -> _Group:
     papers = {p["key"]: p["title"] for p in open_papers(db, pid)}
     unsure: dict[str, int] = {}
     bare: list[str] = []
+    brought: list[str] = []
+    stood = bring.cells(db, pid)
     odd: list[str] = []
     confirmed = 0
     for (key, fid), v in db.map_effective_extraction_values(pid).items():
@@ -138,7 +141,7 @@ def _values(db: Database, pid: str) -> _Group:
             continue
         where = f"{fields[fid].name} = {v.raw_value} in {papers[key]}"
         if not (v.source_quote or "").strip():
-            bare.append(where)
+            (brought if v.version_id in stood else bare).append(where)
         elif not numbers_in(v.raw_value or "") & numbers_in(v.source_quote or ""):
             odd.append(where)
     if unsure:
@@ -147,7 +150,9 @@ def _values(db: Database, pid: str) -> _Group:
         g.add(False, f"{_n(len(odd), 'number')} {'is' if len(odd) == 1 else 'are'} not in {'its' if len(odd) == 1 else 'their'} quote", "Right if you calculated it or the paper writes it in words. Otherwise it may be a mistake.", "extract", odd)
     if bare:
         g.add(False, f"{_n(len(bare), 'number')} {'has' if len(bare) == 1 else 'have'} no quote", "Nobody can trace it back to the paper.", "extract", bare)
-    if confirmed and not odd and not bare:
+    if brought:
+        g.add(False, f"{_n(len(brought), 'number')} {'comes' if len(brought) == 1 else 'come'} from your own file and {'has' if len(brought) == 1 else 'have'} no quote", "DALIL can look for them in the PDFs, so that they can be traced back to the paper.", "compare", brought)
+    if confirmed and not odd and not bare and not brought:
         g.passed.append(f"Every confirmed number has a quote that contains it ({_n(confirmed, 'value')} confirmed)")
     return g
 

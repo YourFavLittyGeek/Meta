@@ -91,6 +91,7 @@ from meta_engine.web import (
     autopilot,
     advice,
     backup,
+    bring,
     checklists,
     citation_search,
     citations,
@@ -355,7 +356,7 @@ def _views(
     ]
     sums = check_numbers(fields, mine, result=result, parts=parts)
     second = second_readings(db, pid).get(result.id if result else rid)
-    calculated = conversions.saved(db, pid)
+    calculated, stood = conversions.saved(db, pid), bring.cells(db, pid)
     two = double_values.active(db, pid)
     both, names = (double_values.entries(db, pid), _names(db, pid)) if two else ({}, {})
     rows = []
@@ -382,6 +383,8 @@ def _views(
         view["opinions"] = []
         if two and view["status"] != "verified":
             double_values.shown(view, both.get((result.id if result else rid, f.field_id), {}), names, reviewer)
+        if history and view["status"] == "verified" and (cell := next((stood.get(v.version_id) for v in sorted(history, key=lambda v: -v.version_number) if v.is_human_verified), None)):
+            view["note"] = f"From {cell}. Entered outside DALIL, confirmed by you. Add the quote to trace it to the paper."
         rows.append((f, history, view))
     return rows
 
@@ -757,6 +760,18 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/backup.dalil", backup.get_backup),
             route("/api/connection", local_ai.check_connection, "POST"),
             route("/api/chats", planner.start, "POST"),
+            route("/api/imports", bring.start, "POST"),
+            route("/api/imports/{bid}", bring.get),
+            route("/api/imports/{bid}", bring.change, "POST"),
+            route("/api/imports/{bid}/file", bring.add_file, "POST", "application/octet-stream"),
+            route("/api/imports/{bid}/zotero", bring.add_zotero, "POST"),
+            route("/api/imports/{bid}/say", bring.say, "POST"),
+            route("/api/imports/{bid}/look-up", bring.look_up, "POST"),
+            route("/api/imports/{bid}/confirm", bring.confirm, "POST"),
+            route(p + "/brought", bring.result),
+            route(p + "/brought/numbers", bring.save_numbers, "POST"),
+            route(p + "/brought/undo", bring.undo, "POST"),
+            route(p + "/brought/compare", bring.compare),
             route("/api/library", starmap.get_library),
             route("/api/library/citations", starmap.find_citations, "POST"),
             route("/api/library/paper", starmap.get_paper),

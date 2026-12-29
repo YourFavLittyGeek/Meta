@@ -56,7 +56,7 @@ PREPARE = {
 class Action(BaseModel):
     """Flat on purpose: small local models and the Gemini schema format handle it best."""
 
-    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "search", "read_paper", "suggest_screening", "find_pdfs", "fill_papers", "draft_bias"]
+    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "search", "read_paper", "suggest_screening", "find_pdfs", "fill_papers", "draft_bias", "bring_in", "compare", "run_analysis"]
     view: str | None = None
     element: str | None = None
     terms: list[str] | None = None
@@ -69,6 +69,8 @@ class Action(BaseModel):
     source: str | None = None
     query: str | None = None
     paper: int | None = None
+    measure: str | None = None
+    model: str | None = None
 
 
 class Reply(BaseModel):
@@ -199,6 +201,18 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
             "type": a.type, "paper": a.paper, "key": paper["key"], "title": "Propose values from this paper",
             "detail": f"{paper['title']}{sends}\nYou still check every value.", "button": "Read the paper",
         }
+    from meta_engine.web import bring  # it imports this module
+
+    if a.type == "bring_in":
+        if db.double_screening(project.project_id):
+            raise ValueError("Two people decide independently in this project, so decisions cannot be brought in from a file.")
+        return {"type": a.type, "title": "Bring in work you did outside DALIL", "detail": "Papers, decisions and data from Excel, EndNote, Zotero or a table you paste. You see everything before it is saved.", "button": "Start"}
+    if a.type == "compare":
+        if not bring.cells(db, project.project_id):
+            raise ValueError("There are no numbers from a file in this project.")
+        return {"type": a.type, "view": "compare", "title": "Look for your numbers in the PDFs", "detail": "DALIL shows where each number from your file stands in its paper. You confirm each one.", "button": "Open"}
+    if a.type == "run_analysis":
+        return _analysis_card(db, project, a)
     if a.type in PREPARE:
         if db.double_screening(project.project_id):
             raise ValueError("Two people work independently in this project, so DALIL prepares nothing that could sway them.")
@@ -220,10 +234,64 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
     }
 
 
+_RUN = re.compile(r"^\s*(?:please\s+|now\s+|can you\s+)*(?:run|calculate|do|start)\s+(?:the\s+|a\s+)?(?:(?:meta-?)?analysis(?:\s+(?:of|for)\s+(.+?))?)(?:\s+(?:now|please))*\s*[.?!]*\s*$", re.I)
+_BRING_IN = re.compile(r"^\s*(?:please\s+|i want to\s+|can you\s+|can i\s+)*(?:start (?:the|an) import|import|bring in)\b(?!.*\b(?:from (?:pubmed|openalex|europe pmc))\b)", re.I)
+
+
+def _order(db: Database, project: Project, text: str) -> tuple[str, list[dict[str, Any]]] | None:
+    """A plain order that needs no AI: start the import, or run an analysis."""
+    if len(text) < 200 and _BRING_IN.match(text):
+        action = Action(type="bring_in")
+    elif len(text) < 200 and (m := _RUN.match(text)):
+        action = Action(type="run_analysis", outcome=m[1])
+    else:
+        return None
+    try:
+        return "Look at this first. Nothing happens before you press the button.", [_card(db, project, [], 0, action.model_dump())]
+    except ValueError as exc:
+        return str(exc), []
+
+
+_MEASURE_NAMES = {"RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g", "HR": "hazard ratio", "PLOGIT": "proportion", "PFT": "proportion, Freeman-Tukey", "MEAN": "mean", "IR": "rate", "IRR": "rate ratio", "ZCOR": "correlation"}
+
+
+def _analysis_card(db: Database, project: Project, a: Action) -> dict[str, Any]:
+    """The analysis as it would run, with what looks wrong about it. The person starts it."""
+    from meta_engine.analysis.appraisal import list_risk_of_bias
+
+    pid, name = project.project_id, " ".join((a.outcome or "").split())
+    ready = analysis.extracted_outcomes(db, pid)
+    found = next((o for o in ready if o["name"].lower() == name.lower()), ready[0] if len(ready) == 1 else None)
+    if not found:
+        raise ValueError(f"There is no outcome “{name}” with extracted data." if name else "Say which outcome to calculate.")
+    kind = OutcomeType(found["type"])
+    if kind == OutcomeType.ACCURACY:
+        raise ValueError("Test accuracy is calculated on the Analysis page.")
+    names = analysis.MEASURES[kind]
+    measure = a.measure if a.measure in names else names[0]
+    model = "fixed" if a.model == "fixed" else "random"
+    settings = {"outcome": found["name"], "type": kind.value, "measure": measure, "model": model, "fixed_method": "FE", "ci_method": "hksj", "zero_events": "continuity_0.5"}
+    look = analysis.check(db, pid, settings)
+    if not look["studies"]:
+        raise ValueError(f"{found['name']} has no study with all its numbers confirmed.")
+    lines = [f"{look['studies']} {'study' if look['studies'] == 1 else 'studies'}, {'fixed effect' if model == 'fixed' else 'random effects'}"]
+    if not list_risk_of_bias(db, pid):
+        lines.append("Risk of bias is not judged yet, so the result cannot show how it changes without weak studies")
+    lines += [f"Check first: {n['text']}" for n in look["numbers"] if n["sure"]] + [f"{t['text']}. {t['why']}" for t in look["settings"]]
+    return {
+        "type": a.type, "outcome": found["name"], "measure": measure, "model": model, "title": f"Calculate {found['name']}: {_MEASURE_NAMES.get(measure, measure)}",
+        "detail": "\n".join(lines), "button": "I checked these numbers. Run it" if any(n["sure"] for n in look["numbers"]) else "Run it",
+    }
+
+
 def _unscreened(db: Database, project_id: str) -> int:
     # Any event, human or AI, takes a record out of the queue used by screen_abstracts
     seen = {e.study_id for e in db.list_screening_events(project_id) if e.stage.value == "abstract"}
     return sum(1 for s in db.list_canonical_studies(project_id) if s.study_id not in seen)
+
+
+def analysis_type(db: Database, pid: str, outcome: str) -> str:
+    return next(o["type"] for o in analysis.extracted_outcomes(db, pid) if o["name"] == outcome)
 
 
 def provider_name() -> str:
@@ -296,7 +364,7 @@ def ask(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Type a question first.")
     if known := abilities.answer(turns[-1][1]):  # a fact about DALIL, so no AI is asked
         return {"reply": known, "actions": [], "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], known, [], {"provider": "rules"})}
-    if shown := _plot(db, project.project_id, turns[-1][1]):
+    if shown := _plot(db, project.project_id, turns[-1][1]) or _order(db, project, turns[-1][1]):
         reply, cards = shown
         return {"reply": reply, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], reply, cards, {"provider": "rules"})}
     if not settings.llm_stays_local and body.get("consent") is not True:
@@ -336,7 +404,7 @@ def apply(db: Database, request: Request, body: Any) -> Any:
     """Run one approved suggestion, after checking it again against the project as it is now."""
     project = require_project(db, request.path_params["pid"])
     action = body.get("action")
-    if not isinstance(action, dict) or action.get("type") in ("open", "read_paper", *PREPARE):
+    if not isinstance(action, dict) or action.get("type") in ("open", "read_paper", "compare", *PREPARE):
         raise ValueError("This suggestion cannot be used.")
     if action.get("type") == "set_terms" and action.get("before") != getattr(project.pico, str(action.get("element")), None):
         raise ValueError("The protocol has changed since this was suggested. Ask again.")
@@ -361,6 +429,15 @@ def apply(db: Database, request: Request, body: Any) -> Any:
         # Lets search cards that are still waiting show the search as it is now
         searches = {s: search_words.suggested(db, project, SourceDB(s)) for s in SOURCES}
         return {"message": f"Saved as protocol version {saved['versions'][0]['number']}.", "searches": searches}
+    if kind == "bring_in":
+        from meta_engine.web import bring
+
+        return {"message": "The import is open.", "import": bring.start(db, request, {"pid": project.project_id})["id"]}
+    if kind == "run_analysis":
+        done = analysis.run_analysis(db, request, {
+            "outcome": card["outcome"], "type": analysis_type(db, project.project_id, card["outcome"]), "measure": card["measure"], "model": card["model"], "fixed_method": "FE", "ci_method": "hksj", "zero_events": "continuity_0.5",
+        })
+        return {"message": f"The analysis of {card['outcome']} is saved.", "analysis": done["id"]}
     if kind == "add_outcome":
         create_outcome_fields(db, project.project_id, card["outcome"], OutcomeType(card["outcome_type"]))
         return {"message": f"{card['outcome']} was added to every paper."}

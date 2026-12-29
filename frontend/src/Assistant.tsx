@@ -89,7 +89,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
   }
   const fresh = () => { setTurns([]); setChat(''); setEarlier(null); setError('') }
   const approve = async (turn: number, index: number, action: AssistantAction) => {
-    if (action.type === 'open') {
+    if (action.type === 'open' || action.type === 'compare') {
       location.hash = `#/p/${pid}/${action.view}`
       return
     }
@@ -110,6 +110,8 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         const done = await api.applySuggestion(pid, action, true)
         result = done.message
         const { searches } = done
+        if (done.import) location.hash = `#/bring/${done.import}`
+        if (done.analysis) location.hash = `#/p/${pid}/analysis/${done.analysis}`
         if (searches) {
           // Search cards that still wait must show, and run, the search from the changed protocol
           setTurns((all) => all.map((t) => ({ ...t, actions: t.actions?.map((a) => {

@@ -812,6 +812,10 @@ def start(db: Database, request: Request, body: Any) -> Any:
     text = str(body.get("text") or "").strip()[:MAX_TEXT]
     if not text:
         raise ValueError("Type your question first.")
+    from meta_engine.web import bring  # it imports this
+
+    if bring.wants(text):  # nothing is sent to an AI, and no new plan is made
+        return {"import": bring.start(db, request, {"text": text})["id"]}
     consent = body.get("consent") is True
     _allowed(consent)
     project, _ = create_project_with_protocol(db, title=quick_name(text), research_question="", pico=PICO(), criteria=setup._criteria({}, set()))

@@ -17,6 +17,7 @@ data/*.db-wal
 data/*.db-shm
 data/backups/
 data/pdfs/
+data/imports/
 data/exports/
 model-check.json
 screening-test.json

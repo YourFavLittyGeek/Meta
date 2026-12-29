@@ -193,9 +193,14 @@ def effects_of(studies: list[StudyInput], measure: str) -> dict[str, tuple[float
 
 
 def check_analysis(db: Database, request: Request, body: Any) -> Any:
-    """What looks wrong before anything is calculated: in the numbers, and in the settings."""
-    pid, kind = request.path_params["pid"], OutcomeType(body.get("type"))
+    pid = request.path_params["pid"]
     require_project(db, pid)
+    return {k: v for k, v in check(db, pid, body).items() if k != "studies"}
+
+
+def check(db: Database, pid: str, body: Any) -> dict[str, Any]:
+    """What looks wrong before anything is calculated: in the numbers, and in the settings."""
+    kind = OutcomeType(body.get("type"))
     measure = str(body.get("measure") or "")
     if measure not in MEASURES[kind]:
         raise ValueError("Request refused.")
@@ -217,7 +222,7 @@ def check_analysis(db: Database, request: Request, body: Any) -> Any:
         i2 = max(0.0, 100 * (q - len(values) + 1) / q) if q > 0 else 0.0
     tips = sense.advise(pooled, kind, measure, str(body.get("model")), str(body.get("fixed_method")), str(body.get("ci_method")), str(body.get("zero_events")), i2)
     return {
-        "numbers": [{"text": f.line, "sure": f.sure} for f in found],
+        "studies": len(pooled), "numbers": [{"text": f.line, "sure": f.sure} for f in found],
         "settings": [{"text": t.text, "why": t.why, "use": t.use} for t in tips],
     }
 
