@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
-from meta_engine.analysis import r_script
+from meta_engine.analysis import r_script, sense
 from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
     DESIGN_ROLES,
@@ -24,6 +24,7 @@ from meta_engine.analysis.dataset import (
     optional_roles,
 )
 from meta_engine.analysis.engine import (
+    compute_study_effect,
     contradiction,
     list_analysis_history,
     run_meta_analysis,
@@ -150,8 +151,8 @@ def settle_trial(db: Database, request: Request, body: Any) -> Any:
 _ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES) | {role for roles in DESIGN_ROLES.values() for role in roles}
 
 
-def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInput]:
-    """Rows a person typed or pasted. Any mistake refuses the whole table, so no study is lost quietly."""
+def _read_rows(rows: Any, outcome: str, kind: OutcomeType) -> tuple[list[StudyInput], list[str]]:
+    """Rows a person typed or pasted, and what is wrong with the others."""
     allowed = {**OUTCOME_ROLES[kind], **optional_roles(kind)}
     studies, problems, labels = [], [], set()
     for n, row in enumerate(rows, start=1):
@@ -175,9 +176,50 @@ def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInpu
             error = exc.errors()[0]
             where = allowed[error["loc"][0]][0] + ": " if error["loc"] and error["loc"][0] in allowed else ""
             problems.append(f"{name}: {where}{error['msg'].removeprefix('Value error, ')}.")
+    return studies, problems
+
+
+def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInput]:
+    """Any mistake refuses the whole table, so no study is lost quietly."""
+    studies, problems = _read_rows(rows, outcome, kind)
     if problems:
         raise ValueError(" ".join(problems[:8]))
     return studies
+
+
+def effects_of(studies: list[StudyInput], measure: str) -> dict[str, tuple[float, float]]:
+    made = {s.study_id: compute_study_effect(s, EffectMeasure(measure))[0] for s in studies}
+    return {k: (e.estimate, e.se) for k, e in made.items() if e is not None}
+
+
+def check_analysis(db: Database, request: Request, body: Any) -> Any:
+    """What looks wrong before anything is calculated: in the numbers, and in the settings."""
+    pid, kind = request.path_params["pid"], OutcomeType(body.get("type"))
+    require_project(db, pid)
+    measure = str(body.get("measure") or "")
+    if measure not in MEASURES[kind]:
+        raise ValueError("Request refused.")
+    outcome, rows = str(body.get("outcome") or "").strip(), body.get("rows")
+    if rows is not None:
+        studies = _read_rows([r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else [], outcome, kind)[0]
+    else:
+        studies = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices")).studies
+    accurate = kind == OutcomeType.ACCURACY
+    effects = {} if accurate else effects_of(studies, measure)
+    found = sense.check(studies, effects)
+    pooled = [s for s in studies if s.human_verified]
+    values = [effects[s.study_id] for s in pooled if s.study_id in effects and effects[s.study_id][1] > 0]
+    i2 = None
+    if len(values) > 1:
+        weight = [1 / se**2 for _, se in values]
+        middle = sum(w * y for w, (y, _) in zip(weight, values)) / sum(weight)
+        q = sum(w * (y - middle) ** 2 for w, (y, _) in zip(weight, values))
+        i2 = max(0.0, 100 * (q - len(values) + 1) / q) if q > 0 else 0.0
+    tips = sense.advise(pooled, kind, measure, str(body.get("model")), str(body.get("fixed_method")), str(body.get("ci_method")), str(body.get("zero_events")), i2)
+    return {
+        "numbers": [{"text": f.line, "sure": f.sure} for f in found],
+        "settings": [{"text": t.text, "why": t.why, "use": t.use} for t in tips],
+    }
 
 
 def calculated_values(db: Database, pid: str, studies: list[StudyInput]) -> list[str]:

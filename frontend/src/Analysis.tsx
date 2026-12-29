@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, message, TYPES, type AnalysisData, type Dataset, type Result } from './api'
+import { api, message, TYPES, type AnalysisData, type AnalysisCheck, type Dataset, type Result } from './api'
 import { Accuracy } from './Accuracy'
 import { Further } from './Further'
 import { Grade, Summary } from './Grade'
@@ -88,15 +88,40 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
     }
   }, [pid, typed, outcome.name, outcome.type, standalone, choices, settled])
 
+  const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
+  const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
+  const asked = {
+    outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, reason, rows: typed ? clean : null,
+  }
+  // Looked at while the table is filled in, and once more before it is calculated
+  const [look, setLook] = useState<AnalysisCheck | null>(null)
+  const [seen, setSeen] = useState('') // the alarms the reviewer has checked. A new one asks again
+  const alarms = (c: AnalysisCheck | null) => c?.numbers.filter((n) => n.sure).map((n) => n.text).join('\n') ?? ''
+  const looked = JSON.stringify([asked, settled])
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => api.checkAnalysis(pid, asked).then((c) => live && setLook(c), () => live && setLook(null)), 400)
+    return () => { live = false; clearTimeout(t) }
+  }, [pid, looked])
+  const take = (use: AnalysisCheck['settings'][number]['use']) => {
+    if (use.measure) setMeasure(use.measure)
+    if (use.model) setModel(use.model)
+    if (use.fixed_method) setFixedMethod(use.fixed_method)
+    if (use.interval) setInterval(use.interval)
+    if (use.zero) setZero(use.zero)
+  }
+
   const run = async () => {
     setBusy(true)
     setError('')
     try {
-      const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
-      const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
-      const { id } = await api.analyse(pid, {
-        outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, reason, rows: typed ? clean : null,
-      })
+      const now = await api.checkAnalysis(pid, asked)
+      setLook(now)
+      if (alarms(now) && alarms(now) !== seen) {
+        setError('Some numbers look wrong. Check them in the papers first, then tick the box above.')
+        return setBusy(false)
+      }
+      const { id } = await api.analyse(pid, asked)
       onDone(id)
     } catch (e) {
       setError(message(e))
@@ -185,6 +210,21 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
         </>
       )}
       </section>
+      {look && look.numbers.length > 0 && (
+        <section className="sheet before">
+          <h3>Check these numbers first</h3>
+          <ul>{look.numbers.map((n) => <li key={n.text} data-sure={n.sure || undefined}>{n.text}</li>)}</ul>
+          {alarms(look) && <label className="confirm"><input type="checkbox" checked={seen === alarms(look)} onChange={(e) => { setSeen(e.target.checked ? alarms(look) : ''); setError('') }} />I checked them in the papers, and they are right.</label>}
+          <p className="muted">Change a number only when the paper says so, not because it differs from the others.</p>
+        </section>
+      )}
+      {look && look.settings.length > 0 && (
+        <section className="sheet before">
+          <h3>A better fit for your data</h3>
+          <ul>{look.settings.map((s) => <li key={s.text}><strong>{s.text}</strong><p>{s.why}</p><button type="button" onClick={() => take(s.use)}>Use this</button></li>)}</ul>
+          <p className="muted">DALIL looks at the data only, never at whether the result is significant. If your protocol names a method, keep it.</p>
+        </section>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div><button className="primary" disabled={busy || (!!data.stop && reason.trim().length < 10) || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
     </form>

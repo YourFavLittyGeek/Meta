@@ -221,6 +221,8 @@ def parse_dataframe(
     """Normalize a pandas DataFrame (from CSV/XLSX) into RawRecord models."""
     columns = [str(c) for c in df.columns]
     col_map = {name: _resolve_column(columns, name) for name in _COLUMN_ALIASES}
+    if col_map["title"] is None:  # otherwise every row would become a paper without a name
+        raise ValueError("This table has no column named “Title”. The first row has to hold the names of the columns, and one of them has to be Title.")
 
     # Zotero, DALIL and the full names of Scopus and Web of Science put ";" between authors, so "Last, First" is one author
     one_name = col_map["abstract"] == "Abstract Note" or {"Decision", "Reason"} <= set(columns) or str(col_map["authors"]).strip().lower() == "author full names"

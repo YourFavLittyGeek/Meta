@@ -14,6 +14,7 @@ import platform
 
 import numpy as np
 
+from meta_engine.analysis import sense
 from meta_engine.analysis.single_arm import (
     PROPORTION_MEASURES,
     SINGLE_ARM_MEASURES,
@@ -938,28 +939,6 @@ def contradiction(study: StudyInput) -> str | None:
     return None
 
 
-def _odd_numbers(studies: list[StudyInput], included: set[str]) -> list[str]:
-    """Numbers that are possible but look like a common mistake. The result is still calculated."""
-    found = []
-    studies = [s for s in studies if s.study_id in included]
-    for s in studies:
-        if s.hr and s.ci_lower_hr and s.ci_upper_hr:
-            middle, width = (math.log(s.ci_lower_hr) + math.log(s.ci_upper_hr)) / 2, math.log(s.ci_upper_hr / s.ci_lower_hr)
-            if abs(math.log(s.hr) - middle) > 0.12 * width + 0.02:
-                found.append(f"{s.label}: the interval is not centred on the hazard ratio. Check all three numbers.")
-    for sd_name, n_name in (("sd_treat", "n_treat"), ("sd_ctrl", "n_ctrl"), ("sd", "n")):
-        rows = [(s, getattr(s, sd_name), getattr(s, n_name)) for s in studies if getattr(s, sd_name) and getattr(s, n_name)]
-        for s, sd, n in rows:
-            others = [o for x, o, _ in rows if x is not s]
-            if len(others) < 2:
-                continue
-            usual = float(np.median(others))
-            # A standard error is the SD divided by the square root of n
-            if sd < usual / 3 and usual / 2 <= sd * math.sqrt(n) <= usual * 2:
-                found.append(f"{s.label}: {sd:g} is much smaller than the SD of the other studies and may be a standard error. Check it in the paper.")
-    return list(dict.fromkeys(found))
-
-
 def run_meta_analysis(
     studies: list[StudyInput],
     config: MetaAnalysisConfig,
@@ -1018,7 +997,8 @@ def run_meta_analysis(
         warnings.append(f"Cluster trials, counted with fewer people because those of one cluster are alike: {', '.join(clusters)}. The result depends on their intracluster correlation: try others.")
     if pairs := [s.label for s in studies if s.study_id in used and s.pair_r is not None and "pair_r" in used[s.study_id].raw_inputs]:
         warnings.append(f"Crossover trials, analysed as pairs: {', '.join(pairs)}. The result depends on the correlation between the two values of a person: try others.")
-    warnings += _odd_numbers(studies, {e.study_id for e in included})
+    used = {e.study_id: (e.estimate, e.se) for e in included}
+    warnings += [f.line for f in sense.check([s for s in studies if s.study_id in used], used)]
     if any("biases the pooled value" in e.reason for e in excluded):
         warnings.append("Studies with 0% or 100% were excluded, which biases the pooled proportion. The GLMM estimator keeps them.")
     dropped = [e.label for e in excluded if e.reason.startswith("Zero-event cell")]
