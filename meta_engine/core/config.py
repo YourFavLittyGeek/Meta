@@ -10,7 +10,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-DEFAULT_ON_CONNECTORS = ("pubmed", "openalex", "europepmc")
+DEFAULT_ON_CONNECTORS = ("pubmed", "openalex", "europepmc", "clinicaltrials")
 GATED_CONNECTORS = ("scopus", "wos", "embase")
 ALL_CONNECTORS = DEFAULT_ON_CONNECTORS + GATED_CONNECTORS
 
@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     method_regression_enabled: bool = Field(default=False)
     method_rates_enabled: bool = Field(default=False)
     method_accuracy_enabled: bool = Field(default=False)
+    method_correlation_enabled: bool = Field(default=False)
+    method_plots_enabled: bool = Field(default=False)
+    method_designs_enabled: bool = Field(default=False)
+    method_network_enabled: bool = Field(default=False)
+    method_several_enabled: bool = Field(default=False)
+    method_dose_enabled: bool = Field(default=False)
+    forest_style: Literal["dalil", "revman", "jama"] = Field(default="dalil")
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)
     pubmed_tool: str = Field(default="meta_engine")
@@ -77,6 +84,7 @@ class Settings(BaseSettings):
     openalex_email: str | None = Field(default=None)
 
     europepmc_enabled: bool = Field(default=True)  # needs no key
+    clinicaltrials_enabled: bool = Field(default=True)  # needs no key
 
     # --- Full text, beside PubMed Central and OpenAlex ---
     unpaywall_enabled: bool = Field(default=True)  # works once there is an email, which the service asks for
@@ -109,7 +117,7 @@ class Settings(BaseSettings):
         """Return True if the named API connector is allowed to run.
 
         Policy:
-        - PubMed, OpenAlex and Europe PMC are ON by default (controlled by *_enabled).
+        - PubMed, OpenAlex, Europe PMC and ClinicalTrials.gov are ON by default (controlled by *_enabled).
         - Scopus, WoS, and Embase are gated: BOTH *_enabled=True AND a
           non-empty *_api_key must be set.
         """
@@ -120,6 +128,8 @@ class Settings(BaseSettings):
             return bool(self.openalex_enabled)
         if key == "europepmc":
             return bool(self.europepmc_enabled)
+        if key == "clinicaltrials":
+            return bool(self.clinicaltrials_enabled)
         if key == "scopus":
             return bool(self.scopus_enabled and _has_non_empty_key(self.scopus_api_key))
         if key == "wos":

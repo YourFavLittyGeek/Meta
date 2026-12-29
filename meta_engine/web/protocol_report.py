@@ -14,7 +14,7 @@ from starlette.responses import Response
 from meta_engine import __version__
 from meta_engine.ai import completeness
 from meta_engine.analysis.appraisal import TOOLS
-from meta_engine.analysis.dataset import OPTIONAL_ROLES, OUTCOME_ROLES
+from meta_engine.analysis.dataset import OUTCOME_ROLES, optional_roles
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.core.db import Database
@@ -28,12 +28,12 @@ from meta_engine.web.search_report import _BLANK, _NAMES, DOCX, _docx
 _KIND_NAMES = {
     OutcomeType.BINARY: "events in two groups", OutcomeType.CONTINUOUS: "a mean in two groups", OutcomeType.TIME_TO_EVENT: "time until an event",
     OutcomeType.PROPORTION: "a proportion in one group", OutcomeType.SINGLE_MEAN: "a mean in one group",
-    OutcomeType.RATE: "events for the person-years of one group", OutcomeType.RATE_RATIO: "events for the person-years of two groups",
+    OutcomeType.CORRELATION: "a correlation", OutcomeType.RATE: "events for the person-years of one group", OutcomeType.RATE_RATIO: "events for the person-years of two groups",
     OutcomeType.ACCURACY: "true and false results of a test",
 }
 _MEASURE_NAMES = {
     "RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g",
-    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean", "IR": "incidence rate for 1,000 person-years", "IRR": "incidence rate ratio",
+    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean", "IR": "incidence rate for 1,000 person-years", "IRR": "incidence rate ratio", "ZCOR": "correlation, pooled with Fisher's z transformation",
 }
 Line = tuple[str, Any]
 
@@ -46,7 +46,7 @@ def split_fields(fields: list[ExtractionField]) -> tuple[list[tuple[str, Outcome
             wanted = {f"{outcome}: {label}" for label, _ in roles.values()}
             if wanted <= names:
                 outcomes.append((outcome, kind))
-                parts |= wanted | {f"{outcome}: {label}" for label, _ in OPTIONAL_ROLES.values()}
+                parts |= wanted | {f"{outcome}: {label}" for label, _ in optional_roles(kind).values()}
     return outcomes, [f for f in fields if f.name not in parts]
 
 
@@ -67,7 +67,7 @@ def _stage(db: Database, pid: str) -> str:
     done = [
         (bool(db.list_search_runs(pid)), "searches"), (bool(db.list_screening_events(pid)), "screening"),
         (any(v.is_human_verified for v in db.map_effective_extraction_values(pid).values()), "data extraction"),
-        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid) or db.list_audit_events(pid, entity_type="accuracy_run")), "data analysis"),
+        (bool(db.list_audit_events(pid, entity_type="risk_of_bias")), "risk of bias assessment"), (bool(list_analysis_history(db, pid) or db.list_audit_events(pid, entity_type="accuracy_run") or db.list_audit_events(pid, entity_type="model_run")), "data analysis"),
     ]
     started = [name for yes, name in done if yes]
     return f"Already started when this file was made: {', '.join(started)}." if started else "When this file was made, neither the search nor any later step had started."
@@ -103,7 +103,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
     stop = design.cannot(db, project)
     question = project.research_question.strip() or blank
     runs = [r for r in db.list_search_runs(pid) if r.method == SearchMethod.API]
-    tool, missing_tool = TOOLS[appraisal.default_tool(db, project)], design.missing_tool(db, project)
+    tool = TOOLS[appraisal.default_tool(db, project)]
     ai = bool([e for e in db.list_audit_events(pid) if e.entity_type == "ai_run"])
 
     out: list[Line] = [
@@ -150,7 +150,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
         ("Heading2", "11. Study records"),
         ("Normal", "Data management: records, decisions, PDFs and extracted values are kept in DALIL on the computer of the review team. Records with the same DOI or database number are joined automatically, and records with similar titles only when a reviewer confirms it."),
         ("Normal", f"Selection: {_selection(db, pid)}"),
-        ("Normal", f"Data collection: each value is saved with a quote from the paper and its page, and counts only once a reviewer has confirmed it. Whether a second reviewer extracts independently: {blank}"),
+        ("Normal", "Data collection: each value is saved with a quote from the paper and its page, and counts only once a reviewer has confirmed it. " + (f"Two reviewers collect the values independently. The software hides each entry until both are in. Differences are settled by {blank}." if (db.double_screening(pid) or {}).get("values") else f"Whether a second reviewer extracts independently: {blank}")),
         ("Normal", "Use of AI: " + ("an AI makes suggestions for " if ai else "if an AI makes suggestions for ") + ("screening or data collection. " if ai else "screening or data collection, ") + "a reviewer makes every decision, and the model and its instructions are recorded."),
         ("Heading2", "12. Data items"),
     ]
@@ -164,10 +164,7 @@ def _lines(db: Database, pid: str) -> list[Line]:
     else:
         out.append(("Normal", f"Main and additional outcomes, with their time points: {pico.outcome.strip() + '. ' if pico.outcome.strip() else ''}{blank}"))
     out.append(("Heading2", "14. Risk of bias in individual studies"))
-    if missing_tool:
-        out.append(("Normal", f"Tool: {blank} {missing_tool}"))
-    else:
-        out.append(("Normal", f"Tool: {tool.name} ({tool.use.lower()}). Parts: {'; '.join(tool.items).lower()}."))
+    out.append(("Normal", f"Tool: {tool.name} ({tool.use.lower()}). Parts: {'; '.join(tool.items).lower()}."))
     if (double := db.double_screening(pid)) and double["bias"]:
         out.append(("Normal", f"Two reviewers judge independently. The software hides each judgement until both are in. Disagreements are settled by {blank}. How the result is used: {blank}"))
     else:

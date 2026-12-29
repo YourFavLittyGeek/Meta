@@ -6,7 +6,7 @@ const time = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60
 /** What DALIL is doing now. The bar also moves inside a paper, so that one long paper does not look stuck. */
 export function Working({ job, paper, onStop }: { job: Job; paper?: string; onStop: () => Promise<unknown> }) {
   const [stopping, setStopping] = useState(false)
-  const reading = job.kind.includes('read')
+  const reading = /read|fill|bias|prepare/.test(job.kind)
   const at = job.total ? Math.min(job.total, job.done + (reading ? job.share : 0)) : 0
   return (
     <section className="working" aria-label="Progress">

@@ -13,7 +13,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import Reviewer, ReviewerRole, ScreeningEvent, ScreeningEventSource, ScreeningStage, ScreeningVerdict
 from meta_engine.pipeline.fulltext import list_fulltext_items
 from meta_engine.pipeline.screener import _status_for_verdict, derive_screening_state
-from meta_engine.web import analysis, appraisal, autopilot, export
+from meta_engine.web import analysis, appraisal, autopilot, double_values, export
 from meta_engine.web.common import NotFound, require_project
 
 KIND = "double_screening"
@@ -57,7 +57,7 @@ def _setting(db: Database, pid: str) -> tuple[list[str], str] | None:
     """The present two reviewers, or the last two when it was turned off."""
     for e in reversed(db.list_audit_events(pid, entity_type=KIND)):
         if e.payload.get("reviewers"):
-            return list(e.payload["reviewers"]), e.created_at
+            return list(e.payload["reviewers"]), e.payload.get("since") or e.created_at
     return None
 
 
@@ -87,6 +87,8 @@ def stages(db: Database, pid: str) -> list[dict[str, Any]]:
         })
     if setting_bias(db, pid):
         rows.append(_bias(db, pid, who))
+    if double_values.active(db, pid):
+        rows.append(double_values.stage(db, pid, who))
     return rows
 
 
@@ -96,7 +98,7 @@ def setting_bias(db: Database, pid: str) -> bool:
 
 def _bias(db: Database, pid: str, who: list[str]) -> dict[str, Any]:
     """Agreement on the overall judgement. Two judgements with different tools cannot be compared."""
-    subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
+    subjects = {appraisal._subject(p) for p in appraisal.to_judge(db, pid)}
     states = {k: v for k, v in appraisal.bias_states(db, pid).items() if k[0] in subjects}
     pairs = [s.pair for s in states.values() if set(s.pair) == set(who) and len({j.tool for j in s.pair.values()}) == 1]
     a = cohen_kappa([(p[who[0]].overall, p[who[1]].overall) for p in pairs])
@@ -112,7 +114,7 @@ def get(db: Database, request: Request, body: Any) -> Any:
     setting = db.double_screening(pid)
     names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
     decided = {e.study_id for e in db.list_screening_events(pid) if e.source_type != ScreeningEventSource.AI_PROPOSAL}
-    return {"reviewers": [{"id": r, "name": names.get(r, "A reviewer")} for r in setting["reviewers"]] if setting else None, "bias": bool(setting and setting["bias"]), "stages": stages(db, pid) if setting else [], "decided": len(decided)}
+    return {"reviewers": [{"id": r, "name": names.get(r, "A reviewer")} for r in setting["reviewers"]] if setting else None, "bias": bool(setting and setting["bias"]), "values": bool(setting and setting["values"]), "stages": stages(db, pid) if setting else [], "decided": len(decided)}
 
 
 def _reviewer(db: Database, pid: str, name: str) -> str:
@@ -127,7 +129,13 @@ def change(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     require_project(db, pid)
     now = db.double_screening(pid)
-    if body.get("on") is True:
+    if body.get("add") == "values":
+        if not now or now["values"]:
+            raise ValueError("Request refused.")
+        # It goes on since the same day, so what both have decided until now still counts for the agreement
+        payload = {"reviewers": now["reviewers"], "bias": now["bias"], "values": True, "since": now["since"]}
+        db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="on", payload=payload)
+    elif body.get("on") is True:
         if now:
             raise ValueError("Two reviewers already screen in this project.")
         names = body.get("names")
@@ -140,11 +148,13 @@ def change(db: Database, request: Request, body: Any) -> Any:
             who = [_reviewer(db, pid, str(n)) for n in names]
             if who[0] == who[1]:
                 raise ValueError("Two different people have to screen. Enter two names.")
-            db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="on", payload={"reviewers": who, "bias": body.get("bias") is True})
+            db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="on", payload={"reviewers": who, "bias": body.get("bias") is True, "values": body.get("values") is True})
     elif now:
         with db.transaction():
             db.append_audit_event(project_id=pid, entity_type=KIND, entity_id=pid, action="off", payload={})
             _bring_out(db, pid, now)
+            if now["values"]:
+                double_values.bring_out(db, pid)
     return get(db, request, None)
 
 
@@ -184,7 +194,7 @@ def get_table(db: Database, request: Request, body: Any) -> Response:
     about.append(["Stage", "Decided by both", "Same decision", "Same decision (%)", "Cohen's kappa", "95% CI, low", "95% CI, high"])
     for s in found:
         if s["both"]:
-            about.append([s["name"], s["both"], s["same"], round(100 * s["same"] / s["both"], 1), *(round(s[k], 3) if s[k] is not None else "Not defined" for k in ("kappa", "low", "high"))])
+            about.append([s["name"], s["both"], s["same"], round(100 * s["same"] / s["both"], 1), *(round(s[k], 3) if s[k] is not None else "Not used for values" if s["stage"] == "values" else "Not defined" for k in ("kappa", "low", "high"))])
     about.append([])
     about.append(["For screening, include, exclude and unsure count as three different answers. Only decisions made before either reviewer could see the other's are counted. Kappa is not weighted. It is not defined when both always gave the same single answer, and has no interval when there is too little to estimate one."])
     for stage, name in _STAGES.items():
@@ -203,6 +213,12 @@ def get_table(db: Database, request: Request, body: Any) -> Response:
                 row += [_WORDS[two[r].decision], why.get(two[r].rule_code or "", two[r].rule_code)]
             row += ["Yes" if two[who[0]].decision == two[who[1]].decision else "No", _WORDS[final] if final and not state.has_disagreement else "Not settled yet",
                     why.get(state.effective_rule_code or "", state.effective_rule_code), names.get(settled.reviewer_id or "", "") if settled else None]
+            sheet.append([autopilot._cell(v) if isinstance(v, str) else v for v in row])
+        sheet.freeze_panes = "B2"
+    if both := double_values.table(db, pid, names, who):
+        sheet = book.create_sheet("Values")
+        sheet.append(["Study", "Group or time point", "Variable", a, f"{a}: page", b, f"{b}: page", "Same", "Final value", "Settled by"])
+        for row in both:
             sheet.append([autopilot._cell(v) if isinstance(v, str) else v for v in row])
         sheet.freeze_panes = "B2"
     for sheet in book:

@@ -38,8 +38,9 @@ _EFFECTS: dict[EffectMeasure, tuple[dict[str, str], str]] = {
     M.MEAN: ({"mean": "mean", "sd": "sd", "n": "n"}, 'measure = "MN", mi = mean, sdi = sd, ni = n'),
     M.IR: ({"events": "events", "time": "years"}, 'measure = "IRLN", xi = events + add, ti = years / 1000, add = 0, to = "none"'),
     M.IRR: ({"events_treat": "events1", "time_treat": "years1", "events_ctrl": "events2", "time_ctrl": "years2"}, 'measure = "IRR", x1i = events1 + add, t1i = years1, x2i = events2 + add, t2i = years2, add = 0, to = "none"'),
+    M.ZCOR: ({"r": "r", "n": "n"}, 'measure = "ZCOR", ri = r, ni = n'),
 }
-_SHOW = {M.PLOGIT: "plogis(x)", M.PFT: "transf.ipft.hm(x, targs = list(ni = studies$total))"}
+_SHOW = {M.ZCOR: "tanh(x)", M.PLOGIT: "plogis(x)", M.PFT: "transf.ipft.hm(x, targs = list(ni = studies$total))"}
 _CORRECTED = (M.OR, M.RR, M.RD, M.PLOGIT, M.IR, M.IRR)
 
 
@@ -116,7 +117,14 @@ def _table(result: MetaAnalysisResult) -> tuple[list[str], list[str]]:
         columns.append(_column("add", (number(e.continuity_correction_applied or 0) for e in effects)))
         if any(e.continuity_correction_applied for e in effects):
             how.append("# `add` is the 0.5 that is added to the counts of studies where a zero stops the calculation")
-    return names + columns, [*how, "# The effect (yi) and its variance (vi) for each study", f"studies <- escalc({call}, data = studies)"]
+    pairs: list[str] = []
+    if any(e.raw_inputs.get("pair_r") is not None for e in effects):
+        columns.append(_column("pair", (number(e.raw_inputs.get("pair_r")) for e in effects)))
+        vi = "(sd1^2 + sd2^2 - 2 * pair * sd1 * sd2) / n1" if measure == M.MD else "(1 / n1 + yi^2 / (2 * n1)) * 2 * (1 - pair)"
+        pairs = ["# Crossover trials: everybody is in both groups, and `pair` says how closely the two values go together", f"studies$vi <- with(studies, ifelse(is.na(pair), vi, {vi}))"]
+    if any(e.raw_inputs.get("people") and e.raw_inputs.get("pair_r") is None for e in effects):
+        how.append("# Cluster trials have fewer people here than in their papers: their numbers were divided by the design effect")
+    return names + columns, [*how, "# The effect (yi) and its variance (vi) for each study", f"studies <- escalc({call}, data = studies)", *pairs]
 
 
 def _models(result: MetaAnalysisResult) -> list[str]:
@@ -188,8 +196,8 @@ def write(result: MetaAnalysisResult) -> str:
         rows += [("Q", h.q, "Q"), ("Q, p value", h.q_pvalue, "pchisq(Q, df, lower.tail = FALSE)"), ("I2 (%)", h.i2, "I2")]
     if random.display_pi_lower is not None:
         lines += [
-            "# The range for a new study (Riley, Higgins and Deeks 2011)",
-            f"half <- qt(1 - {number(c.alpha)} / 2, nrow(studies) - 2) * sqrt(fit_random$tau2 + fit_random$se^2)", "range <- show(c(fit_random$beta) + c(-half, half))", "",
+            "# The range for a new study (Cochrane Handbook 10.10.4.3)",
+            f"half <- qt(1 - {number(c.alpha)} / 2, {random.pi_df or random.k_studies - 2}) * sqrt(fit_random$tau2 + fit_random$se^2)", "range <- show(c(fit_random$beta) + c(-half, half))", "",
         ]
         rows += [("Prediction interval, low", random.display_pi_lower, "range[1]"), ("Prediction interval, high", random.display_pi_upper, "range[2]")]
     if result.subgroups:
@@ -217,7 +225,7 @@ def write(result: MetaAnalysisResult) -> str:
     lines += [
         "", "# ---- Pictures ---- (with Rscript they go to the file Rplots.pdf)",
         *(["# On the double arcsine scale: only the pooled value can be turned back into a share"] if c.effect_measure == M.PFT else []),
-        f"forest(fit_{name}, slab = studies$study" + (", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else "") + ', header = "Study")',
+        f"forest(fit_{name}, slab = studies$study" + (", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else ", transf = tanh" if c.effect_measure == M.ZCOR else "") + ', header = "Study")',
         f"funnel(fit_{name}" + (", atransf = exp" if ratio else "") + ")", "", "sessionInfo()  # the versions of R and its packages, for your methods section", "",
     ]
     return "\n".join(lines)

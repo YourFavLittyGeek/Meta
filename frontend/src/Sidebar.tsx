@@ -11,6 +11,7 @@ const ICONS = {
   list: <path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" />,
   stars: <><circle cx="6" cy="7" r="2.2" /><circle cx="18" cy="6" r="1.8" /><circle cx="13" cy="17" r="2.8" /><path d="M8.2 7l8-.8M7 9l4.6 5.6M17.4 7.7l-3.2 6.7" /></>,
   book: <path d="M5 4h4v16H5zM9 4h4v16H9zM13.500 5l3.800-1 4 15.500-3.800 1z" />,
+  learn: <><path d="M3 9.500 12 5l9 4.500L12 14z" /><path d="M7 11.500V16c3 2.200 7 2.200 10 0v-4.500M21 9.500V15" /></>,
   plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
   talk: <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />,
   box: <path d="M4 5h16v4H4zM5.500 9v10h13V9M10 13h4" />,
@@ -146,6 +147,7 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
       {link('#/papers', 'book', 'My papers', area === 'papers')}
       {link('#/chats', 'talk', 'Conversations', area === 'chats')}
       {link('#/library', 'stars', 'Library map', area === 'library')}
+      {link('#/lessons', 'learn', 'Lessons', area === 'lessons')}
       {link('#/plugins', 'plug', 'Plugins', area === 'plugins')}
       <div className="side-list">
         <h2><button type="button" aria-expanded={!folded} onClick={() => { setFolded(!folded); keep(FOLDED, folded ? '' : '1') }}>Projects<Icon name="down" />{!!projects?.length && <small>{projects.length}</small>}</button></h2>

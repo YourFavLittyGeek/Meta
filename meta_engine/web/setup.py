@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 from starlette.requests import Request
 
+from meta_engine.connectors.clinicaltrials import ClinicalTrialsClient
 from meta_engine.connectors.europepmc import EuropePMCClient
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
@@ -26,11 +27,13 @@ from meta_engine.core.logging_utils import redact_secrets
 from meta_engine.core.models import (
     DATABASES,
     PICO,
+    REGISTERS,
     Criteria,
     Criterion,
     Project,
     RawRecord,
     SearchMethod,
+    SearchRun,
     SourceDB,
 )
 from meta_engine.core.services import (
@@ -43,7 +46,7 @@ from meta_engine.pipeline.deduplicator import (
     find_open_duplicate_studies,
     reject_duplicate_pair,
 )
-from meta_engine.web import known, search_words
+from meta_engine.web import citation_search, known, search_again, search_words
 from meta_engine.web.common import require_project
 from meta_engine.web.intent import suggest_setup
 
@@ -52,6 +55,7 @@ _CLIENTS = {
     SourceDB.PUBMED: PubMedClient,
     SourceDB.OPENALEX: OpenAlexClient,
     SourceDB.EUROPEPMC: EuropePMCClient,
+    SourceDB.CTGOV: ClinicalTrialsClient,
     SourceDB.SCOPUS: ScopusConnector,
     SourceDB.WOS: WoSConnector,
     SourceDB.EMBASE: EmbaseConnector,
@@ -178,7 +182,8 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
     active = get_settings().active_api_connectors()
     runs = db.list_search_runs(project.project_id)
     records = db.list_raw_records(project.project_id)
-    saved = Counter(r.run_id for r in records)
+    saved, again = Counter(r.run_id for r in records), search_again.known(db, project.project_id)
+    had = {i: int(p["known"]) for i, p in again.items()}  # by run, the records that were not saved a second time
     # Records from the original app may still be waiting for the exact-match step
     if len(records) > len(db.list_dedup_log(project.project_id)):
         deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
@@ -194,17 +199,19 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
                 "in_place": _in_place(project.pico, s, query),
                 "last_query": next((r.query_string for r in reversed(runs) if r.source_db == s and r.method == SearchMethod.API), None),
             }
-            for s in DATABASES
+            for s in (*DATABASES, *REGISTERS)
         ],
         "runs": [
             {
-                "id": r.run_id, "source": r.source_db.value, "date": r.executed_at, "query": r.query_string,
+                "id": r.run_id, "source": r.source_db.value, "date": r.executed_at, "query": r.query_string, "citations": r.method == SearchMethod.CITATIONS,
                 "file": r.source_filename, "found": r.raw_hit_count,
-                "saved": saved[r.run_id],
-                "partial": bool(r.is_partial) or saved[r.run_id] < r.raw_hit_count or r.status.value in ("failed", "partial", "running"), "error": r.error_details,
+                "saved": saved[r.run_id], "known": had.get(r.run_id),
+                "partial": bool(r.is_partial) or saved[r.run_id] + had.get(r.run_id, 0) < r.raw_hit_count or r.status.value in ("failed", "partial", "running"), "error": r.error_details,
             }
             for r in reversed(runs)
         ],
+        "cite": bool(citation_search._seeds(db, project.project_id)[0]),
+        "again": [s.value for s in search_again.last_runs(runs) if active.get(s.value)],
         "studies": len(db.list_canonical_studies(project.project_id)),
         "records": len(records),
         "duplicates": _pending_pairs(db, project),
@@ -223,17 +230,24 @@ def run_search(db: Database, request: Request, body: Any) -> Any:
     limit = body.get("limit")
     if not isinstance(limit, int) or not 1 <= limit <= MAX_RECORDS:
         raise ValueError(f"The most records to fetch must be from 1 to {MAX_RECORDS}.")
+    fetch(db, project.project_id, source, checked.translated_query, limit)
+    deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
+    return get_search(db, request, None)
+
+
+def fetch(db: Database, pid: str, source: SourceDB, query: str, limit: int) -> SearchRun:
+    if source not in _CLIENTS:
+        raise ValueError("This source cannot be searched from here. Import its results from a file.")
     try:
         with _CLIENTS[source](settings=get_settings()) as client:
-            client.fetch_and_store(db, project.project_id, checked.translated_query, max_records=limit)
+            run, _ = client.fetch_and_store(db, pid, query, max_records=limit)
+            return run
     except httpx.HTTPStatusError as exc:
         raise ValueError(f"The database refused the search (error {exc.response.status_code}). Check the search, or try again later.") from exc
     except httpx.HTTPError as exc:
         raise ValueError(f"The database could not be reached. {network.explain(exc)}") from exc
     except (RuntimeError, OSError) as exc:
         raise ValueError(f"The search failed: {redact_secrets(str(exc))}") from exc
-    deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
-    return get_search(db, request, None)
 
 
 def read_upload(name: str, body: bytes, read: Callable[[Path], list[Any]]) -> list[Any]:

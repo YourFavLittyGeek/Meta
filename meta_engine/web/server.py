@@ -30,12 +30,13 @@ from meta_engine.analysis.dataset import (
 )
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.analysis.models import OutcomeType
-from meta_engine.web.methods import need_for, offered
+from meta_engine.web.methods import is_on, need_for, offered
 from meta_engine.core import network
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
-from meta_engine.core.frameworks import FRAMEWORKS
+from meta_engine.core.frameworks import FRAMEWORKS, fields_of
 from meta_engine.core.models import (
+    REGISTERS,
     CanonicalStudy,
     ExtractionField,
     ExtractionValueVersion,
@@ -44,18 +45,18 @@ from meta_engine.core.models import (
     Reviewer,
     ReviewerRole,
     ScreeningEvent,
+    ScreeningEventSource,
     ScreeningStage,
     ScreeningVerdict,
 )
 from meta_engine.export.prisma import compute_prisma_counts
-from meta_engine.pipeline import ocr
+from meta_engine.pipeline import likely, ocr
 from meta_engine.pipeline.checks import check_numbers, compare_readings, second_readings
 from meta_engine.pipeline.extractor import (
     ValueState,
     classify_value_state,
     extract_report_data,
     find_exact_quote,
-    record_human_verification,
     validate_extracted_cell,
 )
 from meta_engine.pipeline.fulltext import (
@@ -83,20 +84,28 @@ from meta_engine.pipeline.results import (
 from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
 from meta_engine.web import (
     accuracy,
+    ai_statement,
     analysis,
     appraisal,
     assistant,
     autopilot,
+    advice,
     backup,
+    checklists,
+    citation_search,
     citations,
     conversations,
     example,
+    excluded_table,
     conversions,
     dependencies,
     double,
+    double_values,
+    drafts,
     draft,
     dropbox,
     export,
+    figures,
     files,
     final_check,
     from_zotero,
@@ -106,6 +115,7 @@ from meta_engine.web import (
     libraries,
     licences,
     local_ai,
+    models,
     paper_check,
     planner,
     practice,
@@ -115,8 +125,10 @@ from meta_engine.web import (
     readiness,
     references,
     screening_test,
+    search_again,
     search_report,
     search_words,
+    sentences,
     setup,
     starmap,
     study_table,
@@ -193,7 +205,7 @@ def _stages(db: Database, project_id: str, papers: list[dict[str, Any]], n_field
     counts = compute_prisma_counts(db, project_id)
     runs = db.list_search_runs(project_id)
     protocol = db.get_latest_protocol_version(project_id)
-    analyses = len(list_analysis_history(db, project_id)) + len(accuracy.runs(db, project_id))
+    analyses = len(list_analysis_history(db, project_id)) + len(accuracy.runs(db, project_id)) + len(models.runs(db, project_id))
     draft, goal = planner.is_draft(db, project_id), planner.goal(db, project_id)
     auto = autopilot.is_automatic(db, project_id)
     records = counts.records_remaining_for_screening
@@ -261,8 +273,16 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
     for (report_id, field_id), value in db.map_effective_extraction_values(pid).items():
         if value.is_human_verified and field_id in field_ids:
             verified[report_id] = verified.get(report_id, 0) + 1
+    double, entered = db.double_screening(pid), {}
+    if double and double["values"]:
+        for (report_id, field_id), people in db.who_entered_values(pid, double["since"]).items():
+            for r in people if field_id in field_ids else ():
+                entered.setdefault(report_id, {}).setdefault(r, set()).add(field_id)
+    sure = {k for k, v in db.map_effective_extraction_values(pid).items() if v.is_human_verified} if entered else set()
     for paper in papers:
         paper["verified"] = verified.get(paper["key"], 0)
+        # How many values each of the two people is done with, also those that wait for the other one
+        paper["entered"] = {r: paper["verified"] + sum((paper["key"], f) not in sure for f in ids) for r, ids in entered.get(paper["key"], {}).items()}
     settings = get_settings()
     return {
         "id": pid,
@@ -282,7 +302,8 @@ def get_project(db: Database, request: Request, body: Any) -> Any:
         "papers": papers,
         "field_count": len(fields),
         "reviewers": [{"id": r.reviewer_id, "name": r.display_name} for r in db.list_reviewers(pid) if not r.is_ai],
-        "double": (db.double_screening(pid) or {}).get("reviewers"),
+        "double": double["reviewers"] if double else None,
+        "double_values": bool(double and double["values"]),
         "outcome_types": [{"id": o.value, "labels": [label for label, _ in roles.values()]} for o, roles in OUTCOME_ROLES.items() if offered(o)],
         "ai": {"local": settings.llm_stays_local, "ready": settings.llm_ready, "name": assistant.provider_name()},
     }
@@ -323,7 +344,7 @@ def _field_view(field: ExtractionField, history: list[ExtractionValueVersion], d
 
 
 def _views(
-    db: Database, pid: str, rid: str, result: Result | None, doc: ParsedDocument
+    db: Database, pid: str, rid: str, result: Result | None, doc: ParsedDocument, reviewer: str = ""
 ) -> list[tuple[ExtractionField, list[ExtractionValueVersion], dict[str, Any]]]:
     """The fields of one result of a paper, each with whatever does not fit about its value in `checks`."""
     fields = db.list_extraction_fields(pid)
@@ -335,6 +356,8 @@ def _views(
     sums = check_numbers(fields, mine, result=result, parts=parts)
     second = second_readings(db, pid).get(result.id if result else rid)
     calculated = conversions.saved(db, pid)
+    two = double_values.active(db, pid)
+    both, names = (double_values.entries(db, pid), _names(db, pid)) if two else ({}, {})
     rows = []
     for f in fields:
         history = db.list_extraction_value_history(pid, f.field_id, report_id=rid, research_study_id=result.id if result else None)
@@ -344,6 +367,8 @@ def _views(
         group = conversions.group_of(f, fields)
         people = mine.get(group["N"].field_id) if group else None
         view["convertible"] = {"n": people.raw_value if people and people.normalized_value is not None else ""} if group else None
+        # What a click in a figure can give: the mean and SD of one group, or a hazard ratio with its interval
+        view["figure"] = "group" if group else "curves" if figures.hazard_group(f, fields) else None
         if (now := mine.get(f.field_id)) and (made := calculated.get(now.version_id)):
             view["note"] = conversions.sentence(made)
             view["checks"] = [c for c in view["checks"] if "gives a median" not in c]
@@ -354,6 +379,9 @@ def _views(
             view["checks"].append(f"Read from a scanned page. Compare it with the picture of the page.{lost}")
         view["read_twice"] = agrees == "same"
         view["read_once"] = agrees == "once"
+        view["opinions"] = []
+        if two and view["status"] != "verified":
+            double_values.shown(view, both.get((result.id if result else rid, f.field_id), {}), names, reviewer)
         rows.append((f, history, view))
     return rows
 
@@ -369,7 +397,7 @@ def get_paper(db: Database, request: Request, body: Any) -> Any:
         "pages": doc.total_pages,
         "scanned_pages": doc.ocr_needed_pages,
         "orders": planted_orders(doc.full_markdown()),
-        "fields": [view for _, _, view in _views(db, pid, rid, result, doc)],
+        "fields": [view for _, _, view in _views(db, pid, rid, result, doc, request.query_params.get("reviewer", ""))],
     }
 
 
@@ -453,7 +481,7 @@ def verify(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Enter the value, or choose Not reported.")
     if value != "not reported":
         quote, page, doc = grounded(doc, body)  # type: ignore[arg-type]
-    record_human_verification(
+    double_values.save(
         db, pid, str(body.get("field_id")), str(body.get("reviewer_id")), report_id=rid, research_study_id=result.id if result else None, raw_value=value,
         source_quote=quote or None, page_number=page if quote else None, parsed_doc=doc,
     )
@@ -512,7 +540,36 @@ def get_screening(db: Database, request: Request, body: Any) -> Any:
             events.setdefault(event.study_id, []).append(event)
     studies = db.list_canonical_studies(pid)
     mark, names, mine = paper_check.marks(db, pid, studies), _names(db, pid), double.decided_by(db, pid, ScreeningStage.ABSTRACT, request.query_params.get("reviewer"))
-    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names) | {"mine": s.study_id in mine}) for s in studies]
+    registered = _registrations(db, pid, studies)
+    return [mark(_record_view(s, derive_screening_state(events.get(s.study_id, [])), names) | {"mine": s.study_id in mine, "trial": registered.get(s.study_id)}) for s in studies]
+
+
+def _registrations(db: Database, pid: str, studies: list[CanonicalStudy]) -> dict[str, dict[str, Any]]:
+    """What a register says about a trial: its page, how far it is, and whether results are posted there."""
+    if not any(r.value in s.sources for s in studies for r in REGISTERS):
+        return {}
+    study_of = {e.raw_id: e.canonical_study_id for e in db.list_dedup_log(pid)}
+    return {
+        study_of[r.raw_id]: {"id": r.external_id, "url": r.raw_payload.get("url"), "status": r.raw_payload.get("status") or "", "results": bool(r.raw_payload.get("results"))}
+        for r in db.list_raw_records(pid) if r.source_db in REGISTERS and r.raw_id in study_of
+    }
+
+
+def get_order(db: Database, request: Request, body: Any) -> Any:
+    """The papers, those most like the included ones first. It learns only from what this reviewer may see: with two of them, from their own decisions."""
+    pid = request.path_params["pid"]
+    project = require_project(db, pid)
+    reviewer, two = request.query_params.get("reviewer"), db.double_screening(pid)
+    chosen: dict[str, str] = {}
+    for e in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT, include_waiting=bool(two)):
+        if e.study_id and e.source_type != ScreeningEventSource.AI_PROPOSAL and (not two or e.reviewer_id == reviewer):
+            chosen[e.study_id] = e.decision.value
+    words = " ".join([*(str(getattr(project.pico, f) or "") for f in fields_of(project.pico.framework)), *(c.description for c in project.criteria.inclusion), *keywords.get(db, project)["include"]])
+    papers = [(s.study_id, s.title, s.abstract or "") for s in db.list_canonical_studies(pid)]
+    return {
+        "ids": likely.order(papers, words, {i for i, d in chosen.items() if d != "exclude"}, {i for i, d in chosen.items() if d == "exclude"}),
+        "learned": len(chosen),
+    }
 
 
 def get_fulltext(db: Database, request: Request, body: Any) -> Any:
@@ -520,6 +577,7 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     read, failed = autopilot.reading(db, pid)
     items = list_fulltext_items(db, pid)
+    registered = _registrations(db, pid, [i.study for i in items])
     mark, names, mine = paper_check.marks(db, pid, [i.study for i in items]), _names(db, pid), double.decided_by(db, pid, ScreeningStage.FULLTEXT, request.query_params.get("reviewer"))
     return [
         mark(_record_view(item.study, item.state, names))
@@ -529,6 +587,7 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
             "has_pdf": bool(item.report and resolve_pdf_path(db, item.report)),
             "retrieval": item.retrieval.value,
             "retrieval_reason": item.report.retrieval_reason if item.report else None,
+            "trial": registered.get(item.study.study_id),
             "read": bool(item.report and item.report.report_id in read),
             "failed": failed.get(item.report.report_id) if item.report else None,
         }
@@ -567,7 +626,7 @@ def add_fields(db: Database, request: Request, body: Any) -> Any:
     if "variables" in body:
         return {"created": autopilot.add_variables(db, pid, body["variables"])}
     need_for(kind := OutcomeType(body.get("outcome_type")))
-    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind)
+    created = create_outcome_fields(db, pid, str(body.get("outcome") or ""), kind, designs=is_on("designs"))
     return {"created": len(created)}
 
 
@@ -686,7 +745,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route("/api/suggest", setup.suggest, "POST"),
             route("/api/settings", preferences.get_preferences),
             route("/api/settings", preferences.save_preferences, "POST"),
-            route("/api/example", lambda db, request, body: example.change(path, body), "POST"),
+            route("/api/example", lambda db, request, body: example.change(db, path, body), "POST"),
             route("/api/local-ai", local_ai.get_status),
             route("/api/local-ai", local_ai.change, "POST"),
             route("/api/ready", readiness.get),
@@ -782,6 +841,11 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/summary", summary.get_summary),
             route(p + "/summary.xlsx", summary.get_summary_file),
             route(p + "/summary.docx", summary.get_document),
+            route(p + "/models", models.get_forms),
+            route(p + "/models", models.run, "POST"),
+            route(p + "/models/rows", models.get_rows),
+            route(p + "/models/{aid}", models.get),
+            route(p + "/models/{aid}/{name}", models.get_file),
             route(p + "/accuracy/{aid}", accuracy.get),
             route(p + "/accuracy/{aid}/{name}", accuracy.get_file),
             route(p + "/analysis/{aid}/further", further.get_further),
@@ -798,13 +862,31 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/protocol.docx", protocol_report.get_report),
             route(p + "/included-studies.docx", study_table.get_table),
+            route(p + "/excluded-studies.docx", excluded_table.get_table),
+            route(p + "/prisma-checklist.docx", checklists.get_prisma_file),
+            route(p + "/advice", advice.get),
+            route(p + "/advice", advice.say, "POST"),
+            route(p + "/ai-mode", advice.change_mode, "POST"),
+            route(p + "/prepare", autopilot.prepare, "POST"),
+            route(p + "/risk-of-bias/draft", drafts.start_bias, "POST"),
+            route(p + "/review", drafts.get_review),
+            route(p + "/prisma-checklist", sentences.get),
+            route(p + "/prisma-checklist", sentences.save, "POST"),
+            route(p + "/amstar", checklists.get_amstar),
+            route(p + "/amstar", checklists.save_amstar, "POST"),
+            route(p + "/amstar-2.docx", checklists.get_amstar_file),
+            route(p + "/use-of-ai.docx", ai_statement.get_file),
             route(p + "/double", double.get),
             route(p + "/double", double.change, "POST"),
             route(p + "/reviewers.xlsx", double.get_table),
             route(p + "/pdfs", upload_pdf, "POST", "application/pdf"),
             route(p + "/pdfs/match", dropbox.match, "POST", "application/pdf"),
             route(p + "/today", today.get_today),
+            route(p + "/search/again", search_again.run, "POST"),
+            route(p + "/search/citations", citation_search.look),
+            route(p + "/search/citations", citation_search.run, "POST"),
             route(p + "/screening", get_screening),
+            route(p + "/screening/order", get_order),
             route(p + "/fulltext", get_fulltext),
             route(p + "/decisions", save_decision, "POST"),
             route(p + "/retrieval", save_retrieval, "POST"),
@@ -814,6 +896,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/papers/{rid}/results/find", find_paper_results, "POST"),
             route(p + "/papers/{rid}/verify", verify, "POST"),
             route(p + "/papers/{rid}/convert", conversions.convert, "POST"),
+            route(p + "/papers/{rid}/figure", figures.read, "POST"),
             route(p + "/papers/{rid}/propose", propose, "POST"),
             Route("/licences.txt", lambda _: Response(licences.full_text(), media_type="text/plain; charset=utf-8")),
             Mount("/", _Static(directory=STATIC, html=True, check_dir=False)),

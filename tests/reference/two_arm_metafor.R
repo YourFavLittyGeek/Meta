@@ -1,8 +1,13 @@
 # Regenerates two_arm_metafor.json (needs metafor, metadat, jsonlite):
 #   Rscript tests/reference/two_arm_metafor.R > tests/reference/two_arm_metafor.json
 suppressMessages({library(metafor); library(jsonlite)})
+# The prediction interval with k - 1 degrees of freedom, as in the Cochrane Handbook. metafor has it only for test = "knha"
+pi_of <- function(r, show = function(x) x) {
+  half <- qt(.975, r$k - 1) * sqrt(r$tau2 + r$se^2)
+  list(pi.lb = show(c(r$b) - half), pi.ub = show(c(r$b) + half))
+}
 fit <- function(res) {
-  p <- if (res$method == "FE" || res$method == "EE") list(pi.lb = NULL, pi.ub = NULL) else predict(res, pi.type = "Riley")
+  p <- if (res$method == "FE" || res$method == "EE") list(pi.lb = NULL, pi.ub = NULL) else pi_of(res)
   list(est = c(res$b), se = res$se, ci = c(res$ci.lb, res$ci.ub), p = res$pval, tau2 = res$tau2, q = res$QE, q_p = res$QEp, pi = c(p$pi.lb, p$pi.ub))
 }
 bias <- function(res) {

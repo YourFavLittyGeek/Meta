@@ -16,14 +16,16 @@ from starlette.responses import Response
 
 from meta_engine import __version__
 from meta_engine.core.db import Database
-from meta_engine.core.models import SearchMethod, SourceDB
+from meta_engine.core.models import REGISTERS, SearchMethod, SourceDB
 from meta_engine.export.prisma import compute_prisma_counts
+from meta_engine.web import search_again
 from meta_engine.web.common import file_name, require_project
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _NAMES = {
     SourceDB.PUBMED: ("PubMed", "NCBI E-utilities"), SourceDB.OPENALEX: ("OpenAlex", "OpenAlex API"), SourceDB.EUROPEPMC: ("Europe PMC", "Europe PMC REST API"),
     SourceDB.SCOPUS: ("Scopus", "Elsevier API"), SourceDB.WOS: ("Web of Science", "Clarivate API"), SourceDB.EMBASE: ("Embase", "Elsevier API"),
+    SourceDB.CTGOV: ("ClinicalTrials.gov", "ClinicalTrials.gov API"), SourceDB.ICTRP: ("WHO ICTRP", "the search portal of the WHO"),
 }
 _BLANK = "[to be filled in]"
 
@@ -35,6 +37,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     runs, saved = db.list_search_runs(pid), {}
     for record in db.list_raw_records(pid):
         saved[record.run_id] = saved.get(record.run_id, 0) + 1
+    again = search_again.known(db, pid)
     out = [("Title", "Search report"), ("Normal", project.title), ("Normal", f"Made with DALIL {__version__}. The items follow PRISMA-S. Complete the parts marked {_BLANK}.")]
 
     out.append(("Heading1", "Sources and full searches"))
@@ -43,7 +46,10 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
         name, platform = _NAMES.get(r.source_db, (r.source_db.value, ""))
         got = saved.get(r.run_id, 0)
         out += [("Heading2", name), ("Normal", f"Platform: {platform}. Date: {str(r.executed_at)[:10]}. Records found: {r.raw_hit_count:,}. Records saved: {got:,}.")]
-        if got < r.raw_hit_count or r.is_partial:
+        had = again.get(r.run_id)
+        if had:
+            out.append(("Normal", f"This repeats the search of {had['before'][:10]}. {had['known']:,} of the records were in the project already and were not saved again."))
+        if got + (had["known"] if had else 0) < r.raw_hit_count or r.is_partial:
             out.append(("Normal", "This search is incomplete: not every record that was found was saved."))
         out += [("Normal", "The search, exactly as it was run:"), ("Code", r.query_string or "not recorded")]
     files = [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]
@@ -56,8 +62,9 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     if not searches and not files:
         out.append(("Normal", "No database has been searched yet."))
     if cited := [r for r in runs if r.method == SearchMethod.CITATIONS]:
-        out += [("Heading2", "Citation searching"), ("Normal", f"The reference lists of included papers and the papers that cite them were searched through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
-    out += [("Heading2", "Other sources"), ("Normal", f"Study registries, websites, and contact with authors: {_BLANK}")]
+        out += [("Heading2", "Citation searching"), ("Normal", f"Through OpenAlex, last on {max(str(r.executed_at) for r in cited)[:10]}. Records: {sum(saved.get(r.run_id, 0) for r in cited):,}.")]
+        out += [("Normal", f"{str(r.executed_at)[:10]}. {r.query_string}: {saved.get(r.run_id, 0):,}.") for r in cited]
+    out += [("Heading2", "Other sources"), ("Normal", f"{'Websites' if any(r.source_db in REGISTERS for r in runs) else 'Study registries, websites,'} and contact with authors: {_BLANK}")]
 
     out.append(("Heading1", "Limits"))
     if pico.start_year or pico.end_year:
@@ -95,15 +102,17 @@ def _docx(lines: Sequence[tuple[str, Any]], wide: bool = False) -> bytes:
         return f'<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>' + "<w:r><w:br/></w:r>".join(f'<w:r>{look}<w:t xml:space="preserve">{clean(t)}</w:t></w:r>' for t in text.split("\n")) + "</w:p>"
 
     def table(rows: list[list[Any]]) -> str:
-        width = (page[0] - 2600) // len(rows[0])
+        # Wide enough for what stands in them: a number needs less room than a sentence
+        need = [min(48, max(9, *(len(line) for row in rows for line in str(row[i] or "").split("\n")))) for i in range(len(rows[0]))]
+        widths = [(page[0] - 2600) * n // sum(need) for n in need]
         edges = "".join(f'<w:{e} w:val="single" w:sz="4" w:space="0" w:color="999999"/>' for e in ("top", "left", "bottom", "right", "insideH", "insideV"))
         made = "".join(
             "<w:tr><w:trPr><w:cantSplit/>" + ("" if n else "<w:tblHeader/>") + "</w:trPr>"
-            + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{paragraph("Cell", "" if c is None else str(c), bold=not n)}</w:tc>' for c in row) + "</w:tr>"
+            + "".join(f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/></w:tcPr>{paragraph("Cell", "" if c is None else str(c), bold=not n)}</w:tc>' for c, width in zip(row, widths)) + "</w:tr>"
             for n, row in enumerate(rows)
         )
-        return (f'<w:tbl><w:tblPr><w:tblW w:w="{width * len(rows[0])}" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
-                f'<w:tblGrid>{f"""<w:gridCol w:w="{width}"/>""" * len(rows[0])}</w:tblGrid>{made}</w:tbl><w:p/>')
+        return (f'<w:tbl><w:tblPr><w:tblW w:w="{sum(widths)}" w:type="dxa"/><w:tblBorders>{edges}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'
+                f'<w:tblGrid>{"".join(f"""<w:gridCol w:w="{w}"/>""" for w in widths)}</w:tblGrid>{made}</w:tbl><w:p/>')
 
     body = "".join(table(text) if style == "Table" else paragraph(style, text) for style, text in lines)
 

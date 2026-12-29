@@ -1,6 +1,6 @@
 """Universal file importer (.ris, .nbib, .bib, EndNote .xml and .enw, .csv, .xlsx) -> RawRecord + SearchRun.
 
-Always ON for all 5 databases (PubMed, OpenAlex, Scopus, WoS, Embase)
+Always ON for every database and register,
 regardless of automated API connector gating flags.
 """
 
@@ -10,6 +10,7 @@ import io
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -367,6 +368,34 @@ def parse_endnote_xml(content: bytes, *, run_id: str, project_id: str, source_db
     return records
 
 
+def parse_ictrp(content: bytes, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """The XML export of the WHO portal, with one <Trial> for each registration."""
+    if b"<!ENTITY" in content:
+        raise ValueError("This XML file contains definitions that are not allowed.")
+    records = []
+    for trial in ET.fromstring(content).iter("Trial"):
+        # Its texts hold line breaks written as HTML, and lists end in a semicolon
+        have = {c.tag.lower(): " ".join(re.sub(r"<[^<>]{1,40}>", " ", unescape(c.text or "")).split()).strip("; ") for c in trial}
+        number = have.get("trialid", "")
+        about = [
+            f"{name}: {have[key]}." for name, key in (
+                ("Conditions", "condition"), ("Interventions", "intervention"), ("Main outcomes", "primary_outcome"), ("Type of study", "study_type"), ("Design", "study_design"), ("People", "target_size"),
+            ) if have.get(key)
+        ]
+        payload = {
+            "id": number, "type": "trial registration", "registry": [n for n in (number, *re.split(r"[;,]\s*", have.get("secondary_id") or have.get("secondary_ids") or "")) if n],
+            "status": have.get("recruitment_status", ""), "results": have.get("results_yes_no", "").lower().startswith("y") or bool(have.get("results_url_link")),
+        }
+        if re.match(r"https?://", link := have.get("web_address") or have.get("url") or ""):
+            payload["url"] = link
+        sponsor = have.get("primary_sponsor")
+        records.append(_record(
+            run_id, project_id, source_db, payload, title=have.get("scientific_title") or have.get("public_title") or number, abstract="\n".join(about) or None,
+            year=_parse_year(have.get("date_registration") or have.get("date_registration3")), authors=[sponsor] if sponsor else [], journal=have.get("source_register") or "WHO ICTRP",
+        ))
+    return records
+
+
 def parse_enw(content: str, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
     """Parse EndNote's tagged format (.enw)."""
     records = []
@@ -436,6 +465,8 @@ def read_records(path: Path, method: SearchMethod, *, run_id: str, project_id: s
         return parse_nbib(_read_text(path), **ids)
     if method == SearchMethod.BIB:
         return parse_bibtex(_read_text(path), **ids)
+    if path.suffix.lower() == ".xml" and b"<Trials_downloaded_from_ICTRP" in path.read_bytes()[:2000]:
+        return parse_ictrp(path.read_bytes(), **ids)
     if method == SearchMethod.ENDNOTE:
         return parse_endnote_xml(path.read_bytes(), **ids) if path.suffix.lower() == ".xml" else parse_enw(_read_text(path), **ids)
     return parse_dataframe(pd.read_csv(path, dtype=str) if method == SearchMethod.CSV else pd.read_excel(path, dtype=str), **ids)

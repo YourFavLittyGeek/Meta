@@ -1,4 +1,4 @@
-export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified'
+export type FieldStatus = 'empty' | 'check' | 'problem' | 'verified' | 'waiting' | 'differ'
 
 export interface Field {
   id: string
@@ -19,8 +19,12 @@ export interface Field {
   read_twice: boolean
   /** A mean or SD of one group can be calculated from a median, SE or interval. `n` is the saved number of people, or empty */
   convertible: { n: string } | null
+  /** What clicks in a figure can give: the mean and SD of one group, or a hazard ratio */
+  figure: 'group' | 'curves' | null
   /** The second reading did not find this number, which proves nothing either way */
   read_once: boolean
+  /** What both people entered, once both have and it differs */
+  opinions: { reviewer: string; value: string; quote: string | null; page: number | null }[]
 }
 
 export interface PaperResult {
@@ -49,6 +53,8 @@ export interface Paper {
   has_pdf: boolean
   from_search: boolean
   verified: number
+  /** With two people who read the values: how many each is done with */
+  entered: Record<string, number>
 }
 
 export interface Criterion {
@@ -64,6 +70,8 @@ export interface StudyRecord {
   /** Passages that give orders to an AI */
   orders: string[]
   preprint: boolean
+  /** What a register of trials says about it */
+  trial?: { id: string; url: string | null; status: string; results: boolean } | null
   id: string
   title: string
   authors: string[]
@@ -129,6 +137,8 @@ export interface Project {
   reviewers: { id: string; name: string }[]
   /** The two who screen independently, or null when one person decides */
   double: string[] | null
+  /** Both also read the values out of the papers */
+  double_values: boolean
   outcome_types: { id: string; labels: string[] }[]
   ai: { name: string; local: boolean; ready: boolean }
 }
@@ -178,6 +188,7 @@ export interface SentencePart {
 
 export interface Double {
   reviewers: { id: string; name: string }[] | null
+  values: boolean
   stages: { stage: string; name: string; total: number; done: [number, number]; both: number; same: number; kappa: number | null; low: number | null; high: number | null }[]
   decided: number
   /** They also judge the risk of bias independently */
@@ -187,7 +198,12 @@ export interface Double {
 export interface BackupFile {
   id: string; title: string; made: string; app: string; papers: number; decisions: number; values: number; pdfs: number; missing: number
   here: { title: string; changed: string } | null
+  /** What putting it together with the project that is here would add */
+  merge: Merged | null
+  /** Why the two cannot be put together */
+  why: string
 }
+export interface Merged { papers: number; decisions: number; values: number; judgements: number; history?: number; both: string[]; disagree?: number; differ?: number }
 
 export interface ReadyResult { model: string; date: string; seconds: number; checks: { id: string; name: string; ok: boolean; why: string }[] }
 
@@ -261,12 +277,16 @@ export interface ZoteroCollection {
 export interface SearchData {
   /** How the suggested search is built. The numbers are from PubMed */
   words: SearchWords
+  /** The databases that were searched before and can be searched again */
+  again: string[]
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
-  runs: { id: string; source: string; date: string; query: string | null; file: string | null; found: number; saved: number; partial: boolean; error: string | null }[]
+  runs: { id: string; source: string; date: string; query: string | null; citations: boolean; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null }[]
   records: number
   studies: number
   known: { text: string; missing: string[] }
+  /** A paper passed screening, so its citations can be followed */
+  cite: boolean
   duplicates: { total: number; pairs: { score: number; a: RawRecord; b: RawRecord }[] }
 }
 
@@ -276,7 +296,26 @@ export interface AnalysisData {
   outcomes: { name: string; type: string }[]
   types: { id: string; measures: string[]; columns: { id: string; label: string }[] }[]
   standalone: number
+  /** Networks, several results and dose-response, when turned on */
+  models: string[]
   history: { id: string; outcome: string; date: string; studies: number; estimate: string; measure: string; fixed: boolean; outdated: boolean }[]
+}
+
+export interface ModelForm {
+  id: 'network' | 'several' | 'dose'
+  name: string
+  about: string
+  inputs: { id: string; name: string; columns: { id: string; label: string }[]; outcomes: string[] }[]
+}
+export interface ModelResult {
+  id: string; kind: string; name: string; outcome: string; date: string; headline: string
+  facts: [string, string][]
+  tables: { title: string; heads: string[]; rows: string[][]; about: string }[]
+  pictures: { id: string; name: string }[]
+  warnings: string[]
+  input: string
+  rows: Record<string, string>[]
+  options: Record<string, string | number>
 }
 
 export interface Dataset {
@@ -314,6 +353,8 @@ export interface Result {
   egger_p: number | null
   hartung_knapp: boolean
   bias_valid: boolean
+  style: string
+  styles: { id: string; name: string }[]
   trimmed: { added: number; side: string; estimate: string } | null
   without_high_risk: { studies: number; estimate: string }[]
   grade: GradeData
@@ -326,6 +367,7 @@ export interface Result {
 
 export interface GradeData {
   saved: { start: string; certainty: string; ratings: Record<string, { levels: number; reason: string }> } | null
+  draft: { start: string; ratings: Record<string, { levels: number; reason: string } | null> }
   comparative: boolean
   down: { id: string; name: string; hint: string }[]
   up: { id: string; name: string; most: number }[]
@@ -345,9 +387,16 @@ export interface SummaryRow {
   absolute: { words: { without: string; with_it: string; difference: string } | null; source: string; chosen: boolean; per: number | null } | null
 }
 
+/** What the reference lists of your papers hold, and how many papers cite them */
+export interface CitationLook { papers: number; included: boolean; known: number; back: number; forward: number; most: number }
+
 export interface Judgement { tool: string; answers: string[]; overall: string; note: string; effect: string; signals: Record<string, string> }
 
+export interface RobDraft { signals: Record<string, string>; answers: (string | null)[]; evidence: Record<string, { quote: string; page: number }>; asked: string[] }
+
 export interface RobPaper {
+  /** What the AI prepared, by tool. It counts nowhere */
+  draft: Record<string, RobDraft>
   id: string
   title: string
   year: number | null
@@ -361,15 +410,18 @@ export interface RobPaper {
   opinions: (Judgement & { reviewer: string })[]
 }
 
+export type RobKind = 'risk_of_bias' | 'trust'
+
 export interface RobData {
-  tools: { id: string; name: string; use: string; answers: string[]; overall: string[]; items: string[] }[]
+  tools: { id: string; name: string; use: string; answers: string[][]; overall: string[]; items: string[]; rule: string }[]
+  /** What is judged: how biased a study is, or whether it can be trusted. The second is for randomised trials */
+  kind: RobKind
+  trust: boolean
   questions: Record<string, { number: string; text: string; answers: string[] }>
   answers: Record<string, string>
   effects: Record<string, string>
   guidance: string
   default_tool: string
-  /** Why none of the tools fits this kind of review. Empty when one does */
-  missing_tool: string
   outcomes: string[]
   double: boolean
   figures: string[]
@@ -379,11 +431,25 @@ export interface RobData {
 /** What the rules of a tool lead to. The lists hold one entry for each part, and only RoB 2 has them */
 export interface RobRules { overall: string | null; signals?: Record<string, string>; asked?: string[][]; domains?: (string | null)[] }
 
+export interface AdviceItem {
+  id: string
+  view: string
+  text: string
+  why: string
+  must: boolean
+  do: { kind: 'open' | 'job' | 'search'; label: string; view?: string; what?: AutoWork; sends?: boolean; source?: string; query?: string } | null
+}
+export interface AdviceData { mode: 'quiet' | 'advice' | 'work'; agreed: boolean; items: AdviceItem[]; hidden: number; job: Job }
+export type AutoWork = 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review'
+export interface Review { date: string; changed: boolean; remarks: { text: string; advice: string; facts: string[] }[] }
+export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; draft: string; own: string }
+
 export interface AssistantAction {
   type: string
   title: string
   detail: string
   button: string
+  what?: AutoWork
   view?: string
   key?: string
   source?: string
@@ -594,6 +660,12 @@ export interface FinalCheckData {
   groups: { name: string; items: { must: boolean; text: string; why: string; view: string | null; papers: string[] }[]; passed: string[] }[]
 }
 
+export interface Amstar {
+  rows: { id: string; text: string; critical: boolean; why: string; proposed: string | null; own: string | null; answer: string | null; answers: { id: string; name: string }[] }[]
+  open: number
+  rating: string
+}
+
 /** A picture or table that can be saved. `path` is below the address of the project */
 export interface AccuracyResult {
   id: string; outcome: string; date: string; studies: number; people: [number, number]
@@ -607,6 +679,7 @@ interface Rows<T> { rows: T[]; problem: string }
 export interface FurtherData {
   small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
   influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
+  plots: { id: string; name: string; about: string }[]
   cumulative: Rows<{ label: string; year: number; studies: number; result: string }> | null
   regression: {
     offered: { id: string; name: string; studies: number }[]
@@ -648,7 +721,10 @@ const post = <T,>(url: string, body: unknown) =>
 const project = (pid: string) => `/api/projects/${pid}`
 const paper = (pid: string, key: string) => `${project(pid)}/papers/${key}`
 
-const shown = (result: string | null) => (result ? `?result=${result}` : '')
+const shown = (result: string | null, reviewer = '') => {
+  const asked = new URLSearchParams({ ...(result && { result }), ...(reviewer && { reviewer }) }).toString()
+  return asked && `?${asked}`
+}
 
 export const api = {
   startChat: (text: string, consent: boolean) => post<{ id: string }>('/api/chats', { text, consent }),
@@ -665,7 +741,15 @@ export const api = {
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
   autoJob: (pid: string) => request<Job>(`${project(pid)}/auto/job`),
-  autoRun: (pid: string, what: 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read', body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  autoRun: (pid: string, what: AutoWork, body: object = {}) => post<AutoState>(`${project(pid)}/auto/run`, { what, ...body }),
+  advice: (pid: string) => request<AdviceData>(`${project(pid)}/advice`),
+  sayAdvice: (pid: string, how: 'later' | 'never' | 'restore', id: string, text: string) => post<AdviceData>(`${project(pid)}/advice`, { how, id, text }),
+  aiMode: (pid: string, mode: string, consent: boolean) => post<AdviceData>(`${project(pid)}/ai-mode`, { mode, consent }),
+  prepare: (pid: string, again = false) => post<{ started: boolean }>(`${project(pid)}/prepare`, { again }),
+  draftBias: (pid: string, id: string, tool: string, consent: boolean) => post<object>(`${project(pid)}/risk-of-bias/draft`, { id, tool, consent }),
+  review: (pid: string) => request<Review | null>(`${project(pid)}/review`),
+  prismaChecklist: (pid: string) => request<{ rows: PrismaRow[] }>(`${project(pid)}/prisma-checklist`),
+  keepSentence: (pid: string, item: string, text: string) => post<{ rows: PrismaRow[] }>(`${project(pid)}/prisma-checklist`, { item, text }),
   autoStop: (pid: string) => post<AutoState>(`${project(pid)}/auto/stop`, {}),
   autoScreening: (pid: string, reviewer_id: string, decisions: { id: string; decision: Verdict }[], read: boolean, consent: boolean) =>
     post<AutoState>(`${project(pid)}/auto/screening`, { reviewer_id, decisions, read, consent }),
@@ -724,6 +808,10 @@ export const api = {
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),
   search: (pid: string) => request<SearchData>(`${project(pid)}/search`),
   searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
+  followCitations: (pid: string) => request<CitationLook>(`${project(pid)}/search/citations`),
+  addCitations: (pid: string, ways: { back: boolean; forward: boolean }) => post<SearchData>(`${project(pid)}/search/citations`, ways),
+  searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
+  likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
   importFile: (pid: string, source: string, file: File) =>
     request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
@@ -743,6 +831,11 @@ export const api = {
   analyse: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/analysis`, body),
   result: (pid: string, id: string) => request<Result>(`${project(pid)}/analysis/${id}`),
   accuracy: (pid: string, id: string, prevalence = '') => request<AccuracyResult>(`${project(pid)}/accuracy/${id}?prevalence=${encodeURIComponent(prevalence)}`),
+  modelForms: (pid: string) => request<ModelForm[]>(`${project(pid)}/models`),
+  modelRows: (pid: string, kind: string, input: string, outcome: string) => request<{ rows: Record<string, string>[] }>(`${project(pid)}/models/rows?${new URLSearchParams({ kind, input, outcome })}`),
+  runModel: (pid: string, body: object) => post<{ id: string }>(`${project(pid)}/models`, body),
+  model: (pid: string, id: string) => request<ModelResult>(`${project(pid)}/models/${id}`),
+  modelFile: (pid: string, id: string, name: string) => `${project(pid)}/models/${id}/${name}`,
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
@@ -754,35 +847,38 @@ export const api = {
   summaryDocument: (pid: string) => `${project(pid)}/summary.docx`,
   baseline: (pid: string, id: string, body: object) => post<SummaryRow[]>(`${project(pid)}/analysis/${id}/baseline`, body),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
-  rob: (pid: string, outcome: string, reviewer: string) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}`),
+  rob: (pid: string, outcome: string, reviewer: string, kind: RobKind) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}&kind=${kind}`),
   saveRob: (pid: string, body: object) => post<RobData>(`${project(pid)}/risk-of-bias`, body),
   suggestRob: (pid: string, body: object) => post<RobRules>(`${project(pid)}/risk-of-bias/suggest`, body),
   robFigure: (pid: string, tool: string, outcome: string) => `${project(pid)}/risk-of-bias/${tool}.svg?outcome=${encodeURIComponent(outcome)}`,
   finalCheck: (pid: string) => request<FinalCheckData>(`${project(pid)}/final-check`),
   checkPapers: (pid: string) => post<FinalCheckData>(`${project(pid)}/final-check/papers`, {}),
+  amstar: (pid: string) => request<Amstar>(`${project(pid)}/amstar`),
+  answerAmstar: (pid: string, id: string, answer: string) => post<Amstar>(`${project(pid)}/amstar`, { id, answer }),
   draft: (pid: string) => request<DraftData>(`${project(pid)}/draft`),
   files: (pid: string) => request<ProjectFile[]>(`${project(pid)}/files`),
   fileUrl: (pid: string, path: string) => `${project(pid)}/${path}`,
   double: (pid: string) => request<Double>(`${project(pid)}/double`),
-  changeDouble: (pid: string, on: boolean, names: string[], bias: boolean) => post<Double>(`${project(pid)}/double`, { on, names, bias }),
+  changeDouble: (pid: string, body: { on?: boolean; names?: string[]; bias?: boolean; values?: boolean; add?: 'values' }) => post<Double>(`${project(pid)}/double`, body),
   backupUrl: (pid: string) => `${project(pid)}/backup.dalil`,
   lookAtBackup: (file: File) => request<BackupFile>('/api/backups', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
-  restoreBackup: (id: string, replace: boolean) => post<{ id: string; kept: string | null }>(`/api/backups/${id}`, { replace }),
+  restoreBackup: (id: string, how: 'new' | 'replace' | 'merge') => post<{ id: string; kept: string | null; merged?: Merged }>(`/api/backups/${id}`, { replace: how === 'replace', merge: how === 'merge' }),
   dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
-  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}.png`,
+  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}`,
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),
-  paper: (pid: string, key: string, result: string | null) => request<PaperData>(paper(pid, key) + shown(result)),
+  paper: (pid: string, key: string, result: string | null, reviewer: string) => request<PaperData>(paper(pid, key) + shown(result, reviewer)),
   addResult: (pid: string, key: string, name: string, separate: boolean) => post<{ id: string }>(`${paper(pid, key)}/results`, { name, separate }),
   removeResult: (pid: string, key: string, id: string) => post<object>(`${paper(pid, key)}/results`, { remove: id }),
   findResults: (pid: string, key: string, consent: boolean) =>
     post<{ groups: { name: string; separate: boolean; quote: string; page: number }[] }>(`${paper(pid, key)}/results/find`, { consent }),
   pdfUrl: (pid: string, key: string) => `${paper(pid, key)}/pdf`,
-  verify: (pid: string, key: string, result: string | null, body: object) => post<PaperData>(`${paper(pid, key)}/verify${shown(result)}`, body),
-  convert: <T,>(pid: string, key: string, result: string | null, body: object) => post<T>(`${paper(pid, key)}/convert${shown(result)}`, body),
+  verify: (pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<PaperData>(`${paper(pid, key)}/verify${shown(result, body.reviewer_id)}`, body),
+  figure: <T,>(pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<T>(`${paper(pid, key)}/figure${shown(result, body.reviewer_id)}`, body),
+  convert: <T,>(pid: string, key: string, result: string | null, body: { reviewer_id: string } & Record<string, unknown>) => post<T>(`${paper(pid, key)}/convert${shown(result, body.reviewer_id)}`, body),
   propose: (pid: string, key: string, result: string | null, consent: boolean) => post<PaperData>(`${paper(pid, key)}/propose${shown(result)}`, { consent }),
   screening: (pid: string, reviewer: string) => request<StudyRecord[]>(`${project(pid)}/screening?reviewer=${reviewer}`),
   fulltext: (pid: string, reviewer: string) => request<FullText[]>(`${project(pid)}/fulltext?reviewer=${reviewer}`),
@@ -805,7 +901,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', library: 'Reference library' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',
@@ -815,6 +911,7 @@ export const TYPES: Record<string, string> = {
   time_to_event: 'Hazard ratio',
   rate: 'Rate with person-years, one group',
   rate_ratio: 'Rates with person-years, two groups',
+  correlation: 'Correlation',
   accuracy: 'Accuracy of a test',
 }
 

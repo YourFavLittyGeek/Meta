@@ -17,7 +17,7 @@ from meta_engine.connectors.query_builder import (
     _split_terms,
 )
 from meta_engine.core.frameworks import FRAMEWORKS
-from meta_engine.core.models import PICO, SourceDB
+from meta_engine.core.models import PICO, REGISTERS, SourceDB
 
 Names = dict[str, dict[str, Any] | None]  # by lower-case term, what MeSH says about it
 FEW = 2_000  # a part that finds fewer papers than this is searched alone: reading them all is safer than narrowing
@@ -171,6 +171,10 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
         text = "(" + " OR ".join(dict.fromkeys([*ready, *words])) + ")"
         parts.append({"part": block["part"], "text": text})
     query = " AND ".join(p["text"] for p in parts)
+    if source == SourceDB.ICTRP:  # its search has no brackets and looks for synonyms itself
+        query = " AND ".join(_quoted(b["terms"][0]) for b in found if b["terms"])
+    if source in REGISTERS:  # without the years of the protocol: a trial is registered long before its paper
+        return {"query": query, "blocks": parts, "left_out": left}
     start, end = pico.start_year, pico.end_year
     years = bool(query) and (start is not None or end is not None)
     if source == SourceDB.PUBMED:

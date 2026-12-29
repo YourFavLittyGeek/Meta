@@ -9,7 +9,7 @@ from starlette.requests import Request
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import accuracy, autopilot, dependencies, paper_check, planner
+from meta_engine.web import accuracy, autopilot, dependencies, models, paper_check, planner
 from meta_engine.web.common import require_project
 
 
@@ -106,7 +106,7 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
             items.append((f"Check {_n(state['duplicates'], 'pair')} that may be the same study", "search", False))
         rows = _screening(state, auto)
         rows += _papers(state, auto, extra, not rows)
-        analyses = list_analysis_history(db, pid) or accuracy.runs(db, pid)
+        analyses = list_analysis_history(db, pid) or accuracy.runs(db, pid) or models.runs(db, pid)
         searched = bool(state["records"] or db.list_search_runs(pid))
         if planner.is_draft(db, pid):
             rows = [("Finish the plan", "chat")]

@@ -7,6 +7,7 @@ const ABOUT: Record<string, string> = {
   pubmed: 'Free. A key is optional and makes large searches faster.',
   openalex: 'Free. Without a key, only the first 25 records are saved.',
   europepmc: 'Free, no key. Adds preprints and papers that PubMed does not have.',
+  clinicaltrials: 'Free, no key. Trials that were registered, also those that were never published.',
   scopus: 'Needs a key from Elsevier, usually through your university.',
   wos: 'Needs a key from Clarivate, usually through your university.',
   embase: 'Needs a key from Elsevier, usually through your university.',

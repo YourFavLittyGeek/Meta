@@ -1,5 +1,6 @@
 """The made-up example library, and the search for free PDFs that starts by itself."""
 
+import sqlite3
 import time
 
 import pytest
@@ -31,7 +32,14 @@ def _by_name(web):
     return {p["title"]: p["id"] for p in web.get("/api/projects").json()}
 
 
-def test_the_example_leaves_the_own_projects_alone(web, tmp_path) -> None:
+def _is_open(db) -> bool:
+    try:
+        return bool(db.conn.execute("SELECT 1"))
+    except sqlite3.ProgrammingError:
+        return False
+
+
+def test_the_example_leaves_the_own_projects_alone(web, tmp_path, monkeypatch) -> None:
     mine = web.post("/api/chats", json={"text": "Does tea help sleep?", "consent": False}).json()["id"]
     assert web.get("/api/settings").json()["example"] is False
     assert web.post("/api/example", json={"on": "yes"}).status_code == 400
@@ -47,7 +55,12 @@ def test_the_example_leaves_the_own_projects_alone(web, tmp_path) -> None:
     # What was changed in the example is kept until it is started again
     web.post("/api/example", json={"on": True})
     before = _by_name(web)
+    # Windows deletes no file that is open, so the old library has to be closed by then
+    opened, still, delete = [], [], example._drop_old
+    monkeypatch.setattr(example.Database, "__init__", lambda self, *a, real=example.Database.__init__: (opened.append(self), real(self, *a))[1])
+    monkeypatch.setattr(example, "_drop_old", lambda *a: (still.extend(d for d in opened if _is_open(d)), delete(*a)))
     web.post("/api/example", json={"on": True, "again": True})
+    assert opened and not still
     assert len(_by_name(web)) == 4 and not set(before.values()) & set(_by_name(web).values())
     assert len([d for d in (tmp_path / "example").iterdir() if d.is_dir()]) == 1
 

@@ -14,12 +14,14 @@ from starlette.responses import Response
 from meta_engine.analysis import r_script
 from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
+    DESIGN_ROLES,
     OPTIONAL_ROLES,
     OUTCOME_ROLES,
     DatasetBuild,
     build_study_inputs,
     guess_field_map,
     list_standalone_reports,
+    optional_roles,
 )
 from meta_engine.analysis.engine import (
     contradiction,
@@ -28,6 +30,7 @@ from meta_engine.analysis.engine import (
     save_analysis_result,
 )
 from meta_engine.analysis.export import export_meta_excel
+from meta_engine.analysis.forest_table import STYLES, render_forest_table_svg
 from meta_engine.analysis.models import (
     CIMethod,
     EffectMeasure,
@@ -38,18 +41,25 @@ from meta_engine.analysis.models import (
     StudyInput,
     ZeroEventMethod,
 )
+from meta_engine.analysis.more_plots import (
+    render_baujat_svg,
+    render_filled_funnel_svg,
+    render_labbe_svg,
+    render_radial_svg,
+)
 from meta_engine.analysis.plots import (
     format_effect,
     render_forest_plot_svg,
     render_funnel_plot_svg,
 )
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
+from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import accuracy, conversions, dependencies, design
+from meta_engine.web import accuracy, conversions, dependencies, design, figures, models
 from meta_engine.web.common import NotFound, file_name, require_project
-from meta_engine.web.methods import need_for, offered
+from meta_engine.web.methods import is_on, need, need_for, offered
 
 MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
@@ -59,6 +69,7 @@ MEASURES = {
     OutcomeType.TIME_TO_EVENT: ["HR"],
     OutcomeType.RATE: ["IR"],
     OutcomeType.RATE_RATIO: ["IRR"],
+    OutcomeType.CORRELATION: ["ZCOR"],
     OutcomeType.ACCURACY: ["ACCURACY"],
 }
 _FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
@@ -66,7 +77,7 @@ _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _columns(kind: OutcomeType) -> list[dict[str, str]]:
-    return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}.items()]
+    return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **(DESIGN_ROLES.get(kind, {}) if is_on("designs") else {}), **OPTIONAL_ROLES}.items()]
 
 
 def _accuracy_history(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -78,23 +89,29 @@ def _accuracy_history(db: Database, pid: str) -> list[dict[str, Any]]:
     ]
 
 
-def get_analysis(db: Database, request: Request, body: Any) -> Any:
-    pid = request.path_params["pid"]
-    project = require_project(db, pid)
-    fields = db.list_extraction_fields(pid)
+def extracted_outcomes(db: Database, pid: str) -> list[dict[str, str]]:
+    """The outcomes whose values all have a variable."""
+    fields, found = db.list_extraction_fields(pid), []
     names = {f.name for f in fields}
-    history = list_analysis_history(db, pid)
-    old = dependencies.outdated(db, pid, history)
-    outcomes = []
     for outcome in dict.fromkeys(f.name.rpartition(": ")[0] for f in fields if ": " in f.name):
         for kind, roles in OUTCOME_ROLES.items():
             if all(f"{outcome}: {label}" in names for label, _ in roles.values()):
-                outcomes.append({"name": outcome, "type": kind.value})
+                found.append({"name": outcome, "type": kind.value})
+    return found
+
+
+def get_analysis(db: Database, request: Request, body: Any) -> Any:
+    pid = request.path_params["pid"]
+    project = require_project(db, pid)
+    history = list_analysis_history(db, pid)
+    old = dependencies.outdated(db, pid, history)
+    outcomes = extracted_outcomes(db, pid)
     return {
         "stop": design.cannot(db, project), "outcomes": outcomes,
         "types": [{"id": k.value, "measures": MEASURES[k], "columns": _columns(k)} for k in OUTCOME_ROLES if offered(k) or any(o["type"] == k.value for o in outcomes)],
         "standalone": len(list_standalone_reports(db, pid)),
-        "history": _accuracy_history(db, pid) + [
+        "models": [k for k in models.KINDS if is_on(k)],
+        "history": models.history(db, pid) + _accuracy_history(db, pid) + [
             {"id": r.analysis_id, "outcome": r.config.outcome_name, "date": r.created_at, "studies": r.k_included, "estimate": _interval(r, "random"),
              "measure": r.config.effect_measure.value, "fixed": r.config.estimator == Estimator.FE, "outdated": r.analysis_id in old}
             for r in reversed(history)
@@ -130,12 +147,12 @@ def settle_trial(db: Database, request: Request, body: Any) -> Any:
     return {}
 
 
-_ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES)
+_ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES) | {role for roles in DESIGN_ROLES.values() for role in roles}
 
 
 def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInput]:
     """Rows a person typed or pasted. Any mistake refuses the whole table, so no study is lost quietly."""
-    allowed = {**OUTCOME_ROLES[kind], **OPTIONAL_ROLES}
+    allowed = {**OUTCOME_ROLES[kind], **optional_roles(kind)}
     studies, problems, labels = [], [], set()
     for n, row in enumerate(rows, start=1):
         label = str(row.get("label") or "").strip()
@@ -170,7 +187,7 @@ def calculated_values(db: Database, pid: str, studies: list[StudyInput]) -> list
     for s in studies:
         for kind in sorted({made[v]["kind"] for v in s.extraction_version_ids if v in made}):
             kinds.setdefault(kind, []).append(s.label)
-    return [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items()]
+    return [f"Read from {figures.NAMES[k]}, not from the text: {', '.join(names)}." for k, names in kinds.items() if k in figures.NAMES] + [f"Mean and SD calculated from {KINDS[k][0][0].lower()}{KINDS[k][0][1:]} ({METHODS[k]}): {', '.join(names)}." for k, names in kinds.items() if k not in figures.NAMES]
 
 
 def run_analysis(db: Database, request: Request, body: Any) -> Any:
@@ -264,6 +281,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             {"studies": s.k_studies, "estimate": f"{format_effect(measure, s.display_estimate)} (95% CI {format_effect(measure, s.display_ci_lower)} to {format_effect(measure, s.display_ci_upper)})"}
             for s in result.sensitivity_rob
         ] if not fixed else [],
+        "style": get_settings().forest_style, "styles": [{"id": k, "name": v} for k, v in STYLES.items()],
         "grade": grade_view(db, request.path_params["pid"], result),
         "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
         "subgroups": [
@@ -272,7 +290,10 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         ] if result.subgroups else [],
         "subgroup_p": result.subgroups.p_between if result.subgroups else None,
         "excluded": [{"label": e.label, "reason": "Not all of its values are there and verified." if "unverified" in e.reason else e.reason} for e in result.excluded_studies],
-        "warnings": result.warnings,
+        "warnings": [
+            *result.warnings,
+            *(["This prediction interval was calculated by an older version, with one degree of freedom less than Cochrane uses now. Run the analysis again for the present one."] if prediction and pooled.pi_df is None else []),
+        ],
         "outdated": dependencies.outdated(db, request.path_params["pid"], [result]).get(result.analysis_id, []),
     }
 
@@ -287,14 +308,23 @@ def _download(content: bytes, media_type: str, name: str) -> Response:
     return Response(content, media_type=media_type, headers=headers)
 
 
+_MORE = {"baujat.svg": render_baujat_svg, "galbraith.svg": render_radial_svg, "labbe.svg": render_labbe_svg}
+
+
 def get_result_file(db: Database, request: Request, body: Any) -> Response:
     result, name = _find(db, request), request.path_params["name"]
     kind, _, ending = name.partition(".")
     saved = f"{kind}-{file_name(result.config.outcome_name, 'outcome')}.{ending}"
     if name == "forest.svg":
-        return _download(render_forest_plot_svg(result).encode(), "image/svg+xml", saved)
+        style = get_settings().forest_style
+        return _download((render_forest_plot_svg(result) if style == "dalil" else render_forest_table_svg(result, style)).encode(), "image/svg+xml", saved)
     if name == "funnel.svg":
         return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", saved)
+    if name == "funnel-filled.svg":
+        return _download(render_filled_funnel_svg(result).encode(), "image/svg+xml", saved)
+    if name in _MORE:
+        need("plots")
+        return _download(_MORE[name](result).encode(), "image/svg+xml", saved)
     if name == "analysis.xlsx":
         with tempfile.TemporaryDirectory() as folder:
             return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, saved)

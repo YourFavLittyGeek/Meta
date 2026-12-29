@@ -62,11 +62,12 @@ export function RecordList<T extends StudyRecord>({ records, current, todo, stat
 
 /** A retracted paper and a preprint are told apart from the others. Neither is decided by it. */
 export function Status({ record: r, short }: { record: StudyRecord; short?: boolean }) {
-  if (!r.retracted?.length && !r.preprint && !r.orders?.length) return null
+  if (!r.retracted?.length && !r.preprint && !r.orders?.length && !r.trial) return null
   return (
     <span className="tags">
       {!!r.retracted?.length && <span className="tag" data-alert>Retracted{!short && `, according to ${r.retracted.join(' and ')}`}</span>}
       {!!r.orders?.length && <span className="tag" data-alert title={r.orders.join('\n')}>{short ? 'Speaks to an AI' : `Contains text that gives orders to an AI: “${r.orders[0]}”. Judge this paper yourself.`}</span>}
+      {r.trial && <span className="tag" title="From a register of trials, not a paper">{short ? 'Registered trial' : ['Registered trial', r.trial.status, r.trial.results ? 'results posted' : 'no results posted'].filter(Boolean).join(' · ')}</span>}
       {r.preprint && <span className="tag" title="No journal has checked it yet">{short ? 'Preprint' : 'Preprint, not checked by a journal yet'}</span>}
     </span>
   )
@@ -79,6 +80,7 @@ export function Citation({ record: r }: { record: StudyRecord }) {
       <p>{[authors, r.journal, r.year].filter(Boolean).join('. ')}</p>
       <p className="row">
         {r.doi && <a href={`https://doi.org/${encodeURI(r.doi)}`} target="_blank" rel="noreferrer">Open by DOI</a>}
+        {r.trial?.url && <a href={r.trial.url} target="_blank" rel="noreferrer">Open {r.trial.id}</a>}
         {r.pmid && <a href={`https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(r.pmid)}/`} target="_blank" rel="noreferrer">Open in PubMed</a>}
       </p>
     </div>

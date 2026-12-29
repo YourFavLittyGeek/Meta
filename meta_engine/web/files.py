@@ -7,7 +7,9 @@ import re
 import threading
 import uuid
 import zipfile
+import zlib
 from collections import OrderedDict
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
@@ -15,17 +17,22 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from meta_engine.analysis import rob2
-from meta_engine.analysis.appraisal import TOOLS, bias_states, list_grades, list_risk_of_bias
+from meta_engine.analysis.appraisal import BIAS, CHECK_ANSWERS, TOOLS, TRUST, bias_states, check_ids, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
 from meta_engine.web import (
     accuracy,
+    ai_statement,
     analysis,
     appraisal,
+    checklists,
     dependencies,
     double,
     draft,
+    excluded_table,
     export,
+    further,
+    models,
     protocol_report,
     search_report,
     study_table,
@@ -33,6 +40,7 @@ from meta_engine.web import (
 )
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.methods import METHODS, is_on
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 _MOST_BYTES = 40_000_000
@@ -64,9 +72,48 @@ def _picture(key: str) -> bytes:
     return found
 
 
+_DOTS = 500  # per inch: more than the 300 that journals ask of pictures, so a full page still has enough
+
+
+def _tiff(png: bytes) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "TIFF", compression="tiff_lzw", dpi=(_DOTS, _DOTS))
+    return out.getvalue()
+
+
+def _pdf(png: bytes) -> bytes:
+    """One page as large as the picture. The dots are packed without loss, because lines and letters look bad as JPEG."""
+    from PIL import Image
+
+    image = Image.open(io.BytesIO(png)).convert("RGB")
+    w, h = (n * 72 / _DOTS for n in image.size)
+    dots, draw = zlib.compress(image.tobytes(), 6), f"q {w:.3f} 0 0 {h:.3f} 0 0 cm /P Do Q".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3f} {h:.3f}] /Contents 4 0 R /Resources << /XObject << /P 5 0 R >> >> >>".encode(),
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw),
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (*image.size, len(dots), dots),
+    ]
+    out, places = bytearray(b"%PDF-1.4\n"), []
+    for n, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (n, body)
+    start = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % p for p in places)
+    return bytes(out) + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start
+
+
+_FORMATS: dict[str, tuple[str, Callable[[bytes], bytes]]] = {"png": ("image/png", bytes), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
+
+
 def get_picture(db: Database, request: Request, body: Any) -> Response:
-    name = file_name(request.path_params["name"].removesuffix(".png"), "picture")
-    return export._file(_picture(request.path_params["key"]), "image/png", f"{name}.png")
+    stem, _, ending = request.path_params["name"].rpartition(".")
+    if ending not in _FORMATS:
+        raise NotFound("There is no such file.")
+    kind, turn = _FORMATS[ending]
+    return export._file(turn(_picture(request.path_params["key"])), kind, f"{file_name(stem, 'picture')}.{ending}")
 
 
 def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -99,6 +146,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         about, name, at = f"{state(r)}{r.k_included} studies, {str(r.created_at)[:10]}", file_name(r.config.outcome_name, "outcome"), f"analysis/{r.analysis_id}"
         add("picture", f"Forest plot: {r.config.outcome_name}", about, f"{at}/forest.svg", f"forest-{name}", "svg", bool(state(r)))
         add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg", bool(state(r)))
+        if r.publication_bias.trim_and_fill_k0 and r.publication_bias.trim_and_fill_side:
+            add("picture", f"Trim-and-fill: {r.config.outcome_name}", about, f"{at}/funnel-filled.svg", f"trim-and-fill-{name}", "svg", bool(state(r)))
+        for plot in further.more(r) if is_on("plots") else []:
+            add("picture", f"{plot['name']}: {r.config.outcome_name}", about, f"{at}/{plot['id']}.svg", f"{plot['id']}-{name}", "svg", bool(state(r)))
     tests, newest = accuracy.runs(db, pid), {r["id"] for r in accuracy.latest(db, pid)}
     stale = accuracy.outdated(db, pid, tests)
     tests = sorted(tests, key=lambda r: r["id"] not in newest)
@@ -110,11 +161,16 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         about, name = f"{aged(r)}{len(r['result']['studies'])} studies, {str(r['date'])[:10]}", file_name(r["outcome"], "outcome")
         add("picture", f"Summary ROC plot: {r['outcome']}", about, f"accuracy/{r['id']}/sroc.svg", f"sroc-{name}", "svg", bool(aged(r)))
         add("picture", f"Forest plot: {r['outcome']}", about, f"accuracy/{r['id']}/forest.svg", f"forest-{name}", "svg", bool(aged(r)))
+    modelled, last = models.runs(db, pid), {r["id"] for r in models.latest(db, pid)}
+    modelled = sorted(modelled, key=lambda r: r["id"] not in last)
+    for r in modelled:
+        for key, (title, _) in r["pictures"].items():
+            add("picture", f"{title}: {r['outcome']}", f"{'' if r['id'] in last else 'An earlier run. '}{r['studies']} studies, {r['date'][:10]}", f"models/{r['id']}/{key}.svg", f"{r['kind']}-{key}-{file_name(r['outcome'], 'outcome')}", "svg", r["id"] not in last)
     judged = list_risk_of_bias(db, pid)
     subjects = {appraisal._subject(p) for p in appraisal._papers(db, pid)}
-    used = {v.tool for k, v in judged.items() if k in subjects}
+    used = {v.tool for k, v in (*judged.items(), *list_risk_of_bias(db, pid, kind=TRUST).items()) if k in subjects}
     for tool in (t for t in TOOLS if t in used):
-        add("picture", f"Risk of bias: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
+        add("picture", f"{'Risk of bias' if TOOLS[tool].kind == BIAS else 'Trustworthiness'}: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
     for outcome in dict.fromkeys(o for (_, o), state in bias_states(db, pid).items() if o and state.final):
         own = {v.tool for k, v in list_risk_of_bias(db, pid, outcome).items() if k in subjects}
         for tool in (t for t in TOOLS if t in own):
@@ -129,6 +185,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("table", "Decisions of both reviewers", "Who decided what, how it was settled, and how far they agree (Cohen's kappa)", "reviewers.xlsx", "decisions-of-both-reviewers", "xlsx")
     if study_table.ready(db, pid):
         add("table", "Characteristics of included studies", "One row for each study, with the confirmed values, as a Word table", "included-studies.docx", "included-studies", "docx")
+    if excluded_table.ready(db, pid):
+        add("table", "Excluded full texts", "Each with its reason, as a Word table for the appendix. Cochrane and AMSTAR 2 ask for it", "excluded-studies.docx", "excluded-full-texts", "docx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values", "With the quote, page and status of each value", "extracted.xlsx", "extracted-data", "xlsx")
     for r in results:
@@ -137,12 +195,20 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     for r in tests:
         add("table", f"Accuracy of a test: {r['outcome']}", f"{aged(r)}Every study, the pooled result and the model. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.xlsx", f"accuracy-{file_name(r['outcome'], 'outcome')}", "xlsx", bool(aged(r)))
         add("table", f"R script: {r['outcome']}", f"{aged(r)}R calculates it again and shows its numbers beside DALIL's. {str(r['date'])[:10]}", f"accuracy/{r['id']}/accuracy.R", f"accuracy-{file_name(r['outcome'], 'outcome')}", "R", bool(aged(r)))
+    for r in modelled:
+        name, note = f"{r['kind']}-{file_name(r['outcome'], 'outcome')}", "" if r["id"] in last else "An earlier run. "
+        add("table", f"{METHODS[r['kind']][0]}: {r['outcome']}", f"{note}The result, its tables and every number. {r['date'][:10]}", f"models/{r['id']}/model.xlsx", name, "xlsx", bool(note))
+        add("table", f"R script: {r['outcome']}", f"{note}R calculates it again and shows its numbers beside DALIL's. {r['date'][:10]}", f"models/{r['id']}/model.R", name, "R", bool(note))
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
     if any(r.analysis_id in rated for r in results):
         add("table", "Summary of findings", "Results with what they mean for 1,000 people and their certainty (GRADE), as a Word table", "summary.docx", "summary-of-findings", "docx")
         add("table", "Summary of findings, as Excel", "The same table, with the reasons in cells", "summary.xlsx", "summary-of-findings", "xlsx")
+    if db.list_canonical_studies(pid):
+        add("table", "PRISMA 2020 checklist", "Filled in with where each item stands, and what is left for you. Most journals ask for it", "prisma-checklist.docx", "prisma-2020-checklist", "docx")
+        add("table", "AMSTAR 2 self-check", "How far a strict reader could trust this review. Read and answer it on its page first", "amstar-2.docx", "amstar-2-self-check", "docx")
+        add("table", "Statement on the use of AI", "Which AI did what, when, and how it was checked, from the log of this project", "use-of-ai.docx", "use-of-ai", "docx")
     if db.list_extraction_fields(pid):
         add("table", "Extracted values for R, SPSS or Stata", "Only confirmed values, as CSV", "extracted.csv", "extracted-data-for-R", "csv")
     if db.list_canonical_studies(pid):
@@ -163,8 +229,8 @@ def get_rob_table(db: Database, request: Request, body: Any) -> Response:
     pid = request.path_params["pid"]
     require_project(db, pid)
     titles = {appraisal._subject(p): p for p in appraisal._papers(db, pid)}
-    states = {k: v for k, v in bias_states(db, pid).items() if k[0] in titles}
-    found = [(titles[subject], outcome or "All outcomes", state.final) for (subject, outcome), state in states.items() if state.final]
+    states = [(k, v) for kind in (BIAS, TRUST) for k, v in bias_states(db, pid, kind).items() if k[0] in titles]
+    found = [(titles[subject], outcome or "All outcomes", state.final) for (subject, outcome), state in states if state.final]
     if not found:
         raise NotFound("No study has been judged yet.")
     place = {k: n for n, k in enumerate(titles)}
@@ -190,15 +256,20 @@ def get_rob_table(db: Database, request: Request, body: Any) -> Response:
         for paper, outcome, j in found:
             if j.tool == tool.id:
                 sheet.append([_cell(paper["title"]), paper["year"], *([_cell(outcome)] if several else []), *(a.capitalize() for a in j.answers), j.overall.capitalize(), _cell(j.note)])
-    if answered := [f for f in found if f[2].signals]:
+    if answered := [f for f in found if f[2].signals and f[2].tool == "rob2"]:
         questions = [q for q in rob2.QUESTIONS if any(q in j.signals for *_, j in answered)]
         sheet = sheet_of("RoB 2 questions", ["Study", "Year", "Outcome", "Effect that is judged", *(" ".join(rob2.QUESTIONS[q]) for q in questions)], (1,))
         for paper, outcome, j in answered:
             sheet.append([_cell(paper["title"]), paper["year"], _cell(outcome), rob2.EFFECTS[j.effect], *(rob2.ANSWERS.get(j.signals.get(q, "")) for q in questions)])
-    if any(state.pair for state in states.values()):
+    if answered := [f for f in found if f[2].signals and f[2].tool != "rob2"]:
+        checks = check_ids(TOOLS["inspect_sr"])
+        sheet = sheet_of("INSPECT-SR checks", ["Study", "Year", *(" ".join(c) for c in checks.values())], (1,))
+        for paper, _, j in answered:
+            sheet.append([_cell(paper["title"]), paper["year"], *(CHECK_ANSWERS.get(j.signals.get(q, "")) for q in checks)])
+    if any(state.pair for _, state in states):
         names = {r.reviewer_id: r.display_name for r in db.list_reviewers(pid)}
         sheet = sheet_of("Both assessors", ["Study", "Year", "Outcome", "Assessor", "Tool", "Overall", "Parts", "Note"], (1, 7, 8))
-        for (subject, outcome), state in sorted(states.items(), key=lambda s: place[s[0][0]]):
+        for (subject, outcome), state in sorted(states, key=lambda s: place[s[0][0]]):
             for who, j in state.pair.items():
                 tool = TOOLS[j.tool]
                 sheet.append([
@@ -224,13 +295,16 @@ def _content(db: Database, request: Request, path: str) -> bytes:
         return ask(analysis.get_result_file, aid=parts[1], name=parts[2])
     if parts[0] == "accuracy":
         return ask(accuracy.get_file, aid=parts[1], name=parts[2])
+    if parts[0] == "models":
+        return ask(models.get_file, aid=parts[1], name=parts[2])
     if parts[0] == "risk-of-bias":
         return ask(appraisal.get_rob_figure, query.encode(), tool=parts[1].removesuffix(".svg"))
     if parts[0] == "citations":
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
-        "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
+        "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "excluded-studies.docx": excluded_table.get_table,
+        "prisma-checklist.docx": checklists.get_prisma_file, "amstar-2.docx": checklists.get_amstar_file, "use-of-ai.docx": ai_statement.get_file, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])
 
 

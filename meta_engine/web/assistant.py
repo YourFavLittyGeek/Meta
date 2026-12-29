@@ -44,10 +44,18 @@ VIEWS = {
 SOURCES = {"pubmed": "PubMed", "openalex": "OpenAlex", "europepmc": "Europe PMC"}
 
 
+# Work in the background: what it starts, its name, and what the reviewer should know
+PREPARE = {
+    "find_pdfs": ("pdfs", "Look for free PDFs", "Asks the services in Plugins for the papers without a PDF."),
+    "fill_papers": ("fill", "Fill in the values of all papers", "Reads every paper that nobody has begun with. You still check every value."),
+    "draft_bias": ("bias", "Draft the risk of bias", "Reads every paper that nobody has judged. Each answer comes with its sentence. You still judge every study."),
+}
+
+
 class Action(BaseModel):
     """Flat on purpose: small local models and the Gemini schema format handle it best."""
 
-    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "search", "read_paper", "suggest_screening"]
+    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "search", "read_paper", "suggest_screening", "find_pdfs", "fill_papers", "draft_bias"]
     view: str | None = None
     element: str | None = None
     terms: list[str] | None = None
@@ -73,7 +81,12 @@ def _elements(project: Project) -> tuple[str, ...]:
 
 def _facts(db: Database, request: Request, project: Project, info: dict[str, Any], body: Any) -> str:
     """Everything the model is told. Abstracts and paper texts are left out."""
+    from meta_engine.analysis.appraisal import list_grades, list_risk_of_bias
+    from meta_engine.analysis.engine import list_analysis_history
+    from meta_engine.web import appraisal, final_check
+
     pid = project.project_id
+    judged, graded = list_risk_of_bias(db, pid), list_grades(db, pid)  # only judgements that are open to everybody
     numbers = analysis.get_analysis(db, request, None)
     lines = [
         f"Title: {project.title}", f"Question: {project.research_question}",
@@ -86,10 +99,23 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
         *(f"Outcome to extract: {o['name']} ({o['type']})" for o in numbers["outcomes"]),
         *(f"Saved analysis: {h['outcome']}, {h['studies']} studies, {h['estimate']}" for h in numbers["history"]),
     ]
+    latest = {r.config.outcome_name: r for r in list_analysis_history(db, pid)}
+    for name, r in list(latest.items())[:8]:
+        pooled = r.pooled_fixed if r.config.estimator.value == "FE" else r.pooled_random
+        lines.append(
+            f"About the latest analysis of {name}: {r.config.effect_measure.value}, {'fixed effect' if r.config.estimator.value == 'FE' else 'random effects'}, I2 {pooled.heterogeneity.i2:.0f}%, "
+            f"{appraisal.participants(r) or 'unknown number of'} people, {'with' if r.sensitivity_rob else 'without'} an analysis that leaves out studies at high risk of bias, "
+            f"{'with' if r.subgroups else 'without'} subgroups, certainty {graded[r.analysis_id].certainty.lower() if r.analysis_id in graded else 'not rated'}"
+        )
     papers = info["papers"]
+    if papers:
+        for group in final_check.get(db, request, None)["groups"]:
+            lines += [f"CHECK, {'to fix' if i['must'] else 'to think about'}: {i['text']}. {i['why']}" for i in group["items"][:6]]
     for n, paper in enumerate(papers[:MAX_PAPERS], 1):
         state = f"{paper['verified']} of {info['field_count']} values verified" if paper["has_pdf"] else "no PDF"
         here = " (open on screen)" if paper["key"] == body.get("item") else ""
+        bias = judged.get(appraisal._subject(paper))
+        state += f", risk of bias {bias.overall}" if bias else ", risk of bias not judged" if paper["retrieval"] != "not_retrieved" else ", not available"
         lines.append(f"Paper {n}{here}: {paper['title']} ({paper['year'] or 'no year'}), {state}")
     if len(papers) > MAX_PAPERS:
         lines.append(f"and {len(papers) - MAX_PAPERS} more papers")
@@ -172,6 +198,16 @@ def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields
             "type": a.type, "paper": a.paper, "key": paper["key"], "title": "Propose values from this paper",
             "detail": f"{paper['title']}{sends}\nYou still check every value.", "button": "Read the paper",
         }
+    if a.type in PREPARE:
+        if db.double_screening(project.project_id):
+            raise ValueError("Two people work independently in this project, so DALIL prepares nothing that could sway them.")
+        from meta_engine.web import autopilot
+
+        what, title, detail = PREPARE[a.type]
+        if a.type != "find_pdfs" and not autopilot._preparing(db, project.project_id, what, False)[1]:
+            raise ValueError("There is nothing left to prepare.")
+        sends = "" if a.type == "find_pdfs" or get_settings().llm_stays_local else f"\nSends the text of these papers to {provider}."
+        return {"type": a.type, "what": what, "title": title, "detail": f"{detail}{sends}", "button": "Start"}
     waiting = _unscreened(db, project.project_id)
     if not waiting:
         raise ValueError("No abstracts are waiting for a suggestion.")
@@ -273,7 +309,7 @@ def apply(db: Database, request: Request, body: Any) -> Any:
     """Run one approved suggestion, after checking it again against the project as it is now."""
     project = require_project(db, request.path_params["pid"])
     action = body.get("action")
-    if not isinstance(action, dict) or action.get("type") in ("open", "read_paper"):
+    if not isinstance(action, dict) or action.get("type") in ("open", "read_paper", *PREPARE):
         raise ValueError("This suggestion cannot be used.")
     if action.get("type") == "set_terms" and action.get("before") != getattr(project.pico, str(action.get("element")), None):
         raise ValueError("The protocol has changed since this was suggested. Ask again.")

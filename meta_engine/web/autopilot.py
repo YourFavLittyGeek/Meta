@@ -81,14 +81,18 @@ TYPES = {
 # --- Talking to the AI ---------------------------------------------------------------------------
 
 
-def _ai_call(settings: Any, consent: bool, prompt: str, schema: type[BaseModel]) -> Any:
+def _ai_call(settings: Any, consent: bool, prompt: str, schema: type[BaseModel], job: Job | None = None) -> Any:
     try:
         backend = build_extraction_backend(settings, cloud_consent_granted=consent)
+        if job:
+            backend = job.watch(backend)
         try:
             raw = _call_with_retries(backend, prompt, schema, max_retries=2, backoff_seconds=settings.llm_retry_backoff_seconds)
         finally:
             backend.close()  # type: ignore[attr-defined]
         return schema.model_validate(json.loads(strip_code_fences(raw)))
+    except Stopped:
+        raise
     except Exception as exc:  # provider libraries raise many unrelated types
         if type(exc).__name__ == "ValidationError":
             raise ValueError("The AI gave an answer that could not be read. Try again.") from exc
@@ -232,7 +236,7 @@ class Job:
         if (asking := self.asking) and share:
             # Nobody knows how long an answer takes, so the bar slows down before the next step, and never reaches it
             share += 0.8 * max(0.0, self._after(self.asked + 1) - share) * (1 - math.exp(-(now - asking) / 90))
-        if self.kind in ("read", "read_new", "practice_read") and self.running and self.done:
+        if self.kind in ("read", "read_new", "practice_read", "fill", "bias", "prepare") and self.running and self.done:
             pace = (self.paper_began - self.began) / self.done
             left = max(0, round(pace * (self.total - self.done) - (now - self.paper_began)))
         return {
@@ -374,8 +378,8 @@ def _get_pdfs(db: Database, job: Job, pid: str, again: bool = False) -> None:
         pass  # only an extra: the map offers it again
 
 
-def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None) -> None:
-    """`only`: these papers. `new`: papers that were read before, for the variables that got no answer then."""
+def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = True, only: list[str] | None = None, new: bool = False, first: int | None = None, then: Callable[[str, ParsedDocument, int, int], None] | None = None) -> None:
+    """`then`: more to ask about each paper, right after it was read. `only`: these papers. `new`: papers that were read before, for the variables that got no answer then."""
     from meta_engine.web.server import _parse
 
     settings = _require_ai(consent)
@@ -414,6 +418,8 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
                 if twice:
                     job.show("Checking the numbers a second time", n, len(todo))
                     second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted, job=job)
+                if then:
+                    then(report.report_id, doc, n, len(todo))
                 break
             except Stopped:
                 raise
@@ -612,9 +618,75 @@ def run(db: Database, request: Request, body: Any) -> Any:
     elif what == "read_new":
         _require_ai(consent)
         _start(db, pid, what, lambda own, job: _read_papers(own, job, pid, consent, body.get("twice") is not False, new=True))
+    elif what in ("fill", "bias", "prepare"):
+        _require_ai(consent)
+        work, some = _preparing(db, pid, what, consent)
+        if not some:
+            raise ValueError("There is nothing left to prepare.")
+        _start(db, pid, what, work)
+    elif what == "review":
+        from meta_engine.web import drafts
+
+        settings = _require_ai(consent)
+
+        def think(own: Database, job: Job) -> None:
+            job.show("Reading through the review")
+            drafts.write_review(own, request, consent, lambda prompt, schema: _ai_call(settings, consent, prompt, schema, job), settings)
+
+        _start(db, pid, what, think)
     else:
         raise ValueError("Request refused.")
     return get_state(db, request, None)
+
+
+def _preparing(db: Database, pid: str, what: str, consent: bool, skip: set[str] = frozenset()) -> tuple[Callable[[Database, Job], None], set[str]]:  # type: ignore[assignment]
+    """Read papers and draft judgements that nobody has begun with, and which papers that is about. `skip`: tried before."""
+    from meta_engine.web import appraisal, drafts
+
+    fields, values, read = db.list_extraction_fields(pid), db.map_effective_extraction_values(pid), _read(db, pid)
+    done = {rid for rid in read | {str(i.report.report_id) for i in _chosen(db, pid) if i.report} if all((v := values.get((rid, f.field_id))) and v.is_human_verified for f in fields)}
+    fill = [
+        i.report.report_id for i in _chosen(db, pid) if what != "bias" and fields and _has_pdf(db, i)
+        and i.report.report_id not in read | done and f"fill {i.report.report_id}" not in skip  # type: ignore[union-attr]
+    ]
+    bias = [p for p in drafts.undrafted(db, pid) if what != "fill" and f"bias {p['key']}" not in skip]
+    tool = appraisal.default_tool(db, require_project(db, pid))
+
+    def work(own: Database, job: Job) -> None:
+        left = {p["key"]: p for p in bias}
+
+        def judge(key: str, doc: ParsedDocument, n: int, total: int) -> None:
+            if paper := left.pop(key, None):
+                job.show("Drafting the risk of bias", n, total)
+                drafts.draft_paper(own, job, pid, consent, paper, tool, doc)
+
+        if fill:
+            _read_papers(own, job, pid, consent, only=fill, then=judge)
+        if left:
+            drafts.draft_papers(own, job, pid, consent, list(left.values()), tool)
+
+    return work, {f"fill {k}" for k in fill} | {f"bias {p['key']}" for p in bias}
+
+
+_tried: dict[tuple[str, str], set[str]] = {}
+
+
+def prepare(db: Database, request: Request, body: Any) -> Any:
+    """In the mode “Work with me”: start on what can be prepared. Each paper is tried once while DALIL is open, so a failure does not repeat itself."""
+    from meta_engine.web import advice
+
+    pid, key = request.path_params["pid"], _key(db, request.path_params["pid"])
+    require_project(db, pid)
+    job = _jobs.get(key)
+    if advice.mode(db, pid) != "work" or not get_settings().llm_ready or db.double_screening(pid) or (job and job.running) or (job and job.error and body.get("again") is not True):
+        return {"started": False}
+    skip = set() if body.get("again") is True else _tried.setdefault(key, set())
+    # In automatic mode the page of each step reads the papers, after the practice
+    work, some = _preparing(db, pid, "bias" if is_automatic(db, pid) else "prepare", True, skip)
+    if some:
+        _tried[key] = _tried.get(key, set()) | some
+        _start(db, pid, "prepare", work)
+    return {"started": bool(some)}
 
 
 def confirm_screening(db: Database, request: Request, body: Any) -> Any:
@@ -688,6 +760,8 @@ def confirm_values(db: Database, request: Request, body: Any) -> Any:
     seen, checked = body.get("seen"), body.get("checked") or []
     if not isinstance(seen, dict):
         raise ValueError("Request refused.")
+    if (double := db.double_screening(pid)) and double["values"]:
+        raise ValueError("Two people read the values independently in this project. Do it on the Extraction page.")
     doc, rows = _paper_fields(db, pid, rid)
     study = next((i for i in list_fulltext_items(db, pid) if i.report and i.report.report_id == rid), None)
     if study is None:

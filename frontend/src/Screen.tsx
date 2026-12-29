@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
 import { Citation, Decide, decisionText, isSettled, nextOpen, RecordList, Status } from './Records'
@@ -6,20 +6,45 @@ import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
 const BLIND = 'screen-blind'
+const LIKELY = 'screen-likely'
+const LEARN = 20 // decisions until the order is made again
 const todo = (r: StudyRecord) => (r.decision === null && !r.mine) || r.decision === 'conflict'
 
 export function Screen({ project, itemKey, reviewerId, reload, open, panel, revision }: ViewProps) {
-  const [records, setRecords] = useState<StudyRecord[] | null>(null)
+  const [all, setRecords] = useState<StudyRecord[] | null>(null)
   const [error, setError] = useState('')
+  const [decided, setDecided] = useState(0)
   const [trail, setTrail] = useState<string[]>([])
   const [blind, setBlind] = useState(recall(BLIND) === '1' || !!project.double)
   const words = project.keywords
+  const [likely, setLikely] = useState(recall(LIKELY) === '1')
+  const [order, setOrder] = useState<{ ids: string[]; learned: number } | null>(null)
   const timer = useRef(0)
 
   useEffect(() => {
     api.screening(project.id, reviewerId).then(setRecords, (e) => setError(message(e)))
     return () => clearTimeout(timer.current)
   }, [project.id, revision, reviewerId])
+
+  const round = Math.floor(decided / LEARN)
+  const any = !!all?.length
+  useEffect(() => {
+    if (!likely || !any) return setOrder(null)
+    api.likelyFirst(project.id, reviewerId).then(setOrder, (e) => setError(message(e)))
+  }, [project.id, reviewerId, likely, any, round, revision])
+  const records = useMemo(() => {
+    if (!all || !order) return all
+    const place = new Map(order.ids.map((id, i) => [id, i]))
+    return [...all].sort((a, b) => (place.get(a.id) ?? Infinity) - (place.get(b.id) ?? Infinity) || 0)
+  }, [all, order])
+
+  const jump = useRef(false) // to the top of the new order, once, when it is turned on
+  useEffect(() => {
+    const top = jump.current && order && records?.find(todo)
+    if (!top) return
+    jump.current = false
+    open(top.id, true)
+  }, [order, records, open])
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find(todo) ?? records[0])
   const current = record?.id
@@ -58,7 +83,8 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
                   const updated = records.map((r) => (r.id === saved.id ? { ...r, ...saved } : r))
                   setRecords(updated)
                   setTrail([...trail, record.id])
-                  const next = nextOpen(updated, record.id, todo)
+                  setDecided(decided + 1)
+                  const next = order ? updated.find(todo) : nextOpen(updated, record.id, todo) // from the top, which changes as DALIL learns
                   if (next) open(next.id)
                   clearTimeout(timer.current)
                   timer.current = window.setTimeout(() => void reload(), 700) // once per burst of decisions
@@ -76,6 +102,10 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
           <section aria-live="polite">
             <h2>{done < total ? `${done} of ${total} screened` : waiting ? 'You are done' : 'Screening is done'}</h2>
             <progress max={total} value={done} aria-label="Records screened" />
+            {done < total && (
+              <label className="confirm"><input type="checkbox" checked={likely} onChange={(e) => { jump.current = e.target.checked; setLikely(e.target.checked); remember(LIKELY, e.target.checked ? '1' : '') }} />Show the most likely papers first</label>
+            )}
+            {done < total && likely && <p className="muted">Sorted by {order?.learned ? 'your decisions and the protocol' : 'the words of your protocol'}, on this computer. It is only an order: papers at the end can be right too, so decide on every one.</p>}
             {done === total && waiting > 0 && <p className="muted">{waiting} {waiting === 1 ? 'paper waits' : 'papers wait'} for the other reviewer.</p>}
             {done === total && !waiting && <a className="button next" href={`#/p/${project.id}/fulltext`}>Next: review full texts</a>}
           </section>

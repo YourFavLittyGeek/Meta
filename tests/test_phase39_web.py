@@ -39,7 +39,7 @@ def analyse(client, base, **extra) -> str:
 def test_everything_is_off_at_first(web) -> None:  # noqa: F811
     client, base, *_ = web
     a = analyse(client, base)
-    assert set(client.get(f"{a}/further").json().values()) == {None}
+    assert not any(client.get(f"{a}/further").json().values())
     assert client.post(f"{a}/regression", json={"covariates": ["year"]}).status_code == 400
     assert client.get(f"{a}/contour.svg").status_code == 400 and client.get(f"{a}/further.xlsx").status_code == 404
     listed = client.get("/api/settings").json()["methods"]

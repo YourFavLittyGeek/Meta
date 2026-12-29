@@ -14,7 +14,8 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, SearchMethod, SourceDB
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import ValueState, classify_value_state, numbers_in
-from meta_engine.web import accuracy, appraisal, dependencies, known, paper_check
+from meta_engine.web import accuracy, appraisal, dependencies, known, models, paper_check
+from meta_engine.web.methods import METHODS
 from meta_engine.web.common import require_project
 
 _NUMBERS = (FieldDataType.INTEGER, FieldDataType.FLOAT)
@@ -209,7 +210,7 @@ def _accuracy(db: Database, pid: str, g: _Group) -> None:
 def _bias(db: Database, pid: str) -> _Group:
     g = _Group("Risk of bias")
     judged = list_risk_of_bias(db, pid)
-    papers = appraisal._papers(db, pid)
+    papers = appraisal.to_judge(db, pid)
     unjudged = [p["title"] for p in papers if appraisal._subject(p) not in judged]
     if unjudged:
         g.add(True, f"{_n(len(unjudged), 'paper')} {'was' if len(unjudged) == 1 else 'were'} not judged", "Every included study needs a judgement.", "rob", unjudged)
@@ -238,6 +239,8 @@ def get(db: Database, request: Request, body: Any) -> Any:
     excluded = {k for k, v in _verdicts(db, pid).items() if v == "exclude"}
     found = _results(db, pid, results, excluded, old)
     _accuracy(db, pid, found)
+    for run in models.latest(db, pid):
+        found.add(False, f"{run['outcome']}: a biostatistician should look at it", f"{METHODS[run['kind']][0]} in DALIL equals R in tests, but no biostatistician has reviewed it. DALIL has no GRADE rating for it, and does not notice when a value that you typed into its table changes in a paper.", f"analysis/{run['id']}")
     groups = [_protocol(db, pid), _search(db, pid), papers, _bias(db, pid), _values(db, pid), found]
     latest = db.get_latest_protocol_version(pid)
     fits = {"version": latest.version_number} if latest and dependencies.stages_to_check(db, pid) else None

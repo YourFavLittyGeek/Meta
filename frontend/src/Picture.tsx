@@ -33,6 +33,9 @@ export async function drawPng(url: string): Promise<Blob> {
   }
 }
 
+export type Format = 'png' | 'pdf' | 'tiff'
+const FORMATS: [Format, string, string][] = [['png', 'PNG', 'For Word and PowerPoint'], ['pdf', 'PDF', '500 dots per inch, one page'], ['tiff', 'TIFF', '500 dots per inch, for journals that ask for TIFF']]
+
 const plain = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'picture'
 
 export function saveFrom(url: string, name: string) {
@@ -45,29 +48,30 @@ export function saveFrom(url: string, name: string) {
 }
 
 /** Goes through DALIL's own address, because the app window cannot save a file that exists only in the page. */
-export async function savePicture(picture: Blob, name: string) {
+export async function savePicture(picture: Blob, name: string, format: Format = 'png') {
   const { id } = await api.keepPicture(picture)
-  saveFrom(api.pictureUrl(id, plain(name)), `${plain(name)}.png`)
+  saveFrom(api.pictureUrl(id, `${plain(name)}.${format}`), `${plain(name)}.${format}`)
 }
 
 export function SavePicture({ url, name }: { url: string; name: string }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<Format | null>(null)
   const [error, setError] = useState('')
-  const save = async () => {
-    setBusy(true)
+  const save = async (format: Format) => {
+    setBusy(format)
     setError('')
     try {
-      await savePicture(await drawPng(url), name)
+      await savePicture(await drawPng(url), name, format)
     } catch (e) {
       setError(message(e))
     }
-    setBusy(false)
+    setBusy(null)
   }
   return (
     <>
       <div className="row">
-        <button disabled={busy} title="For Word and PowerPoint" onClick={() => void save()}>{busy ? 'Drawing…' : 'Save as PNG'}</button>
-        <a className="button" title="Stays sharp at every size. For journals and drawing programs" href={url} download={`${plain(name)}.svg`}>Save as SVG</a>
+        <span className="muted">Save as</span>
+        {FORMATS.map(([id, label, about]) => <button key={id} disabled={!!busy} title={about} aria-label={`Save as ${label}`} onClick={() => void save(id)}>{busy === id ? 'Drawing…' : label}</button>)}
+        <a className="button" title="Stays sharp at every size. For journals and drawing programs" href={url} download={`${plain(name)}.svg`} aria-label="Save as SVG">SVG</a>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </>

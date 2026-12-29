@@ -9,14 +9,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from meta_engine import __version__
-from meta_engine.analysis.appraisal import TOOLS, list_grades, list_risk_of_bias
+from meta_engine.analysis.appraisal import TOOLS, TRUST, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
-from meta_engine.analysis.models import ONE_GROUP, CIMethod, Estimator, MetaAnalysisResult
+from meta_engine.analysis.models import ONE_GROUP, CIMethod, EffectMeasure, Estimator, MetaAnalysisResult
 from meta_engine.analysis.plots import format_effect
 from meta_engine.core.db import Database
 from meta_engine.core.models import SearchMethod
 from meta_engine.export.prisma import compute_prisma_counts
-from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, summary
+from meta_engine.web import accuracy, analysis, appraisal, dependencies, design, double, export, planner, search_again, summary
+from meta_engine.web import models as other_models
 from meta_engine.web.common import require_project
 from meta_engine.web.protocol_report import _MEASURE_NAMES, _eligibility
 from meta_engine.web.search_report import _BLANK, _NAMES
@@ -107,7 +108,7 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     if r.config.outcome_type not in ONE_GROUP:
         none = 1.0 if pooled.on_log_scale else 0.0
         inside = pooled.display_ci_lower <= none <= pooled.display_ci_upper
-        text += [f" The interval {'includes' if inside else 'does not include'} the value of no difference."]
+        text += [f" The interval {'includes' if inside else 'does not include'} {'a correlation of 0' if measure == EffectMeasure.ZCOR else 'the value of no difference'}."]
     out.append(("Normal", text))
     if not one:
         h, spread = pooled.heterogeneity, []  # type: ignore[var-annotated]
@@ -146,6 +147,22 @@ def _analysis_results(of: _Of, why_old: list[str], grade: str | None) -> list[Li
     out.append(("Normal", ["Certainty of the evidence (GRADE): ", of("certainty", grade.lower()), "."] if grade else [f"Certainty of the evidence: {_BLANK} (rate it in the analysis)."]))
     if notes := [w for w in r.warnings if not w.startswith(_CONVERTED)]:
         out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", of("warnings", " ".join(notes))]))
+    return out
+
+
+def _model_slot(run: dict[str, Any], what: str, text: str) -> Slot:
+    return Slot(text, f"{run['outcome']}: {what}", f"{run['kind']}|{run['outcome'].lower()}|{what}", run["id"])
+
+
+def _model_methods(run: dict[str, Any]) -> Line:
+    return "Normal", [_model_slot(run, "name", run["outcome"]), ": ", _model_slot(run, "model", run["methods"]), f". The numbers were typed or filled in by hand and have no quote in DALIL. Say where they come from: {_BLANK}"]
+
+
+def _model_results(run: dict[str, Any]) -> list[Line]:
+    out: list[Line] = [("Heading2", [_model_slot(run, "name", run["outcome"])]), ("Normal", [_model_slot(run, "result", run["results"])])]
+    out.append(("Normal", [f"Certainty of the evidence: {_BLANK} (DALIL has no GRADE rating for this kind of analysis)."]))
+    if run["warnings"]:
+        out.append(("Normal", ["For the authors, delete before you publish. DALIL warned: ", _model_slot(run, "warnings", " ".join(run["warnings"]))]))
     return out
 
 
@@ -253,7 +270,7 @@ def lines(db: Database, pid: str) -> list[Line]:
     results = chosen(db, pid)
     count = [r.config.outcome_name.strip().lower() for r in results]
     of = {r.analysis_id: _Of(r, count.count(r.config.outcome_name.strip().lower()) - 1) for r in results}
-    tests = accuracy.latest(db, pid)
+    tests, modelled = accuracy.latest(db, pid), other_models.latest(db, pid)
     old, grades = dependencies.outdated(db, pid, results), list_grades(db, pid)
     runs, audit = db.list_search_runs(pid), db.list_audit_events(pid)
     protocol = lambda text: Slot(text, "Protocol")  # noqa: E731
@@ -277,11 +294,15 @@ def lines(db: Database, pid: str) -> list[Line]:
 
     out.append(("Heading2", ["Information sources and search"]))
     searched: dict[str, str] = {}
+    again = search_again.known(db, pid)
     for run in runs:
         if run.method == SearchMethod.API:
             searched[_NAMES.get(run.source_db, (run.source_db.value, ""))[0]] = str(run.executed_at)[:10]
     if searched:
         out.append(("Normal", ["Searched, with the date of the last search: ", Slot("; ".join(f"{k} ({v})" for k, v in searched.items()), "Searches", "search|databases"), ". The full text of every search is in the search report, for the appendix."]))
+    if any(r.run_id in again for r in runs):
+        new = sum(r.run_id in again for r in db.list_raw_records(pid))
+        out.append(("Normal", ["The searches were run again before the review was finished, which added ", Slot(f"{new:,}", "New records of the repeated searches", "search|again"), f" {_s(new, 'record', 'records')}."]))
     if files := [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]:
         out.append(("Normal", ["Records were also imported from ", Slot(f"{len(files):,}", "Imported files", "search|files"), f" {_s(len(files), 'file', 'files')}. Where they come from, with dates: {_BLANK}"]))
     if any(r.method == SearchMethod.CITATIONS for r in runs):
@@ -293,14 +314,19 @@ def lines(db: Database, pid: str) -> list[Line]:
     if two:
         out.append(("Normal", [f"Two reviewers screened titles and abstracts, and then full texts, independently. The software hid each decision until both had decided. Disagreements were settled by {_BLANK}."]))
         for s in double.stages(db, pid):
-            if s["stage"] != "bias" and s["total"] and s["both"] < s["total"]:
+            if s["stage"] not in ("bias", "values") and s["total"] and s["both"] < s["total"]:
                 out.append(("Normal", [f"{s['name']}: only ", Slot(f"{s['both']:,} of {s['total']:,}", f"Decided by both: {s['name']}", f"agreement|{s['stage']}|both"), f" were decided by both reviewers independently. Say how the others were decided: {_BLANK}"]))
     elif not db.list_screening_events(pid):
         out.append(("Normal", [f"How studies were selected, and by how many reviewers: {_BLANK}"]))
     else:
         out.append(("Normal", [f"Titles and abstracts were screened first, and then full texts. How many reviewers decided, and how disagreements were settled: {_BLANK}"]))
     confirmed = sum(v.is_human_verified for v in {**db.map_effective_extraction_values(pid), **db.map_result_values(pid)}.values())
-    if confirmed:
+    pairs = next((s for s in double.stages(db, pid) if s["stage"] == "values"), None)
+    if confirmed and pairs and pairs["both"]:
+        out.append(("Normal", ["Two reviewers collected the data independently in DALIL. The software hid each entry, and every suggestion of an AI, until both had entered theirs. Each value was saved with a quote from the paper and its page. Both entered the same for ",
+                               Slot(f"{pairs['same']:,} of {pairs['both']:,}", "Values that both entered the same", "agreement|values"), " values. Differences were settled ", f"{_BLANK}. Confirmed values: ",
+                               Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), *([f", of which {confirmed - pairs['both']:,} were entered by one reviewer"] if confirmed > pairs["both"] else []), "."]))
+    elif confirmed:
         out.append(("Normal", ["Data were collected in DALIL. Each value was saved with a quote from the paper and its page, and used only once a reviewer had confirmed it. Confirmed values: ",
                                Slot(f"{confirmed:,}", "Confirmed values", "extraction|confirmed"), f". Whether a second reviewer extracted independently: {_BLANK}"]))
     else:
@@ -316,6 +342,10 @@ def lines(db: Database, pid: str) -> list[Line]:
         out.append(("Normal", ["Risk of bias was judged with: ", Slot(", ".join(tools), "Risk of bias"), f". {how}"]))
     else:
         out.append(("Normal", [f"How risk of bias was judged: {_BLANK}"]))
+    if trust := [v for k, v in list_risk_of_bias(db, pid, kind=TRUST).items() if k in papers]:
+        serious = sum(v.overall == "serious concerns" for v in trust)
+        out.append(("Normal", ["Whether the trials can be trusted was judged with INSPECT-SR. Trials judged: ", Slot(f"{len(trust):,}", "Trials judged with INSPECT-SR", "extraction|trust"),
+                               f", with serious concerns about {serious:,}. What was done with those: {_BLANK}" if serious else ". None raised serious concerns."]))
     if any(r.analysis_id in grades for r in results):
         out.append(("Normal", ["The certainty of the evidence was rated with GRADE."]))
 
@@ -329,7 +359,8 @@ def lines(db: Database, pid: str) -> list[Line]:
             out.append(("Normal", [f"One outcome was analysed in more than one way. Which analysis is the main one, and why: {_BLANK}"]))
     if tests:
         out.append(_accuracy_methods(tests))
-    if not results and not tests:
+    out += [_model_methods(r) for r in modelled]
+    if not results and not tests and not modelled:
         stop = design.cannot(db, project)
         out.append(("Normal", [f"{stop['text'] + ' ' if stop else ''}How the results were combined or described: {_BLANK}"]))
 
@@ -344,7 +375,9 @@ def lines(db: Database, pid: str) -> list[Line]:
     stale = accuracy.outdated(db, pid, tests)
     for run in tests:
         out += _accuracy_results(run, stale.get(run["id"], []))
-    if not results and not tests:
+    for run in modelled:
+        out += _model_results(run)
+    if not results and not tests and not modelled:
         out += [("Heading2", ["Results of the syntheses"]), ("Normal", [f"There is no saved analysis in this project: {_BLANK}"])]
     if studies:
         out += [("Heading1", ["Included studies"]), ("Normal", ["Only the studies of this project. Take the full references from your reference program."]), *(("Normal", [s]) for s in studies)]

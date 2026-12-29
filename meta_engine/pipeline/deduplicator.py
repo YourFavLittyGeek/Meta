@@ -107,6 +107,13 @@ def _extract_wos_ut(record: RawRecord) -> str | None:
     return normalize_wos_ut(payload.get("ut") or payload.get("wos_ut"))
 
 
+def _trial_number(record: RawRecord) -> str | None:
+    """The number of a registration itself, not of a paper that names one."""
+    if (record.raw_payload or {}).get("type") != "trial registration":
+        return None
+    return re.sub(r"\s", "", record.external_id or "").upper() or None
+
+
 def _extract_openalex_id(record: RawRecord) -> str | None:
     if record.source_db == SourceDB.OPENALEX and record.external_id:
         return normalize_openalex_id(record.external_id)
@@ -463,7 +470,7 @@ def find_open_duplicate_studies(
         for r in records[study_id]:
             for kind, value in (
                 ("doi", normalize_doi(r.doi)), ("pmid", normalize_pmid(r.pmid)),
-                ("eid", _extract_scopus_eid(r)), ("ut", _extract_wos_ut(r)),
+                ("eid", _extract_scopus_eid(r)), ("ut", _extract_wos_ut(r)), ("trial", _trial_number(r)),
             ):
                 other = known.setdefault((kind, value), n) if value else n
                 if other != n:
@@ -473,7 +480,7 @@ def find_open_duplicate_studies(
         block = process.cdist(titles[start : start + step], titles[start:], scorer=fuzz.ratio, score_cutoff=80, workers=-1)
         for row, col in zip(*block.nonzero()):
             a, b = start + int(row), start + int(col)
-            if a >= b or not titles[a]:
+            if a >= b or not titles[a] or (_trial_number(first[a]) and _trial_number(first[b])):
                 continue
             score = float(block[row, col])
             year_a, year_b = first[a].year, first[b].year
@@ -789,6 +796,7 @@ def deduplicate_project(
     pmid_index: dict[str, str] = {}
     eid_index: dict[str, str] = {}
     ut_index: dict[str, str] = {}
+    trial_index: dict[str, str] = {}
     fuzzy_index: list[tuple[str, str, int | None, str | None]] = []
 
     def _index_study(study: CanonicalStudy) -> None:
@@ -823,6 +831,8 @@ def deduplicate_project(
         ut = _extract_wos_ut(rec_prev)
         if ut:
             ut_index.setdefault(ut, entry.canonical_study_id)
+        if trial := _trial_number(rec_prev):
+            trial_index.setdefault(trial, entry.canonical_study_id)
 
     summary = DedupSummary(project_id=project_id)
     for rec in raw_records:
@@ -833,6 +843,7 @@ def deduplicate_project(
         norm_p = normalize_pmid(rec.pmid)
         norm_eid = _extract_scopus_eid(rec)
         norm_ut = _extract_wos_ut(rec)
+        trial = _trial_number(rec)
         norm_t = normalize_title(rec.title)
         first_surname = extract_first_author_surname(rec.authors)
 
@@ -860,6 +871,14 @@ def deduplicate_project(
             matched_study_id = ut_index[norm_ut]
             match_method = "wos_ut"
             similarity_score = 100.0
+        # The same registration, found in two registers
+        elif trial and trial in trial_index:
+            matched_study_id = trial_index[trial]
+            match_method = "registry_number"
+            similarity_score = 100.0
+        # Two registrations with different numbers are two trials, however alike their titles are
+        elif trial:
+            pass
         # Pass 5: fuzzy title (>= threshold) + year (+/- 1) + first author surname
         elif norm_t and rec.year is not None and first_surname:
             best_score = 0.0
@@ -909,6 +928,8 @@ def deduplicate_project(
                 eid_index.setdefault(norm_eid, matched_study_id)
             if norm_ut:
                 ut_index.setdefault(norm_ut, matched_study_id)
+            if trial:
+                trial_index.setdefault(trial, matched_study_id)
             canonical_raw_ids.setdefault(matched_study_id, set()).add(rec.raw_id)
             summary.duplicates_removed += 1
         else:
@@ -919,6 +940,8 @@ def deduplicate_project(
                 eid_index.setdefault(norm_eid, canonical.study_id)
             if norm_ut:
                 ut_index.setdefault(norm_ut, canonical.study_id)
+            if trial:
+                trial_index.setdefault(trial, canonical.study_id)
             canonical_raw_ids.setdefault(canonical.study_id, set()).add(rec.raw_id)
             matched_study_id = canonical.study_id
 

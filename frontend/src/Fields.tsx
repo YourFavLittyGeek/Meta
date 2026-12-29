@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Convert, type Converting } from './Convert'
+import { Figure, type ReadFigure, type Reading } from './Figure'
 import type { Field } from './api'
 
 export interface Draft {
@@ -8,11 +9,11 @@ export interface Draft {
   page: number | null
 }
 
-const STATUS = { empty: 'No value', check: 'To check', problem: 'Problem', verified: 'Verified' }
+const STATUS = { empty: 'No value', check: 'To check', problem: 'Problem', verified: 'Verified', waiting: 'Yours is in', differ: 'You differ' }
 
 export const draftOf = (f: Field): Draft => ({ value: f.value ?? '', quote: f.quote ?? '', page: f.page })
 
-const stateOf = (f: Field) => (f.checks.length ? 'problem' : f.status)
+const stateOf = (f: Field) => (f.checks.length || f.status === 'differ' ? 'problem' : f.status === 'waiting' ? 'verified' : f.status)
 const wordsOf = (f: Field) => (f.checks.length ? (f.status === 'verified' ? 'Verified, look again' : 'Look again') : STATUS[f.status])
 
 interface Props {
@@ -26,6 +27,9 @@ interface Props {
   onDraft: (field: Field, draft: Draft) => void
   onShow: (page: number) => void
   onConvert: Converting
+  reading: Reading | null
+  onReading: (r: Reading | null) => void
+  onFigure: ReadFigure
   onVerify: (field: Field, draft: Draft, readFromScan: boolean) => Promise<string | null>
 }
 
@@ -51,7 +55,7 @@ export function Fields({ fields, openId, ...rest }: Props) {
   )
 }
 
-function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen, onDraft, onShow, onVerify, onConvert }: { field: Field; open: boolean } & Omit<Props, 'fields' | 'openId'>) {
+function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen, onDraft, onShow, onVerify, onConvert, reading, onReading, onFigure }: { field: Field; open: boolean } & Omit<Props, 'fields' | 'openId'>) {
   const draft = drafts[field.id] ?? draftOf(field)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -94,6 +98,16 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
           {field.checks.map((c) => <p key={c} className="warn">{c}</p>)}
           {field.read_twice && field.status !== 'verified' && field.value && <p className="muted">DALIL read this twice and got the same answer.</p>}
           {field.read_once && <p className="muted">DALIL did not find this number in its second reading.</p>}
+          {field.opinions.length > 0 && (
+            <ul className="plain two-values">
+              {field.opinions.map((o) => (
+                <li key={o.reviewer}>
+                  <div className="row"><strong className="grow">{o.reviewer}: {o.value}</strong><button type="button" onClick={() => { set({ value: o.value, quote: o.quote ?? '', page: o.page }); if (o.page) onShow(o.page) }}>Take this one</button></div>
+                  {o.quote && <p className="muted">“{o.quote}” page {o.page}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
           <label htmlFor={`${id}-v`}>Value{field.unit ? ` (${field.unit})` : ''}</label>
           {options ? (
             <select id={`${id}-v`} value={draft.value} onChange={(e) => set({ value: e.target.value })}>
@@ -121,13 +135,14 @@ function FieldCard({ field, open, drafts, scanned, canVerify, lastQuote, onOpen,
           )}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row">
-            <button className="primary" disabled={busy || !canVerify || (field.status === 'verified' && !changed)}>
-              {field.status === 'verified' ? (changed ? 'Save correction' : 'Verified') : 'Verify'}
+            <button className="primary" disabled={busy || !canVerify || (['verified', 'waiting', 'differ'].includes(field.status) && !changed)}>
+              {field.status === 'verified' ? (changed ? 'Save correction' : 'Verified') : field.status === 'differ' ? 'Save what you agreed on' : field.status === 'waiting' ? 'Replace my value' : 'Verify'}
             </button>
             <button type="button" disabled={busy || !canVerify} onClick={() => void submit({ value: 'not reported', quote: '', page: null })}>Not reported</button>
           </div>
           {!canVerify && <p className="muted">Enter your name in the panel first, so the check is recorded under it.</p>}
           {field.convertible && <Convert field={field} n={field.convertible.n} draft={draft} canVerify={canVerify} readFromScan={readFromScan} onConvert={onConvert} />}
+          {field.figure && <Figure field={field} n={field.convertible?.n ?? ''} draft={draft} reading={reading} canVerify={canVerify} readFromScan={readFromScan} onReading={onReading} onRead={onFigure} />}
         </form>
       )}
     </div>

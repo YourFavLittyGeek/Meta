@@ -43,7 +43,7 @@ function List({ project, panel, revision }: ViewProps) {
           {!filesOpen(project) && <p className="muted">Your analysis is not finished, so these files can still change.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <section className="backup-row">
-            <div className="grow"><strong>Backup of the whole project</strong><p className="muted">Everything in one file, with the PDFs, decisions, history and conversations. Open it in Settings, here or on another computer. Keep it as safe as the project itself.</p></div>
+            <div className="grow"><strong>Backup of the whole project</strong><p className="muted">Everything in one file, with the PDFs, decisions, history and conversations. Open it in Settings, here or on another computer. A colleague can work in it on their own computer and send it back, and Settings merges the two. Keep it as safe as the project itself.</p></div>
             <a className="button" href={api.backupUrl(pid)} download>Save a backup</a>
           </section>
           {files?.length === 0 && <p>Nothing here yet. The first file appears once your search has found papers, or you added something to extract.</p>}
@@ -66,7 +66,7 @@ function List({ project, panel, revision }: ViewProps) {
               <h3>Tables</h3>
               <ul className="options">
                 {tables.map((f) => (
-                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}<a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : f.file.endsWith('.R') ? 'R script' : 'Excel'}</a></li>
+                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}{f.path === 'amstar-2.docx' && <a className="button" href={`#/p/${pid}/check/amstar`}>Answer</a>}<a className="button" href={api.fileUrl(pid, f.path)} download={f.file}>Save as {f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : f.file.endsWith('.R') ? 'R script' : 'Excel'}</a></li>
                 ))}
               </ul>
             </section>

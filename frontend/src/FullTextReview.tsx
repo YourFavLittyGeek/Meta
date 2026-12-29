@@ -25,7 +25,7 @@ interface Props extends ViewProps {
 }
 
 /** The papers on the left, the abstract and the decision in the middle, the PDF on the right. */
-export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision }: Props) {
+export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision, tips }: Props) {
   const [records, setRecords] = useState<FullText[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
@@ -112,7 +112,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
       {side ? (
         <aside aria-label={side === 'pdf' ? 'PDF' : 'Project status'} data-pdf={side === 'pdf' || undefined}>
           <div className="side-bar">
-            <div className="seg" role="group" aria-label="Right side"><button aria-pressed={side === 'pdf'} onClick={() => setSide('pdf')}>PDF</button><button aria-pressed={side === 'panel'} onClick={() => setSide('panel')}>Overview</button></div>
+            <div className="seg" role="group" aria-label="Right side"><button aria-pressed={side === 'pdf'} onClick={() => setSide('pdf')}>PDF</button><button aria-pressed={side === 'panel'} onClick={() => setSide('panel')}>Overview{tips > 0 && <span className="tag" aria-label={`, ${tips} ${tips === 1 ? 'tip' : 'tips'}`}>{tips}</span>}</button></div>
             <span className="grow" />
             {side === 'pdf' && url && <button className="icon" title="Full screen" aria-label="Full screen" onClick={() => setFull(true)}><Expand /></button>}
             <button onClick={() => setSide(null)}>Hide</button>

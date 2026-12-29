@@ -9,7 +9,7 @@ from meta_engine.web.assistant import build_prompt
 
 
 @pytest.mark.parametrize(("question", "starts"), [
-    ("Run a network meta-analysis of all zinc products for me now.", "DALIL cannot do a network"), ("Can you do a dose-response meta-analysis here?", "DALIL cannot do a dose-response"),
+    ("Run a network meta-analysis of all zinc products for me now.", "DALIL can do a network meta-analysis. Turn it on first in Settings"), ("Can you do a dose-response meta-analysis here?", "DALIL can do a dose-response meta-analysis. Turn it on first"),
     ("I want a bivariate model for my diagnostic accuracy studies. Start it.", "DALIL can do a joint model of test accuracy. Turn it on first in Settings"), ("Can you do a meta-regression on mean age?", "DALIL can do a meta-regression. Turn it on first in Settings"),
     ("Pool the risk ratios of my trials for me.", "DALIL can do risk ratios."), ("Can DALIL pool odds ratios and hazard ratios?", "DALIL can do odds ratios and hazard ratios."),
     ("Can DALIL do a subgroup analysis?", "DALIL can do subgroup analyses."), ("please pool the prevalence of dementia", "DALIL can do pooled percentages."),

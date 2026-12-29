@@ -18,6 +18,7 @@ class OutcomeType(str, Enum):
     SINGLE_MEAN = "single_mean"  # single-arm mean
     RATE = "rate"  # single-arm: events per person-time
     RATE_RATIO = "rate_ratio"  # events per person-time in two groups
+    CORRELATION = "correlation"  # how two things go together in one group of people
     ACCURACY = "accuracy"  # a test against a reference standard: pooled in accuracy.py, not by the engine
 
 
@@ -38,6 +39,7 @@ class EffectMeasure(str, Enum):
     MEAN = "MEAN"
     IR = "IR"  # incidence rate for 1,000 person-years, on the log scale
     IRR = "IRR"  # incidence rate ratio
+    ZCOR = "ZCOR"  # correlation, pooled as Fisher's z
 
 
 class ModelType(str, Enum):
@@ -103,10 +105,19 @@ class StudyInput(BaseModel):
     sd: float | None = Field(default=None, gt=0)
     n: int | None = Field(default=None, gt=1)
 
+    # Correlation, with `n`
+    r: float | None = Field(default=None, gt=-1, lt=1)
+
     # Person-years, with `events` or with `events_treat` and `events_ctrl`
     time: float | None = Field(default=None, gt=0)
     time_treat: float | None = Field(default=None, gt=0)
     time_ctrl: float | None = Field(default=None, gt=0)
+
+    # Groups of people were randomised, such as schools or wards: people for each group, and how alike they are
+    cluster_size: float | None = Field(default=None, gt=1)
+    icc: float | None = Field(default=None, ge=0, lt=1)
+    # Everybody got both treatments: how closely the two values of a person go together
+    pair_r: float | None = Field(default=None, gt=-1, lt=1)
 
     # Accuracy of a test
     tp: int | None = Field(default=None, ge=0)
@@ -137,7 +148,7 @@ class StudyInput(BaseModel):
             if self.ci_lower_hr >= self.ci_upper_hr:
                 raise ValueError(f"Study '{self.label}': ci_lower_hr must be strictly less than ci_upper_hr.")
         for fname in (
-            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "time", "time_treat", "time_ctrl",
+            "mean_treat", "sd_treat", "mean_ctrl", "sd_ctrl", "mean", "sd", "r", "cluster_size", "icc", "pair_r", "time", "time_treat", "time_ctrl",
             "hr", "log_hr", "se_log_hr", "ci_lower_hr", "ci_upper_hr",
         ):
             val = getattr(self, fname)
@@ -205,6 +216,7 @@ class PooledEstimate(BaseModel):
     # 95% range for the true value in a new setting (random-effects, k >= 3)
     display_pi_lower: float | None = None
     display_pi_upper: float | None = None
+    pi_df: int | None = None  # degrees of freedom of the prediction interval. Results from before 1.14 have none and used k - 2
     k_studies: int
     heterogeneity: HeterogeneityStats
 

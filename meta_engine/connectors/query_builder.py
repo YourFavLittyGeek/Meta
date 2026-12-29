@@ -10,7 +10,7 @@ import re
 from pydantic import BaseModel, Field
 
 from meta_engine.core.frameworks import FRAMEWORKS
-from meta_engine.core.models import DATABASES, PICO, SourceDB
+from meta_engine.core.models import DATABASES, PICO, REGISTERS, SourceDB
 
 _BOOLEAN_OPS = {"AND", "OR", "NOT"}
 
@@ -316,6 +316,14 @@ def build_europepmc_query(pico: PICO) -> str:
     return query + " NOT SRC:MED"
 
 
+def build_register_query(pico: PICO, db: SourceDB) -> str:
+    """Without the years of the protocol: a trial is registered long before its paper."""
+    groups = _pico_groups(pico)[:2]  # the outcome and the comparison are often missing in a register
+    if db == SourceDB.ICTRP:  # its search has no brackets and looks for synonyms itself
+        return " AND ".join(_quote_phrase(terms[0], '"') for terms in groups)
+    return " AND ".join("(" + " OR ".join(t.strip() if _contains_boolean_group(t) else _quote_phrase(t, '"') for t in terms) + ")" for terms in groups)
+
+
 def build_scopus_query(pico: PICO) -> str:
     """Build a Scopus TITLE-ABS-KEY(...) Boolean search string."""
     groups = _pico_groups(pico)
@@ -391,6 +399,8 @@ def build_query(
         return build_openalex_query(pico)
     if db == SourceDB.EUROPEPMC:
         return build_europepmc_query(pico)
+    if db in REGISTERS:
+        return build_register_query(pico, db)
     if db == SourceDB.SCOPUS:
         return build_scopus_query(pico)
     if db == SourceDB.WOS:
