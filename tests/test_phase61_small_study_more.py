@@ -52,3 +52,11 @@ def test_in_the_analysis() -> None:
 def test_the_same_standard_errors_are_a_message_not_an_error() -> None:
     with pytest.raises(ValueError, match="same standard error"):
         small_study([1.0, 0.2, 0.5, 0.1], [0.04] * 4, 0.5)
+
+
+def test_with_no_spread_left_the_standard_error_is_that_of_the_fixed_model() -> None:
+    y = np.array([0.10, 0.35, 0.22, 0.05, 0.41, 0.18, 0.30, 0.12, 0.27, 0.20])
+    v = np.array([0.020, 0.030, 0.015, 0.040, 0.025, 0.018, 0.035, 0.022, 0.028, 0.019])
+    random, fixed = selection_model(y, v, "greater"), selection_model(y, v, "greater", fixed=True)
+    if random.tau2 < 1e-6:
+        assert random.se == pytest.approx(fixed.se, rel=1e-3) and random.estimate == pytest.approx(fixed.estimate, abs=1e-4)

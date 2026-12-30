@@ -96,7 +96,11 @@ def selection_model(y: np.ndarray, v: np.ndarray, side: str, fixed: bool = False
         params = found
     if not good:
         raise ValueError("the selection model did not settle on an answer")
-    cov = np.linalg.inv(hessian)
+    if not fixed and math.exp(2 * params[1]) < 1e-8:  # tau² at its edge: its row would make the inverse unstable
+        _, _, hessian, _ = _minimise(_Fixed(model), np.array([params[0], params[2]]))  # type: ignore[arg-type]
+        cov = np.linalg.inv(hessian)
+    else:
+        cov = np.linalg.inv(hessian)
     # The same model with delta = 1 is the usual one: compare the two
     null = _Fixed(model, delta=False) if fixed else _NoDelta(model)
     _, null_value, _, _ = _minimise(null, np.array([mu0]) if fixed else start[:2])  # type: ignore[arg-type]
@@ -128,7 +132,7 @@ class _Fixed:
         self.full, self.delta = full, delta
 
     def __call__(self, q: np.ndarray) -> float:
-        return self.full(np.array([q[0], 0.0, q[1] if self.delta else 0.0]))
+        return self.full(np.array([q[0], -50.0, q[1] if self.delta else 0.0]))  # tau² = exp(-100), which is 0
 
 
 def _intercept(y: np.ndarray, x: np.ndarray, v: np.ndarray) -> Regression:
@@ -159,5 +163,5 @@ def small_study(y: list[float], v: list[float], pooled: float, fixed: bool = Fal
         selection = selection_model(yy, vv, side, fixed)
     except (ValueError, np.linalg.LinAlgError) as exc:
         problem = f"The selection model could not be fitted: {exc}."
-    pet, peese = _intercept(yy, np.sqrt(vv), vv), _intercept(yy, vv, vv)
+    pet, peese = _intercept(yy, np.sqrt(vv), vv), _intercept(yy, vv, vv)  # raise for equal standard errors, which the caller reports
     return SmallStudy(selection, problem, pet, peese, pet.p < 0.05, fail_safe_n(yy, vv))
