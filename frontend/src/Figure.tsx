@@ -90,7 +90,7 @@ export function Figure({ field, n, draft, reading, canVerify, readFromScan, onRe
     const body = {
       kind: r.kind, page: pageOf(r), y: axis('y'), quote: draft.page === pageOf(r) ? draft.quote : '', read_from_scan: readFromScan,
       ...(curves
-        ? { x: axis('x'), rises: r.rises, arms: [0, 1].map((i) => ({ points: r.curves[i].map((s) => [s.x, s.y]), events: r.numbers[`e${i}`] ?? '', risk: list(r.numbers[`n${i}`]).map((v, k) => [k ? times[k] ?? '' : '0', v]) })) }
+        ? { x: axis('x'), rises: r.rises, arms: [0, 1].map((i) => ({ points: r.curves[i].map((s) => [s.x, s.y]), events: r.numbers[`e${i}`] ?? '', risk: list(r.numbers[`n${i}`]).map((v, k) => [times[k] ?? (k ? '' : '0'), v]) })) }
         : { n: people, log: r.log, bar: r.bar, whiskers: r.whiskers, marks: marksOf(r).map(([id]) => r.spots[id].y) }),
     }
     try {
@@ -123,7 +123,7 @@ export function Figure({ field, n, draft, reading, canVerify, readFromScan, onRe
           {r.kind === 'bars' && <select aria-label="What the error bars show" value={r.bar} onChange={(e) => set({ bar: e.target.value })}><option value="" disabled>Error bars show…</option><option value="sd">SD</option><option value="se">SE</option><option value="ci">95% CI</option></select>}
         </div>
       )}
-      <p className="muted" role="status">{r.at ? `Click it in the PDF: ${[...AXIS_Y, ...AXIS_X, ...BOX, ...CURVES, ...marksOf(r)].find(([id]) => id === r.at)?.[1].toLowerCase()}.${curveOf(r.at) !== null ? ' Go along the curve, with a click at every drop.' : ' Zoom in first for an exact click.'}` : 'Choose a line to click it again.'} The arrow keys move the last click.</p>
+      <p className="muted" role="status">{r.at ? `Click it in the PDF: ${[...AXIS_Y, ...AXIS_X, ...BOX, ...CURVES, ...marksOf(r)].find(([id]) => id === r.at)?.[1].toLowerCase()}.${curveOf(r.at) !== null ? ' Go along the curve and click both corners of every drop: the top, then the bottom.' : ' Zoom in first for an exact click.'}` : 'Choose a line to click it again.'} The arrow keys move the last click.</p>
       <ul className="plain">{(curves ? [...AXIS_Y, ...AXIS_X, ...CURVES] : [...AXIS_Y, ...marksOf(r)]).map(row)}</ul>
       {curves ? (
         <>

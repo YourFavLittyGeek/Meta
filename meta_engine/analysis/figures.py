@@ -63,18 +63,54 @@ def mean_sd(mean: float, end: float, bar: str, n: int) -> tuple[float, float]:
 
 
 def tidy_curve(points: Sequence[Point]) -> list[Point]:
-    """Clicked points as a curve that starts at 1 and never rises. Small slips of the hand are evened out, large ones are refused."""
+    """Clicked points as a curve that starts at 1 and never rises. Small slips of the hand are evened out, large ones are refused.
+
+    Both corners of a drop are often clicked at one time, or the upper one a hair to the right: points closer in time than
+    0.5% of the curve's length count as one time, and at one time the higher point comes first.
+    """
+    raw = [(float(t), float(s)) for t, s in points]
+    if any(not math.isfinite(t) or not math.isfinite(v) for t, v in raw):
+        raise ValueError("A point of the curve is not a number. Check the axis and the points.")
+    raw = sorted((max(0.0, t), v) for t, v in raw)
+    near = 0.005 * max(raw[-1][0], 1e-12) if raw else 0.0
+    snapped: list[tuple[float, float, float]] = []  # time of the group, share, time as clicked
+    start: float | None = None
+    for t, v in raw:
+        if start is None or t - start > near:
+            start = t
+        snapped.append((start, v, t))
+    snapped.sort(key=lambda p: (p[0], -p[1]))
     curve: list[Point] = [(0.0, 1.0)]
-    for time, share in sorted((max(0.0, float(t)), float(s)) for t, s in points):
-        if not math.isfinite(time) or not -0.03 <= share <= 1.03:
+    clicked_at = 0.0
+    for time, share, at in snapped:
+        if not -0.03 <= share <= 1.03:
             raise ValueError("A point of the curve lies outside 0 to 100%. Check the axis and the points.")
         share = min(1.0, max(0.0, share))
-        if share > curve[-1][1] + 0.05:
+        # the upper corner of a drop just right of the lower one, across the edge of a group: evened out, not refused
+        if share > curve[-1][1] + 0.05 and abs(at - clicked_at) > near:
             raise ValueError("A survival curve cannot rise. Look for a point on the wrong curve, or a figure that shows events instead of survival.")
         curve.append((time, min(share, curve[-1][1])))
+        clicked_at = at
     if len(curve) < 4 or curve[-1][0] <= 0:
         raise ValueError("Click at least 3 points along each curve. More points give a better answer.")
     return curve
+
+
+def _with_risk_times(curve: list[Point], times: Sequence[float]) -> list[Point]:
+    """A point at each time with a number at risk, at the height of the curve there, so each number belongs to its own time.
+
+    The height is read between the clicks on both sides of it. Between the two corners of a step that is the step itself.
+    """
+    have = {t for t, _ in curve}
+    added = list(curve)
+    for time in times:
+        if 0 < time < curve[-1][0] and time not in have:
+            k = next(i for i, (t, _) in enumerate(curve) if t > time)
+            (t0, s0), (t1, s1) = curve[k - 1], curve[k]
+            # where the curve has two points at t0, the lower one is the height after it
+            s0 = min(v for t, v in curve if t == t0)
+            added.append((time, s0 + (s1 - s0) * (time - t0) / (t1 - t0)))
+    return sorted(added, key=lambda p: (p[0], -p[1]))
 
 
 @dataclass(frozen=True)
@@ -83,6 +119,8 @@ class People:
 
     times: tuple[float, ...]
     events: tuple[bool, ...]
+    risk_used: int = 0  # how many of the numbers at risk could be used
+    check: str = ""  # what does not fit what was clicked or typed
 
 
 def _spread(t: list[float], left: int, start: int, end: int) -> list[int]:
@@ -108,6 +146,8 @@ def people_from_curve(points: Sequence[Point], at_risk: Sequence[Point], events:
     if events is not None and not 0 <= events <= risk[0][1]:
         raise ValueError("There cannot be more events than people.")
     risk = [r for r in risk if r[0] < curve[-1][0]]
+    clicked = curve
+    curve = _with_risk_times(curve, [time for time, _ in risk])
     t, s = [p[0] for p in curve], [p[1] for p in curve]
     lower = [next(k for k in range(len(t)) if t[k] >= time) for time, _ in risk]
     # Two numbers at risk between the same two clicks: only the first can be used
@@ -174,7 +214,39 @@ def people_from_curve(points: Sequence[Point], at_risk: Sequence[Point], events:
         times += [(t[k] + t[min(k + 1, last_step)]) / 2] * gone[k]
         happened += [False] * gone[k]
     rest = max(0, n_risk[0] - len(times))
-    return People(tuple(times + [t[last_step]] * rest), tuple(happened + [False] * rest))
+    times += [t[last_step]] * rest
+    happened += [False] * rest
+    return People(tuple(times), tuple(happened), len(use), _misfit(clicked, risk, times, happened, events))
+
+
+def _misfit(clicked: list[Point], risk: list[tuple[float, int]], times: list[float], happened: list[bool], events: int | None) -> str:
+    """Whether the people found give back the curve, the numbers at risk and the events: a warning when they don't."""
+    order = sorted(zip(times, happened, strict=True))
+    said = []
+    at, alive, i, shares = len(order), 1.0, 0, []
+    after: dict[float, float] = {}  # at a time with two clicks, the lower one is the curve after the drop
+    for time, share in clicked:
+        after[time] = min(share, after.get(time, share))
+    for time, share in sorted(after.items()):  # the curve of the people found, at each click, while 10 or more are at risk
+        while i < len(order) and order[i][0] <= time:
+            j, dead, now = i, 0, 0
+            while j < len(order) and order[j][0] == order[i][0]:
+                dead, now, j = dead + order[j][1], now + 1, j + 1
+            alive *= 1 - dead / at if at else 1
+            at, i = at - now, j
+        if at >= 10:
+            shares.append(abs(alive - share))
+    gap = max(shares, default=0.0)
+    if gap > 0.08:
+        said.append(f"the curve of the people found is up to {gap:.0%} away from the clicks")
+    for when, typed in risk[1:]:
+        found = sum(1 for x in times if x >= when)
+        if typed and abs(found - typed) > max(2, 0.1 * typed):
+            said.append(f"at time {when:g}, {found} are at risk against {typed} typed")
+            break
+    if events is not None and abs(sum(happened) - events) > max(2, 0.1 * events):
+        said.append(f"{sum(happened)} events come out against {events} given")
+    return "; ".join(said)
 
 
 def cox(treated: People, control: People) -> tuple[float, float]:

@@ -19,7 +19,7 @@ NAMES = {
 }
 _HR = {"hr": "Hazard ratio", "low": "HR 95% CI lower", "high": "HR 95% CI upper"}
 _CAPTION = re.compile(r"^[ \t#*_]*((?:Supplementary\s+)?Fig(?:ure)?s?\.?\s*[A-Z]?\d+\w?\b[^\n]{0,200})", re.IGNORECASE | re.MULTILINE)
-MOST_POINTS = 400
+MOST_POINTS = 2000
 
 
 def hazard_group(field: ExtractionField, fields: list[ExtractionField]) -> dict[str, ExtractionField] | None:
@@ -63,26 +63,45 @@ def _whole(value: Any, what: str) -> int:
 def _curves(body: Any) -> tuple[dict[str, str], dict[str, Any]]:
     y, x = Axis(*_numbers(body.get("y"), 4)), Axis(*_numbers(body.get("x"), 4))
     percent = max(abs(y.value0), abs(y.value1)) > 1.5
-    arms, notes = [], []
+    arms, notes, checks = [], [], []
     given = body.get("arms")
     if not isinstance(given, list) or len(given) != 2 or not all(isinstance(a, dict) for a in given):
         raise ValueError("Click both curves.")
     for name, arm in zip(("treatment", "control"), given, strict=True):
-        points = [_numbers(p, 2) for p in (arm.get("points") or [])[:MOST_POINTS]]
+        if len(arm.get("points") or []) > MOST_POINTS:
+            raise ValueError(f"{name.capitalize()} group: click at most {MOST_POINTS} points along a curve.")
+        points = [_numbers(p, 2) for p in (arm.get("points") or [])]
         shares = [(x.read(px), y.read(py) / (100 if percent else 1)) for px, py in points]
-        risk = [(_numbers([t], 1)[0], _whole(n, "each number at risk")) for t, n in arm.get("risk") or []]
+        risk = []
+        for k, (t, n) in enumerate(arm.get("risk") or []):
+            if not str(t).strip():
+                raise ValueError(f"{name.capitalize()} group: give a time under the figure for number at risk {k + 1} ({n}).")
+            risk.append((_numbers([t], 1)[0], _whole(n, "each number at risk")))
         events = _whole(arm["events"], "the events") if str(arm.get("events") or "").strip() else None
         try:
-            arms.append(people_from_curve([(t, 1 - s if body.get("rises") is True else s) for t, s in shares], risk, events))
+            found_arm = people_from_curve([(t, 1 - s if body.get("rises") is True else s) for t, s in shares], risk, events)
         except ValueError as exc:
             raise ValueError(f"{name.capitalize()} group: {exc}") from exc
-        if len(risk) < 2:
+        arms.append(found_arm)
+        if found_arm.risk_used < 2:
             notes.append(name)
+        if 0 < found_arm.risk_used < len(risk):
+            left = len(risk) - found_arm.risk_used
+            checks.append(f"{name.capitalize()} group: {left} number{'s' if left > 1 else ''} at risk {'were' if left > 1 else 'was'} not used, because {'they lie' if left > 1 else 'it lies'} past the last click or between the same two clicks as another. Click the curve further, or more often.")
+        if found_arm.check:
+            checks.append(f"{name.capitalize()} group: {found_arm.check}.")
+        first = min(shares, default=(1.0, 1.0))
+        if first[0] <= 0.01 * max(t for t, _ in shares) and (1 - first[1] if body.get("rises") is True else first[1]) < 0.98:
+            checks.append(f"{name.capitalize()} group: the curve starts {'above 0%' if body.get('rises') is True else 'below 100%'}, so the first step counts as events at time 0. Check the y axis.")
     found = hazard_ratio(*arms)
     out: dict[str, Any] = {
         "values": [["Hazard ratio", f"{found.hr:.3g}"], ["95% CI lower", f"{found.low:.3g}"], ["95% CI upper", f"{found.high:.3g}"]],
-        "events": list(found.events), "method": "Guyot 2012, then a Cox model with one variable",
-        "warning": "Without the numbers at risk under the figure, Murph assumes that nobody left the study early. The interval is then too narrow. Type them in if the figure shows them." if notes else "",
+        "events": list(found.events), "method": "Guyot 2012, with a point added at each time with a number at risk, then a Cox model with one variable",
+        "warning": " ".join([
+            *(["Without the numbers at risk under the figure, Murph assumes that nobody left the study early. The interval is then too narrow. Type them in if the figure shows them."] if notes else []),
+            *(["A curve that rises is read as 1 minus survival. With competing risks it is not, and the hazard ratio is then not the cause-specific one."] if body.get("rises") is True else []),
+            *checks,
+        ]),
     }
     return {"hr": out["values"][0][1], "low": out["values"][1][1], "high": out["values"][2][1]}, out
 
@@ -91,17 +110,18 @@ def _one_group(body: Any) -> tuple[dict[str, str], dict[str, Any]]:
     n, y = _whole(body.get("n"), "how many people are in this group"), Axis(*_numbers(body.get("y"), 4), log=body.get("log") is True)
     marks = body.get("marks") if isinstance(body.get("marks"), list) else []
     if body.get("kind") == "bars":
+        if y.log:
+            raise ValueError("On a logarithmic axis the two ends of an error bar are not the same distance from the mean, so one end can't give the SD. Use a linear axis, or the numbers in the text.")
         spots = _numbers(marks, 2)
         mean, sd = mean_sd(y.read(spots[0]), y.read(spots[1]), str(body.get("bar")), n)
-        skewed, method = False, f"SD from the {BARS[str(body.get('bar'))]}"
+        skewed = False
+        method = {"sd": "SD from the error bar", "se": "SD = SE × √n", "ci": "SD = √n × (upper − lower) / (2 × t(0.975, n − 1))"}[str(body.get("bar"))]
     else:
         kind = "five" if body.get("whiskers") is True else "iqr"
         names = BOX["box_all" if kind == "five" else "box"]
         spots = _numbers(marks, len(names))
         made = to_mean_sd(kind, dict(zip(names, sorted(y.read(s) for s in spots), strict=True)), n)
         mean, sd, skewed, method = made.mean, made.sd, made.skewed, "Mean and SD from the median and quartiles, as for medians in the text"
-    if y.log and body.get("kind") == "bars":
-        method += ", on a logarithmic axis"
     unit = max(y.step(s) for s in spots)
     return {"Mean": f"{mean:.4g}", "SD": f"{sd:.4g}"}, {
         "values": [["Mean", f"{mean:.4g}"], ["SD", f"{sd:.4g}"]], "method": method, "step": f"{unit:.2g}",
