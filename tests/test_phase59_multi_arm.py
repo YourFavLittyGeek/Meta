@@ -43,7 +43,7 @@ def test_events_combined_against_the_shared_control_once() -> None:
     _multi_arm(build, "trial", "combine", "Trial", ["Low dose", "High dose"], owner, OutcomeType.BINARY)
     one = build.studies[0]
     assert len(build.studies) == 2 and (one.events_treat, one.total_treat, one.events_ctrl, one.total_ctrl) == (25, 100, 20, 50)
-    assert one.label == "Trial: Low dose + High dose" and "counts once" in build.issues[0]
+    assert one.label == "Trial: Low dose + High dose" and "counts once" in build.issues[0] and one.study_id == "r1+r2~combined"
     r = run_meta_analysis(build.studies, MetaAnalysisConfig(outcome_type="binary", effect_measure="RR", estimator="FE"))
     assert sum(s.raw_inputs["total_ctrl"] for s in r.included_studies) == 50 + 41  # the control group is in it once
 
@@ -84,3 +84,37 @@ def test_results_that_share_no_group_are_not_guessed() -> None:
     build, owner = _build(rows)
     _multi_arm(build, "trial", "combine", "Trial", ["A", "B"], owner, OutcomeType.BINARY)
     assert [s.study_id for s in build.studies] == ["b"] and "neither group has the same numbers" in build.issues[0]
+
+
+def _shared(**extra) -> list[StudyInput]:
+    return [_two(study_id="r1", label="Trial: A", events_treat=10, total_treat=50, events_ctrl=1, total_ctrl=3, **extra),
+            _two(study_id="r2", label="Trial: B", events_treat=15, total_treat=50, events_ctrl=1, total_ctrl=3)]
+
+
+def test_a_missing_number_leaves_the_trial_out_with_a_reason() -> None:
+    rows = _shared()
+    rows[1] = rows[1].model_copy(update={"events_treat": None})
+    build, owner = _build(rows)
+    _multi_arm(build, "trial", "combine", "Trial", ["A", "B"], owner, OutcomeType.BINARY)
+    assert [s.study_id for s in build.studies] == ["b"] and "is missing" in build.issues[0]
+
+
+def test_a_small_shared_group_is_not_split_into_more_people() -> None:
+    rows = [r.model_copy(update={"events_ctrl": 1, "total_ctrl": 1}) for r in _shared()]
+    build, owner = _build(rows)
+    _multi_arm(build, "trial", "split", "Trial", ["A", "B"], owner, OutcomeType.BINARY)
+    assert [s.study_id for s in build.studies] == ["b"] and "too small to split" in build.issues[0]
+
+
+def test_the_same_result_twice_is_not_added_to_itself() -> None:
+    rows = _shared()
+    rows[1] = rows[0].model_copy(update={"study_id": "r2"})
+    build, owner = _build(rows)
+    _multi_arm(build, "trial", "combine", "Trial", ["A", "B"], owner, OutcomeType.BINARY)
+    assert [s.study_id for s in build.studies] == ["b"] and "same numbers in both groups" in build.issues[0]
+
+
+def test_arms_in_different_subgroups_are_pointed_out() -> None:
+    build, owner = _build(_shared(subgroup="Asia"))
+    _multi_arm(build, "trial", "combine", "Trial", ["A", "B"], owner, OutcomeType.BINARY)
+    assert any("differ in subgroup" in i for i in build.issues)

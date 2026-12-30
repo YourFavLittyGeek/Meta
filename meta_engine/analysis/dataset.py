@@ -78,6 +78,7 @@ LEFT_OUT = "-"  # in `choices`: do not use this paper
 
 ARMS = "="  # in `choices`: "=combine" or "=split", for results that share people
 MULTI_ARM = ("combine", "split")
+COMBINED = "~combined"  # the end of the id of a row of combined arms, after the ids of their results
 _SIDES = {OutcomeType.BINARY: (("events_treat", "total_treat"), ("events_ctrl", "total_ctrl")), OutcomeType.CONTINUOUS: (("mean_treat", "sd_treat", "n_treat"), ("mean_ctrl", "sd_ctrl", "n_ctrl"))}
 
 
@@ -100,15 +101,25 @@ def _multi_arm(build: DatasetBuild, study_id: str, how: str, label: str, names: 
     if len(rows) < 2:
         return
     treat, ctrl = _SIDES[kind]
+
+    def refuse(why: str) -> None:
+        build.issues.append(f"{label}: left out, because {why}")
+        build.studies = [s for s in build.studies if owner.get(s.study_id) != study_id]
+
+    if any(getattr(r, k) is None for r in rows for k in (*treat, *ctrl)):
+        return refuse("a number of one of its arms is missing. Fill it in, then combine or split them.")
     same = lambda keys: all(all(getattr(r, k) == getattr(rows[0], k) for k in keys) for r in rows)  # noqa: E731
+    if same(ctrl) and same(treat):
+        return refuse("its results have the same numbers in both groups. Is one result in it twice?")
     if same(ctrl):
         mine, theirs = treat, ctrl  # the usual case: several treatments against one control
     elif same(treat):
         mine, theirs = ctrl, treat
     else:
-        build.issues.append(f"{label}: these results share people, but neither group has the same numbers in all of them. Check the numbers, or choose one result.")
-        build.studies = [s for s in build.studies if owner.get(s.study_id) != study_id]
-        return
+        return refuse("its results share people, but neither group has the same numbers in all of them. Check the numbers, or choose one result.")
+    for name in ("subgroup", "cluster_size", "icc", "pair_r"):
+        if hasattr(rows[0], name) and len({getattr(r, name) for r in rows}) > 1:
+            build.issues.append(f"{label}: its arms differ in {name.replace('_', ' ')}. The first arm's value is used.")
     where = build.studies.index(rows[0])
     build.studies = [s for s in build.studies if owner.get(s.study_id) != study_id]
     if how == "combine":
@@ -118,16 +129,18 @@ def _multi_arm(build: DatasetBuild, study_id: str, how: str, label: str, names: 
             m, sd, n = combine_means([(getattr(r, mine[0]), getattr(r, mine[1]), getattr(r, mine[2])) for r in rows])
             merged = {mine[0]: m, mine[1]: sd, mine[2]: n}
         one = rows[0].model_copy(update={
-            **merged, "study_id": f"{study_id}-combined", "label": f"{label}: {' + '.join(names)}",
+            **merged, "study_id": "+".join(r.study_id for r in rows) + COMBINED, "label": f"{label}: {' + '.join(names)}",
             "human_verified": all(r.human_verified for r in rows), "extraction_version_ids": [v for r in rows for v in r.extraction_version_ids],
         })
         owner[one.study_id] = study_id
         build.studies.insert(where, one)
-        build.issues.append(f"{label}: {' and '.join(names)} are combined into one group against the shared group, so it counts once (Cochrane Handbook 23.3.4).")
+        build.issues.append(f"{label}: {' and '.join(names)} are combined into one group against the shared group, so it counts once, as the Cochrane Handbook (23.3.4) recommends.")
         return
     k = len(rows)
     size = theirs[-1]
     whole = getattr(rows[0], size)
+    if whole < k * (2 if kind == OutcomeType.CONTINUOUS else 1):
+        return refuse(f"its shared group of {whole} people is too small to split {k} ways. Combine the arms instead.")
     half_up = lambda v: int(v / k + 0.5)  # noqa: E731  (whole people, halves upward)
     part = max(2 if kind == OutcomeType.CONTINUOUS else 1, half_up(whole))
     for i, r in enumerate(rows):
@@ -135,7 +148,7 @@ def _multi_arm(build: DatasetBuild, study_id: str, how: str, label: str, names: 
         if kind == OutcomeType.BINARY:
             update[theirs[0]] = min(part, half_up(getattr(r, theirs[0])))
         build.studies.insert(where + i, r.model_copy(update=update))
-    build.issues.append(f"{label}: the shared group of {whole} people is split into {k} parts of about {part} (rounded to whole people), one for each comparison, so nobody counts twice (Cochrane Handbook 23.3.4).")
+    build.issues.append(f"{label}: the shared group of {whole} people is split into {k} parts of about {part} (rounded to whole people), one for each comparison, so nobody counts twice. The comparisons still depend on each other, so the Cochrane Handbook (23.3.4) prefers combining, or a network analysis.")
 
 
 @dataclass

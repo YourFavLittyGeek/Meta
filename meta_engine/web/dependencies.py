@@ -13,6 +13,8 @@ from typing import Any
 from starlette.requests import Request
 
 from meta_engine.analysis.dataset import (
+    ARMS,
+    COMBINED,
     LEFT_OUT,
     OUTCOME_ROLES,
     build_study_inputs,
@@ -160,9 +162,11 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
     parents: dict[str, str] = {}  # a further result of a paper -> the study it belongs to
     alone = {r.report_id for r in list_standalone_reports(db, pid)}
     study_of = {r.report_id: study_id for study_id, r in db.map_study_reports(pid).items()}
+    separate: dict[str, bool] = {}
     for report_id, further in list_results(db, pid).items():
         for x in further:
             parents[x.id] = study_of.get(report_id, report_id)
+            separate[x.id] = x.separate
     groups = trials.linked(db, pid)
     built: dict[str, list[dict[str, Any]] | None] = {}
     found: dict[str, list[str]] = {}
@@ -173,9 +177,16 @@ def outdated(db: Database, pid: str, results: list[MetaAnalysisResult]) -> dict[
         if old and not typed:
             kind, choices = r.config.outcome_type, defaultdict(list)
             for key in old:
-                if key in parents:
+                if key.endswith(COMBINED):  # arms of a trial combined into one row
+                    ids = key.removesuffix(COMBINED).split("+")
+                    if ids[0] in parents:
+                        choices[parents[ids[0]]] += [*ids, ARMS + "combine"]
+                elif key in parents:
                     choices[parents[key]].append(key)
-            owners = {parents.get(key, key) for key in old}
+            for study, chosen in choices.items():  # several results that share people were split
+                if len(chosen) > 1 and not any(c.startswith(ARMS) for c in chosen) and not all(separate.get(c) for c in chosen):
+                    chosen.append(ARMS + "split")
+            owners = {parents.get(key.removesuffix(COMBINED).split("+")[0], key) for key in old}
             for group in groups:
                 if len(group & owners) == 1:  # a person chose which paper of a trial gives the numbers
                     choices |= {i: [LEFT_OUT] for i in group - owners}

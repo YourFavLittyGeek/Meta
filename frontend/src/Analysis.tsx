@@ -293,16 +293,16 @@ function Choose({ paper, chosen, onChange }: { paper: Dataset['papers'][number];
           <option value="">Whole study</option>
           {paper.results.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           {groups.length > 1 && <option value="groups">Several separate groups</option>}
-          {arms.length > 1 && <option value="combine">Arms combined, the shared group once</option>}
+          {arms.length > 1 && <option value="combine">Arms combined, the shared group once (recommended)</option>}
           {arms.length > 1 && <option value="split">Each arm, with the shared group split</option>}
         </select>
       </label>
       {arms.length > 1 && !how && (
         <p className="muted multi-arm-hint">
-          <Murph size={22} /> {arms.map((a) => a.name).join(', ')} look like arms of one trial compared with the same group. Use one, or combine the arms, or split the shared group, so nobody counts twice.
+          <Murph size={22} /> {arms.map((a) => a.name).join(', ')} look like arms of one trial compared with the same group. Combine the arms, as the Cochrane Handbook recommends, or split the shared group, or use one, so nobody counts twice.
         </p>
       )}
-      {how && <p className="muted">{how === 'combine' ? 'The chosen arms become one group, compared once with the shared group. Means and SDs are pooled with the Cochrane formula.' : 'Each arm is its own comparison, and the shared group is divided among them, rounded to whole people.'}</p>}
+      {how && <p className="muted">{how === 'combine' ? 'The chosen arms become one group, compared once with the shared group. Means and SDs are pooled with the Cochrane formula.' : 'Each arm is its own comparison, and the shared group is divided among them, rounded to whole people. The comparisons still depend on each other, so the Cochrane Handbook prefers combining, or a network analysis.'}</p>}
       {ticks.length > 1 && <div className="row">{ticks.map((g) => <label key={g.id} className="confirm"><input type="checkbox" checked={picked.includes(g.id)} onChange={() => flip(g.id)} />{g.name}</label>)}</div>}
     </div>
   )
