@@ -99,3 +99,13 @@ def test_the_area_of_a_square_follows_the_weight(style: str) -> None:
     heaviest = max(weights)
     expected = sorted(max(2.5, 13 * math.sqrt(w / heaviest)) for w in weights)  # the smallest stay visible
     assert len(sides) == len(weights) and sorted(sides) == pytest.approx(expected, abs=0.06)
+
+
+def test_the_trim_and_fill_funnel_of_a_fixed_effect_analysis_draws_the_studies_it_counts() -> None:
+    from meta_engine.analysis.more_plots import render_filled_funnel_svg
+    from meta_engine.analysis.r_script import figure
+
+    r = _run()
+    assert len(re.findall(r'<circle[^>]*fill="#ffffff" stroke="#b91c1c"', render_filled_funnel_svg(r))) == r.publication_bias.trim_and_fill_k0 == 4
+    assert 'trimfill(rma(yi, vi, data = studies, method = "EE")' in figure(r, "funnel-filled")
+    assert "trimfill(fit_random" in figure(_run("REML"), "funnel-filled")

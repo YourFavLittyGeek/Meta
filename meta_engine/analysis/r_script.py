@@ -181,15 +181,20 @@ def _setup(result: MetaAnalysisResult, title: str = "") -> list[str]:
     return lines + ["fit_common <- common(studies)", f"fit_random <- random(studies{_test(result.pooled_random)})", "print(fit_" + name + ")", ""]
 
 
+def _filled(fit: str) -> str:
+    """Trim-and-fill with the model of the result. metafor fills a fixed-effect result by inverse variance, as Murph does."""
+    return 'filled <- trimfill(rma(yi, vi, data = studies, method = "EE"), estimator = "L0")' if fit == "fit_common" else 'filled <- trimfill(fit_random, estimator = "L0")'
+
+
 # What draws each picture in R. `fit` is the model of the result, `back` turns its axis into the scale of the report.
 _FIGURES = {
     "forest": ("The forest plot", lambda fit, back: [f'forest({fit}, slab = studies$study{back}, header = "Study")']),
     "funnel": ("The funnel plot", lambda fit, back: [f"funnel({fit}{back.replace('transf', 'atransf') if 'atransf' not in back else back})"]),
-    "funnel-filled": ("The funnel plot with the studies that trim-and-fill adds", lambda fit, back: ['filled <- trimfill(fit_random, estimator = "L0")', "print(filled)", f"funnel(filled{back if 'atransf' in back else ''})"]),
+    "funnel-filled": ("The funnel plot with the studies that trim-and-fill adds", lambda fit, back: [_filled(fit), "print(filled)", f"funnel(filled{back if 'atransf' in back else ''})"]),
     "leave-one-out": ("Leave one out: the pooled result without each study in turn", lambda fit, back: [f"without <- leave1out({fit})", "print(without)", f'forest(without$estimate, sei = without$se, slab = paste("Without", studies$study), refline = c({fit}$beta){back}, header = "Left out")']),
     "sensitivity": ("The same studies pooled in other ways", lambda fit, back: [
         "ways <- list(", '  "Random effects, REML" = rma(yi, vi, data = studies, method = "REML"),', '  "Random effects, DerSimonian-Laird" = rma(yi, vi, data = studies, method = "DL"),',
-        '  "Fixed effect" = rma(yi, vi, data = studies, method = "EE"),', '  "Trim-and-fill" = trimfill(fit_random, estimator = "L0")', ")",
+        '  "Fixed effect" = rma(yi, vi, data = studies, method = "EE"),', f'  "Trim-and-fill" = {_filled(fit).split(" <- ")[1]}', ")",
         "# Murph also pools the studies without those at high risk of bias, when risk of bias is judged",
         "print(data.frame(way = names(ways), pooled = show(sapply(ways, function(m) c(m$beta))), low = show(sapply(ways, function(m) m$ci.lb)), high = show(sapply(ways, function(m) m$ci.ub)), row.names = NULL), digits = 4)",
         f"forest(sapply(ways, function(m) c(m$beta)), sei = sapply(ways, function(m) m$se), slab = names(ways){back}, header = \"Way of pooling\")"]),

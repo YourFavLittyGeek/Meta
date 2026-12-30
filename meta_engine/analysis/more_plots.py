@@ -153,11 +153,17 @@ def render_labbe_svg(result: MetaAnalysisResult) -> str:
 
 def render_filled_funnel_svg(result: MetaAnalysisResult) -> str:
     """The funnel plot around the value after trim-and-fill. The added studies are empty circles: nobody has seen them."""
-    bias, pooled = result.publication_bias, result.pooled_random
+    bias = result.publication_bias
+    fixed = result.config.estimator == Estimator.FE  # the model of the result, as the numbers beside it
+    pooled = result.pooled_fixed if fixed else result.pooled_random
     if not bias.trim_and_fill_k0 or not bias.trim_and_fill_side:
         raise ValueError("Trim-and-fill found no missing studies.")
-    _, _, filled = _fill(result.included_studies, pooled.estimator)
-    after, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=pooled.estimator, alpha=result.config.alpha, ci_method=pooled.ci_method)
+    if fixed:  # filled studies have no counts, so they are pooled by inverse variance
+        _, _, filled = _fill(result.included_studies, Estimator.FE)
+        after, _ = _pool_effects(filled, model=ModelType.FIXED, estimator=Estimator.FE, alpha=result.config.alpha)
+    else:
+        _, _, filled = _fill(result.included_studies, pooled.estimator)
+        after, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=pooled.estimator, alpha=result.config.alpha, ci_method=pooled.ci_method)
     x0, y0, w, h = _BOX
     most = max(s.se for s in filled) * 1.12
     reach = max(1.96 * most, *(abs(s.estimate - after.estimate) for s in filled)) * 1.12
