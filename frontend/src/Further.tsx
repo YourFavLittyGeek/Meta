@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
-import { api, message, type FurtherData, type TsaData } from './api'
+import { api, message, type BayesData, type FurtherData, type TsaData } from './api'
 import { Picture } from './Picture'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
@@ -63,6 +63,45 @@ function Sequential({ pid, id, outcome }: { pid: string; id: string; outcome: st
   )
 }
 
+/** Bayesian random effects with a half-normal prior for τ, as the R package bayesmeta. */
+function Bayesian({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
+  const [scale, setScale] = useState('')
+  const [query, setQuery] = useState('')
+  const [data, setData] = useState<BayesData | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => void api.bayes(pid, id, query).then((d) => { setData(d); setError(''); if (!scale && d.scale) setScale(String(d.scale)) }, (e) => setError(message(e))), [pid, id, query]) // eslint-disable-line react-hooks/exhaustive-deps
+  const file = (name: string) => api.resultFile(pid, id, `${name}?${query}`)
+  const chance = data?.below != null ? Math.round(data.below * 1000) / 10 : null
+  return (
+    <details>
+      <summary>Bayesian random effects</summary>
+      <form className="grade" onSubmit={(e) => { e.preventDefault(); setQuery(new URLSearchParams({ scale }).toString()) }}>
+        <div className="row">
+          <label>Prior for τ: half-normal with scale<input inputMode="decimal" value={scale} placeholder={data?.suggested ? String(data.suggested) : 'in the units of the outcome'} onChange={(e) => setScale(e.target.value)} /></label>
+          <div><button className="primary">Calculate</button></div>
+        </div>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+      {data?.problem && <p className="muted">{data.problem}</p>}
+      {data?.pooled && (
+        <>
+          <div className="table" tabIndex={0} role="region" aria-label="Bayesian random effects"><table>
+            <tbody>
+              <tr><th>Pooled effect (median, 95% credible interval)</th><td>{data.pooled}</td></tr>
+              <tr><th>{data.frequentist_name}</th><td>{data.frequentist}</td></tr>
+              <tr><th>True effect in a new study (95% credible interval)</th><td>{data.predicted}</td></tr>
+              <tr><th>τ, the spread between studies</th><td>{data.tau}</td></tr>
+              {chance !== null && <tr><th>Probability that the pooled effect is below {data.null} (posterior)</th><td>{chance > 99.9 ? '> 99.9' : chance < 0.1 ? '< 0.1' : chance}%</td></tr>}
+            </tbody>
+          </table></div>
+          <Picture code={file('bayes.R')} url={file('bayes.svg')} name={`bayesian-${outcome}`} alt="Posterior of the pooled effect and of τ" />
+          <p className="muted">The pooled effect has a flat prior. For ratios, a scale of 0.5 on the log scale is weakly informative (Röver 2021), and Murph uses 0.5 for standardised mean differences too. With few studies the prior for τ matters: try 0.25 and 1 too, and report the one you planned.</p>
+        </>
+      )}
+    </details>
+  )
+}
+
 /** The advanced methods that are turned on in Settings. */
 export function Further({ pid, id, outcome, only }: { pid: string; id: string; outcome: string; only?: 'agree' | 'robust' | 'small' }) {
   const [data, setData] = useState<FurtherData | null>(null)
@@ -107,6 +146,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
         </Sheet>
       )}
       {part('robust') && <Sequential pid={pid} id={id} outcome={outcome} />}
+      {part('robust') && <Bayesian pid={pid} id={id} outcome={outcome} />}
       {regression && (
         <details open={regression.saved.length > 0}>
           <summary>Meta-regression</summary>

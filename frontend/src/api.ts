@@ -749,6 +749,19 @@ export interface TsaData {
   looks?: { label: string; year: number; people: number; z: number; boundary: number }[]
 }
 
+export interface BayesData {
+  problem: string
+  suggested: number | null
+  scale?: number
+  pooled?: string
+  predicted?: string
+  tau?: string
+  below?: number | null
+  null?: string
+  frequentist?: string
+  frequentist_name?: string
+}
+
 export interface FurtherData {
   small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
   influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
@@ -927,6 +940,7 @@ export const api = {
   modelFile: (pid: string, id: string, name: string) => `${project(pid)}/models/${id}/${name}`,
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
+  bayes: (pid: string, id: string, query: string) => request<BayesData>(`${project(pid)}/analysis/${id}/bayes?${query}`),
   tsa: (pid: string, id: string, query: string) => request<TsaData>(`${project(pid)}/analysis/${id}/tsa?${query}`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,

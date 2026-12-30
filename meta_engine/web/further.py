@@ -17,7 +17,7 @@ from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
 from meta_engine.analysis.more_plots import why_not
 from meta_engine.analysis.plots import format_effect, render_bubble_plot_svg, render_contour_funnel_svg
-from meta_engine.analysis import tsa
+from meta_engine.analysis import bayes, tsa
 from meta_engine.analysis.robust_plots import render_cumulative_svg, render_influence_svg
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, new_id
@@ -280,3 +280,47 @@ def get_tsa_plot(db: Database, request: Request, body: Any) -> Response:
     if request.url.path.endswith(".R"):
         return analysis._download(tsa.r_code(result, s).encode(), "text/plain", f"trial-sequential-{file_name(result.config.outcome_name, 'outcome')}.R")
     return analysis._download(tsa.render_tsa_svg(result, s).encode(), "image/svg+xml", f"trial-sequential-{file_name(result.config.outcome_name, 'outcome')}.svg")
+
+
+def _bayes(db: Database, request: Request) -> tuple[MetaAnalysisResult, bayes.Posterior]:
+    result = analysis._find(db, request)
+    text = request.query_params.get("scale") or ""
+    try:
+        scale = float(text) if text else None
+    except ValueError:
+        raise ValueError("The scale of the prior for τ has to be a number.") from None
+    return result, bayes.for_result(result, scale)
+
+
+def get_bayes(db: Database, request: Request, body: Any) -> Any:
+    result = analysis._find(db, request)
+    suggested = bayes.default_scale(result.config.effect_measure)
+    try:
+        result, p = _bayes(db, request)
+    except ValueError as e:
+        return {"problem": str(e), "suggested": suggested}
+    measure = result.config.effect_measure
+
+    def row(s: bayes.Summary) -> str:
+        return f"{format_effect(measure, bayes.shown(result, s.median))} [{format_effect(measure, bayes.shown(result, s.low))}, {format_effect(measure, bayes.shown(result, s.high))}]"
+
+    null_name = "1" if result.included_studies[0].on_log_scale else "0"
+    c = result.config
+    fixed = c.estimator.value in ("FE", "MH", "PETO")
+    other = result.pooled_fixed if fixed else result.pooled_random
+    level = round(100 * (1 - c.alpha))
+    how = {"FE": "fixed effect", "MH": "Mantel-Haenszel fixed effect", "PETO": "Peto fixed effect"}.get(c.estimator.value, f"random effects, {c.estimator.value}{' with Hartung-Knapp' if c.ci_method.value == 'hksj' else ''}")
+    return {
+        "problem": "", "suggested": suggested, "scale": p.scale, "pooled": row(p.mu), "predicted": row(p.predicted),
+        "tau": f"{p.tau.median:.3g} [{p.tau.low:.3g}, {p.tau.high:.3g}]", "below": p.below if c.effect_measure in bayes.COMPARATIVE else None, "null": null_name,
+        "frequentist": f"{format_effect(measure, other.display_estimate)} [{format_effect(measure, other.display_ci_lower)}, {format_effect(measure, other.display_ci_upper)}]",
+        "frequentist_name": f"The main analysis ({how}, {level}% CI)",
+    }
+
+
+def get_bayes_file(db: Database, request: Request, body: Any) -> Response:
+    result, p = _bayes(db, request)
+    name = f"bayesian-{file_name(result.config.outcome_name, 'outcome')}"
+    if request.url.path.endswith(".R"):
+        return analysis._download(bayes.r_code(result, p).encode(), "text/plain", f"{name}.R")
+    return analysis._download(bayes.render_bayes_svg(result, p).encode(), "image/svg+xml", f"{name}.svg")
