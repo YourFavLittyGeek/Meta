@@ -135,7 +135,7 @@ def _multi_arm(build: DatasetBuild, study_id: str, how: str, label: str, names: 
         if kind == OutcomeType.BINARY:
             update[theirs[0]] = min(part, half_up(getattr(r, theirs[0])))
         build.studies.insert(where + i, r.model_copy(update=update))
-    build.issues.append(f"{label}: the shared group of {whole} people is split into {k} parts of about {part}, one for each comparison, so nobody counts twice (Cochrane Handbook 23.3.4).")
+    build.issues.append(f"{label}: the shared group of {whole} people is split into {k} parts of about {part} (rounded to whole people), one for each comparison, so nobody counts twice (Cochrane Handbook 23.3.4).")
 
 
 @dataclass
