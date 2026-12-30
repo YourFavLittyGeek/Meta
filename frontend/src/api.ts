@@ -737,6 +737,18 @@ export interface AccuracyResult {
 
 interface Rows<T> { rows: T[]; problem: string }
 /** Null for a method that is turned off or has no meaning for this analysis */
+export interface TsaData {
+  kind: 'events' | 'means' | 'none'
+  problem: string
+  verdict?: string
+  required?: number
+  people?: number
+  assumed?: string
+  crossed?: string | null
+  reached?: boolean
+  looks?: { label: string; year: number; people: number; z: number; boundary: number }[]
+}
+
 export interface FurtherData {
   small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
   influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
@@ -915,6 +927,7 @@ export const api = {
   modelFile: (pid: string, id: string, name: string) => `${project(pid)}/models/${id}/${name}`,
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
+  tsa: (pid: string, id: string, query: string) => request<TsaData>(`${project(pid)}/analysis/${id}/tsa?${query}`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),
   resultFile: (pid: string, id: string, name: string) => `${project(pid)}/analysis/${id}/${name}`,
   grade: (pid: string, id: string, body: object) => post<GradeData>(`${project(pid)}/analysis/${id}/grade`, body),

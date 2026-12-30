@@ -17,6 +17,7 @@ from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
 from meta_engine.analysis.more_plots import why_not
 from meta_engine.analysis.plots import format_effect, render_bubble_plot_svg, render_contour_funnel_svg
+from meta_engine.analysis import tsa
 from meta_engine.analysis.robust_plots import render_cumulative_svg, render_influence_svg
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, new_id
@@ -240,3 +241,42 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
             # A cell that starts with = would run as a formula in Excel
             pd.DataFrame(rows).map(lambda v: f"'{v}" if isinstance(v, str) and v[:1] in ("=", "+", "@") else None if isinstance(v, float) and not math.isfinite(v) else v).to_excel(book, sheet_name=name, index=False)
     return analysis._download(buffer.getvalue(), analysis._XLSX, f"further-{file_name(result.config.outcome_name, 'outcome')}.xlsx")
+
+
+def _tsa(db: Database, request: Request) -> tuple[MetaAnalysisResult, tsa.Sequential]:
+    result = analysis._find(db, request)
+    q = request.query_params
+
+    def number(name: str) -> float | None:
+        try:
+            return float(q[name]) if q.get(name) else None
+        except ValueError:
+            raise ValueError(f"{name} has to be a number.") from None
+
+    rrr = number("rrr")
+    found = tsa.sequential(
+        result, years(db, request.path_params["pid"], result), alpha=0.05 if (a := number("alpha")) is None else a, power=0.8 if (b := number("power")) is None else b,
+        **({"relative": rrr / 100 if rrr is not None else None} if result.config.effect_measure.value in ("RR", "OR", "RD") else {"difference": number("difference"), "sd": number("sd")}),
+    )
+    return result, found
+
+
+def get_tsa(db: Database, request: Request, body: Any) -> Any:
+    result = analysis._find(db, request)
+    kind = "events" if result.config.effect_measure.value in ("RR", "OR", "RD") else "means" if result.config.effect_measure.value == "MD" else "none"
+    try:
+        _, s = _tsa(db, request)
+    except ValueError as e:
+        return {"kind": kind, "problem": str(e)}
+    return {
+        "kind": kind, "problem": "", "verdict": tsa.verdict(s),
+        "required": s.required, "people": s.looks[-1].people, "assumed": s.assumed, "diversity": s.diversity, "crossed": s.crossed, "reached": s.reached,
+        "looks": [{"label": k.label, "year": k.year, "people": k.people, "z": k.z, "boundary": k.boundary} for k in s.looks],
+    }
+
+
+def get_tsa_plot(db: Database, request: Request, body: Any) -> Response:
+    result, s = _tsa(db, request)
+    if request.url.path.endswith(".R"):
+        return analysis._download(tsa.r_code(result, s).encode(), "text/plain", f"trial-sequential-{file_name(result.config.outcome_name, 'outcome')}.R")
+    return analysis._download(tsa.render_tsa_svg(result, s).encode(), "image/svg+xml", f"trial-sequential-{file_name(result.config.outcome_name, 'outcome')}.svg")

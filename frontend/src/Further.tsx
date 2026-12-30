@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
-import { api, message, type FurtherData } from './api'
+import { api, message, type FurtherData, type TsaData } from './api'
 import { Picture } from './Picture'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
@@ -15,6 +15,50 @@ function Sheet({ title, heads, rows, problem, children }: { title: string; heads
         </table></div>
       )}
       {children}
+    </details>
+  )
+}
+
+/** Trial sequential analysis: whether the studies so far are enough, with boundaries for looking again and again. */
+function Sequential({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
+  const [rrr, setRrr] = useState('20')
+  const [difference, setDifference] = useState('')
+  const [sd, setSd] = useState('')
+  const [alpha, setAlpha] = useState('0.05')
+  const [power, setPower] = useState('0.8')
+  const [query, setQuery] = useState('rrr=20&alpha=0.05&power=0.8')
+  const [data, setData] = useState<TsaData | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => void api.tsa(pid, id, query).then((d) => { setData(d); setError('') }, (e) => setError(message(e))), [pid, id, query])
+  const apply = () => setQuery(new URLSearchParams(data?.kind === 'means' ? { difference, sd, alpha, power } : { rrr, alpha, power }).toString())
+  const file = (name: string) => api.resultFile(pid, id, `${name}?${query}`)
+  if (data?.kind === 'none') return null
+  return (
+    <details>
+      <summary>Trial sequential analysis: is there enough evidence yet?</summary>
+      <form className="grade" onSubmit={(e) => { e.preventDefault(); apply() }}>
+        <div className="row">
+          {data?.kind === 'means' ? (
+            <>
+              <label>Smallest difference that matters<input inputMode="decimal" value={difference} onChange={(e) => setDifference(e.target.value)} /></label>
+              <label>Standard deviation<input inputMode="decimal" value={sd} onChange={(e) => setSd(e.target.value)} /></label>
+            </>
+          ) : <label>Relative risk reduction to find, %<input inputMode="decimal" value={rrr} onChange={(e) => setRrr(e.target.value)} /></label>}
+          <label>Alpha<select value={alpha} onChange={(e) => setAlpha(e.target.value)}><option value="0.05">5%</option><option value="0.01">1%</option></select></label>
+          <label>Power<select value={power} onChange={(e) => setPower(e.target.value)}><option value="0.8">80%</option><option value="0.9">90%</option></select></label>
+          <div><button className="primary">Calculate</button></div>
+        </div>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+      {data?.problem && <p className="muted">{data.problem}</p>}
+      {data?.verdict && (
+        <>
+          <p><strong>{data.verdict}</strong></p>
+          <p className="muted">Required information size {data.required?.toLocaleString()} people: {data.assumed}.</p>
+          <Picture code={file('tsa.R')} url={file('tsa.svg')} name={`trial-sequential-${outcome}`} alt="Cumulative Z with the monitoring boundaries" />
+          <p className="muted">Choose the effect before you look at the result: the effect you planned to find, or the one that matters to patients. The pooled effect itself makes the required size too small. Z is pooled by inverse variance (DerSimonian-Laird for random effects), as in the TSA software, so it can differ a little from the result above. Studies left out of the analysis add no people, and a cluster trial counts all its people, not its effective size. Boundaries for stopping for futility are not drawn.</p>
+        </>
+      )}
     </details>
   )
 }
@@ -62,6 +106,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
           {cumulative.rows.length > 0 && <Picture code={file('cumulative.R')} url={file('cumulative.svg')} name={`cumulative-${outcome}`} alt="The pooled result after each year of publication" />}
         </Sheet>
       )}
+      {part('robust') && <Sequential pid={pid} id={id} outcome={outcome} />}
       {regression && (
         <details open={regression.saved.length > 0}>
           <summary>Meta-regression</summary>
