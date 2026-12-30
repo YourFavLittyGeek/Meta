@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 const ICON = {
   find: <><circle cx="11" cy="11" r="6" /><path d="m15.500 15.500 4.500 4.500" /></>,
@@ -15,13 +16,21 @@ export const ToolIcon = ({ name }: { name: IconName }) => <svg width="17" height
 
 /** An icon that opens a small menu. It closes after a choice, except when the choices are ticks. */
 export function IconMenu({ icon, label, on, primary, children }: { icon: IconName; label: string; on?: boolean; primary?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null)
+  const open = !!at
   const box = useRef<HTMLDivElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const setOpen = (on: boolean) => {
+    if (!on) return setAt(null)
+    const r = box.current!.getBoundingClientRect()
+    setAt({ top: r.bottom + 4, right: Math.max(8, innerWidth - r.right) })
+  }
   useEffect(() => {
     if (!open) return
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    // The menu sits on the page itself, above the dimmed page, so it is outside the box
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !pop.current?.contains(t)) setAt(null) }
     // Before the page hears it, which would close the open paper
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); box.current?.querySelector('button')?.focus() } }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAt(null); box.current?.querySelector('button')?.focus() } }
     addEventListener('pointerdown', away)
     addEventListener('keydown', key, true)
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', key, true) }
@@ -29,7 +38,7 @@ export function IconMenu({ icon, label, on, primary, children }: { icon: IconNam
   return (
     <div className="icon-menu" ref={box}>
       <button className={primary ? 'tool primary' : 'tool'} data-on={on || undefined} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><ToolIcon name={icon} /></button>
-      {open && <div className="pop" role="group" aria-label={label} onClick={(e) => { if ((e.target as HTMLElement).closest('button, a')) setOpen(false) }}>{children}</div>}
+      {at && createPortal(<div ref={pop} className="pop icon-pop" role="group" aria-label={label} style={at} onClick={(e) => { if ((e.target as HTMLElement).closest('button, a')) setAt(null) }}>{children}</div>, document.body)}
     </div>
   )
 }

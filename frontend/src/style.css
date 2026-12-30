@@ -937,10 +937,10 @@ aside .variable .pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .quiet-find:hover { background: var(--tint); }
 .quiet-find:is(:focus-within, :has(input:not(:placeholder-shown))) { flex: 0 40 260px; min-width: 110px; width: 260px; background: var(--tint); }
 .icon-menu { position: relative; flex: none; }
-.icon-menu .pop { position: absolute; right: 0; top: 35px; min-width: 170px; }
-.icon-menu .pop h2 { padding: 6px 9px 2px; color: var(--soft); font-size: 12px; font-weight: 400; }
-.icon-menu .pop :is(button, label) { white-space: nowrap; }
-.icon-menu .pop input[type='radio'] { accent-color: var(--amber); }
+.icon-pop { min-width: 170px; max-height: calc(100vh - 80px); overflow: auto; }
+.icon-pop h2 { padding: 6px 9px 2px; color: var(--soft); font-size: 12px; font-weight: 400; }
+.icon-pop :is(button, label) { white-space: nowrap; }
+.icon-pop input[type='radio'] { accent-color: var(--amber); }
 .naming { max-width: 420px; justify-self: end; }
 .naming button { flex: none; }
 .papers-bar h1 { flex-shrink: .15; }
@@ -1262,7 +1262,7 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 }
 
 [data-glass] .pop { --r: 18px; --glass: var(--menu); --blur: var(--menu-blur); --lens: initial; isolation: isolate; padding: 7px; border: 0; background: none; box-shadow: none; animation: glass-grow .4s var(--spring); }
-[data-glass] .icon-menu .pop { top: 41px; transform-origin: calc(100% - 16px) 0; }
+[data-glass] .icon-pop { transform-origin: calc(100% - 16px) 0; }
 [data-glass] .pop :is(button, a), [data-glass] .pop > label { min-height: 32px; border-radius: 11px; }
 @keyframes glass-grow { from { scale: .5; opacity: 0; } 40% { opacity: 1; } }
 
@@ -1660,3 +1660,12 @@ main.home[data-eye] { background: #020308; }
 [data-black] .ai-fill { opacity: calc(var(--at) * .42); }
 [data-black] :is(.result-card[aria-pressed='true'], .analysis-steps button[aria-current], .choices button[aria-checked='true']) { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 22px rgb(240 165 42 / .22); }
 [data-black] .primary { box-shadow: 0 0 20px rgb(240 165 42 / .28); }
+
+/* While a small menu is open, the page behind it dims and blurs, as behind Murph, so its words never run into the menu.
+   Not on the start page or the map, where the iris and the stars stay as they are */
+body:has(.pop):not(:has(main.home, .sky-page))::after { content: ''; position: fixed; z-index: 31; inset: 0; background: rgb(0 0 0 / .34); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); pointer-events: none; animation: dock-fade .18s ease-out; }
+[data-theme='light'] body:has(.pop):not(:has(main.home, .sky-page))::after { background: rgb(10 25 60 / .16); }
+[data-black] body:has(.pop):not(:has(main.home, .sky-page))::after { background: rgb(0 0 0 / .5); }
+/* A menu that opens inside the page comes up above the dimmed page with its button */
+.pop { z-index: 32; }
+@media (prefers-reduced-motion: reduce) { body:has(.pop)::after { animation: none; } }
