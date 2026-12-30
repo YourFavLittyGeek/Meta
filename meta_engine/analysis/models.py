@@ -272,6 +272,24 @@ class PublicationBiasResult(BaseModel):
     trim_and_fill_side: str | None = None
     trim_and_fill_display_ci_lower: float | None = None
     trim_and_fill_display_ci_upper: float | None = None
+    # Step-function selection model (Vevea and Hedges 1995), on the reported scale. None when it could not be fitted
+    selection_display: float | None = None
+    selection_display_ci_lower: float | None = None
+    selection_display_ci_upper: float | None = None
+    selection_delta: float | None = None
+    selection_p: float | None = None
+    selection_side: str | None = None
+    selection_note: str = ""
+    # PET and PEESE (Stanley and Doucouliagos 2014): the effect of a study with no sampling error
+    pet_display: float | None = None
+    pet_p: float | None = None
+    peese_display: float | None = None
+    peese_display_ci_lower: float | None = None
+    peese_display_ci_upper: float | None = None
+    pet_display_ci_lower: float | None = None
+    pet_display_ci_upper: float | None = None
+    use_peese: bool | None = None
+    fail_safe_n: int | None = None
     note: str = ""
 
 

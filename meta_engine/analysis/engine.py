@@ -973,7 +973,27 @@ def _run_publication_bias(
     except ValueError as exc:
         problem = f" {exc}"
 
+    from meta_engine.analysis.small_study import small_study
+
+    more: dict[str, object] = {}
+    try:
+        found = small_study([e.estimate for e in effects], [e.variance for e in effects], pooled_random.estimate, fixed=pooled_random.model == ModelType.FIXED)
+        back = lambda x: math.exp(x) if pooled_random.on_log_scale else back_transform(pooled_random.effect_measure, x)  # noqa: E731
+        z = norm_ppf(1 - alpha / 2)
+        for name, reg, df in (("pet", found.pet, k - 2), ("peese", found.peese, k - 2)):
+            half = t_crit(alpha, df) * reg.se
+            more |= {f"{name}_display": back(reg.estimate), f"{name}_display_ci_lower": back(reg.estimate - half), f"{name}_display_ci_upper": back(reg.estimate + half)}
+        more |= {"pet_p": found.pet.p, "use_peese": found.use_peese, "fail_safe_n": found.fail_safe_n, "selection_note": found.selection_problem}
+        if (sel := found.selection) is not None:
+            more |= {
+                "selection_display": back(sel.estimate), "selection_display_ci_lower": back(sel.estimate - z * sel.se), "selection_display_ci_upper": back(sel.estimate + z * sel.se),
+                "selection_delta": sel.delta, "selection_p": sel.p_delta, "selection_side": sel.side,
+            }
+    except (ValueError, np.linalg.LinAlgError, ZeroDivisionError) as exc:
+        more["selection_note"] = f"The further checks could not be calculated: {exc}."
+
     return PublicationBiasResult(
+        **more,  # type: ignore[arg-type]
         performed=True,
         k_studies=k,
         egger_intercept=b0,

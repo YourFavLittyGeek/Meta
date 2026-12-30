@@ -335,6 +335,14 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         "style": get_settings().forest_style, "styles": [{"id": k, "name": v} for k, v in STYLES.items()],
         "grade": grade_view(db, request.path_params["pid"], result),
         "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
+        "more_bias": None if bias.pet_display is None else {
+            "selection": None if bias.selection_display is None else {
+                "estimate": f"{format_effect(measure, bias.selection_display)} (95% CI {format_effect(measure, bias.selection_display_ci_lower)} to {format_effect(measure, bias.selection_display_ci_upper)})",
+                "delta": bias.selection_delta, "p": bias.selection_p},
+            "selection_note": bias.selection_note,
+            "pet": f"{format_effect(measure, bias.pet_display)} (95% CI {format_effect(measure, bias.pet_display_ci_lower)} to {format_effect(measure, bias.pet_display_ci_upper)})",
+            "peese": f"{format_effect(measure, bias.peese_display)} (95% CI {format_effect(measure, bias.peese_display_ci_lower)} to {format_effect(measure, bias.peese_display_ci_upper)})",
+            "use_peese": bias.use_peese, "pet_p": bias.pet_p, "fail_safe_n": bias.fail_safe_n},
         "subgroups": [
             {"name": g.subgroup_name, "studies": g.k_studies, "estimate": _pooled_text(measure, g.pooled_fixed if fixed else g.pooled_random)}
             for g in result.subgroups.subgroups

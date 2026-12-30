@@ -483,6 +483,12 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
           <dl>
             <div><dt>Egger's test</dt><dd>{r.egger_p !== null ? pText(r.egger_p) : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
             {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
+          
+            {r.more_bias && <>
+              <div><dt>Selection model</dt><dd>{r.more_bias.selection ? <>{r.more_bias.selection.estimate} if every study had been published. Studies with p of 0.025 or more seem {r.more_bias.selection.delta.toFixed(2)} times as likely to be published, {pText(r.more_bias.selection.p)} (step function, Vevea and Hedges)</> : r.more_bias.selection_note}</dd></div>
+              <div><dt>{r.more_bias.use_peese ? 'PEESE' : 'PET'}</dt><dd>{r.more_bias.use_peese ? r.more_bias.peese : r.more_bias.pet}, the effect of a study with no sampling error. {r.more_bias.use_peese ? `PET found an effect (${pText(r.more_bias.pet_p)}), so PEESE is used.` : `PET found no effect (${pText(r.more_bias.pet_p)}), so PET is used. PEESE: ${r.more_bias.peese}.`}</dd></div>
+              <div><dt>Fail-safe N</dt><dd>{r.more_bias.fail_safe_n} studies with no effect would make the result not significant (Rosenthal). The Cochrane Handbook advises against relying on it.</dd></div>
+            </>}
           </dl>
           <Picture url={file('funnel.svg')} code={file('funnel.R')} name={`funnel-${r.outcome}`} alt="Funnel plot" />
           {!!r.trimmed?.added && <><h3>Trim-and-fill</h3><Picture url={file('funnel-filled.svg')} code={file('funnel-filled.R')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></>}

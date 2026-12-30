@@ -407,6 +407,7 @@ export interface Result {
   spread_ci?: { tau2: [number, number]; i2: [number, number]; h2: [number, number] } | null
   q_p: number
   egger_p: number | null
+  more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number } | null
   hartung_knapp: boolean
   bias_valid: boolean
   style: string
