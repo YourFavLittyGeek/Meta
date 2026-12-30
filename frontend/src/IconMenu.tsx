@@ -15,7 +15,7 @@ export type IconName = keyof typeof ICON
 export const ToolIcon = ({ name }: { name: IconName }) => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[name]}</svg>
 
 /** An icon that opens a small menu. It closes after a choice, except when the choices are ticks. */
-export function IconMenu({ icon, label, text, on, primary, children }: { icon?: IconName; label: string; text?: string; on?: boolean; primary?: boolean; children: ReactNode }) {
+export function IconMenu({ icon, label, text, on, primary, round, children }: { icon?: IconName; label: string; text?: string; on?: boolean; primary?: boolean; round?: boolean; children: ReactNode }) {
   const [at, setAt] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null)
   const open = !!at
   const box = useRef<HTMLDivElement>(null)
@@ -41,7 +41,7 @@ export function IconMenu({ icon, label, text, on, primary, children }: { icon?: 
     <div className="icon-menu" ref={box}>
       {text
         ? <button type="button" className={primary ? 'save-as primary' : 'save-as'} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>{text}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-        : <button className={primary ? 'tool primary' : 'tool'} data-on={on || undefined} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><ToolIcon name={icon ?? 'more'} /></button>}
+        : <button type="button" className={round ? 'icon-button' : primary ? 'tool primary' : 'tool'} data-on={on || undefined} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><ToolIcon name={icon ?? 'more'} /></button>}
       {at && createPortal(<div ref={pop} className="pop icon-pop" role="group" aria-label={label} style={at} onClick={(e) => { if ((e.target as HTMLElement).closest('button, a')) setAt(null) }}>{children}</div>, document.body)}
     </div>
   )

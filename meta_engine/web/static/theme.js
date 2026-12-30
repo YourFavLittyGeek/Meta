@@ -21,9 +21,10 @@
     try {
       saved = localStorage.getItem('theme')
     } catch {
-      // Storage is blocked: dark
+      // Storage is blocked: Dark glass
     }
-    window.showTheme(saved)
+    // Who never chose a theme gets Dark glass
+    window.showTheme(saved ?? 'glass-black')
   }
   apply()
   system.addEventListener('change', apply)

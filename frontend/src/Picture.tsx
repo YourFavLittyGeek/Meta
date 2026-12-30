@@ -49,7 +49,7 @@ export const dataFiles = (file: (name: string) => string, stem: string): DataFil
 const Item = ({ label, about }: { label: string; about: string }) => <><b>{label}</b><span className="muted">{about}</span></>
 
 /** The R code behind a result or a picture, to read, copy, save or ask Murph about. */
-export function RCode({ url, name, label = 'R code' }: { url: string; name: string; label?: string }) {
+export function RCode({ url, name, label = 'R code', round }: { url: string; name: string; label?: string; round?: boolean }) {
   const [code, setCode] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -61,8 +61,8 @@ export function RCode({ url, name, label = 'R code' }: { url: string; name: stri
   const copy = () => void navigator.clipboard?.writeText(code ?? '').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
   return (
     <>
-      <button type="button" className="r-code-button" aria-expanded={open} onClick={toggle}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>{label}
+      <button type="button" className={round ? 'icon-button' : 'r-code-button'} aria-expanded={open} onClick={toggle} aria-label={round ? label : undefined} title={round ? label : undefined}>
+        <svg width={round ? 17 : 14} height={round ? 17 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>{!round && label}
       </button>
       {open && (
         <div className="r-code" role="region" aria-label={`R code: ${name}`}>
@@ -97,7 +97,7 @@ export function SaveMenu({ url, name, data = [], code }: { url?: string; name: s
   return (
     <>
       <div className="row save-row">
-        <IconMenu label="Save as" text={busy ? 'Drawing…' : 'Save as'}>
+        <IconMenu label={busy ? 'Drawing the picture…' : 'Save as'} icon="export" round>
           {url && <>
             <h2>Picture</h2>
             {FORMATS.map(([id, label, about]) => <button key={id} className="save-item" disabled={!!busy} onClick={() => void save(id)}><Item label={label} about={about} /></button>)}
@@ -108,7 +108,7 @@ export function SaveMenu({ url, name, data = [], code }: { url?: string; name: s
             {data.map((d) => <a key={d.label} className="save-item" href={d.url} download={d.file}><Item label={d.label} about={d.about} /></a>)}
           </>}
         </IconMenu>
-        {code && <RCode url={code} name={name} />}
+        {code && <RCode url={code} name={name} round />}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </>

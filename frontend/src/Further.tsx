@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
 import { api, message, type BayesData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
-import { Picture } from './Picture'
+import { Picture, RCode } from './Picture'
+import { ChipPicker, Controls, Pills, Stepper, Verdict } from './Controls'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
   return (
@@ -21,40 +22,42 @@ function Sheet({ title, heads, rows, problem, children }: { title: string; heads
 
 /** Trial sequential analysis: whether the studies so far are enough, with boundaries for looking again and again. */
 function Sequential({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
-  const [rrr, setRrr] = useState('20')
-  const [difference, setDifference] = useState('')
-  const [sd, setSd] = useState('')
-  const [alpha, setAlpha] = useState('0.05')
-  const [power, setPower] = useState('0.8')
-  const [query, setQuery] = useState('rrr=20&alpha=0.05&power=0.8')
+  const [rrr, setRrr] = useState<number | null>(20)
+  const [difference, setDifference] = useState<number | null>(null)
+  const [sd, setSd] = useState<number | null>(null)
+  const [alpha, setAlpha] = useState<'0.05' | '0.01'>('0.05')
+  const [power, setPower] = useState<'0.8' | '0.9'>('0.8')
   const [data, setData] = useState<TsaData | null>(null)
   const [error, setError] = useState('')
+  const means = data?.kind === 'means'
+  const query = new URLSearchParams(means ? { ...(difference !== null && { difference: String(difference) }), ...(sd !== null && { sd: String(sd) }), alpha, power } : { rrr: String(rrr ?? 20), alpha, power }).toString()
+  // Every change counts at once: no button to press
   useEffect(() => void api.tsa(pid, id, query).then((d) => { setData(d); setError('') }, (e) => setError(message(e))), [pid, id, query])
-  const apply = () => setQuery(new URLSearchParams(data?.kind === 'means' ? { difference, sd, alpha, power } : { rrr, alpha, power }).toString())
   const file = (name: string) => api.resultFile(pid, id, `${name}?${query}`)
   if (data?.kind === 'none') return null
+  const tone = !data?.verdict ? 'muted' : data.crossed ? 'good' : data.reached ? 'info' : 'warn'
   return (
     <details>
       <summary>Trial sequential analysis: is there enough evidence yet?</summary>
-      <form className="grade" onSubmit={(e) => { e.preventDefault(); apply() }}>
-        <div className="row">
-          {data?.kind === 'means' ? (
-            <>
-              <label>Smallest difference that matters<input inputMode="decimal" value={difference} onChange={(e) => setDifference(e.target.value)} /></label>
-              <label>Standard deviation<input inputMode="decimal" value={sd} onChange={(e) => setSd(e.target.value)} /></label>
-            </>
-          ) : <label>Relative risk reduction to find, %<input inputMode="decimal" value={rrr} onChange={(e) => setRrr(e.target.value)} /></label>}
-          <label>Alpha<select value={alpha} onChange={(e) => setAlpha(e.target.value)}><option value="0.05">5%</option><option value="0.01">1%</option></select></label>
-          <label>Power<select value={power} onChange={(e) => setPower(e.target.value)}><option value="0.8">80%</option><option value="0.9">90%</option></select></label>
-          <div><button className="primary">Calculate</button></div>
-        </div>
-      </form>
+      <Controls>
+        {means ? (
+          <>
+            <Stepper label="Smallest difference that matters" value={difference} step={0.5} min={0.1} max={1000} onChange={setDifference} />
+            <Stepper label="Standard deviation" value={sd} step={0.5} min={0.1} max={1000} onChange={setSd} />
+          </>
+        ) : <Stepper label="Relative risk reduction to find" value={rrr} step={5} min={5} max={90} unit="%" onChange={setRrr} />}
+        <Pills label="Alpha" value={alpha} options={[['0.05', '5%'], ['0.01', '1%']]} onChange={setAlpha} />
+        <Pills label="Power" value={power} options={[['0.8', '80%'], ['0.9', '90%']]} onChange={setPower} />
+      </Controls>
       {error && <p className="error" role="alert">{error}</p>}
       {data?.problem && <p className="muted">{data.problem}</p>}
       {data?.verdict && (
         <>
-          <p><strong>{data.verdict}</strong></p>
-          <p className="muted">Required information size {data.required?.toLocaleString()} people: {data.assumed}.</p>
+          <div className="verdict-lead" data-tone={tone}>{data.verdict}</div>
+          <div className="verdicts-grid">
+            <Verdict title="Required information size" tone="info" value={<>{data.required?.toLocaleString()} <small>people</small></>}>{data.assumed}.</Verdict>
+            <Verdict title="People so far" tone={data.reached ? 'good' : 'warn'} verdict={data.reached ? 'Reached' : `${Math.round(100 * (data.people ?? 0) / (data.required || 1))}%`} value={<>{data.people?.toLocaleString()} <small>people</small></>} />
+          </div>
           <Picture code={file('tsa.R')} url={file('tsa.svg')} name={`trial-sequential-${outcome}`} alt="Cumulative Z with the monitoring boundaries" />
           <p className="muted">Choose the effect before you look at the result: the effect you planned to find, or the one that matters to patients. The pooled effect itself makes the required size too small. Z is pooled by inverse variance (DerSimonian-Laird for random effects), as in the TSA software, so it can differ a little from the result above. Studies left out of the analysis add no people, and a cluster trial counts all its people, not its effective size. Boundaries for stopping for futility are not drawn.</p>
         </>
@@ -65,35 +68,32 @@ function Sequential({ pid, id, outcome }: { pid: string; id: string; outcome: st
 
 /** Bayesian random effects with a half-normal prior for τ, as the R package bayesmeta. */
 function Bayesian({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
-  const [scale, setScale] = useState('')
-  const [query, setQuery] = useState('')
+  const [scale, setScale] = useState<number | null>(null)
   const [data, setData] = useState<BayesData | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => void api.bayes(pid, id, query).then((d) => { setData(d); setError(''); if (!scale && d.scale) setScale(String(d.scale)) }, (e) => setError(message(e))), [pid, id, query]) // eslint-disable-line react-hooks/exhaustive-deps
+  const query = scale === null ? '' : new URLSearchParams({ scale: String(scale) }).toString()
+  useEffect(() => void api.bayes(pid, id, query).then((d) => { setData(d); setError('') }, (e) => setError(message(e))), [pid, id, query])
   const file = (name: string) => api.resultFile(pid, id, `${name}?${query}`)
   const chance = data?.below != null ? Math.round(data.below * 1000) / 10 : null
+  const shownScale = scale ?? data?.scale ?? null
+  const presets: [string, string][] = data?.suggested ? [['0.25', '0.25'], ['0.5', '0.5'], ['1', '1']] : []
   return (
     <details>
       <summary>Bayesian random effects</summary>
-      <form className="grade" onSubmit={(e) => { e.preventDefault(); setQuery(new URLSearchParams({ scale }).toString()) }}>
-        <div className="row">
-          <label>Prior for τ: half-normal with scale<input inputMode="decimal" value={scale} placeholder={data?.suggested ? String(data.suggested) : 'in the units of the outcome'} onChange={(e) => setScale(e.target.value)} /></label>
-          <div><button className="primary">Calculate</button></div>
-        </div>
-      </form>
+      <Controls>
+        {presets.length > 0 && <Pills label="Prior for τ (half-normal scale)" value={String(shownScale ?? '') as string} options={presets} onChange={(v) => setScale(Number(v))} />}
+        <Stepper label={presets.length ? 'Or your own scale' : 'Prior for τ (half-normal scale)'} value={shownScale} step={0.05} min={0.01} max={100} onChange={setScale} />
+      </Controls>
       {error && <p className="error" role="alert">{error}</p>}
       {data?.problem && <p className="muted">{data.problem}</p>}
       {data?.pooled && (
         <>
-          <div className="table" tabIndex={0} role="region" aria-label="Bayesian random effects"><table>
-            <tbody>
-              <tr><th>Pooled effect (median, 95% credible interval)</th><td>{data.pooled}</td></tr>
-              <tr><th>{data.frequentist_name}</th><td>{data.frequentist}</td></tr>
-              <tr><th>True effect in a new study (95% credible interval)</th><td>{data.predicted}</td></tr>
-              <tr><th>τ, the spread between studies</th><td>{data.tau}</td></tr>
-              {chance !== null && <tr><th>Probability that the pooled effect is below {data.null} (posterior)</th><td>{chance > 99.9 ? '> 99.9' : chance < 0.1 ? '< 0.1' : chance}%</td></tr>}
-            </tbody>
-          </table></div>
+          <div className="verdicts-grid">
+            <Verdict title="Pooled effect" tone="info" verdict="95% credible interval" value={data.pooled}>Median of the posterior. {data.frequentist_name}: {data.frequentist}.</Verdict>
+            {chance !== null && <Verdict title={`Chance it is below ${data.null}`} tone={chance >= 95 || chance <= 5 ? 'good' : 'warn'} verdict="posterior" value={`${chance > 99.9 ? '> 99.9' : chance < 0.1 ? '< 0.1' : chance}%`}>For the pooled effect.</Verdict>}
+            <Verdict title="True effect in a new study" tone="muted" value={data.predicted}>95% credible interval.</Verdict>
+            <Verdict title="τ, the spread between studies" tone="muted" value={data.tau}>Median and 95% credible interval.</Verdict>
+          </div>
           <Picture code={file('bayes.R')} url={file('bayes.svg')} name={`bayesian-${outcome}`} alt="Posterior of the pooled effect and of τ" />
           <p className="muted">The pooled effect has a flat prior. For ratios, a scale of 0.5 on the log scale is weakly informative (Röver 2021), and Murph uses 0.5 for standardised mean differences too. With few studies the prior for τ matters: try 0.25 and 1 too, and report the one you planned.</p>
         </>
@@ -112,10 +112,12 @@ function RobustVariance({ pid, id, outcome }: { pid: string; id: string; outcome
       <summary>Robust variance estimation</summary>
       {data.problem ? <p className="muted">{data.problem}</p> : (
         <>
-          <p>{data.result}, {pText(data.p ?? 1)}, with {data.df?.toFixed(1)} degrees of freedom. {data.effects} effects from {data.clusters} papers.</p>
+          <div className="verdicts-grid">
+            <Verdict title="Pooled, robust 95% CI" tone={data.few ? 'warn' : (data.p ?? 1) < 0.05 ? 'good' : 'info'} verdict={pText(data.p ?? 1)} value={data.result}>{data.df?.toFixed(1)} degrees of freedom. {data.effects} effects from {data.clusters} papers.</Verdict>
+          </div>
           {data.few && <p className="warn">Fewer than 4 degrees of freedom: with so few papers this test is not to be trusted.</p>}
           <p className="muted">{data.effects === data.clusters ? 'Each paper gives one effect here, so this only guards against weights of the model that are not quite right.' : 'The standard error holds even if effects from one paper depend on each other, such as comparisons with a shared control group, or if the weights of the model are not quite right.'}{data.inverse_variance ? ' Pooled by inverse variance, so the estimate can differ a little from the Mantel-Haenszel or Peto result.' : ''} CR2 correction and Satterthwaite degrees of freedom, as metafor&apos;s robust() with clubSandwich.</p>
-          <div className="row"><a className="button" href={api.resultFile(pid, id, 'rve.R')} download={`robust-variance-${outcome}.R`}>R code</a></div>
+          <div className="row save-row"><RCode url={api.resultFile(pid, id, 'rve.R')} name={`robust-variance-${outcome}`} round /></div>
         </>
       )}
     </details>
@@ -125,19 +127,16 @@ function RobustVariance({ pid, id, outcome }: { pid: string; id: string; outcome
 /** GOSH plot: the estimate and I² of every subset of the studies. */
 function Gosh({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
   const [data, setData] = useState<GoshData | null>(null)
-  const [mark, setMark] = useState('')
+  const [mark, setMark] = useState<number | null>(null)
   useEffect(() => void api.gosh(pid, id).then(setData, (e) => setData({ problem: message(e), studies: [] })), [pid, id])
   if (!data) return null
-  const file = (name: string) => api.resultFile(pid, id, mark ? `${name}?mark=${mark}` : name)
+  const file = (name: string) => api.resultFile(pid, id, mark !== null ? `${name}?mark=${mark}` : name)
   return (
     <details>
       <summary>GOSH plot: every subset of the studies</summary>
       {data.problem ? <p className="muted">{data.problem}</p> : (
         <>
-          <label>Show in orange the subsets with<select value={mark} onChange={(e) => setMark(e.target.value)}>
-            <option value="">No study</option>
-            {data.studies.map((s, i) => <option key={s + i} value={String(i)}>{s}</option>)}
-          </select></label>
+          <ChipPicker label="Show in orange the subsets with" items={data.studies} value={mark} none="No study" onChange={setMark} />
           <Picture code={api.resultFile(pid, id, 'gosh.R')} url={file('gosh.svg')} name={`gosh-${outcome}`} alt="Estimate and I² of subsets of the studies" />
           <p className="muted">{data.every ? 'Every subset of two studies or more' : 'About 20,000 subsets drawn at random'}, pooled by fixed effect. Separate clusters, or a cluster that moves when one study is marked, point to a study that pulls the result or the heterogeneity.</p>
         </>

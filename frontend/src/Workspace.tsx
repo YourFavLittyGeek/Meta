@@ -13,7 +13,7 @@ import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
 import { ASK, ASK_ABOUT, OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
-import { Murph } from './Murph'
+import { Murph, type Mood } from './Murph'
 import { Overview } from './Panel'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
@@ -154,6 +154,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
     </Overview>
   )
   const tipCount = advice?.items.length ?? 0
+  const tipText = first && !advice?.job.running ? first.text : ''
   // One Murph for every page: a bar at the bottom that opens the conversation in place
   const dock = !project.draft && (<>
     {docked && <div className="dock-scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
@@ -169,11 +170,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
           />
         </div>
       ) : (
-        <button className="dock-bar" data-must={first?.must || undefined} aria-label={here ? `Ask Murph, ${here} ${here === 1 ? 'tip' : 'tips'} for this page` : 'Ask Murph'} onClick={() => setOpen(true)}>
-          <Murph size={32} mood={noticed} />
-          <span className="dock-text">{first && !advice?.job.running ? first.text : 'Ask Murph about this page'}</span>
-          {tipCount > 0 && <small className="dock-tips">{tipCount} {tipCount === 1 ? 'tip' : 'tips'}</small>}
-        </button>
+        <DockBar tip={tipText} must={!!first?.must} tips={tipCount} here={here} mood={noticed} onOpen={() => setOpen(true)} />
       )}
     </div>
   </>)
@@ -204,5 +201,32 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
       )}
       {dock}
     </div>
+  )
+}
+
+
+const seenTips = new Set<string>()
+
+/** Murph at the bottom of the page. A new tip shows in the bar for a few seconds; then the bar shrinks to the orb with a count, so it
+ *  never sits on the page's text. Pointing at the orb, or tabbing to it, shows the tip again. */
+function DockBar({ tip, must, tips, here, mood, onOpen }: { tip: string; must: boolean; tips: number; here: number; mood: Mood; onOpen: () => void }) {
+  const [fresh, setFresh] = useState(() => !!tip && !seenTips.has(tip))
+  const [peek, setPeek] = useState(false)
+  useEffect(() => {
+    if (!tip || seenTips.has(tip)) { setFresh(false); return }
+    setFresh(true)
+    const timer = setTimeout(() => { seenTips.add(tip); setFresh(false) }, 6000)
+    return () => clearTimeout(timer)
+  }, [tip])
+  const small = !fresh && !peek
+  return (
+    <button className="dock-bar" data-small={small || undefined} data-must={must || undefined} title={small ? tip || 'Ask Murph' : undefined}
+      aria-label={here ? `Ask Murph, ${here} ${here === 1 ? 'tip' : 'tips'} for this page` : 'Ask Murph'}
+      onMouseEnter={() => setPeek(true)} onMouseLeave={() => setPeek(false)} onFocus={() => setPeek(true)} onBlur={() => setPeek(false)}
+      onClick={() => { if (tip) seenTips.add(tip); onOpen() }}>
+      <Murph size={32} mood={mood} />
+      <span className="dock-text">{tip || 'Ask Murph about this page'}</span>
+      {tips > 0 && <small className="dock-tips">{tips}{small ? '' : tips === 1 ? ' tip' : ' tips'}</small>}
+    </button>
   )
 }

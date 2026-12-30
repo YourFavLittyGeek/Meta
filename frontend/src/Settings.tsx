@@ -131,8 +131,8 @@ const savedTheme = () => {
   } catch {
     // Storage is blocked
   }
-  const { theme, glass } = document.documentElement.dataset
-  return glass ? `glass-${glass}` : theme
+  const { theme, glass, black } = document.documentElement.dataset
+  return black !== undefined ? 'glass-black' : glass ? `glass-${glass}` : theme
 }
 
 function Theme() {

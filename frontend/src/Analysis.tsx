@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type AnalysisCheck, type Dataset, type Result } from './api'
 import { Accuracy } from './Accuracy'
 import { Further } from './Further'
+import { Pills, Verdict as Card } from './Controls'
 import { Grade, Summary } from './Grade'
 import { askAbout } from './History'
 import { ModelView, NewModel } from './Model'
@@ -373,6 +374,49 @@ export function Grid({ columns, rows, onChange }: { columns: { id: string; label
 
 export const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
 
+/** The checks for missing studies as cards: each with its verdict, the number that matters and what it means. */
+function SmallStudies({ r }: { r: Result }) {
+  const b = r.more_bias
+  const flagged: string[] = [], tested: string[] = []
+  if (r.egger_p !== null) { tested.push('Egger'); if (r.egger_p < 0.1) flagged.push("Egger's test") }
+  if (b?.begg_p != null) { tested.push('Begg'); if (b.begg_p < 0.1) flagged.push("Begg's test") }
+  if (b?.selection) { tested.push('selection'); if (b.selection.p < 0.05) flagged.push('the selection model') }
+  if (r.trimmed) { tested.push('trim'); if (r.trimmed.added) flagged.push('trim-and-fill') }
+  const lead = !tested.length ? null : flagged.length ? `${flagged.length} of ${tested.length} checks ${flagged.length === 1 ? 'suggests' : 'suggest'} missing studies: ${flagged.join(', ')}.` : `None of the ${tested.length} checks suggests missing studies.`
+  const egger = r.egger_p !== null ? (r.egger_p < 0.1 ? 'warn' : 'good') : 'muted'
+  return (
+    <>
+      {lead && <div className="verdict-lead" data-tone={flagged.length ? 'warn' : 'good'}>{lead}</div>}
+      <div className="verdicts-grid">
+        <Card title="Egger's test" tone={egger} verdict={r.egger_p === null ? 'Not tested' : r.egger_p < 0.1 ? 'Asymmetry' : 'No asymmetry'} value={r.egger_p !== null ? pText(r.egger_p) : undefined}>
+          {r.egger_p !== null ? 'Regression of the effect on its standard error. Below 0.10 counts as a sign.' : r.bias_valid ? `It needs at least ${r.min_bias_studies} studies.` : 'These tests are not valid for one-group results.'}
+        </Card>
+        {b?.begg_p != null && (
+          <Card title="Begg's test" tone={b.begg_p < 0.1 ? 'warn' : 'good'} verdict={b.begg_p < 0.1 ? 'Asymmetry' : 'No asymmetry'} value={pText(b.begg_p)}>Rank correlation, Kendall's tau {b.begg_tau?.toFixed(3)}. It has less power than Egger's test.</Card>
+        )}
+        {r.trimmed && (
+          <Card title="Trim-and-fill" tone={r.trimmed.added ? 'warn' : 'good'} verdict={r.trimmed.added ? `${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} added` : 'None missing'} value={r.trimmed.added ? r.trimmed.estimate : undefined}>
+            {r.trimmed.added ? `The result with the studies that seem to be missing on the ${r.trimmed.side}.` : 'The funnel looks complete.'}
+          </Card>
+        )}
+        {b && (
+          <Card title="Selection model" tone={!b.selection ? 'muted' : b.selection.p < 0.05 ? 'warn' : 'good'} verdict={!b.selection ? 'Not fitted' : b.selection.p < 0.05 ? 'Selection likely' : 'No clear selection'} value={b.selection?.estimate}>
+            {b.selection ? `If every study had been published. Studies with p of 0.025 or more seem ${b.selection.delta.toFixed(2)} times as likely to be published, ${pText(b.selection.p)} (Vevea and Hedges).` : b.selection_note}
+          </Card>
+        )}
+        {b && (
+          <Card title={b.use_peese ? 'PEESE' : 'PET'} tone="info" verdict="Adjusted effect" value={b.use_peese ? b.peese : b.pet}>
+            The effect of a study with no sampling error. {b.use_peese ? `PET found an effect (${pText(b.pet_p)}), so PEESE is used.` : `PET found no effect (${pText(b.pet_p)}), so PET is used. PEESE: ${b.peese}.`}
+          </Card>
+        )}
+        {b && (
+          <Card title="Fail-safe N" tone="muted" verdict="Not relied on" value={<>{b.fail_safe_n} <small>studies</small></>}>With no effect, they would make the result not significant (Rosenthal). The Cochrane Handbook advises against relying on it.</Card>
+        )}
+      </div>
+    </>
+  )
+}
+
 const TABS = [['forest', 'Forest plot'], ['agree', 'Agreement'], ['robust', 'Robustness'], ['small', 'Small studies'], ['sure', 'Certainty']] as const
 type Tab = (typeof TABS)[number][0]
 
@@ -431,12 +475,9 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
 
       {tab === 'forest' && (
         <section className="tab-body">
-          <label className="row">Style
-            <select className="auto" value={r.style} onChange={(e) => {
-              const style = e.target.value
-              api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
-            }}>{r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-          </label>
+          <Pills label="Style" value={r.style} options={r.styles.map((x) => [x.id, x.name])} onChange={(style) => {
+            api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
+          }} />
           <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} code={file('forest.R')} />
           {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
           {r.subgroups.length > 0 && (
@@ -480,17 +521,7 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
 
       {tab === 'small' && (
         <section className="tab-body">
-          <dl>
-            <div><dt>Egger's test</dt><dd>{r.egger_p !== null ? pText(r.egger_p) : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
-            {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
-          
-            {r.more_bias && <>
-              <div><dt>Selection model</dt><dd>{r.more_bias.selection ? <>{r.more_bias.selection.estimate} if every study had been published. Studies with p of 0.025 or more seem {r.more_bias.selection.delta.toFixed(2)} times as likely to be published, {pText(r.more_bias.selection.p)} (step function, Vevea and Hedges)</> : r.more_bias.selection_note}</dd></div>
-              <div><dt>{r.more_bias.use_peese ? 'PEESE' : 'PET'}</dt><dd>{r.more_bias.use_peese ? r.more_bias.peese : r.more_bias.pet}, the effect of a study with no sampling error. {r.more_bias.use_peese ? `PET found an effect (${pText(r.more_bias.pet_p)}), so PEESE is used.` : `PET found no effect (${pText(r.more_bias.pet_p)}), so PET is used. PEESE: ${r.more_bias.peese}.`}</dd></div>
-              {r.more_bias.begg_p !== null && <div><dt>Begg's test</dt><dd>Kendall's tau {r.more_bias.begg_tau?.toFixed(3)}, {pText(r.more_bias.begg_p)} (rank correlation, Begg and Mazumdar). It has less power than Egger's test.</dd></div>}
-              <div><dt>Fail-safe N</dt><dd>{r.more_bias.fail_safe_n} studies with no effect would make the result not significant (Rosenthal). The Cochrane Handbook advises against relying on it.</dd></div>
-            </>}
-          </dl>
+          <SmallStudies r={r} />
           <Picture url={file('funnel.svg')} code={file('funnel.R')} name={`funnel-${r.outcome}`} alt="Funnel plot" />
           {!!r.trimmed?.added && <><h3>Trim-and-fill</h3><Picture url={file('funnel-filled.svg')} code={file('funnel-filled.R')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></>}
           <Further pid={pid} id={id} outcome={r.outcome} only="small" />
