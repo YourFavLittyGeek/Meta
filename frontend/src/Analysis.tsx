@@ -164,7 +164,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   return (
     <form className="setup wide steps-form" onSubmit={(e) => { e.preventDefault(); if (step < 2) setStep(step + 1); else void run() }}>
       <h2>New analysis</h2>
-      <ol className="steps" aria-label="Steps">
+      <ol className="analysis-steps" aria-label="Steps">
         {steps.map(([name, about], i) => (
           <li key={name}><button type="button" aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined} onClick={() => setStep(i)}><span className="dot">{i + 1}</span><span><b>{name}</b><small>{about}</small></span></button></li>
         ))}

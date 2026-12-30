@@ -1577,21 +1577,23 @@ main.home[data-eye] { background: #020308; }
 .dock-sheet .assistant-head { padding-right: 34px; }
 .dock-close, .dock-close:hover:not(:disabled) { position: absolute; top: 10px; right: 10px; z-index: 1; width: 30px; min-height: 30px; padding: 0; border-radius: 50%; }
 [data-theme='light'] :is(.dock-bar, .dock-sheet) { box-shadow: 0 10px 34px rgb(0 28 80 / .16); }
-[data-glass] :is(.dock-bar, .dock-sheet) { background: var(--menu); backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur); border-color: transparent; box-shadow: var(--lift); }
+[data-glass] .dock-bar { background: var(--menu); backdrop-filter: var(--menu-blur); -webkit-backdrop-filter: var(--menu-blur); border-color: transparent; box-shadow: var(--lift); }
+/* The conversation is read over the page, so it sits on a solid panel */
+[data-glass] .dock-sheet { background: var(--panel); border-color: transparent; box-shadow: var(--lift); }
 @keyframes dock-up { from { transform: translateY(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dock-sheet { animation: none; } }
 /* Room under the page, so the bar never covers its last line */
-.workspace > .columns, .workspace > main { padding-bottom: 76px; }
+.workspace > .columns > :is(main, aside), .workspace > main { padding-bottom: 84px; }
 
 /* A new analysis in three steps: the numbers, Murph's checks, then the method */
-.steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.steps button, .steps button:hover:not(:disabled) { width: 100%; height: auto; min-height: 52px; justify-content: flex-start; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: left; }
-.steps button:hover:not(:disabled) { border-color: var(--edge); }
-.steps button[aria-current] { border-color: var(--amber); background: var(--field); }
-.steps button > span:last-child { display: grid; min-width: 0; }
-.steps b { font-weight: 600; }
-.steps small { color: var(--soft); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.steps [data-done] .dot { background: none; color: var(--yes-ink); box-shadow: inset 0 0 0 1.5px var(--yes); }
+.analysis-steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.analysis-steps button, .analysis-steps button:hover:not(:disabled) { width: 100%; height: auto; min-height: 52px; justify-content: flex-start; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: left; }
+.analysis-steps button:hover:not(:disabled) { border-color: var(--edge); }
+.analysis-steps button[aria-current] { border-color: var(--amber); background: var(--field); }
+.analysis-steps button > span:last-child { display: grid; min-width: 0; }
+.analysis-steps b { font-weight: 600; }
+.analysis-steps small { color: var(--soft); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.analysis-steps [data-done] .dot { background: none; color: var(--yes-ink); box-shadow: inset 0 0 0 1.5px var(--yes); }
 .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .choices button, .choices button:hover:not(:disabled) { height: auto; min-height: 58px; display: grid; justify-content: stretch; align-content: center; gap: 2px; padding: 9px 13px; border: 1px solid var(--edge); border-radius: 13px; background: var(--field); text-align: left; }
 .choices button[aria-checked='true'] { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
@@ -1603,7 +1605,7 @@ main.home[data-eye] { background: #020308; }
 .all-clear { color: var(--yes-ink); }
 .step-nav { display: flex; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .step-nav button { min-height: 38px; padding: 0 18px; }
-@media (max-width: 640px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .analysis-steps { grid-template-columns: minmax(0, 1fr); } }
 
 /* The result: one card for each question about it, each opening the tab that shows why */
 .verdicts-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
