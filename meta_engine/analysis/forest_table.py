@@ -239,7 +239,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
                 if cut:
                     out.append(f'<polygon points="{edge:.1f},{y:.1f} {edge + 7 * turn:.1f},{y - 4:.1f} {edge + 7 * turn:.1f},{y + 4:.1f}" fill="#000"/>')
             if low <= est <= high:
-                side = 4 + 9 * math.sqrt(weight(of) / heaviest)  # type: ignore[arg-type]
+                side = max(2.5, 13 * math.sqrt(weight(of) / heaviest))  # type: ignore[arg-type]  # the area follows the weight, as in RevMan
                 out.append(f'<rect x="{sx(est) - side / 2:.1f}" y="{y - side / 2:.1f}" width="{side:.1f}" height="{side:.1f}" fill="{colour}"/>')
         else:
             left, mid, right = (min(max(sx(v), at_plot), at_plot + plot_w) for v in (lo, est, hi))

@@ -178,7 +178,7 @@ def render_forest_plot_svg(
         x1 = sx(on_axis(s.display_ci_lower))
         x2 = sx(on_axis(s.display_ci_upper))
         xm = sx(on_axis(s.display_estimate))
-        box = 5.0 + 9.0 * math.sqrt(max(0.0, w_pct) / max(max_w, 1e-9))
+        box = max(2.5, 14.0 * math.sqrt(max(0.0, w_pct) / max(max_w, 1e-9)))  # the area follows the weight
         lbl = s.label if len(s.label) <= 34 else s.label[:31] + "..."
         ci_txt = _format_ci(measure, s.display_estimate, s.display_ci_lower, s.display_ci_upper)
         parts.append(f'<text x="20" y="{cy + 4:.1f}" font-size="11" fill="#111827">{_esc(lbl)}</text>')
@@ -223,10 +223,14 @@ def render_forest_plot_svg(
     # X-axis & ticks
     axis_y = header_h + (n_rows + n_summary) * row_h + 14
     parts.append(f'<line x1="{plot_x}" y1="{axis_y}" x2="{plot_x + plot_w}" y2="{axis_y}" stroke="#374151" stroke-width="1"/>')
-    for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
-        tv = x_min + frac * (x_max - x_min)
+    from meta_engine.analysis.forest_table import _ticks  # round numbers, and 1 on a ratio
+
+    for shown in _ticks(math.exp(x_min), math.exp(x_max), True) if on_log else _ticks(x_min, x_max, False):
+        tv = on_axis(shown)
+        if not x_min - 1e-9 <= tv <= x_max + 1e-9:
+            continue
         tx = sx(tv)
-        tick = format_effect(measure, math.exp(tv) if on_log else tv)
+        tick = format_effect(measure, shown)
         parts.append(f'<line x1="{tx:.1f}" y1="{axis_y}" x2="{tx:.1f}" y2="{axis_y + 5}" stroke="#374151" stroke-width="1"/>')
         parts.append(f'<text x="{tx:.1f}" y="{axis_y + 18}" text-anchor="middle" font-size="10" fill="#374151">{tick}</text>')
     parts.append(f'<text x="{plot_x + plot_w / 2:.1f}" y="{axis_y + 34}" text-anchor="middle" font-size="11" fill="#111827">{_esc(axis_lbl)}</text>')
@@ -387,7 +391,7 @@ def render_contour_funnel_svg(result: MetaAnalysisResult) -> str:
     return "\n".join([*parts, "</svg>"])
 
 
-def render_bubble_plot_svg(result: MetaAnalysisResult, name: str, values: dict[str, float], line: list[list[float]]) -> str:
+def render_bubble_plot_svg(result: MetaAnalysisResult, name: str, values: dict[str, float], line: list[list[float]], tau2: float = 0.0) -> str:
     """Meta-regression on one number: the studies, larger where they weigh more, and the line with its 95% interval."""
     studies = [s for s in result.included_studies if s.study_id in values]
     width, height, x0, y0, w, h = 760, 500, 85, 62, 635, 366
@@ -404,9 +408,10 @@ def render_bubble_plot_svg(result: MetaAnalysisResult, name: str, values: dict[s
     gap = next(m * power for m in (1, 2, 5, 10) if m * power >= (right - left) / 6)
     for n in range(math.ceil(left / gap), math.floor(right / gap) + 1):
         parts.append(f'<text x="{sx(n * gap):.1f}" y="{y0 + h + 18}" text-anchor="middle" font-size="10" fill="#374151">{n * gap:.{max(0, -math.floor(math.log10(gap)))}f}</text>')
-    most = max(1 / s.variance for s in studies)
+    # The weight in the model of the line, with the spread left between studies, as metafor's regplot()
+    most = max(1 / (s.variance + tau2) for s in studies)
     for s in studies:
-        parts.append(f'<circle cx="{sx(values[s.study_id]):.1f}" cy="{sy(s.estimate):.1f}" r="{4 + 11 * math.sqrt(1 / s.variance / most):.1f}" fill="#1e40af" fill-opacity="0.35" stroke="#1e40af"><title>{_esc(s.label)}</title></circle>')
+        parts.append(f'<circle cx="{sx(values[s.study_id]):.1f}" cy="{sy(s.estimate):.1f}" r="{max(2.5, 15 * math.sqrt(1 / (s.variance + tau2) / most)):.1f}" fill="#1e40af" fill-opacity="0.35" stroke="#1e40af"><title>{_esc(s.label)}</title></circle>')
     for f in (0.0, 0.25, 0.5, 0.75, 1.0):
         parts.append(f'<text x="{x0 - 8}" y="{y0 + h - f * h + 3:.1f}" text-anchor="end" font-size="10" fill="#374151">{_shown(result, low + f * (high - low))}</text>')
     parts.append(f'<text x="{x0 + w / 2}" y="{y0 + h + 40}" text-anchor="middle" font-size="12" fill="#111827">{_esc(name)}</text>')

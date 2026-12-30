@@ -182,7 +182,7 @@ def get_bubble(db: Database, request: Request, body: Any) -> Response:
     if not run["line"]:
         raise NotFound("Only a meta-regression with one numeric covariate has a picture.")
     covariate = next(iter(run["covariates"].values()))
-    svg = render_bubble_plot_svg(result, covariate["name"], covariate["values"], run["line"])
+    svg = render_bubble_plot_svg(result, covariate["name"], covariate["values"], run["line"], float(run["result"].get("tau2") or 0.0))
     return analysis._download(svg.encode(), "image/svg+xml", f"meta-regression-{file_name(result.config.outcome_name, 'outcome')}.svg")
 
 

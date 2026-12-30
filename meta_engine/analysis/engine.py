@@ -281,7 +281,7 @@ def compute_study_effect(
                 return None, "Double-zero events study excluded (uninformative for ratio measures)."
             if measure == EffectMeasure.OR and b == 0 and d == 0:
                 return None, "Double-all events study excluded (uninformative for OR)."
-            has_zero = (a == 0 or b == 0 or c == 0 or d == 0) if measure == EffectMeasure.OR else (a == 0 or c == 0)
+            has_zero = a == 0 or b == 0 or c == 0 or d == 0  # any empty cell, as metafor's escalc and RevMan
             if has_zero:
                 if zero_event_method == ZeroEventMethod.EXCLUDE:
                     return None, "Zero-event cell excluded (zero_event_method='exclude'; no continuity correction invented)."
@@ -307,9 +307,10 @@ def compute_study_effect(
             p2 = c / n2
             est = p1 - p2
             var = p1 * (1.0 - p1) / n1 + p2 * (1.0 - p2) / n2
-            if var == 0.0:
-                if zero_event_method == ZeroEventMethod.EXCLUDE:
-                    return None, "Zero variance RD study excluded (zero_event_method='exclude')."
+            if var == 0.0 and zero_event_method == ZeroEventMethod.EXCLUDE:
+                return None, "Zero variance RD study excluded (zero_event_method='exclude')."
+            if zero_event_method != ZeroEventMethod.EXCLUDE and 0.0 in (a, b, c, d):
+                # As metafor's escalc: 0.5 in every cell of a study with an empty one, so that its variance is not too small
                 cc = 0.5
                 p1 = (a + cc) / (n1 + 1.0)
                 p2 = (c + cc) / (n2 + 1.0)
@@ -765,7 +766,9 @@ def _run_subgroup_analysis(
     fixed_method: Estimator = Estimator.FE,
     alpha: float,
     ci_method: CIMethod = CIMethod.NORMAL,
+    fixed: bool = False,
 ) -> SubgroupAnalysisResult | None:
+    """With `fixed`, the test compares the fixed-effect (or Mantel-Haenszel, Peto) subtotals that the plot shows, as RevMan and meta do."""
     grouped: dict[str, list[StudyEffect]] = {}
     for e in effects:
         key = (e.subgroup or "").strip()
@@ -786,9 +789,13 @@ def _run_subgroup_analysis(
         wald_se.append(pr.se if pr.ci_method == CIMethod.NORMAL else _pool_effects(g_eff, model=ModelType.RANDOM, estimator=estimator, alpha=alpha)[0].se)
         sub_results.append(SubgroupResult(subgroup_name=name, k_studies=len(g_eff), pooled_fixed=pf, pooled_random=pr))
 
-    # Between-subgroup interaction test (Q_between on subgroup random-effects estimates)
-    mus = np.array([sr.pooled_random.estimate for sr in sub_results], dtype=float)
-    ws = np.array([1.0 / se**2 for se in wald_se], dtype=float)  # chi-square needs the unscaled standard errors
+    # Between-subgroup interaction test: Q_between on the subtotals of the model that is shown
+    if fixed:
+        mus = np.array([sr.pooled_fixed.estimate for sr in sub_results], dtype=float)
+        ws = np.array([1.0 / sr.pooled_fixed.se**2 for sr in sub_results], dtype=float)
+    else:
+        mus = np.array([sr.pooled_random.estimate for sr in sub_results], dtype=float)
+        ws = np.array([1.0 / se**2 for se in wald_se], dtype=float)  # chi-square needs the unscaled standard errors
     mu_all = float(np.sum(ws * mus) / np.sum(ws))
     q_between = float(np.sum(ws * (mus - mu_all) ** 2))
     df_between = len(sub_results) - 1
@@ -813,7 +820,10 @@ def _fill(effects: list[StudyEffect], estimator: Estimator) -> tuple[int, str, l
     yi = np.array([e.estimate for e in effects], dtype=float)
     vi = np.array([e.variance for e in effects], dtype=float)
     k = len(effects)
-    tau2_of = _estimate_tau2_dl if estimator == Estimator.DL else _estimate_tau2_reml
+    if estimator in (Estimator.FE, Estimator.MH, Estimator.PETO):  # a fixed-effect model has no spread between studies
+        tau2_of = lambda y, v, x=None: 0.0  # noqa: E731
+    else:
+        tau2_of = _estimate_tau2_dl if estimator == Estimator.DL else _estimate_tau2_reml
 
     # Small studies lean one way: the missing ones are on the other side
     x = np.column_stack([np.ones(k), np.sqrt(vi)])
@@ -898,8 +908,12 @@ def _run_publication_bias(
     k0 = side = adjusted = None
     problem = ""
     try:
-        k0, side, filled = _fill(effects, pooled_random.estimator)
-        adjusted, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=pooled_random.estimator, alpha=alpha, ci_method=pooled_random.ci_method)
+        if pooled_random.model == ModelType.FIXED:  # filled studies have no counts, so they are pooled by inverse variance
+            k0, side, filled = _fill(effects, Estimator.FE)
+            adjusted, _ = _pool_effects(filled, model=ModelType.FIXED, estimator=Estimator.FE, alpha=alpha)
+        else:
+            k0, side, filled = _fill(effects, pooled_random.estimator)
+            adjusted, _ = _pool_effects(filled, model=ModelType.RANDOM, estimator=pooled_random.estimator, alpha=alpha, ci_method=pooled_random.ci_method)
     except ValueError as exc:
         problem = f" {exc}"
 
@@ -1030,7 +1044,14 @@ def run_meta_analysis(
         if len(included) == 2:
             warnings.append("With two studies the Hartung-Knapp interval is often too wide to be useful.")
 
-    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, fixed_method=config.fixed_method, alpha=config.alpha, ci_method=config.ci_method) if config.subgroup_analysis else None
+    is_fixed = config.estimator == Estimator.FE
+    subgroups = _run_subgroup_analysis(included, estimator=re_estimator, fixed_method=config.fixed_method, alpha=config.alpha, ci_method=config.ci_method, fixed=is_fixed) if config.subgroup_analysis else None
+
+    def main_model(subset: list[StudyEffect]) -> PooledEstimate:
+        """The model of the result: sensitivity analyses of a fixed-effect analysis stay fixed effect, as in metafor's leave1out()."""
+        if is_fixed:
+            return _pool_effects(subset, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)[0]
+        return _pool_effects(subset, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)[0]
 
     leave_one_out: list[SensitivityEntry] = []
     if len(included) >= 3:
@@ -1039,7 +1060,7 @@ def run_meta_analysis(
             if is_glmm and _glmm_undefined(subset):
                 warnings.append(f"Leave-one-out without {omitted.label} could not be computed (all remaining studies are 0% or all 100%).")
                 continue
-            pr, _ = _pool_effects(subset, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
+            pr = main_model(subset)
             leave_one_out.append(
                 SensitivityEntry(
                     label=f"Omitting {omitted.label}",
@@ -1076,7 +1097,7 @@ def run_meta_analysis(
     if config.exclude_high_rob_sensitivity and any(is_high_risk(e.risk_of_bias) for e in included):
         non_high = [e for e in included if not is_high_risk(e.risk_of_bias)]
         if non_high and not (is_glmm and _glmm_undefined(non_high)):
-            pr, _ = _pool_effects(non_high, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
+            pr = main_model(non_high)
             sens_rob.append(
                 SensitivityEntry(
                     label="Excluding high risk-of-bias studies",
@@ -1090,7 +1111,7 @@ def run_meta_analysis(
                 )
             )
 
-    pub_bias = _run_publication_bias(included, pooled_random, alpha=config.alpha)
+    pub_bias = _run_publication_bias(included, pooled_fixed if is_fixed else pooled_random, alpha=config.alpha)
 
     limitations = [
         "Statistical significance does not establish clinical importance; interpret pooled estimates alongside absolute risk/effect magnitude, confidence intervals, and heterogeneity.",

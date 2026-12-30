@@ -251,17 +251,19 @@ def write(result: MetaAnalysisResult) -> str:
             # The double arcsine goes back with the sizes of the subgroup's own studies
             shown = f"transf.ipft.hm(c({fit}$beta), targs = list(ni = groups[[{i}]]$total))" if c.effect_measure == M.PFT else f"show(c({fit}$beta))"
             rows.append((f"Subgroup: {g.subgroup_name}", part.display_estimate, shown))
-        lines += ["parts <- lapply(groups, random)", 'between <- rma(sapply(parts, function(p) c(p$beta)), sei = sapply(parts, function(p) p$se), method = "EE")', ""]
+        # The test compares the subtotals of the model that is shown
+        lines += [f"parts <- lapply(groups, {'common' if fixed else 'random'})", 'between <- rma(sapply(parts, function(p) c(p$beta)), sei = sapply(parts, function(p) p$se), method = "EE")', ""]
         rows.append(("Difference between subgroups, p value", result.subgroups.p_between, "between$QEp"))
     bias = result.publication_bias
     if bias.performed and bias.egger_p is not None:
-        lines += ["# Small-study effects: Egger's test, and trim-and-fill", 'egger <- regtest(fit_random, model = "lm")', 'filled <- trimfill(fit_random, estimator = "L0")', ""]
+        lines += ["# Small-study effects: Egger's test, and trim-and-fill", 'egger <- regtest(fit_random, model = "lm")',
+                  'filled <- trimfill(rma(yi, vi, data = studies, method = "EE"), estimator = "L0")  # fixed effect, as the result' if fixed else 'filled <- trimfill(fit_random, estimator = "L0")', ""]
         rows.append(("Egger's test, p value", bias.egger_p, "egger$pval"))
         if bias.trim_and_fill_side is not None:  # older results were calculated in another way
             rows += [("Trim-and-fill, studies added", float(bias.trim_and_fill_k0 or 0), "filled$k0"), ("Trim-and-fill, pooled", bias.trim_and_fill_adjusted_display, "show(c(filled$beta))")]
     if result.leave_one_out:
         lines += [
-            "# Without each study in turn", f"without <- sapply(seq_len(nrow(studies)), function(i) {{\n  left <- studies[-i, ]\n  c(random(left{_test(random)})$beta)\n}})",
+            "# Without each study in turn, with the model of the result", f"without <- sapply(seq_len(nrow(studies)), function(i) {{\n  left <- studies[-i, ]\n  c({'common(left)' if fixed else f'random(left{_test(random)})'}$beta)\n}})",
             "print(data.frame(without = studies$study, pooled = " + ("sapply(seq_along(without), function(i) transf.ipft.hm(without[i], targs = list(ni = studies$total[-i])))" if c.effect_measure == M.PFT else "show(without)") + "), digits = 4, row.names = FALSE)", "",
         ] if not (glmm and len(result.leave_one_out) < result.k_included) else []
     lines += _compare(rows, 0.005 if glmm else 1e-4, "R and Murph look for the best model in different ways, so the last decimals can differ" if glmm else "")
