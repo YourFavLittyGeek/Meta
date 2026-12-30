@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Grid, useTypedRows, type Row } from './Analysis'
 import { api, message, type ModelForm, type ModelResult } from './api'
-import { Picture } from './Picture'
+import { dataFiles, Picture, SaveMenu } from './Picture'
 
 const EXAMPLES: Record<string, string> = {
   network: 'One row for each group of a study. A study with three treatments has three rows. The same treatment needs the same name everywhere.',
@@ -108,7 +108,7 @@ export function ModelView({ pid, id }: { pid: string; id: string }) {
         <dl>{r.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       </section>
       {r.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
-      {r.pictures.map((p) => <Picture key={p.id} url={file(`${p.id}.svg`)} name={`${p.id}-${r.outcome}`} alt={`${p.name}. ${r.headline}`} />)}
+      {r.pictures.map((p, i) => <Picture key={p.id} url={file(`${p.id}.svg`)} name={`${p.id}-${r.outcome}`} alt={`${p.name}. ${r.headline}`} data={i === 0 ? dataFiles(file, 'model') : undefined} />)}
       {r.tables.map((t) => (
         <section key={t.title}>
           <h3>{t.title}</h3>
@@ -120,8 +120,7 @@ export function ModelView({ pid, id }: { pid: string; id: string }) {
         </section>
       ))}
       <div className="row">
-        <a className="button" href={file('model.xlsx')} download="model.xlsx">Save the numbers as Excel</a>
-        <a className="button" href={file('model.R')} download="model.R">Save as R script</a>
+        {!r.pictures.length && <SaveMenu name={r.outcome} data={dataFiles(file, 'model')} />}
         <a className="button" href={`#/p/${pid}/analysis/model~${id}`}>Change and run again</a>
       </div>
     </article>

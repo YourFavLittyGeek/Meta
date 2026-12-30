@@ -15,15 +15,17 @@ export type IconName = keyof typeof ICON
 export const ToolIcon = ({ name }: { name: IconName }) => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICON[name]}</svg>
 
 /** An icon that opens a small menu. It closes after a choice, except when the choices are ticks. */
-export function IconMenu({ icon, label, on, primary, children }: { icon: IconName; label: string; on?: boolean; primary?: boolean; children: ReactNode }) {
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null)
+export function IconMenu({ icon, label, text, on, primary, children }: { icon?: IconName; label: string; text?: string; on?: boolean; primary?: boolean; children: ReactNode }) {
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null)
   const open = !!at
   const box = useRef<HTMLDivElement>(null)
   const pop = useRef<HTMLDivElement>(null)
   const setOpen = (on: boolean) => {
     if (!on) return setAt(null)
     const r = box.current!.getBoundingClientRect()
-    setAt({ top: r.bottom + 4, right: Math.max(8, innerWidth - r.right) })
+    // Opens toward the side with room, so it never runs off the window
+    const across = r.left + r.width / 2 < innerWidth / 2 ? { left: Math.max(8, r.left) } : { right: Math.max(8, innerWidth - r.right) }
+    setAt({ ...across, ...(r.bottom > innerHeight * 0.6 ? { bottom: innerHeight - r.top + 4 } : { top: r.bottom + 4 }) })
   }
   useEffect(() => {
     if (!open) return
@@ -37,7 +39,9 @@ export function IconMenu({ icon, label, on, primary, children }: { icon: IconNam
   }, [open])
   return (
     <div className="icon-menu" ref={box}>
-      <button className={primary ? 'tool primary' : 'tool'} data-on={on || undefined} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><ToolIcon name={icon} /></button>
+      {text
+        ? <button type="button" className={primary ? 'save-as primary' : 'save-as'} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>{text}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+        : <button className={primary ? 'tool primary' : 'tool'} data-on={on || undefined} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><ToolIcon name={icon ?? 'more'} /></button>}
       {at && createPortal(<div ref={pop} className="pop icon-pop" role="group" aria-label={label} style={at} onClick={(e) => { if ((e.target as HTMLElement).closest('button, a')) setAt(null) }}>{children}</div>, document.body)}
     </div>
   )

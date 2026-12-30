@@ -22,7 +22,7 @@ from meta_engine.analysis.model_plots import Row, dose_svg, network_svg, rows_sv
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput, ZeroEventMethod
 from meta_engine.core.db import Database
 from meta_engine.core.models import new_id, utc_now_iso
-from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.common import NotFound, file_name, require_project, table_csv
 from meta_engine.web.methods import METHODS, is_on, need
 
 LOG, PREFIX = "model_run", "mod-"
@@ -452,6 +452,9 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
         return _download(r["r"].encode(), "text/plain", saved)
     if name == "model.xlsx":
         return _download(_workbook(r), _XLSX, saved)
+    if name == "model.csv":
+        labels = dict(INPUTS[r["kind"]][r["input"]][3])
+        return _download(table_csv([{labels[k]: v for k, v in row.items()} for row in r["rows"]]), "text/csv", saved)
     raise NotFound("There is no such file.")
 
 

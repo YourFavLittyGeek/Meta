@@ -1669,3 +1669,14 @@ body:has(.pop):not(:has(main.home, .sky-page))::after { content: ''; position: f
 /* A menu that opens inside the page comes up above the dimmed page with its button */
 .pop { z-index: 32; }
 @media (prefers-reduced-motion: reduce) { body:has(.pop)::after { animation: none; } }
+
+/* One Save as menu on every figure */
+.save-as { display: inline-flex; align-items: center; gap: 6px; }
+.save-as svg { opacity: .7; }
+.pop .save-item { display: grid; grid-template-columns: 58px 1fr; align-items: center; justify-items: start; gap: 10px; min-height: 34px; text-align: left; }
+.pop .save-item .muted { font-size: 12px; white-space: nowrap; }
+.pop .save-item:disabled { opacity: .5; }
+.icon-pop * + h2 { margin-top: 4px; padding-top: 9px; border-top: 1px solid var(--edge); }
+
+/* The chosen stop shows only the knob, also while the pointer is on it */
+.ai-slider button[aria-checked='true'] svg { visibility: hidden; }

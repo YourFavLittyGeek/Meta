@@ -84,6 +84,14 @@ def _tiff(png: bytes) -> bytes:
     return out.getvalue()
 
 
+def _jpg(png: bytes) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=95, subsampling=0, dpi=(_DOTS, _DOTS))
+    return out.getvalue()
+
+
 def _pdf(png: bytes) -> bytes:
     """One page as large as the picture. The dots are packed without loss, because lines and letters look bad as JPEG."""
     from PIL import Image
@@ -106,7 +114,7 @@ def _pdf(png: bytes) -> bytes:
     return bytes(out) + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start
 
 
-_FORMATS: dict[str, tuple[str, Callable[[bytes], bytes]]] = {"png": ("image/png", bytes), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
+_FORMATS: dict[str, tuple[str, Callable[[bytes], bytes]]] = {"png": ("image/png", bytes), "jpg": ("image/jpeg", _jpg), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
 
 
 def get_picture(db: Database, request: Request, body: Any) -> Response:

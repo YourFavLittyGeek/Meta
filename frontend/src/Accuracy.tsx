@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, type AccuracyResult } from './api'
-import { Picture } from './Picture'
+import { dataFiles, Picture } from './Picture'
 
 /** One saved run of the bivariate model. */
 export function Accuracy({ pid, id }: { pid: string; id: string }) {
@@ -31,7 +31,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
       </section>
       <p className="warn">No biostatistician has reviewed this method in Murph yet. Ask one before you publish.</p>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
-      <Picture url={file('sroc.svg')} name={`sroc-${r.outcome}`} alt={`Summary ROC plot. Sensitivity ${r.sensitivity}, specificity ${r.specificity}`} />
+      <Picture url={file('sroc.svg')} name={`sroc-${r.outcome}`} alt={`Summary ROC plot. Sensitivity ${r.sensitivity}, specificity ${r.specificity}`} data={dataFiles(file, 'accuracy')} />
       <Picture url={file('forest.svg')} name={`forest-${r.outcome}`} alt="Forest plot of sensitivity and specificity" />
       <section className="sheet">
         <h3>What this means for 1,000 people</h3>
@@ -51,8 +51,6 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
         )}
       </section>
       <div className="row">
-        <a className="button" href={file('accuracy.xlsx')} download="accuracy.xlsx">Save the numbers as Excel</a>
-        <a className="button" href={file('accuracy.R')} download="accuracy.R">Save as R script</a>
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

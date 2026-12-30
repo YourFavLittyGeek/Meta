@@ -30,7 +30,7 @@ from meta_engine.analysis.engine import (
     run_meta_analysis,
     save_analysis_result,
 )
-from meta_engine.analysis.export import export_meta_excel
+from meta_engine.analysis.export import _study_rows, export_meta_excel
 from meta_engine.analysis.forest_table import STYLES, render_forest_table_svg
 from meta_engine.analysis.models import (
     CIMethod,
@@ -60,7 +60,7 @@ from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
 from meta_engine.web import accuracy, conversions, dependencies, design, figures, models
-from meta_engine.web.common import NotFound, file_name, require_project
+from meta_engine.web.common import NotFound, file_name, require_project, table_csv
 from meta_engine.web.methods import is_on, need, need_for, offered
 
 MEASURES = {
@@ -395,6 +395,8 @@ def get_result_file(db: Database, request: Request, body: Any) -> Response:
     if name == "analysis.xlsx":
         with tempfile.TemporaryDirectory() as folder:
             return _download(export_meta_excel(result, Path(folder) / name).read_bytes(), _XLSX, saved)
+    if name == "analysis.csv":
+        return _download(table_csv(_study_rows(result)), "text/csv", saved)
     if name == "analysis.R":
         return _download(r_script.write(result).encode(), "text/plain", saved)
     raise NotFound("There is no such file.")

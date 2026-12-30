@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, message } from './api'
+import { IconMenu } from './IconMenu'
 
 const WIDTH = 3600 // enough for a full page at 500 dots per inch
 const MOST_PIXELS = 60_000_000
@@ -33,8 +34,53 @@ export async function drawPng(url: string): Promise<Blob> {
   }
 }
 
-export type Format = 'png' | 'pdf' | 'tiff'
-const FORMATS: [Format, string, string][] = [['png', 'PNG', 'For Word and PowerPoint'], ['pdf', 'PDF', '500 dots per inch, one page'], ['tiff', 'TIFF', '500 dots per inch, for journals that ask for TIFF']]
+export type Format = 'png' | 'pdf' | 'jpg' | 'tiff'
+const FORMATS: [Format, string, string][] = [['pdf', 'PDF', 'One page, 500 dots per inch'], ['png', 'PNG', 'For Word and PowerPoint'], ['jpg', 'JPG', 'Small file, for the web and email'], ['tiff', 'TIFF', '500 dots per inch, for journals']]
+
+/** A file of numbers that goes in the same menu: its label, address and what it is for. */
+export type DataFile = { label: string; url: string; file: string; about: string }
+export const dataFiles = (file: (name: string) => string, stem: string): DataFile[] => [
+  { label: 'Excel', url: file(`${stem}.xlsx`), file: `${stem}.xlsx`, about: 'Every number, with the pooled result' },
+  { label: 'CSV', url: file(`${stem}.csv`), file: `${stem}.csv`, about: 'For R, SPSS, Stata or any program' },
+  { label: 'R script', url: file(`${stem}.R`), file: `${stem}.R`, about: 'R calculates it again' },
+]
+
+const Item = ({ label, about }: { label: string; about: string }) => <><b>{label}</b><span className="muted">{about}</span></>
+
+/** One Save as button with one menu, the same on every figure: pictures first, then the numbers. */
+export function SaveMenu({ url, name, data = [] }: { url?: string; name: string; data?: DataFile[] }) {
+  const [busy, setBusy] = useState<Format | null>(null)
+  const [error, setError] = useState('')
+  const save = async (format: Format) => {
+    if (!url) return
+    setBusy(format)
+    setError('')
+    try {
+      await savePicture(await drawPng(url), name, format)
+    } catch (e) {
+      setError(message(e))
+    }
+    setBusy(null)
+  }
+  return (
+    <>
+      <div className="row save-row">
+        <IconMenu label="Save as" text={busy ? 'Drawing…' : 'Save as'}>
+          {url && <>
+            <h2>Picture</h2>
+            {FORMATS.map(([id, label, about]) => <button key={id} className="save-item" disabled={!!busy} onClick={() => void save(id)}><Item label={label} about={about} /></button>)}
+            <a className="save-item" href={url} download={`${plain(name)}.svg`}><Item label="SVG" about="Stays sharp at every size" /></a>
+          </>}
+          {data.length > 0 && <>
+            <h2>Numbers</h2>
+            {data.map((d) => <a key={d.label} className="save-item" href={d.url} download={d.file}><Item label={d.label} about={d.about} /></a>)}
+          </>}
+        </IconMenu>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  )
+}
 
 const plain = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'picture'
 
@@ -53,32 +99,9 @@ export async function savePicture(picture: Blob, name: string, format: Format = 
   saveFrom(api.pictureUrl(id, `${plain(name)}.${format}`), `${plain(name)}.${format}`)
 }
 
-export function SavePicture({ url, name }: { url: string; name: string }) {
-  const [busy, setBusy] = useState<Format | null>(null)
-  const [error, setError] = useState('')
-  const save = async (format: Format) => {
-    setBusy(format)
-    setError('')
-    try {
-      await savePicture(await drawPng(url), name, format)
-    } catch (e) {
-      setError(message(e))
-    }
-    setBusy(null)
-  }
-  return (
-    <>
-      <div className="row">
-        <span className="muted">Save as</span>
-        {FORMATS.map(([id, label, about]) => <button key={id} disabled={!!busy} title={about} aria-label={`Save as ${label}`} onClick={() => void save(id)}>{busy === id ? 'Drawing…' : label}</button>)}
-        <a className="button" title="Stays sharp at every size. For journals and drawing programs" href={url} download={`${plain(name)}.svg`} aria-label="Save as SVG">SVG</a>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-    </>
-  )
-}
+export const SavePicture = ({ url, name }: { url: string; name: string }) => <SaveMenu url={url} name={name} />
 
-/** A figure with its two downloads. */
-export const Picture = ({ url, name, alt }: { url: string; name: string; alt: string }) => (
-  <div className="figure"><img src={url} alt={alt} /><SavePicture url={url} name={name} /></div>
+/** A figure with one Save as menu. `data` adds the files of numbers behind it. */
+export const Picture = ({ url, name, alt, data }: { url: string; name: string; alt: string; data?: DataFile[] }) => (
+  <div className="figure"><img src={url} alt={alt} /><SaveMenu url={url} name={name} data={data} /></div>
 )

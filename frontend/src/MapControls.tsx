@@ -71,9 +71,11 @@ export function Years({ papers, from, to, year, playing, onYear, onPlay }: {
       el.width = w * dpr; el.height = h * dpr
       const c = el.getContext('2d')!
       c.scale(dpr, dpr)
-      const at = (y: number) => 22 + ((y - from) / (to - from)) * (w - 44)
-      const wide = Math.min(40, (w - 44) / (to - from))
-      const middle = h / 2 + 2
+      // The first and last years stand at the ends of the band, on the same line as the papers and the play button
+      const edge = 46
+      const at = (y: number) => edge + ((y - from) / Math.max(1, to - from)) * (w - 2 * edge)
+      const wide = Math.min(40, (w - 2 * edge) / Math.max(1, to - from))
+      const middle = h / 2
       papers.forEach((p, i) => {
         // The same place each time, and different for every paper
         const n = Math.imul(i + 1, 2654435761) >>> 0
@@ -81,18 +83,24 @@ export function Years({ papers, from, to, year, playing, onYear, onPlay }: {
         const later = p.year > year
         c.globalAlpha = later ? 0.13 : 0.75
         c.fillStyle = later ? '#9aa3b8' : p.color
-        c.beginPath(); c.arc(at(p.year) + x * wide * 0.95, middle + (y + z * 0.5) * 20, 0.6 + (n % 7) * 0.08, 0, 6.3); c.fill()
+        c.beginPath(); c.arc(at(p.year) + x * wide * 0.95, middle + (y + z * 0.5) * 16, 0.6 + (n % 7) * 0.08, 0, 6.3); c.fill()
       })
       c.globalAlpha = 1
       const x = at(year)
-      const light = c.createLinearGradient(0, middle - 19, 0, middle + 19)
+      const light = c.createLinearGradient(0, middle - 14, 0, middle + 14)
       light.addColorStop(0, 'rgba(220,230,255,0)'); light.addColorStop(0.5, 'rgba(220,230,255,.85)'); light.addColorStop(1, 'rgba(220,230,255,0)')
-      c.fillStyle = light; c.fillRect(x - 0.5, middle - 19, 1, 38)
-      c.font = '12px "IBM Plex Sans", sans-serif'; c.textAlign = 'center'
-      c.fillStyle = '#e6ebfa'; c.fillText(String(year), x, 11)
-      c.fillStyle = '#96a1be'
-      if (year !== from) c.fillText(String(from), at(from), h - 2)
-      if (year !== to) c.fillText(String(to), at(to), h - 2)
+      c.fillStyle = light; c.fillRect(x - 0.5, middle - 14, 1, 28)
+      c.font = '12px "IBM Plex Sans", sans-serif'; c.textBaseline = 'middle'
+      const end = (y: number, left: boolean) => {
+        c.fillStyle = y === year ? '#e6ebfa' : '#96a1be'
+        c.textAlign = left ? 'left' : 'right'
+        c.fillText(String(y), left ? 4 : w - 4, middle)
+      }
+      end(from, true); end(to, false)
+      if (year !== from && year !== to) {
+        c.fillStyle = '#e6ebfa'; c.textAlign = 'center'; c.textBaseline = 'bottom'
+        c.fillText(String(year), Math.min(Math.max(x, edge + 12), w - edge - 12), middle - 15)
+      }
     }
     const size = new ResizeObserver(draw)
     size.observe(el)

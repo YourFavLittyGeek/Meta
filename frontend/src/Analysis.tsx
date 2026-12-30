@@ -6,7 +6,7 @@ import { Grade, Summary } from './Grade'
 import { askAbout } from './History'
 import { ModelView, NewModel } from './Model'
 import { Murph } from './Murph'
-import { Picture } from './Picture'
+import { dataFiles, Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
@@ -420,7 +420,7 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
               api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
             }}>{r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
+          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} />
           {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
           {r.subgroups.length > 0 && (
             <>
@@ -487,8 +487,6 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
         </div>
       )}
       <div className="row">
-        <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>
-        <a className="button" href={file('analysis.R')} download="analysis.R">Save as R script</a>
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

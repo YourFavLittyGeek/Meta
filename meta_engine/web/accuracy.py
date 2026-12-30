@@ -16,7 +16,7 @@ from meta_engine.analysis.accuracy_plots import render_paired_forest_svg, render
 from meta_engine.analysis.models import OutcomeType, StudyInput
 from meta_engine.core.db import Database
 from meta_engine.core.models import new_id, utc_now_iso
-from meta_engine.web.common import NotFound, file_name
+from meta_engine.web.common import NotFound, file_name, table_csv
 
 LOG = "accuracy_run"
 PREFIX = "acc-"
@@ -122,6 +122,9 @@ def get_file(db: Database, request: Request, body: Any) -> Response:
         return _download(render_paired_forest_svg(result_of(run), run["outcome"]).encode(), "image/svg+xml", saved)
     if name == "accuracy.xlsx":
         return _download(_workbook(run), _XLSX, saved)
+    if name == "accuracy.csv":
+        r = result_of(run)
+        return _download(table_csv([{"Study": s.label, "TP": s.tp, "FP": s.fp, "FN": s.fn, "TN": s.tn, **{f"{n} {k}": getattr(getattr(s, n.lower()), k) for n in ("Sensitivity", "Specificity") for k in ("value", "low", "high")}} for s in r.studies]), "text/csv", saved)
     if name == "accuracy.R":
         return _download(r_script.write_accuracy(result_of(run), run["outcome"], run["date"]).encode(), "text/plain", saved)
     raise NotFound("There is no such file.")
