@@ -123,7 +123,7 @@ function Example({ on }: { on: boolean }) {
   )
 }
 
-const THEMES = { auto: 'Like this computer', dark: 'Dark', 'glass-night': 'Night glass', 'glass-day': 'Daylight glass' }
+const THEMES = { auto: 'Like this computer', dark: 'Dark', 'glass-black': 'Dark glass', 'glass-night': 'Night glass', 'glass-day': 'Daylight glass' }
 declare global { interface Window { showTheme: (name: string) => void } } // in public/theme.js
 const savedTheme = () => {
   try {

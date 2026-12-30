@@ -155,7 +155,8 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   )
   const tipCount = advice?.items.length ?? 0
   // One Murph for every page: a bar at the bottom that opens the conversation in place
-  const dock = !project.draft && (
+  const dock = !project.draft && (<>
+    {docked && <div className="dock-scrim" aria-hidden="true" onClick={() => setOpen(false)} />}
     <div className="murph-dock" data-open={docked || undefined}>
       {docked ? (
         <div className="dock-sheet" role="dialog" aria-label="Murph" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
@@ -175,7 +176,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         </button>
       )}
     </div>
-  )
+  </>)
   return (
     <div className="workspace">
       <header>

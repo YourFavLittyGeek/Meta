@@ -1166,7 +1166,7 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
   --ink: #f3f6ff; --soft: #b4bfd8; --line: #1d2740; --edge: #34405f; --frame: transparent; --ground: #0b1223; --panel: #101930; --tint: #1c2540;
   --button: #212b49; --hover: #2e3a5e; --field: #0a0f1e; --glass: rgb(13 20 40 / .52); --shine: rgb(255 255 255 / .16); --accent: #fff; --alert: #ff9d7a; --amber-tint: #2b1f0a; --amber-ink: #f5c778; --quote: #f59a3c; --think: #b79bff; --think-2: #7fb4ff; --think-3: #ff9fd0;
   --yes: #173d27; --yes-ink: #a9e2bd; --maybe: #473a12; --maybe-ink: #efd88a; --no: #4d1d1d; --no-ink: #f3b5b0;
-  --menu: rgb(13 20 40 / .8); --blur: blur(20px) saturate(1.7); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(190 208 255 / .11); --press: rgb(190 208 255 / .2);
+  --menu: rgb(13 20 40 / .92); --blur: blur(20px) saturate(1.7); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(190 208 255 / .11); --press: rgb(190 208 255 / .2);
   --rim: linear-gradient(135deg, rgb(255 255 255 / .55), rgb(255 255 255 / .1) 30%, rgb(255 255 255 / .06) 65%, rgb(255 255 255 / .34));
   --lift: 0 10px 34px rgb(0 4 20 / .38), 0 1px 3px rgb(0 4 20 / .3);
   --behind: radial-gradient(60% 55% at 4% 104%, #a85e1599, transparent 70%), radial-gradient(70% 70% at 78% -12%, #1f5fa8aa, transparent 70%), radial-gradient(50% 60% at 30% 20%, #0f3b6b88, transparent 75%), #081127;
@@ -1174,7 +1174,7 @@ progress.live::-webkit-progress-value { background: linear-gradient(90deg, #c880
 [data-glass='day'] {
   --ink: #0b1630; --soft: #3f4c68; --line: #d8e2f0; --edge: #b3c2d8; --frame: transparent; --ground: #fdfeff; --panel: #fff; --tint: #e6eefb;
   --button: #e3ecf9; --hover: #d3e0f4; --field: #fff; --glass: rgb(255 255 255 / .56);
-  --menu: rgb(255 255 255 / .84); --blur: blur(22px) saturate(1.8); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(0 40 120 / .08); --press: rgb(0 40 120 / .14);
+  --menu: rgb(255 255 255 / .94); --blur: blur(22px) saturate(1.8); --menu-blur: blur(28px) saturate(1.6); --touch: rgb(0 40 120 / .08); --press: rgb(0 40 120 / .14);
   --rim: linear-gradient(135deg, #fff, rgb(255 255 255 / .5) 35%, rgb(255 255 255 / .35) 65%, #fff);
   --lift: 0 10px 34px rgb(0 28 80 / .16), 0 1px 3px rgb(0 28 80 / .14);
   --behind: radial-gradient(60% 60% at 0% 104%, #ffcf8f, transparent 70%), radial-gradient(75% 80% at 85% -10%, #8fc3f5, transparent 72%), #dfeaf8;
@@ -1628,3 +1628,35 @@ main.home[data-eye] { background: #020308; }
 .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 18px; }
 .ask-row button { min-height: 32px; border-radius: 16px; font-size: 13px; }
 @media (max-width: 640px) { .tab-body dl div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* Behind an open Murph panel the page dims, so nothing behind it reads through */
+.dock-scrim { position: fixed; z-index: 29; inset: 0; background: rgb(0 0 0 / .38); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: dock-fade .2s ease-out; }
+[data-theme='light'] .dock-scrim { background: rgb(10 25 60 / .18); }
+@keyframes dock-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dock-scrim { animation: none; } }
+
+/* ---------- Dark glass: night glass on true black ----------
+   Black for screens that switch their pixels off. Glass stays only on what floats, and everything that is read lies on a solid
+   near-black sheet, so text never shows through. Murph's colours light the edges. */
+[data-glass='night'][data-black] {
+  --ink: #f4f4f6; --soft: #a6a6b0; --line: #1c1c22; --edge: #2e2e36; --ground: #000; --panel: #0b0b0e; --tint: #17171c;
+  --button: #1a1a20; --hover: #26262e; --field: #060608; --glass: rgb(20 20 26 / .55); --shine: rgb(255 255 255 / .12);
+  --menu: rgb(14 14 18 / .94); --touch: rgb(255 255 255 / .07); --press: rgb(255 255 255 / .13);
+  --rim: linear-gradient(135deg, rgb(255 255 255 / .34), rgb(255 255 255 / .05) 30%, rgb(255 255 255 / .03) 65%, rgb(255 255 255 / .2));
+  --lift: 0 14px 44px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .05);
+  --behind: radial-gradient(46% 42% at 0% 104%, #b79bff66, transparent 70%), radial-gradient(52% 46% at 100% -6%, #7fb4ff55, transparent 70%), radial-gradient(34% 30% at 96% 104%, #ff9fd040, transparent 70%), #000;
+}
+@media (min-width: 761px) {
+  [data-black] .stage:not(:has(> main.home, > .sky-page)) { background: #050507; box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 0 0 1px rgb(255 255 255 / .06), 0 20px 60px rgb(0 0 0 / .8); }
+}
+[data-black] header { border-bottom-color: #1a1a20; }
+/* Cards are solid, with a hairline of light on top in place of a grey fill */
+[data-black] :is(.sheet, .result-card, .analysis-steps button, .choices button) { background: #0e0e12; border-color: #22222a; box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
+[data-black] .murph-dock .dock-sheet { background: #0b0b0e; box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(255 255 255 / .08), 0 20px 60px rgb(0 0 0 / .85); }
+[data-black] .murph-dock .dock-bar { background: #0e0e12; box-shadow: 0 0 0 1px rgb(255 255 255 / .09), 0 0 32px rgb(127 180 255 / .14), 0 14px 40px rgb(0 0 0 / .8); }
+[data-black] .dock-scrim { background: rgb(0 0 0 / .55); }
+/* What Murph does glows in his colours, what is chosen in amber */
+[data-black] .ai-slider { background: #141419; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 0 24px rgb(183 155 255 / .18); }
+[data-black] .ai-fill { opacity: calc(var(--at) * .42); }
+[data-black] :is(.result-card[aria-pressed='true'], .analysis-steps button[aria-current], .choices button[aria-checked='true']) { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), 0 0 22px rgb(240 165 42 / .22); }
+[data-black] .primary { box-shadow: 0 0 20px rgb(240 165 42 / .28); }
