@@ -33,3 +33,11 @@ def test_csv_never_runs_a_formula() -> None:
     text = table_csv([{"Study": "=HYPERLINK(1)", "Note": "-x", "Value": "-0.5", "N": -3}]).decode("utf-8")
     row = text.splitlines()[1]
     assert row == "'=HYPERLINK(1),'-x,-0.5,-3"
+
+
+def test_cochrane_is_the_first_and_default_style() -> None:
+    from meta_engine.analysis.forest_table import STYLES
+    from meta_engine.core.config import Settings
+
+    assert list(STYLES)[0] == "revman" and STYLES["revman"].startswith("Cochrane")
+    assert Settings.model_fields["forest_style"].default == "revman"

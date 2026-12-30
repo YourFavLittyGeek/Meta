@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, message } from './api'
 import { IconMenu } from './IconMenu'
+import { askAbout } from './History'
 
 const WIDTH = 3600 // enough for a full page at 500 dots per inch
 const MOST_PIXELS = 60_000_000
@@ -47,8 +48,39 @@ export const dataFiles = (file: (name: string) => string, stem: string): DataFil
 
 const Item = ({ label, about }: { label: string; about: string }) => <><b>{label}</b><span className="muted">{about}</span></>
 
+/** The R code behind a result or a picture, to read, copy, save or ask Murph about. */
+export function RCode({ url, name, label = 'R code' }: { url: string; name: string; label?: string }) {
+  const [code, setCode] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const toggle = () => {
+    setOpen(!open)
+    if (code === null && !open) fetch(url).then((a) => (a.ok ? a.text() : Promise.reject(new Error('The R code could not be made.')))).then(setCode, (e) => setError(message(e)))
+  }
+  const copy = () => void navigator.clipboard?.writeText(code ?? '').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+  return (
+    <>
+      <button type="button" className="r-code-button" aria-expanded={open} onClick={toggle}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>{label}
+      </button>
+      {open && (
+        <div className="r-code" role="region" aria-label={`R code: ${name}`}>
+          <div className="row r-code-bar">
+            <span className="muted grow">R with the package metafor. It repeats the calculation from the numbers of the studies.</span>
+            <button type="button" disabled={!code} onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            <a className="button" href={url} download={`${plain(name)}.R`}>Save .R</a>
+            <button type="button" disabled={!code} onClick={() => askAbout(`explain the R code behind ${name}, line by line, and say which formula each part uses.`)}>Ask Murph about it</button>
+          </div>
+          {error ? <p className="error" role="alert">{error}</p> : <pre tabIndex={0}><code>{code ?? 'Writing the code…'}</code></pre>}
+        </div>
+      )}
+    </>
+  )
+}
+
 /** One Save as button with one menu, the same on every figure: pictures first, then the numbers. */
-export function SaveMenu({ url, name, data = [] }: { url?: string; name: string; data?: DataFile[] }) {
+export function SaveMenu({ url, name, data = [], code }: { url?: string; name: string; data?: DataFile[]; code?: string }) {
   const [busy, setBusy] = useState<Format | null>(null)
   const [error, setError] = useState('')
   const save = async (format: Format) => {
@@ -76,6 +108,7 @@ export function SaveMenu({ url, name, data = [] }: { url?: string; name: string;
             {data.map((d) => <a key={d.label} className="save-item" href={d.url} download={d.file}><Item label={d.label} about={d.about} /></a>)}
           </>}
         </IconMenu>
+        {code && <RCode url={code} name={name} />}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </>
@@ -102,6 +135,6 @@ export async function savePicture(picture: Blob, name: string, format: Format = 
 export const SavePicture = ({ url, name }: { url: string; name: string }) => <SaveMenu url={url} name={name} />
 
 /** A figure with one Save as menu. `data` adds the files of numbers behind it. */
-export const Picture = ({ url, name, alt, data }: { url: string; name: string; alt: string; data?: DataFile[] }) => (
-  <div className="figure"><img src={url} alt={alt} /><SaveMenu url={url} name={name} data={data} /></div>
+export const Picture = ({ url, name, alt, data, code }: { url: string; name: string; alt: string; data?: DataFile[]; code?: string }) => (
+  <div className="figure"><img src={url} alt={alt} /><SaveMenu url={url} name={name} data={data} code={code} /></div>
 )

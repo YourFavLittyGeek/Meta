@@ -6,7 +6,7 @@ import { Grade, Summary } from './Grade'
 import { askAbout } from './History'
 import { ModelView, NewModel } from './Model'
 import { Murph } from './Murph'
-import { dataFiles, Picture } from './Picture'
+import { dataFiles, Picture, RCode } from './Picture'
 import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
@@ -414,13 +414,13 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
 
       {tab === 'forest' && (
         <section className="tab-body">
-          <label className="row">Look of the forest plot
+          <label className="row">Style
             <select className="auto" value={r.style} onChange={(e) => {
               const style = e.target.value
               api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
             }}>{r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           </label>
-          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} />
+          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} code={file('forest.R')} />
           {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
           {r.subgroups.length > 0 && (
             <>
@@ -451,9 +451,9 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
             {r.fixed && <div><dt>Fixed effect, for comparison</dt><dd>{r.fixed}</dd></div>}
             {r.without_high_risk.map((x) => <div key={x.estimate}><dt>Without high-risk studies</dt><dd>{x.estimate}, {x.studies} studies</dd></div>)}
           </dl>
-          {robust.leave_one_out && <><h3>Leave one out</h3><Picture url={file('leave-one-out.svg')} name={`leave-one-out-${r.outcome}`} alt={`Leave one out. Results from ${robust.low} to ${robust.high}`} />
+          {robust.leave_one_out && <><h3>Leave one out</h3><Picture url={file('leave-one-out.svg')} code={file('leave-one-out.R')} name={`leave-one-out-${r.outcome}`} alt={`Leave one out. Results from ${robust.low} to ${robust.high}`} />
             <p className={robust.flips.length ? 'warn' : 'muted'}>{robust.flips.length ? `Without ${robust.flips.join(', ')}, the test of no effect gives the other answer. Check that study first.` : 'No single study changes the conclusion.'}</p></>}
-          {robust.sensitivity && <><h3>Other ways of pooling</h3><Picture url={file('sensitivity.svg')} name={`sensitivity-${r.outcome}`} alt="The main result beside the same studies pooled in other ways" /></>}
+          {robust.sensitivity && <><h3>Other ways of pooling</h3><Picture url={file('sensitivity.svg')} code={file('sensitivity.R')} name={`sensitivity-${r.outcome}`} alt="The main result beside the same studies pooled in other ways" /></>}
           {!robust.leave_one_out && !robust.sensitivity && <p className="muted">With so few studies there is nothing to compare yet.</p>}
           <Further pid={pid} id={id} outcome={r.outcome} only="robust" />
         </section>
@@ -465,8 +465,8 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
             <div><dt>Egger's test</dt><dd>{r.egger_p !== null ? pText(r.egger_p) : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
             {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
           </dl>
-          <Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" />
-          {!!r.trimmed?.added && <><h3>Trim-and-fill</h3><Picture url={file('funnel-filled.svg')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></>}
+          <Picture url={file('funnel.svg')} code={file('funnel.R')} name={`funnel-${r.outcome}`} alt="Funnel plot" />
+          {!!r.trimmed?.added && <><h3>Trim-and-fill</h3><Picture url={file('funnel-filled.svg')} code={file('funnel-filled.R')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></>}
           <Further pid={pid} id={id} outcome={r.outcome} only="small" />
         </section>
       )}
@@ -487,6 +487,7 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
         </div>
       )}
       <div className="row">
+        <RCode url={file('analysis.R')} name={`the analysis of ${r.outcome}`} label="Show R code for all the math" />
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

@@ -73,7 +73,7 @@ class Settings(BaseSettings):
     method_network_enabled: bool = Field(default=False)
     method_several_enabled: bool = Field(default=False)
     method_dose_enabled: bool = Field(default=False)
-    forest_style: Literal["dalil", "revman", "jama"] = Field(default="dalil")
+    forest_style: Literal["dalil", "revman", "jama"] = Field(default="revman")  # Cochrane, as RevMan draws it
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)
     pubmed_tool: str = Field(default="meta_engine")

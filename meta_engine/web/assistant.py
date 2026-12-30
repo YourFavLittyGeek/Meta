@@ -18,6 +18,7 @@ from starlette.requests import Request
 
 from meta_engine.ai import abilities
 from meta_engine.ai import loader as prompts
+from meta_engine.analysis import r_script
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.web.methods import offered
@@ -110,6 +111,13 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
             f"{appraisal.participants(r) or 'unknown number of'} people, {'with' if r.sensitivity_rob else 'without'} an analysis that leaves out studies at high risk of bias, "
             f"{'with' if r.subgroups else 'without'} subgroups, certainty {graded[r.analysis_id].certainty.lower() if r.analysis_id in graded else 'not rated'}"
         )
+    # The R code behind the results, so that Murph can explain each line and each formula
+    for name, r in list(latest.items())[:2]:
+        try:
+            code = r_script.write(r)
+        except Exception:  # an old result may lack what the script needs  # noqa: BLE001
+            continue
+        lines.append(f"R CODE that repeats the latest analysis of {name} with the package metafor (the app shows it with Show R code):\n{code[:7000]}")
     papers = info["papers"]
     if papers:
         for group in final_check.get(db, request, None)["groups"]:

@@ -399,6 +399,8 @@ def get_result_file(db: Database, request: Request, body: Any) -> Response:
         return _download(table_csv(_study_rows(result)), "text/csv", saved)
     if name == "analysis.R":
         return _download(r_script.write(result).encode(), "text/plain", saved)
+    if ending == "R" and (code := r_script.figure(result, kind)) is not None:  # the R code behind one picture
+        return _download(code.encode(), "text/plain", saved)
     raise NotFound("There is no such file.")
 
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, type AccuracyResult } from './api'
-import { dataFiles, Picture } from './Picture'
+import { dataFiles, Picture, RCode } from './Picture'
 
 /** One saved run of the bivariate model. */
 export function Accuracy({ pid, id }: { pid: string; id: string }) {
@@ -51,6 +51,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
         )}
       </section>
       <div className="row">
+        <RCode url={file('accuracy.R')} name={`the accuracy of ${r.outcome}`} label="Show R code" />
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Grid, useTypedRows, type Row } from './Analysis'
 import { api, message, type ModelForm, type ModelResult } from './api'
-import { dataFiles, Picture, SaveMenu } from './Picture'
+import { dataFiles, Picture, RCode, SaveMenu } from './Picture'
 
 const EXAMPLES: Record<string, string> = {
   network: 'One row for each group of a study. A study with three treatments has three rows. The same treatment needs the same name everywhere.',
@@ -121,6 +121,7 @@ export function ModelView({ pid, id }: { pid: string; id: string }) {
       ))}
       <div className="row">
         {!r.pictures.length && <SaveMenu name={r.outcome} data={dataFiles(file, 'model')} />}
+        <RCode url={file('model.R')} name={`the model of ${r.outcome}`} label="Show R code" />
         <a className="button" href={`#/p/${pid}/analysis/model~${id}`}>Change and run again</a>
       </div>
     </article>

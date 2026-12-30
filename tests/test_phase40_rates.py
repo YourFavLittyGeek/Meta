@@ -83,6 +83,7 @@ def test_off_at_first(web) -> None:  # noqa: F811
 def test_in_the_app(web, on) -> None:  # noqa: F811
     client, base, *_ = web
     assert {"rate", "rate_ratio"} <= {t["id"] for t in client.get(f"{base}/analysis").json()["types"]}
+    assert client.post("/api/settings", json={"forest_style": "dalil"}).status_code == 200  # the Murph look, whose heading this checks
     for kind, measure in (("rate", "IR"), ("rate_ratio", "IRR")):
         made = client.post(f"{base}/analysis", json={"outcome": f"Falls {kind}", "type": kind, "measure": measure, "rows": ROWS[kind], "checked": True, "zero_events": "continuity_0.5"})
         assert made.status_code == 200, made.text

@@ -44,7 +44,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
     <>
       {tests && (
         <Sheet title="More tests for small-study effects" heads={['Test', 'p']} rows={tests.rows.map((t) => [t.name, pText(t.p)])} problem={tests.problem}>
-          <Picture url={file('contour.svg')} name={`contour-funnel-${outcome}`} alt="Funnel plot with areas of significance" />
+          <Picture code={file('contour.R')} url={file('contour.svg')} name={`contour-funnel-${outcome}`} alt="Funnel plot with areas of significance" />
           <p className="muted">If studies seem to be missing in the white area only, unpublished studies are a likely reason. If they are missing elsewhere, look for other reasons.</p>
         </Sheet>
       )}
@@ -53,13 +53,13 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
           title="Influence of single studies" problem={influence.problem} heads={['Study', 'Distance from the others', 'DFFITS', "Cook's distance", 'τ² without it', 'Weight']}
           rows={influence.rows.map((r) => [r.marked ? `${r.label} (stands out)` : r.label, r.residual.toFixed(2), r.dffits.toFixed(2), r.cook.toFixed(2), r.tau2_without.toFixed(3), `${r.weight.toFixed(1)}%`])}
         >
-          {influence.rows.length > 0 && <Picture url={file('influence.svg')} name={`influence-${outcome}`} alt="Cook's distance of each study" />}
+          {influence.rows.length > 0 && <Picture code={file('influence.R')} url={file('influence.svg')} name={`influence-${outcome}`} alt="Cook's distance of each study" />}
           {influence.rows.length > 0 && <p>{marked.length ? `Check ${marked.join(', ')} for mistakes, and for people or methods that differ. Do not leave a study out only because it stands out.` : 'No study stands out.'}</p>}
         </Sheet>
       )}
       {cumulative && (
         <Sheet title="Cumulative result, by year" problem={cumulative.problem} heads={['Year', 'Study added', 'Studies', 'Result (95% CI)']} rows={cumulative.rows.map((r) => [r.year, r.label, r.studies, r.result])}>
-          {cumulative.rows.length > 0 && <Picture url={file('cumulative.svg')} name={`cumulative-${outcome}`} alt="The pooled result after each year of publication" />}
+          {cumulative.rows.length > 0 && <Picture code={file('cumulative.R')} url={file('cumulative.svg')} name={`cumulative-${outcome}`} alt="The pooled result after each year of publication" />}
         </Sheet>
       )}
       {regression && (
@@ -94,7 +94,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
       )}
       {plots.map((p) => (
         <details key={p.id}><summary>{p.name}</summary>
-          <Picture url={file(`${p.id}.svg`)} name={`${p.id}-${outcome}`} alt={p.name} />
+          <Picture code={file(`${p.id}.R`)} url={file(`${p.id}.svg`)} name={`${p.id}-${outcome}`} alt={p.name} />
           <p className="muted">{p.about}</p>
         </details>
       ))}

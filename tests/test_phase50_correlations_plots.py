@@ -143,13 +143,13 @@ def test_in_the_app(web, on, monkeypatch, tmp_path) -> None:  # noqa: F811
     assert made.status_code == 200, made.text
     a = f"{base}/analysis/{made.json()['id']}"
     view = client.get(a).json()
-    assert view["main"].startswith("0.") and view["style"] == "dalil" and [s["id"] for s in view["styles"]] == list(STYLES)
+    assert view["main"].startswith("0.") and view["style"] == "revman" and [s["id"] for s in view["styles"]] == list(STYLES)
     assert 'measure = "ZCOR"' in client.get(f"{a}/analysis.R").text
     assert [p["id"] for p in client.get(f"{a}/further").json()["plots"]] == ["baujat", "galbraith"]
     assert client.get(f"{a}/baujat.svg").status_code == 200 and client.get(f"{a}/labbe.svg").status_code == 400
     assert {"baujat-sleep-and-mood.svg", "galbraith-sleep-and-mood.svg"} <= {f["file"] for f in client.get(f"{base}/files").json()}
     assert "correlation of 0" in client.get(f"{base}/draft").text and client.get(f"{a}/analysis.xlsx").status_code == 200
-    for style, mark in (("revman", "Study"), ("jama", "Source")):
+    for style, mark in (("revman", "Study or Subgroup"), ("jama", "Source")):
         assert client.post("/api/settings", json={"forest_style": style}).status_code == 200
         assert f">{mark}<" in client.get(f"{a}/forest.svg").text and client.get(a).json()["style"] == style
     assert client.post("/api/settings", json={"forest_style": "other"}).status_code == 400

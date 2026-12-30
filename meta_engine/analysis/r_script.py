@@ -166,18 +166,61 @@ def _compare(rows: Sequence[tuple[str, float | None, str]], close: float, note: 
     ]
 
 
-def write(result: MetaAnalysisResult) -> str:
+def _setup(result: MetaAnalysisResult, title: str = "") -> list[str]:
+    """The studies, their effects and both models: what every part of the script starts from."""
     c = result.config
     glmm, fixed = c.estimator == Estimator.GLMM, c.estimator == Estimator.FE
     columns, how = _table(result)
     ratio = result.included_studies[0].on_log_scale
-    lines = _head(f"{c.outcome_name}: {c.effect_measure.value}, {result.k_included} studies", str(result.created_at), "metafor", *(["lme4"] if glmm else []))
+    lines = _head(title or f"{c.outcome_name}: {c.effect_measure.value}, {result.k_included} studies", str(result.created_at), "metafor", *(["lme4"] if glmm else []))
     lines += ["studies <- data.frame(", ",\n".join([*columns, "  stringsAsFactors = FALSE"]), ")"]
     if result.excluded_studies:
         lines += ["", "# Left out by Murph:"] + [f"#   {_note(e.label)}: {_note(e.reason)}" for e in result.excluded_studies]
     lines += ["", *how, "", *_models(result), "", "# From the scale of the calculation to the one of the report", f"show <- function(x) {'exp(x)' if ratio else _SHOW.get(c.effect_measure, 'x')}", ""]
+    name = "common" if fixed else "random"
+    return lines + ["fit_common <- common(studies)", f"fit_random <- random(studies{_test(result.pooled_random)})", "print(fit_" + name + ")", ""]
+
+
+# What draws each picture in R. `fit` is the model of the result, `back` turns its axis into the scale of the report.
+_FIGURES = {
+    "forest": ("The forest plot", lambda fit, back: [f'forest({fit}, slab = studies$study{back}, header = "Study")']),
+    "funnel": ("The funnel plot", lambda fit, back: [f"funnel({fit}{back.replace('transf', 'atransf') if 'atransf' not in back else back})"]),
+    "funnel-filled": ("The funnel plot with the studies that trim-and-fill adds", lambda fit, back: ['filled <- trimfill(fit_random, estimator = "L0")', "print(filled)", f"funnel(filled{back if 'atransf' in back else ''})"]),
+    "leave-one-out": ("Leave one out: the pooled result without each study in turn", lambda fit, back: [f"without <- leave1out({fit})", "print(without)", f'forest(without$estimate, sei = without$se, slab = paste("Without", studies$study), refline = c({fit}$beta){back}, header = "Left out")']),
+    "sensitivity": ("The same studies pooled in other ways", lambda fit, back: [
+        "ways <- list(", '  "Random effects, REML" = rma(yi, vi, data = studies, method = "REML"),', '  "Random effects, DerSimonian-Laird" = rma(yi, vi, data = studies, method = "DL"),',
+        '  "Fixed effect" = rma(yi, vi, data = studies, method = "EE"),', '  "Trim-and-fill" = trimfill(fit_random, estimator = "L0")', ")",
+        "# Murph also pools the studies without those at high risk of bias, when risk of bias is judged",
+        "print(data.frame(way = names(ways), pooled = show(sapply(ways, function(m) c(m$beta))), low = show(sapply(ways, function(m) m$ci.lb)), high = show(sapply(ways, function(m) m$ci.ub)), row.names = NULL), digits = 4)",
+        f"forest(sapply(ways, function(m) c(m$beta)), sei = sapply(ways, function(m) m$se), slab = names(ways){back}, header = \"Way of pooling\")"]),
+    "cumulative": ("Cumulative meta-analysis: the pooled result as the studies came out", lambda fit, back: ["# Give each study its year in `year` first, if the table has none", 'order_by <- if ("year" %in% names(studies)) studies$year else seq_len(nrow(studies))', f"over_time <- cumul({fit}, order = order_by)", "print(over_time)", f"forest(over_time{back})"]),
+    "influence": ("Influence of each study", lambda fit, back: [f"which <- influence({fit})", "print(which)", "plot(which)"]),
+    "contour": ("Contour-enhanced funnel plot", lambda fit, back: [f'funnel({fit}, level = c(90, 95, 99), shade = c("white", "gray75", "gray55"), refline = 0, legend = TRUE{back if "atransf" in back else ""})']),
+    "baujat": ("Baujat plot: what each study adds to the differences and to the result", lambda fit, back: ["baujat(fit_random)"]),
+    "galbraith": ("Galbraith (radial) plot", lambda fit, back: ["radial(fit_random)"]),
+    "labbe": ("L'Abbe plot: the events in both groups", lambda fit, back: [f"labbe(fit_random{back if 'atransf' not in back else ''})"]),
+}
+
+
+def figure(result: MetaAnalysisResult, kind: str) -> str | None:
+    """The R code behind one picture: the studies and models, then what draws it. None for a picture R does not draw this way."""
+    if kind not in _FIGURES:
+        return None
+    c = result.config
+    about, draw = _FIGURES[kind]
+    ratio = result.included_studies[0].on_log_scale
+    fit = "fit_common" if c.estimator == Estimator.FE else "fit_random"
+    back = ", atransf = exp" if ratio else ", transf = plogis" if c.effect_measure == M.PLOGIT else ", transf = tanh" if c.effect_measure == M.ZCOR else ""
+    lines = _setup(result, f"{c.outcome_name}: {about}")
+    return "\n".join([*lines, f"# ---- {about} ----", *draw(fit, back), ""])
+
+
+def write(result: MetaAnalysisResult) -> str:
+    c = result.config
+    glmm, fixed = c.estimator == Estimator.GLMM, c.estimator == Estimator.FE
+    ratio = result.included_studies[0].on_log_scale
+    lines = _setup(result)
     main, name = (result.pooled_fixed, "common") if fixed else (result.pooled_random, "random")
-    lines += ["fit_common <- common(studies)", f"fit_random <- random(studies{_test(result.pooled_random)})", "print(fit_" + name + ")", ""]
     rows: list[tuple[str, float | None, str]] = []
 
     def add(what: str, p: PooledEstimate, fit: str) -> None:

@@ -1,4 +1,12 @@
-"""Forest plots in the look of RevMan, which Cochrane uses, and of JAMA: the numbers of each group stand beside the plot, with the subgroups in blocks."""
+"""Forest plots in the look of Cochrane reviews (drawn by RevMan, Cochrane's own program) and of JAMA: the numbers of each group stand beside the plot, with the subgroups in blocks.
+
+Cochrane (RevMan 5): Arial, "Study or Subgroup", Experimental and Control with Events and Total, the weight before the result,
+"Risk Ratio M-H, Random, 95% CI" over both the numbers and the plot, blue squares for counts and green for means, a black diamond,
+a "Total events" row, an axis even on both sides of no effect, "Favours [experimental]" and "Favours [control]" under it,
+and the heterogeneity and the test for the overall effect in the bottom left corner.
+JAMA: sans serif, "Source", events as No./total, the result as "(95% CI)" with "to", the weight in its own column at the right,
+"Favors" with arrows under the axis, P without a zero before the point, and "Overall" for the pooled row.
+"""
 
 from __future__ import annotations
 
@@ -16,12 +24,14 @@ from meta_engine.analysis.models import (
 from meta_engine.analysis.plots import _esc, format_effect
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 
-STYLES = {"dalil": "Murph", "revman": "RevMan (Cochrane)", "jama": "JAMA"}
+STYLES = {"revman": "Cochrane (RevMan)", "jama": "JAMA", "dalil": "Murph"}
 M = EffectMeasure
 _NAMES = {
     M.OR: "Odds ratio", M.RR: "Risk ratio", M.RD: "Risk difference", M.MD: "Mean difference", M.SMD: "Std. mean difference", M.HEDGES_G: "Std. mean difference", M.HR: "Hazard ratio",
     M.PLOGIT: "Proportion", M.PFT: "Proportion", M.MEAN: "Mean", M.IR: "Rate per 1,000 person-years", M.IRR: "Rate ratio", M.ZCOR: "Correlation",
 }
+# RevMan writes every word of the measure with a capital
+_REVMAN = {M.OR: "Odds Ratio", M.RR: "Risk Ratio", M.RD: "Risk Difference", M.MD: "Mean Difference", M.SMD: "Std. Mean Difference", M.HEDGES_G: "Std. Mean Difference", M.HR: "Hazard Ratio", M.IRR: "Rate Ratio"}
 _ROW, _SIZE = 22, 12
 
 
@@ -32,8 +42,9 @@ class _Column(NamedTuple):
     total: bool  # whether a sum of it means something
 
 
-def _columns(measure: EffectMeasure) -> list[_Column]:
-    two = lambda parts: [_Column(name, head, key + end, total) for name, end in (("Treatment", "_treat"), ("Control", "_ctrl")) for head, key, total in parts]  # noqa: E731
+def _columns(measure: EffectMeasure, revman: bool = False) -> list[_Column]:
+    names = ("Experimental", "Control") if revman else ("Treatment", "Control")
+    two = lambda parts: [_Column(name, head, key + end, total) for name, end in zip(names, ("_treat", "_ctrl")) for head, key, total in parts]  # noqa: E731
     if measure in (M.OR, M.RR, M.RD):
         return two((("Events", "events", True), ("Total", "total", True)))
     if measure in (M.MD, M.SMD, M.HEDGES_G):
@@ -92,22 +103,34 @@ def _limits(values: list[float], log: bool, null: float | None) -> tuple[float, 
 
 def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     c, jama = result.config, style == "jama"
+    revman = not jama
     measure, fixed = c.effect_measure, c.estimator == Estimator.FE
     pooled = result.pooled_fixed if fixed else result.pooled_random
     log, null = pooled.on_log_scale, None if measure in SINGLE_ARM_MEASURES else 1.0 if pooled.on_log_scale else 0.0
     weight = lambda s: s.weight_fixed if fixed else s.weight_random  # noqa: E731
     show = lambda e, lo, hi: f"{format_effect(measure, e)} ({format_effect(measure, lo)} to {format_effect(measure, hi)})" if jama else f"{format_effect(measure, e)} [{format_effect(measure, lo)}, {format_effect(measure, hi)}]"  # noqa: E731
-    columns = _columns(measure)
+    columns = _columns(measure, revman)
+    # JAMA gives the events of a group as No./total in one column
+    paired = jama and [k.head for k in columns][:2] == ["Events", "Total"]
 
     # What stands in each row: (kind, name, numbers, weight, result)
     rows: list[tuple[str, str, list[str], str, StudyEffect | PooledEstimate | None]] = []
 
-    def cells(studies: list[StudyEffect]) -> list[str]:
-        return [_number(sum(s.raw_inputs.get(k.key) or 0 for s in studies)) if k.total else "" for k in columns]
+    def pair(values: list[str]) -> list[str]:
+        return [f"{a}/{b}" if a and b else "" for a, b in zip(values[::2], values[1::2])] if paired else values
+
+    def cells(studies: list[StudyEffect], events: bool = True) -> list[str]:
+        """The sums of a block. RevMan puts the events in a row of their own under the total."""
+        return pair([_number(sum(s.raw_inputs.get(k.key) or 0 for s in studies)) if k.total and (events or k.head != "Events") else "" for k in columns])
+
+    def share(value: float) -> str:
+        return f"{value:.1f}" if jama else f"{value:.1f}%"
 
     def add(studies: list[StudyEffect]) -> None:
         for s in studies:
-            rows.append(("study", s.label, [_number(v) if (v := s.raw_inputs.get(k.key)) is not None else "" for k in columns], f"{weight(s):.1f}%", s))
+            rows.append(("study", s.label, pair([_number(v) if (v := s.raw_inputs.get(k.key)) is not None else "" for k in columns]), share(weight(s)), s))
+
+    has_events = any(k.head == "Events" for k in columns)
 
     studies = result.included_studies
     if result.subgroups:
@@ -118,20 +141,26 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
             rows.append(("group", g.subgroup_name, [], "", None))
             add(part)
             sub = g.pooled_fixed if fixed else g.pooled_random
-            rows.append(("sub", "Subtotal" if jama else "Subtotal (95% CI)", cells(part), f"{sum(map(weight, part)):.1f}%", sub))
+            rows.append(("sub", "Subtotal" if jama else "Subtotal (95% CI)", cells(part, jama), share(sum(map(weight, part))), sub))
+            if revman and has_events:
+                rows.append(("events", "Total events", [v if k.head == "Events" else "" for v, k in zip(cells(part), columns)], "", None))
             rows.append(("note", _spread(sub, fixed, jama), [], "", None))
         if rest := [s for s in studies if s.study_id not in used]:
             rows.append(("group", "No subgroup given", [], "", None))
             add(rest)
     else:
         add(studies)
-    rows.append(("total", "Total" if jama else "Total (95% CI)", cells(studies), "100%", pooled))
+    rows.append(("total", "Overall" if jama else "Total (95% CI)", cells(studies, jama), "100" if jama else "100.0%", pooled))
+    if revman and has_events:
+        rows.append(("events", "Total events", [v if k.head == "Events" else "" for v, k in zip(cells(studies), columns)], "", None))
     shown = [(r[4].display_estimate, r[4].display_ci_lower, r[4].display_ci_upper) if r[4] else None for r in rows]
     prediction = None if pooled.display_pi_lower is None or pooled.display_pi_upper is None or fixed else (pooled.display_pi_lower, pooled.display_pi_upper)
 
     # Columns are as wide as what stands in them
     how = {Estimator.MH: "M-H", Estimator.PETO: "Peto", Estimator.GLMM: "GLMM"}.get(pooled.estimator, "IV")
-    head = [_NAMES[measure], "(95% CI)" if jama else f"{how}, {'Fixed' if fixed else 'Random'}, 95% CI"]
+    head = [_NAMES[measure], "(95% CI)"] if jama else [_REVMAN.get(measure, _NAMES[measure]), f"{how}, {'Fixed' if fixed else 'Random'}, 95% CI"]
+    if paired:
+        columns = [_Column(k.group, "No./total", k.key, True) for k in columns[::2]]
     name_w = min(330.0, max(text_width(r[1]) + (10 if r[0] == "study" and result.subgroups else 0) for r in rows if r[0] != "note") + 22)
     widths = [max(text_width(k.head), *(text_width(r[2][i]) for r in rows if r[2])) + 14 for i, k in enumerate(columns)]
     for g in {k.group for k in columns if k.group}:  # the name of a group needs its room too
@@ -140,17 +169,24 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
         for i in of:
             widths[i] += max(0.0, missing) / len(of)
     result_w = max(*(text_width(h) for h in head), *(text_width(show(*s)) for s in shown if s)) + 24
-    weight_w, plot_w, x0 = 58.0, 300.0, 16.0
+    weight_w, plot_w, x0 = (74.0 if jama else 58.0), 300.0, 16.0
     at_data = x0 + name_w
     at_weight = at_data + sum(widths) if not jama else at_data + sum(widths) + result_w + plot_w + 10
     at_result = at_data + sum(widths) + (0 if jama else weight_w)
     at_plot = at_result + result_w
-    width = round(at_plot + plot_w + (weight_w + 26 if jama else 20))
+    width = at_plot + plot_w + (weight_w + 26 if jama else 20)
     top = 44 + 2 * _ROW
     end = top + len(rows) * _ROW + (_ROW if prediction else 0)
 
     seen = [v for s, r in zip(shown, rows) if s for v in (s[1:] if r[0] == "study" else s)] + list(prediction or ())
     low, high = _limits(seen, log, null)
+    if revman and null is not None:  # RevMan draws the axis as far on both sides of no effect
+        if log:
+            reach = max(high / null, null / low)
+            low, high = null / reach, null * reach
+        else:
+            reach = max(high - null, null - low)
+            low, high = null - reach, null + reach
     scale = (lambda v: math.log(max(v, 1e-300))) if log else float
     sx = lambda v: at_plot + (scale(v) - scale(low)) / (scale(high) - scale(low)) * plot_w  # noqa: E731
     colour = "#1f4e9c" if jama else "#2a5fa5" if measure in (M.OR, M.RR, M.RD, M.HR, M.IRR, M.PLOGIT, M.PFT, M.IR) else "#2e8b57"
@@ -159,7 +195,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
 
     out = [text(x0, 24, c.outcome_name, bold=True, size=14)]
     y1, y2 = 44 + 14, 44 + _ROW + 14
-    out.append(text(x0, y2, "Source" if jama else "Study or subgroup" if result.subgroups else "Study", bold=True))
+    out.append(text(x0, y2, "Source" if jama else "Study or Subgroup", bold=True))
     x = at_data
     for i, k in enumerate(columns):
         if k.group and (i == 0 or columns[i - 1].group != k.group):
@@ -168,11 +204,9 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
         x += widths[i]
         out.append(text(x, y2, k.head, "end", True))
     out += [text(at_result + result_w / 2 + 4, y1, head[0], "middle", True), text(at_result + result_w / 2 + 4, y2, head[1], "middle", True)]
-    out.append(text(at_weight + weight_w, y2, "Weight", "end", True))
+    out.append(text(at_weight + weight_w, y2, "Weight, %" if jama else "Weight", "end", True))
     if not jama:
         out += [text(at_plot + plot_w / 2, y1, head[0], "middle", True), text(at_plot + plot_w / 2, y2, head[1], "middle", True)]
-    elif null is not None and measure != M.ZCOR:
-        out += [text(sx(null) - 8, y2, "Less with treatment", "end", size=11), text(sx(null) + 8, y2, "More with treatment", size=11)]
     out.append(line(x0, top - 4, width - 16, top - 4, 0.8))
     if null is not None:
         out.append(line(sx(null), top - 4, sx(null), end + 4, 1.0))
@@ -182,7 +216,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     heaviest = max(map(weight, studies)) or 1.0
     for n, ((kind, name, numbers, share, of), values) in enumerate(zip(rows, shown)):
         y = top + n * _ROW + _ROW / 2 + 2
-        bold = kind != "study" and kind != "note"
+        bold = kind not in ("study", "note", "events")
         if kind == "note":
             out.append(text(x0 + 10, y + 2, name, size=11, fill="#333"))
             continue
@@ -224,16 +258,23 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
         last = sx(t)
         out += [line(last, end + 4, last, end + 9), text(last, end + 21, label, "middle", size=11)]
     foot = end + 21
+    if jama:  # the name of the axis, as JAMA asks
+        foot += 17
+        out.append(text(at_plot + plot_w / 2, foot, f"{head[0]} (95% CI)", "middle", size=11))
     if null is not None:
-        less, more = ("Negative", "Positive") if measure == M.ZCOR else ("Less with treatment", "More with treatment")
-        if not jama or measure == M.ZCOR:
-            foot += 18
-            out += [text(sx(null) - 10, foot, less, "end", size=11), text(sx(null) + 10, foot, more, size=11)]
+        if measure == M.ZCOR:
+            less, more = "Negative", "Positive"
+        else:
+            less, more = ("Favors treatment", "Favors control") if jama else ("Favours [experimental]", "Favours [control]")
+        foot += 18
+        out += [text(sx(null) - 10, foot, less, "end", size=11), text(sx(null) + 10, foot, more, size=11)]
+        if jama and measure != M.ZCOR:  # arrows point away from no effect
+            a, b = sx(null) - 10 - text_width(less, 11), sx(null) + 10 + text_width(more, 11)
+            out += [line(a, foot + 6, sx(null) - 10, foot + 6, 0.8), f'<polygon points="{a - 5:.1f},{foot + 6:.1f} {a + 1:.1f},{foot + 3:.1f} {a + 1:.1f},{foot + 9:.1f}" fill="#000"/>',
+                    line(sx(null) + 10, foot + 6, b, foot + 6, 0.8), f'<polygon points="{b + 5:.1f},{foot + 6:.1f} {b - 1:.1f},{foot + 3:.1f} {b - 1:.1f},{foot + 9:.1f}" fill="#000"/>']
+            foot += 8
+        width = max(width, sx(null) + 10 + text_width(more, 11) + 24)
     notes = []
-    sums = [k for k in columns if k.head == "Events"]
-    if sums and not jama:
-        counts = [_number(sum(s.raw_inputs.get(k.key) or 0 for s in studies)) for k in sums]
-        notes.append(f"Total events: {' (treatment), '.join(counts)}{' (control)' if len(counts) > 1 else ''}")
     notes.append(_spread(pooled, fixed, jama))
     if pooled.z_value is not None and pooled.p_value is not None:
         by_t = pooled.ci_method == CIMethod.HKSJ
@@ -244,7 +285,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     for note in notes:
         out.append(text(x0, y, note, size=11))
         y += 16
-    height = round(max(y, foot + 16) + 4)
+    height, width = round(max(y, foot + 16) + 4), round(width)
     return "\n".join([
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Arial, Helvetica, sans-serif">',
         f'<rect width="{width}" height="{height}" fill="#fff"/>', *out, "</svg>",
