@@ -290,6 +290,8 @@ class PublicationBiasResult(BaseModel):
     pet_display_ci_upper: float | None = None
     use_peese: bool | None = None
     fail_safe_n: int | None = None
+    begg_tau: float | None = None  # Begg and Mazumdar's rank correlation
+    begg_p: float | None = None
     note: str = ""
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
-import { api, message, type BayesData, type FurtherData, type TsaData } from './api'
+import { api, message, type BayesData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
 import { Picture } from './Picture'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
@@ -102,6 +102,50 @@ function Bayesian({ pid, id, outcome }: { pid: string; id: string; outcome: stri
   )
 }
 
+/** Cluster-robust variance: the effects of one paper as one cluster. */
+function RobustVariance({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
+  const [data, setData] = useState<RveData | null>(null)
+  useEffect(() => void api.rve(pid, id).then(setData, (e) => setData({ problem: message(e) })), [pid, id])
+  if (!data) return null
+  return (
+    <details>
+      <summary>Robust variance estimation</summary>
+      {data.problem ? <p className="muted">{data.problem}</p> : (
+        <>
+          <p>{data.result}, {pText(data.p ?? 1)}, with {data.df?.toFixed(1)} degrees of freedom. {data.effects} effects from {data.clusters} papers.</p>
+          {data.few && <p className="warn">Fewer than 4 degrees of freedom: with so few papers this test is not to be trusted.</p>}
+          <p className="muted">{data.effects === data.clusters ? 'Each paper gives one effect here, so this only guards against weights of the model that are not quite right.' : 'The standard error holds even if effects from one paper depend on each other, such as comparisons with a shared control group, or if the weights of the model are not quite right.'}{data.inverse_variance ? ' Pooled by inverse variance, so the estimate can differ a little from the Mantel-Haenszel or Peto result.' : ''} CR2 correction and Satterthwaite degrees of freedom, as metafor&apos;s robust() with clubSandwich.</p>
+          <div className="row"><a className="button" href={api.resultFile(pid, id, 'rve.R')} download={`robust-variance-${outcome}.R`}>R code</a></div>
+        </>
+      )}
+    </details>
+  )
+}
+
+/** GOSH plot: the estimate and I² of every subset of the studies. */
+function Gosh({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
+  const [data, setData] = useState<GoshData | null>(null)
+  const [mark, setMark] = useState('')
+  useEffect(() => void api.gosh(pid, id).then(setData, (e) => setData({ problem: message(e), studies: [] })), [pid, id])
+  if (!data) return null
+  const file = (name: string) => api.resultFile(pid, id, mark ? `${name}?mark=${mark}` : name)
+  return (
+    <details>
+      <summary>GOSH plot: every subset of the studies</summary>
+      {data.problem ? <p className="muted">{data.problem}</p> : (
+        <>
+          <label>Show in orange the subsets with<select value={mark} onChange={(e) => setMark(e.target.value)}>
+            <option value="">No study</option>
+            {data.studies.map((s, i) => <option key={s + i} value={String(i)}>{s}</option>)}
+          </select></label>
+          <Picture code={api.resultFile(pid, id, 'gosh.R')} url={file('gosh.svg')} name={`gosh-${outcome}`} alt="Estimate and I² of subsets of the studies" />
+          <p className="muted">{data.every ? 'Every subset of two studies or more' : 'About 20,000 subsets drawn at random'}, pooled by fixed effect. Separate clusters, or a cluster that moves when one study is marked, point to a study that pulls the result or the heterogeneity.</p>
+        </>
+      )}
+    </details>
+  )
+}
+
 /** The advanced methods that are turned on in Settings. */
 export function Further({ pid, id, outcome, only }: { pid: string; id: string; outcome: string; only?: 'agree' | 'robust' | 'small' }) {
   const [data, setData] = useState<FurtherData | null>(null)
@@ -147,6 +191,8 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
       )}
       {part('robust') && <Sequential pid={pid} id={id} outcome={outcome} />}
       {part('robust') && <Bayesian pid={pid} id={id} outcome={outcome} />}
+      {part('robust') && <RobustVariance pid={pid} id={id} outcome={outcome} />}
+      {part('agree') && <Gosh pid={pid} id={id} outcome={outcome} />}
       {regression && (
         <details open={regression.saved.length > 0}>
           <summary>Meta-regression</summary>

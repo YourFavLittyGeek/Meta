@@ -165,3 +165,68 @@ def small_study(y: list[float], v: list[float], pooled: float, fixed: bool = Fal
         problem = f"The selection model could not be fitted: {exc}."
     pet, peese = _intercept(yy, np.sqrt(vv), vv), _intercept(yy, vv, vv)  # raise for equal standard errors, which the caller reports
     return SmallStudy(selection, problem, pet, peese, pet.p < 0.05, fail_safe_n(yy, vv))
+
+
+# --- Begg and Mazumdar's rank correlation test -------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RankTest:
+    tau: float  # Kendall's tau between the standardised effects and their variances
+    p: float
+    exact: bool
+
+
+def _mahonian(n: int) -> list[int]:
+    """How many orderings of n items have each number of discordant pairs."""
+    counts = [1]
+    for m in range(2, n + 1):
+        new = [0] * (len(counts) + m - 1)
+        running = 0
+        for k in range(len(new)):
+            running += counts[k] if k < len(counts) else 0
+            if k - m >= 0:
+                running -= counts[k - m]
+            new[k] = running
+        counts = new
+    return counts
+
+
+def kendall(x: np.ndarray, y: np.ndarray) -> RankTest:
+    """Kendall's tau and its two-sided p value as R's cor.test(method = "kendall"): exact below 50 pairs without ties, otherwise tau-b and the normal approximation."""
+    n = len(x)
+    if n < 3:
+        raise ValueError("The rank correlation needs at least 3 studies.")
+    concordant = discordant = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            s = np.sign(x[i] - x[j]) * np.sign(y[i] - y[j])
+            concordant += s > 0
+            discordant += s < 0
+    s_stat = concordant - discordant
+    tie_x = [c for c in np.unique(x, return_counts=True)[1] if c > 1]
+    tie_y = [c for c in np.unique(y, return_counts=True)[1] if c > 1]
+    pairs = n * (n - 1) / 2
+    if n < 50 and not tie_x and not tie_y:
+        counts = _mahonian(n)
+        total = sum(counts)
+        # concordant pairs T: T = pairs - inversions; P(T <= t) from the count of orderings
+        t = int(concordant)
+        cdf = lambda q: sum(counts[int(pairs) - k] for k in range(0, q + 1)) / total  # noqa: E731
+        p = cdf(t) if t <= pairs / 2 else 1 - cdf(t - 1)
+        return RankTest(s_stat / pairs, min(1.0, 2 * p), True)
+    tx, ty = sum(c * (c - 1) / 2 for c in tie_x), sum(c * (c - 1) / 2 for c in tie_y)
+    tau_b = s_stat / math.sqrt((pairs - tx) * (pairs - ty))
+    var = (n * (n - 1) * (2 * n + 5) - sum(c * (c - 1) * (2 * c + 5) for c in tie_x) - sum(c * (c - 1) * (2 * c + 5) for c in tie_y)) / 18
+    var += sum(c * (c - 1) * (c - 2) for c in tie_x) * sum(c * (c - 1) * (c - 2) for c in tie_y) / (9 * n * (n - 1) * (n - 2))
+    var += sum(c * (c - 1) for c in tie_x) * sum(c * (c - 1) for c in tie_y) / (2 * n * (n - 1))
+    z = s_stat / math.sqrt(var)
+    return RankTest(tau_b, math.erfc(abs(z) / math.sqrt(2)), False)
+
+
+def rank_test(y: np.ndarray, v: np.ndarray) -> RankTest:
+    """Begg and Mazumdar (1994), as metafor's ranktest(): effects standardised against the fixed-effect estimate, against their variances."""
+    y, v = np.asarray(y, dtype=float), np.asarray(v, dtype=float)
+    w = 1 / v
+    mu, var_mu = float(np.sum(w * y) / np.sum(w)), float(1 / np.sum(w))
+    return kendall((y - mu) / np.sqrt(v - var_mu), v)

@@ -973,7 +973,7 @@ def _run_publication_bias(
     except ValueError as exc:
         problem = f" {exc}"
 
-    from meta_engine.analysis.small_study import small_study
+    from meta_engine.analysis.small_study import rank_test, small_study
 
     more: dict[str, object] = {}
     try:
@@ -991,6 +991,11 @@ def _run_publication_bias(
             }
     except (ValueError, np.linalg.LinAlgError, ZeroDivisionError) as exc:
         more["selection_note"] = f"The further checks could not be calculated: {exc}."
+    try:
+        begg = rank_test(np.array([e.estimate for e in effects]), np.array([e.variance for e in effects]))
+        more |= {"begg_tau": float(begg.tau), "begg_p": begg.p}
+    except (ValueError, ZeroDivisionError):
+        pass
 
     return PublicationBiasResult(
         **more,  # type: ignore[arg-type]

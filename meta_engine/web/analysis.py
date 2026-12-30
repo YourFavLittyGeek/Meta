@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from pydantic import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
@@ -289,6 +291,20 @@ def _find(db: Database, request: Request) -> MetaAnalysisResult:
     raise NotFound("This analysis is not in the project.")
 
 
+def _begg(result: MetaAnalysisResult) -> dict[str, float | None]:
+    """Begg's test, from the run, or for a run saved before Murph had it, from its studies: it changes nothing in the result."""
+    bias = result.publication_bias
+    if bias.begg_p is not None:
+        return {"begg_tau": bias.begg_tau, "begg_p": bias.begg_p}
+    from meta_engine.analysis.small_study import rank_test
+
+    try:
+        found = rank_test(np.array([e.estimate for e in result.included_studies]), np.array([e.variance for e in result.included_studies]))
+    except (ValueError, ZeroDivisionError):
+        return {"begg_tau": None, "begg_p": None}
+    return {"begg_tau": float(found.tau), "begg_p": found.p}
+
+
 def has_funnel(result: MetaAnalysisResult) -> bool:
     """One-group results have no value of no difference."""
     return result.config.effect_measure not in SINGLE_ARM_MEASURES
@@ -342,7 +358,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             "selection_note": bias.selection_note,
             "pet": f"{format_effect(measure, bias.pet_display)} (95% CI {format_effect(measure, bias.pet_display_ci_lower)} to {format_effect(measure, bias.pet_display_ci_upper)})",
             "peese": f"{format_effect(measure, bias.peese_display)} (95% CI {format_effect(measure, bias.peese_display_ci_lower)} to {format_effect(measure, bias.peese_display_ci_upper)})",
-            "use_peese": bias.use_peese, "pet_p": bias.pet_p, "fail_safe_n": bias.fail_safe_n},
+            "use_peese": bias.use_peese, "pet_p": bias.pet_p, "fail_safe_n": bias.fail_safe_n, **_begg(result)},
         "subgroups": [
             {"name": g.subgroup_name, "studies": g.k_studies, "estimate": _pooled_text(measure, g.pooled_fixed if fixed else g.pooled_random)}
             for g in result.subgroups.subgroups

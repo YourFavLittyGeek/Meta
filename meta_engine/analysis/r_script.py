@@ -273,11 +273,13 @@ def write(result: MetaAnalysisResult) -> str:
                 "# More checks of small studies: a step-function selection model, PET and PEESE, and Rosenthal's fail-safe N",
                 *([f'chosen <- selmodel({"rma(yi, vi, data = studies, method = \"EE\")" if fixed else "rma(yi, vi, data = studies, method = \"ML\")"}, type = "stepfun", steps = c(0.025, 1), alternative = "{bias.selection_side}")', "print(chosen)"] if bias.selection_display is not None else []),
                 "pet <- lm(yi ~ sqrt(vi), weights = 1 / vi, data = studies)", "peese <- lm(yi ~ vi, weights = 1 / vi, data = studies)",
-                'safe <- fsn(yi, vi, data = studies, type = "Rosenthal")', "",
+                'safe <- fsn(yi, vi, data = studies, type = "Rosenthal")', "begg <- ranktest(rma(yi, vi, data = studies, method = \"EE\"))  # Murph: exact p below 50 studies without ties, as cor.test()", "",
             ]
             if bias.selection_display is not None:
                 rows += [("Selection model, pooled", bias.selection_display, "show(c(chosen$beta))"), ("Selection model, delta", bias.selection_delta, "chosen$delta[2]")]
             rows += [("PET", bias.pet_display, "show(coef(pet)[1])"), ("PEESE", bias.peese_display, "show(coef(peese)[1])"), ("Fail-safe N", float(bias.fail_safe_n or 0), "safe$fsnum")]
+            if bias.begg_p is not None:
+                rows += [("Begg's test, Kendall's tau", bias.begg_tau, "begg$tau"), ("Begg's test, p value", bias.begg_p, "begg$pval")]
         if bias.trim_and_fill_side is not None:  # older results were calculated in another way
             rows += [("Trim-and-fill, studies added", float(bias.trim_and_fill_k0 or 0), "filled$k0"), ("Trim-and-fill, pooled", bias.trim_and_fill_adjusted_display, "show(c(filled$beta))")]
     if result.leave_one_out:

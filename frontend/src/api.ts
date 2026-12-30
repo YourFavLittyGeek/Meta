@@ -407,7 +407,7 @@ export interface Result {
   spread_ci?: { tau2: [number, number]; i2: [number, number]; h2: [number, number] } | null
   q_p: number
   egger_p: number | null
-  more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number } | null
+  more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number; begg_tau: number | null; begg_p: number | null } | null
   hartung_knapp: boolean
   bias_valid: boolean
   style: string
@@ -762,6 +762,9 @@ export interface BayesData {
   frequentist_name?: string
 }
 
+export interface RveData { problem: string; result?: string; p?: number; df?: number; clusters?: number; effects?: number; few?: boolean; inverse_variance?: boolean }
+export interface GoshData { problem: string; studies: string[]; every?: boolean }
+
 export interface FurtherData {
   small_study: Rows<{ name: string; t: number; df: number; p: number }> | null
   influence: Rows<{ label: string; residual: number; dffits: number; cook: number; tau2_without: number; weight: number; marked: boolean }> | null
@@ -940,6 +943,8 @@ export const api = {
   modelFile: (pid: string, id: string, name: string) => `${project(pid)}/models/${id}/${name}`,
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
+  rve: (pid: string, id: string) => request<RveData>(`${project(pid)}/analysis/${id}/rve`),
+  gosh: (pid: string, id: string) => request<GoshData>(`${project(pid)}/analysis/${id}/gosh`),
   bayes: (pid: string, id: string, query: string) => request<BayesData>(`${project(pid)}/analysis/${id}/bayes?${query}`),
   tsa: (pid: string, id: string, query: string) => request<TsaData>(`${project(pid)}/analysis/${id}/tsa?${query}`),
   regression: (pid: string, id: string, covariates: string[]) => post<FurtherData>(`${project(pid)}/analysis/${id}/regression`, { covariates }),

@@ -8,6 +8,8 @@ import re
 from dataclasses import asdict
 from typing import Any
 
+import numpy as np
+
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -17,7 +19,7 @@ from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
 from meta_engine.analysis.more_plots import why_not
 from meta_engine.analysis.plots import format_effect, render_bubble_plot_svg, render_contour_funnel_svg
-from meta_engine.analysis import bayes, tsa
+from meta_engine.analysis import bayes, gosh, rve, tsa
 from meta_engine.analysis.robust_plots import render_cumulative_svg, render_influence_svg
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, new_id
@@ -324,3 +326,45 @@ def get_bayes_file(db: Database, request: Request, body: Any) -> Response:
     if request.url.path.endswith(".R"):
         return analysis._download(bayes.r_code(result, p).encode(), "text/plain", f"{name}.R")
     return analysis._download(bayes.render_bayes_svg(result, p).encode(), "image/svg+xml", f"{name}.svg")
+
+
+def get_rve(db: Database, request: Request, body: Any) -> Any:
+    result = analysis._find(db, request)
+    try:
+        found = rve.for_result(result)
+    except (ValueError, np.linalg.LinAlgError) as e:
+        return {"problem": str(e)}
+    measure = result.config.effect_measure
+    show = lambda v: format_effect(measure, bayes.shown(result, v))  # noqa: E731
+    return {
+        "problem": "", "result": f"{show(found.estimate)} [{show(found.low)}, {show(found.high)}]", "p": found.p, "df": found.df,
+        "clusters": found.clusters, "effects": found.effects, "few": found.df < 4,
+        "inverse_variance": result.config.estimator.value in ("MH", "PETO"),
+    }
+
+
+def get_rve_code(db: Database, request: Request, body: Any) -> Response:
+    result = analysis._find(db, request)
+    try:
+        found = rve.for_result(result)
+    except (ValueError, np.linalg.LinAlgError) as e:
+        raise ValueError(str(e)) from None
+    return analysis._download(rve.r_code(result, found).encode(), "text/plain", f"robust-variance-{file_name(result.config.outcome_name, 'outcome')}.R")
+
+
+def get_gosh(db: Database, request: Request, body: Any) -> Any:
+    result = analysis._find(db, request)
+    if result.k_included < 3:
+        return {"problem": "A GOSH plot needs at least 3 studies.", "studies": []}
+    return {"problem": "", "studies": [s.label for s in result.included_studies], "every": result.k_included <= gosh.ALL_UP_TO}
+
+
+def get_gosh_file(db: Database, request: Request, body: Any) -> Response:
+    result = analysis._find(db, request)
+    found = gosh.for_result(result)
+    name = f"gosh-{file_name(result.config.outcome_name, 'outcome')}"
+    if request.url.path.endswith(".R"):
+        return analysis._download(gosh.r_code(result, found).encode(), "text/plain", f"{name}.R")
+    text = request.query_params.get("mark") or ""
+    marked = int(text) if text.isdigit() and int(text) < result.k_included else None
+    return analysis._download(gosh.render_gosh_svg(result, found, marked).encode(), "image/svg+xml", f"{name}.svg")
