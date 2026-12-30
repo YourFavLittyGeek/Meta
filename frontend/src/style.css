@@ -1687,3 +1687,7 @@ body:has(.pop):not(:has(main.home, .sky-page))::after { content: ''; position: f
 .r-code-bar { flex-wrap: wrap; gap: 8px; }
 .r-code pre { max-height: 420px; margin: 0; overflow: auto; padding: 12px; border-radius: 8px; background: var(--ground); font: 12.5px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre; tab-size: 2; }
 .save-row { flex-wrap: wrap; }
+
+/* Arms of one trial that share a group */
+.choose-result { display: grid; gap: 6px; }
+.multi-arm-hint { display: flex; align-items: center; gap: 8px; }

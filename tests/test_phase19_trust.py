@@ -165,6 +165,7 @@ def test_more_than_one_result_per_paper(auto, monkeypatch) -> None:
     assert [r["events"] for r in data["rows"]] == [12, 100, None] and data["rows"][0]["label"].endswith(": Men")
     assert any("each counted as a study" in i for i in data["issues"])
     assert "count twice" in rows([men, later]).json()["error"] and "count twice" in rows(["", men]).json()["error"]
+    assert "only for events or means" in rows([men, later, "=combine"]).json()["error"]  # a proportion has one group
     body = {"outcome": "Hypertension", "type": "proportion", "measure": "PLOGIT", "choices": {study: [men, women]}}
     made = client.post(f"{base}/analysis", json=body)
     assert made.status_code == 200, made.text

@@ -76,6 +76,68 @@ def optional_roles(kind: OutcomeType) -> dict[str, tuple[str, FieldDataType]]:
 LEFT_OUT = "-"  # in `choices`: do not use this paper
 
 
+ARMS = "="  # in `choices`: "=combine" or "=split", for results that share people
+MULTI_ARM = ("combine", "split")
+_SIDES = {OutcomeType.BINARY: (("events_treat", "total_treat"), ("events_ctrl", "total_ctrl")), OutcomeType.CONTINUOUS: (("mean_treat", "sd_treat", "n_treat"), ("mean_ctrl", "sd_ctrl", "n_ctrl"))}
+
+
+def combine_means(groups: list[tuple[float, float, int]]) -> tuple[float, float, int]:
+    """Two or more groups as one: the mean, SD and size of all their people together (Cochrane Handbook, table 6.5.a)."""
+    mean, sd, n = groups[0]
+    for m2, sd2, n2 in groups[1:]:
+        total = n + n2
+        sd = ((n - 1) * sd**2 + (n2 - 1) * sd2**2 + n * n2 / total * (mean - m2) ** 2) / (total - 1)
+        sd, mean, n = sd**0.5, (n * mean + n2 * m2) / total, total
+    return mean, sd, n
+
+
+def _multi_arm(build: DatasetBuild, study_id: str, how: str, label: str, names: list[str], owner: dict[str, str], kind: OutcomeType) -> None:
+    """Arms of one trial that are compared with the same group (Cochrane Handbook 23.3.4), so that nobody counts twice.
+
+    combine: the other arms become one, against the shared group once. split: the shared group is divided among the comparisons.
+    """
+    rows = [s for s in build.studies if owner.get(s.study_id) == study_id]
+    if len(rows) < 2:
+        return
+    treat, ctrl = _SIDES[kind]
+    same = lambda keys: all(all(getattr(r, k) == getattr(rows[0], k) for k in keys) for r in rows)  # noqa: E731
+    if same(ctrl):
+        mine, theirs = treat, ctrl  # the usual case: several treatments against one control
+    elif same(treat):
+        mine, theirs = ctrl, treat
+    else:
+        build.issues.append(f"{label}: these results share people, but neither group has the same numbers in all of them. Check the numbers, or choose one result.")
+        build.studies = [s for s in build.studies if owner.get(s.study_id) != study_id]
+        return
+    where = build.studies.index(rows[0])
+    build.studies = [s for s in build.studies if owner.get(s.study_id) != study_id]
+    if how == "combine":
+        if kind == OutcomeType.BINARY:
+            merged = {mine[0]: sum(getattr(r, mine[0]) for r in rows), mine[1]: sum(getattr(r, mine[1]) for r in rows)}
+        else:
+            m, sd, n = combine_means([(getattr(r, mine[0]), getattr(r, mine[1]), getattr(r, mine[2])) for r in rows])
+            merged = {mine[0]: m, mine[1]: sd, mine[2]: n}
+        one = rows[0].model_copy(update={
+            **merged, "study_id": f"{study_id}-combined", "label": f"{label}: {' + '.join(names)}",
+            "human_verified": all(r.human_verified for r in rows), "extraction_version_ids": [v for r in rows for v in r.extraction_version_ids],
+        })
+        owner[one.study_id] = study_id
+        build.studies.insert(where, one)
+        build.issues.append(f"{label}: {' and '.join(names)} are combined into one group against the shared group, so it counts once (Cochrane Handbook 23.3.4).")
+        return
+    k = len(rows)
+    size = theirs[-1]
+    whole = getattr(rows[0], size)
+    half_up = lambda v: int(v / k + 0.5)  # noqa: E731  (whole people, halves upward)
+    part = max(2 if kind == OutcomeType.CONTINUOUS else 1, half_up(whole))
+    for i, r in enumerate(rows):
+        update: dict[str, object] = {size: part}
+        if kind == OutcomeType.BINARY:
+            update[theirs[0]] = min(part, half_up(getattr(r, theirs[0])))
+        build.studies.insert(where + i, r.model_copy(update=update))
+    build.issues.append(f"{label}: the shared group of {whole} people is split into {k} parts of about {part}, one for each comparison, so nobody counts twice (Cochrane Handbook 23.3.4).")
+
+
 @dataclass
 class DatasetBuild:
     studies: list[StudyInput] = field(default_factory=list)
@@ -211,20 +273,28 @@ def build_study_inputs(
     rows: list[tuple[str, str, Report | None, Result | None]] = []
     labels: dict[str, str] = {}
     owner: dict[str, str] = {}  # the paper of each row
+    arms: dict[str, tuple[str, str, list[str]]] = {}  # multi-arm trials: how, the label, the names of the results
     for (study_id, _, report), label in zip(sources, _distinct([_label(src) for _, src, _ in sources])):
         available = {r.id: r for r in results.get(report.report_id, [])} if report else {}
         if available:
             build.papers.append({"id": study_id, "label": label, "results": [{"id": r.id, "name": r.name, "separate": r.separate} for r in available.values()]})
         labels[study_id] = label
-        chosen = list(dict.fromkeys((choices or {}).get(study_id) or [""]))
+        given = list(dict.fromkeys((choices or {}).get(study_id) or [""]))
+        how = next((c.removeprefix(ARMS) for c in given if c.startswith(ARMS)), None)  # how arms that share people are used
+        chosen = [c for c in given if not c.startswith(ARMS)] or [""]
         if chosen == [LEFT_OUT]:
             continue
         if any(c and c not in available for c in chosen):
             raise ValueError(f"{label}: a chosen result is not in the paper any more. Choose again.")
-        if len(chosen) > 1 and not all(c and available[c].separate for c in chosen):
-            raise ValueError(f"{label}: these results share people, who would count twice. Choose one of them.")
+        shared = len(chosen) > 1 and not all(c and available[c].separate for c in chosen)
+        if shared and how not in MULTI_ARM:
+            raise ValueError(f"{label}: these results share people, who would count twice. Combine their arms, split the shared group, or choose one of them.")
+        if shared and outcome_type not in (OutcomeType.BINARY, OutcomeType.CONTINUOUS):
+            raise ValueError(f"{label}: arms that share people can be combined or split only for events or means. Choose one result.")
+        if shared:
+            arms[study_id] = (how, label, [available[c].name for c in chosen])  # type: ignore[assignment]
         rows += [(study_id, f"{label}: {available[c].name}" if c else label, report, available.get(c)) for c in chosen]
-        if len(chosen) > 1:
+        if len(chosen) > 1 and not shared:
             build.issues.append(f"{label}: gives {len(chosen)} separate groups, each counted as a study.")
     for study_id, label, report, result in rows:
         owner[result.id if result else study_id] = study_id
@@ -280,6 +350,8 @@ def build_study_inputs(
             )
         except ValidationError as exc:
             build.issues.append(f"{label}: left out because {exc.errors()[0]['msg'].removeprefix('Value error, ')}")
+    for study_id, (how, label, names) in arms.items():
+        _multi_arm(build, study_id, how, label, names, owner, outcome_type)
     _one_paper_for_each_trial(db, project_id, build, labels, owner, list(required))
     build.issues += [f"{s.label}: will be left out. {wrong}" for s in build.studies if (wrong := contradiction(s))]
     return build

@@ -272,21 +272,38 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   )
 }
 
-/** Which result of a paper to use. Several at once only when no person is in two of them. */
+/** Which result of a paper to use. Several at once when no person is in two of them, or, for arms of one trial
+ * that share a group, combined into one or with the shared group split (Cochrane Handbook 23.3.4). */
 function Choose({ paper, chosen, onChange }: { paper: Dataset['papers'][number]; chosen: string[]; onChange: (ids: string[]) => void }) {
   const groups = paper.results.filter((r) => r.separate)
-  const value = chosen.length > 1 ? 'groups' : (chosen[0] ?? '')
-  const flip = (id: string) => onChange(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
+  const arms = paper.results.filter((r) => !r.separate)
+  const how = chosen.find((c) => c.startsWith('='))?.slice(1)
+  const picked = chosen.filter((c) => !c.startsWith('='))
+  const value = how ?? (picked.length > 1 ? 'groups' : (picked[0] ?? ''))
+  const pick = (v: string) => onChange(v === 'groups' ? groups.map((g) => g.id) : v === 'combine' || v === 'split' ? [...arms.map((a) => a.id), `=${v}`] : v ? [v] : [])
+  const flip = (id: string) => {
+    const next = picked.includes(id) ? picked.filter((c) => c !== id) : [...picked, id]
+    onChange(how ? [...next, `=${how}`] : next)
+  }
+  const ticks = how ? arms : picked.length > 1 ? groups : []
   return (
-    <div className="row">
+    <div className="choose-result">
       <label className="row">{paper.label} gives several results. Use
-        <select className="auto" value={value} onChange={(e) => onChange(e.target.value === 'groups' ? groups.map((g) => g.id) : e.target.value ? [e.target.value] : [])}>
+        <select className="auto" value={value} onChange={(e) => pick(e.target.value)}>
           <option value="">Whole study</option>
           {paper.results.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           {groups.length > 1 && <option value="groups">Several separate groups</option>}
+          {arms.length > 1 && <option value="combine">Arms combined, the shared group once</option>}
+          {arms.length > 1 && <option value="split">Each arm, with the shared group split</option>}
         </select>
       </label>
-      {chosen.length > 1 && groups.map((g) => <label key={g.id} className="confirm"><input type="checkbox" checked={chosen.includes(g.id)} onChange={() => flip(g.id)} />{g.name}</label>)}
+      {arms.length > 1 && !how && (
+        <p className="muted multi-arm-hint">
+          <Murph size={22} /> {arms.map((a) => a.name).join(', ')} look like arms of one trial compared with the same group. Use one, or combine the arms, or split the shared group, so nobody counts twice.
+        </p>
+      )}
+      {how && <p className="muted">{how === 'combine' ? 'The chosen arms become one group, compared once with the shared group. Means and SDs are pooled with the Cochrane formula.' : 'Each arm is its own comparison, and the shared group is divided among them, rounded to whole people.'}</p>}
+      {ticks.length > 1 && <div className="row">{ticks.map((g) => <label key={g.id} className="confirm"><input type="checkbox" checked={picked.includes(g.id)} onChange={() => flip(g.id)} />{g.name}</label>)}</div>}
     </div>
   )
 }
