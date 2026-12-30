@@ -193,6 +193,13 @@ class HeterogeneityStats(BaseModel):
     tau2: float
     i2: float
     h2: float
+    # 95% intervals by the Q-profile method (Viechtbauer 2007), as metafor's confint(). None for one study or a fixed model
+    tau2_ci_lower: float | None = None
+    tau2_ci_upper: float | None = None
+    i2_ci_lower: float | None = None
+    i2_ci_upper: float | None = None
+    h2_ci_lower: float | None = None
+    h2_ci_upper: float | None = None
 
 
 class PooledEstimate(BaseModel):

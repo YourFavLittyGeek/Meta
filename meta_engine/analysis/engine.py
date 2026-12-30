@@ -10,6 +10,7 @@ trim-and-fill, and immutable provenance persistence in `audit_events`.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 import platform
 
 import numpy as np
@@ -145,6 +146,61 @@ def chi2_sf(x: float, df: int) -> float:
     if df <= 0:
         return 1.0
     return _reg_gamma_q(df / 2.0, max(0.0, x) / 2.0)
+
+
+def chi2_ppf(p: float, df: int) -> float:
+    """The value below which a share p of a chi-square with df degrees of freedom lies."""
+    low, high = 0.0, max(10.0, 10.0 * df)
+    while chi2_sf(high, df) > 1 - p:
+        high *= 2
+    for _ in range(200):
+        mid = (low + high) / 2
+        if 1 - chi2_sf(mid, df) < p:
+            low = mid
+        else:
+            high = mid
+    return (low + high) / 2
+
+
+def q_profile(y: Sequence[float] | np.ndarray, v: Sequence[float] | np.ndarray, alpha: float = 0.05) -> dict[str, float] | None:
+    """95% intervals of tau², I² and H² by the Q-profile method (Viechtbauer 2007), the default of metafor's confint().
+
+    The generalised Q falls as tau² grows. Each end of the interval is the tau² at which it equals a quantile of chi-square
+    with k - 1 df. I² and H² come from tau² and the typical within-study variance, as metafor does.
+    """
+    y, v = np.asarray(y, dtype=float), np.asarray(v, dtype=float)
+    k = len(y)
+    if k < 2 or np.any(v <= 0):
+        return None
+
+    def q_gen(t2: float) -> float:
+        w = 1.0 / (v + t2)
+        mu = float(np.sum(w * y) / np.sum(w))
+        return float(np.sum(w * (y - mu) ** 2))
+
+    def root(target: float) -> float:
+        if q_gen(0.0) < target:
+            return 0.0
+        high = max(1.0, float(np.var(y)) * 10)
+        while q_gen(high) > target:
+            high *= 2
+            if high > 1e12:
+                return high
+        low = 0.0
+        for _ in range(200):
+            mid = (low + high) / 2
+            if q_gen(mid) > target:
+                low = mid
+            else:
+                high = mid
+        return (low + high) / 2
+
+    df = k - 1
+    lower, upper = root(chi2_ppf(1 - alpha / 2, df)), root(chi2_ppf(alpha / 2, df))
+    w = 1.0 / v
+    typical = df * float(np.sum(w)) / (float(np.sum(w)) ** 2 - float(np.sum(w**2)))
+    i2 = lambda t2: 100.0 * t2 / (t2 + typical)  # noqa: E731
+    return {"tau2_ci_lower": lower, "tau2_ci_upper": upper, "i2_ci_lower": i2(lower), "i2_ci_upper": i2(upper), "h2_ci_lower": 1 + lower / typical, "h2_ci_upper": 1 + upper / typical}
 
 
 def _betacf(a: float, b: float, x: float) -> float:
@@ -1029,6 +1085,8 @@ def run_meta_analysis(
     pooled_fixed, w_fixed = _pool_effects(included, model=ModelType.FIXED, estimator=fe_estimator, alpha=config.alpha)
     re_estimator = Estimator.REML if config.estimator == Estimator.FE else config.estimator
     pooled_random, w_random = _pool_effects(included, model=ModelType.RANDOM, estimator=re_estimator, alpha=config.alpha, ci_method=config.ci_method)
+    if (spread := q_profile([e.estimate for e in included], [e.variance for e in included], config.alpha)) is not None:
+        pooled_random = pooled_random.model_copy(update={"heterogeneity": pooled_random.heterogeneity.model_copy(update=spread)})
 
     included = [
         e.model_copy(update={"weight_fixed": wf, "weight_random": wr})

@@ -456,8 +456,10 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
         <section className="tab-body">
           <dl>
             <div><dt>Differences between studies</dt><dd>I² {r.i2.toFixed(0)}%{r.tau2 !== null && `, τ² ${r.tau2.toFixed(3)}`}, {pText(r.q_p)} (Q test)</dd></div>
+            {r.spread_ci && <div><dt>How sure the spread is</dt><dd>I² 95% CI {r.spread_ci.i2[0].toFixed(0)}% to {r.spread_ci.i2[1].toFixed(0)}%, τ² {r.spread_ci.tau2[0].toFixed(3)} to {r.spread_ci.tau2[1].toFixed(3)}, H² {r.spread_ci.h2[0].toFixed(2)} to {r.spread_ci.h2[1].toFixed(2)} (Q-profile method)</dd></div>}
             {r.prediction && <div><dt>Expected in a new setting</dt><dd>{r.prediction} (95% prediction interval)</dd></div>}
           </dl>
+          {r.spread_ci && r.studies < 10 && <p className="muted">With {r.studies} studies the interval of I² is wide, so the spread is uncertain: read I² with its interval.</p>}
           <Further pid={pid} id={id} outcome={r.outcome} only="agree" />
         </section>
       )}

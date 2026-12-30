@@ -323,6 +323,9 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
         "studies": result.k_included, "main": _interval(result, "random"), "fixed": None if fixed else _interval(result, "fixed"),
         "p": pooled.p_value if not fixed else result.pooled_fixed.p_value,
         "prediction": prediction, "i2": spread.i2, "tau2": None if fixed else spread.tau2, "q_p": spread.q_pvalue,
+        # The Q-profile intervals do not depend on the model, so a fixed-effect result shows them too
+        "spread_ci": None if (h := result.pooled_random.heterogeneity).tau2_ci_lower is None else {
+            "tau2": [h.tau2_ci_lower, h.tau2_ci_upper], "i2": [h.i2_ci_lower, h.i2_ci_upper], "h2": [h.h2_ci_lower, h.h2_ci_upper]},
         "hartung_knapp": not fixed and pooled.ci_method == CIMethod.HKSJ, "trimmed": trimmed,
         "bias_valid": measure not in SINGLE_ARM_MEASURES,
         "without_high_risk": [

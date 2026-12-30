@@ -403,6 +403,8 @@ export interface Result {
   prediction: string | null
   i2: number
   tau2: number | null
+  /** 95% intervals by the Q-profile method */
+  spread_ci?: { tau2: [number, number]; i2: [number, number]; h2: [number, number] } | null
   q_p: number
   egger_p: number | null
   hartung_knapp: boolean

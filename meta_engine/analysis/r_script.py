@@ -242,6 +242,10 @@ def write(result: MetaAnalysisResult) -> str:
         centre = "c(fit_common$beta)" if c.fixed_method == Estimator.MH and fixed else "sum(studies$yi / studies$vi) / sum(1 / studies$vi)"
         lines += ["# How much the studies differ", f"centre <- {centre}", "Q <- sum((studies$yi - centre)^2 / studies$vi)", "df <- nrow(studies) - 1", "I2 <- if (Q > 0) max(0, 100 * (Q - df) / Q) else 0", ""]
         rows += [("Q", h.q, "Q"), ("Q, p value", h.q_pvalue, "pchisq(Q, df, lower.tail = FALSE)"), ("I2 (%)", h.i2, "I2")]
+    if h_r := (random.heterogeneity if random.heterogeneity.tau2_ci_lower is not None and not glmm else None):
+        lines += ["# 95% intervals of tau2, I2 and H2 by the Q-profile method", "spread <- confint(rma(yi, vi, data = studies, method = \"REML\"), control = list(tol = 1e-10))$random", "print(spread)", ""]
+        rows += [("tau2, CI low", h_r.tau2_ci_lower, 'spread["tau^2", "ci.lb"]'), ("tau2, CI high", h_r.tau2_ci_upper, 'spread["tau^2", "ci.ub"]'),
+                 ("I2 (%), CI low", h_r.i2_ci_lower, 'spread["I^2(%)", "ci.lb"]'), ("I2 (%), CI high", h_r.i2_ci_upper, 'spread["I^2(%)", "ci.ub"]')]
     if random.display_pi_lower is not None:
         lines += [
             "# The range for a new study (Cochrane Handbook 10.10.4.3)",
