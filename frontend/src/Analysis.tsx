@@ -3,7 +3,9 @@ import { api, message, TYPES, type AnalysisData, type AnalysisCheck, type Datase
 import { Accuracy } from './Accuracy'
 import { Further } from './Further'
 import { Grade, Summary } from './Grade'
+import { askAbout } from './History'
 import { ModelView, NewModel } from './Model'
+import { Murph } from './Murph'
 import { Picture } from './Picture'
 import type { ViewProps } from './Workspace'
 
@@ -27,7 +29,7 @@ export function Analysis({ project, itemKey, reviewerId, reload, open, panel, re
         {itemKey === 'summary' ? <Summary pid={project.id} reviewerId={reviewerId} /> : itemKey?.startsWith('mod-') ? <ModelView key={itemKey} pid={project.id} id={itemKey} /> : itemKey?.startsWith('model') ? (
           <NewModel key={itemKey} pid={project.id} from={itemKey.split('~')[1]} onDone={(id) => { void load(); void reload(); open(id) }} />
         ) : itemKey?.startsWith('acc-') ? <Accuracy key={itemKey} pid={project.id} id={itemKey} /> : itemKey && itemKey !== 'new' ? (
-          <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} />
+          <ResultView key={itemKey} pid={project.id} id={itemKey} reviewerId={reviewerId} asks={project.ai.ready} />
         ) : (
           data && <NewAnalysis pid={project.id} reviewerId={reviewerId} data={data} onDone={(id) => { void load(); void reload(); open(id) }} />
         )}
@@ -75,6 +77,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const [error, setError] = useState('')
   const [settled, setSettled] = useState(0)
   const [reason, setReason] = useState('')
+  const [step, setStep] = useState(0)
   const chosen = type.measures.includes(measure) ? measure : type.measures[0]
   const method = outcome.type !== 'binary' || model !== 'fixed' || (fixedMethod === 'PETO' && chosen !== 'OR') ? 'FE' : fixedMethod
 
@@ -118,7 +121,8 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
       const now = await api.checkAnalysis(pid, asked)
       setLook(now)
       if (alarms(now) && alarms(now) !== seen) {
-        setError('Some numbers look wrong. Check them in the papers first, then tick the box above.')
+        setError('Some numbers look wrong. Check them in the papers first, then tick the box in step 2.')
+        setStep(1)
         return setBusy(false)
       }
       const { id } = await api.analyse(pid, asked)
@@ -139,56 +143,82 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   }
   const columns = type.columns.filter((c) => typed || dataset?.rows.some((r) => r[c.id] !== null))
   const verified = dataset?.rows.filter((r) => r.human_verified).length ?? 0
+  const issues = (dataset?.ask.length ?? 0) + (dataset?.issues.length ?? 0) + (look?.numbers.length ?? 0)
+  const ready = typed ? filled.length > 0 : verified > 0
+  const blocked = busy || (!!data.stop && reason.trim().length < 10) || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))
+  const steps = [
+    ['Numbers', typed ? `${filled.length} ${filled.length === 1 ? 'row' : 'rows'} typed` : dataset ? `${verified} of ${dataset.rows.length} checked` : 'Pick an outcome'],
+    ['Murph checks', issues ? `${issues} ${issues === 1 ? 'thing' : 'things'} to look at` : 'Nothing to look at'],
+    ['Method', look?.settings.length ? 'Murph suggests a fit' : MEASURES[chosen]],
+  ]
+  const settingsForm = (
+    <div className="pair">
+      <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
+      {!accuracy && <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>}
+      {model === 'random' && chosen !== 'PLOGIT' && !accuracy && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
+      {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
+      {['binary', 'rate', 'rate_ratio'].includes(outcome.type) && method === 'FE' && <label>{outcome.type === 'rate' ? 'Studies with no events' : 'Studies with no events in one group'}<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
+    </div>
+  )
+  const summary = `${MEASURES[chosen]}${accuracy ? '' : `, ${model === 'random' ? 'random effects' : 'fixed effect'}`}${model === 'random' && chosen !== 'PLOGIT' && !accuracy ? (interval === 'hksj' ? ', Hartung-Knapp interval' : ', standard interval') : ''}`
   return (
-    <form className="setup wide" onSubmit={(e) => { e.preventDefault(); void run() }}>
+    <form className="setup wide steps-form" onSubmit={(e) => { e.preventDefault(); if (step < 2) setStep(step + 1); else void run() }}>
       <h2>New analysis</h2>
-      {data.models.length > 0 && <p className="muted">For a network of treatments, several results from one study, or dose-response: <a href={`#/p/${pid}/analysis/model`}>other models</a></p>}
-      {data.stop && (
+      <ol className="steps" aria-label="Steps">
+        {steps.map(([name, about], i) => (
+          <li key={name}><button type="button" aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined} onClick={() => setStep(i)}><span className="dot">{i + 1}</span><span><b>{name}</b><small>{about}</small></span></button></li>
+        ))}
+      </ol>
+
+      {step === 0 && (
         <section className="sheet">
-          <h3>This review is planned as: {data.stop.name.toLowerCase()}</h3>
-          <p>{data.stop.text}</p>
-          <label>If these numbers answer a question of their own, say why this analysis is right for them. It is saved with the result.<textarea rows={2} value={reason} placeholder="for example: only the trials that compare drug A with placebo" onChange={(e) => setReason(e.target.value)} /></label>
+          <h3>Which numbers?{!typed && dataset && dataset.rows.length > 0 && <small>{verified} of {dataset.rows.length} {dataset.rows.length === 1 ? 'study' : 'studies'} checked</small>}</h3>
+          <div className="choices" role="radiogroup" aria-label="Numbers">
+            {data.outcomes.map((o, i) => (
+              <button type="button" role="radio" key={i} aria-checked={from === String(i)} onClick={() => setFrom(String(i))}><b>{o.name}</b><small>{TYPES[o.type] ?? o.type}, extracted</small></button>
+            ))}
+            <button type="button" role="radio" className="typed" aria-checked={typed} onClick={() => setFrom(TYPED)}><b>Type or paste numbers</b><small>From Excel, or by hand</small></button>
+          </div>
+          {data.models.length > 0 && <p className="muted">For a network of treatments, several results from one study, or dose-response: <a href={`#/p/${pid}/analysis/model`}>other models</a></p>}
+          {typed ? (
+            <>
+              <div className="pair">
+                <label>Outcome<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>
+              </div>
+              {outcome.type.startsWith('rate') && <p>Give the time in person-years. Divide person-months by 12, and person-days by 365.25.</p>}
+              <p className="muted">Copy the cells from Excel and paste them into the first empty cell. Subgroup and risk of bias are optional.</p>
+              <Grid columns={[{ id: 'label', label: 'Study' }, ...columns]} rows={rows} onChange={setRows} />
+              <label className="confirm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked these numbers against the papers.</label>
+            </>
+          ) : dataset && (
+            <>
+              {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
+              {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
+              {dataset.rows.length ? (
+                <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
+                  <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
+                  <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td><span className="yes-no"><i className="bead" data-state={r.human_verified ? 'verified' : undefined} />{r.human_verified ? 'Yes' : 'No'}</span></td></tr>)}</tbody>
+                </table></div>
+              ) : <p>No included papers yet. Include them in full-text review{data.standalone ? ', or tick the box above' : ''}.</p>}
+              {dataset.rows.length > verified && <p className="muted">Only the {verified} fully checked {verified === 1 ? 'study is' : 'studies are'} pooled. Check the others in Extraction to add them.</p>}
+            </>
+          )}
         </section>
       )}
-      <section className="sheet">
-      <h3>What to calculate</h3>
-      <div className="pair">
-        <label>Numbers
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
-            {data.outcomes.map((o, i) => <option key={i} value={i}>{o.name} (extracted)</option>)}
-            <option value={TYPED}>Type or paste numbers</option>
-          </select>
-        </label>
-        {typed && <label>Outcome<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
-        {typed && <label>Type of result<select value={typedType} onChange={(e) => setTypedType(e.target.value)}>{data.types.map((t) => <option key={t.id} value={t.id}>{TYPES[t.id]}</option>)}</select></label>}
-        <label>Measure<select value={chosen} onChange={(e) => setMeasure(e.target.value)}>{type.measures.map((m) => <option key={m} value={m}>{MEASURES[m]}</option>)}</select></label>
-        {!accuracy && <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>}
-        {model === 'random' && chosen !== 'PLOGIT' && !accuracy && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
-        {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
-        {['binary', 'rate', 'rate_ratio'].includes(outcome.type) && method === 'FE' && <label>{outcome.type === 'rate' ? 'Studies with no events' : 'Studies with no events in one group'}<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
-      </div>
-      {accuracy && <p className="muted">Sensitivity and specificity are pooled together with the bivariate random-effects model. It needs at least 4 studies.</p>}
-      </section>
-      <section className="sheet">
-      <h3>Numbers{!typed && dataset && dataset.rows.length > 0 && <small>{verified} of {dataset.rows.length} {dataset.rows.length === 1 ? 'study' : 'studies'} checked</small>}</h3>
 
-      {typed ? (
-        <>
-          {outcome.type.startsWith('rate') && <p>Give the time in person-years. Divide person-months by 12, and person-days by 365.25.</p>}
-          <p className="muted">Copy the cells from Excel and paste them into the first empty cell. Subgroup and risk of bias are optional.</p>
-          <Grid columns={[{ id: 'label', label: 'Study' }, ...columns]} rows={rows} onChange={setRows} />
-          <label className="confirm"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I checked these numbers against the papers.</label>
-        </>
-      ) : dataset && (
-        <>
-          {data.standalone > 0 && <label className="confirm"><input type="checkbox" checked={standalone} onChange={(e) => setStandalone(e.target.checked)} />Include {data.standalone} {data.standalone === 1 ? 'paper' : 'papers'} added directly. PRISMA doesn't count these.</label>}
-          {dataset.ask.map((q) => (
+      {step === 1 && (
+        <section className="sheet before">
+          <h3>Murph checked the numbers</h3>
+          <p className="muted">These come before any setting, so nothing is chosen on wrong data.</p>
+          {!issues && <p className="all-clear">The numbers look consistent.</p>}
+          {dataset?.ask.map((q) => (
             <div className="ask-people" key={q.a.id + q.b.id}>
               <p><strong>Do {q.a.label} and {q.b.label} report the same people?</strong> {q.why} People may count only once.</p>
               <div className="row"><button type="button" onClick={() => void settle(q.a.id, q.b.id, true)}>Same people</button><button type="button" onClick={() => void settle(q.a.id, q.b.id, false)}>Different people</button></div>
             </div>
           ))}
-          {dataset.trials.map((t) => (
+          {dataset?.trials.map((t) => (
             <div className="row" key={t.used}>
               <label className="row">{t.papers.map((p) => p.label).join(' and ')} report the same people. Use the numbers of
                 <select className="auto" value={t.used} onChange={(e) => setChoices({ ...choices, ...Object.fromEntries(t.papers.map((p) => [p.id, p.id === e.target.value ? [] : ['-']])) })}>
@@ -198,35 +228,46 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
               <button type="button" className="link" onClick={() => void t.papers.filter((p) => p.id !== t.used).reduce((done, p) => done.then(() => settle(t.used, p.id, false)), Promise.resolve())}>They are different people</button>
             </div>
           ))}
-          {dataset.papers.map((p) => <Choose key={p.id} paper={p} chosen={choices[p.id] ?? []} onChange={(c) => setChoices({ ...choices, [p.id]: c })} />)}
-          {dataset.rows.length ? (
-            <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
-              <thead><tr><th>Study</th>{columns.map((c) => <th key={c.id}>{c.label}</th>)}<th>Checked</th></tr></thead>
-              <tbody>{dataset.rows.map((r) => <tr key={r.study_id}><td>{r.label}</td>{columns.map((c) => <td key={c.id}>{r[c.id] ?? ''}</td>)}<td><span className="yes-no"><i className="bead" data-state={r.human_verified ? 'verified' : undefined} />{r.human_verified ? 'Yes' : 'No'}</span></td></tr>)}</tbody>
-            </table></div>
-          ) : <p>No included papers yet. Include them in full-text review{data.standalone ? ', or tick the box above' : ''}.</p>}
-          {dataset.issues.length > 0 && <ul className="warn issues">{dataset.issues.map((x) => <li key={x}>{x}</li>)}</ul>}
-          {dataset.rows.length > verified && <p className="muted">Only the {verified} fully checked {verified === 1 ? 'study is' : 'studies are'} pooled.</p>}
+          {!!dataset?.issues.length && <ul className="warn issues">{dataset.issues.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {look && look.numbers.length > 0 && (
+            <>
+              <ul>{look.numbers.map((n) => <li key={n.text} data-sure={n.sure || undefined}>{n.text}</li>)}</ul>
+              {alarms(look) && <label className="confirm"><input type="checkbox" checked={seen === alarms(look)} onChange={(e) => { setSeen(e.target.checked ? alarms(look) : ''); setError('') }} />I checked them in the papers, and they are right.</label>}
+              <p className="muted">Change a number only when the paper says so, not because it differs from the others.</p>
+            </>
+          )}
+        </section>
+      )}
+
+      {step === 2 && (
+        <>
+          {data.stop && (
+            <section className="sheet">
+              <h3>This review is planned as: {data.stop.name.toLowerCase()}</h3>
+              <p>{data.stop.text}</p>
+              <label>If these numbers answer a question of their own, say why this analysis is right for them. It is saved with the result.<textarea rows={2} value={reason} placeholder="for example: only the trials that compare drug A with placebo" onChange={(e) => setReason(e.target.value)} /></label>
+            </section>
+          )}
+          <section className="sheet suggest">
+            <h3><Murph size={28} />{look?.settings.length ? 'Murph suggests' : 'How to pool them'}</h3>
+            {look?.settings.length ? (
+              <ul>{look.settings.map((x) => <li key={x.text}><strong>{x.text}</strong><p>{x.why}</p><button type="button" className="primary" onClick={() => take(x.use)}>Use this</button></li>)}</ul>
+            ) : <p className="headline">{summary}</p>}
+            <p className="muted">Murph looks at the data only, never at whether the result is significant. If your protocol names a method, keep it.</p>
+            {accuracy && <p className="muted">Sensitivity and specificity are pooled together with the bivariate random-effects model. It needs at least 4 studies.</p>}
+            <details className="fold" open={!!look?.settings.length}>
+              <summary>Change settings <span className="muted">{summary}</span></summary>
+              {settingsForm}
+            </details>
+          </section>
         </>
       )}
-      </section>
-      {look && look.numbers.length > 0 && (
-        <section className="sheet before">
-          <h3>Check these numbers first</h3>
-          <ul>{look.numbers.map((n) => <li key={n.text} data-sure={n.sure || undefined}>{n.text}</li>)}</ul>
-          {alarms(look) && <label className="confirm"><input type="checkbox" checked={seen === alarms(look)} onChange={(e) => { setSeen(e.target.checked ? alarms(look) : ''); setError('') }} />I checked them in the papers, and they are right.</label>}
-          <p className="muted">Change a number only when the paper says so, not because it differs from the others.</p>
-        </section>
-      )}
-      {look && look.settings.length > 0 && (
-        <section className="sheet before">
-          <h3>A better fit for your data</h3>
-          <ul>{look.settings.map((s) => <li key={s.text}><strong>{s.text}</strong><p>{s.why}</p><button type="button" onClick={() => take(s.use)}>Use this</button></li>)}</ul>
-          <p className="muted">Murph looks at the data only, never at whether the result is significant. If your protocol names a method, keep it.</p>
-        </section>
-      )}
+
       {error && <p className="error" role="alert">{error}</p>}
-      <div><button className="primary" disabled={busy || (!!data.stop && reason.trim().length < 10) || (!typed && (!verified || !!dataset?.ask.some((q) => q.sure)))}>{busy ? 'Calculating…' : 'Run the analysis'}</button></div>
+      <div className="step-nav">
+        <button type="button" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>
+        {step < 2 ? <button type="submit" className="primary" disabled={step === 0 && !ready}>Next</button> : <button type="submit" className="primary" disabled={blocked}>{busy ? 'Calculating…' : 'Run the analysis'}</button>}
+      </div>
     </form>
   )
 }
@@ -315,15 +356,38 @@ export function Grid({ columns, rows, onChange }: { columns: { id: string; label
 
 export const pText = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`)
 
-function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewerId: string }) {
+const TABS = [['forest', 'Forest plot'], ['agree', 'Agreement'], ['robust', 'Robustness'], ['small', 'Small studies'], ['sure', 'Certainty']] as const
+type Tab = (typeof TABS)[number][0]
+
+/** One question about the result, answered in a word: it opens the tab that shows why */
+function Verdict({ q, verdict, detail, tone, on, onOpen }: { q: string; verdict: string; detail: string; tone: 'good' | 'mid' | 'bad' | 'none'; on: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className="result-card" data-tone={tone} aria-pressed={on} onClick={onOpen}>
+      <span className="muted">{q}</span>
+      <b><i aria-hidden="true" />{verdict}</b>
+      <small>{detail}</small>
+    </button>
+  )
+}
+
+function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; reviewerId: string; asks: boolean }) {
   const [r, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
+  const [tab, setTab] = useState<Tab>('forest')
   useEffect(() => {
     api.result(pid, id).then(setResult, (e) => setError(message(e)))
   }, [pid, id])
   if (error) return <p className="error" role="alert">{error}</p>
   if (!r) return <p className="muted">Loading…</p>
   const file = (name: string) => api.resultFile(pid, id, name)
+  const robust = r.robust ?? { leave_one_out: false, sensitivity: false, low: null, high: null, flips: [] }
+  const certainty = r.grade.saved?.certainty
+  const agree = r.i2 < 25 ? ['Closely', 'good'] : r.i2 < 50 ? ['Fairly well', 'mid'] : r.i2 < 75 ? ['Not well', 'bad'] : ['Poorly', 'bad']
+  const holds = !robust.leave_one_out ? ['Not tested', 'none', 'Leaving out one study needs 3 studies'] : robust.flips.length
+    ? ['Not fully', 'bad', `Without ${robust.flips[0]} the conclusion changes`] : ['Yes', 'good', `Leave one out: ${robust.low} to ${robust.high}`]
+  const missing = !r.bias_valid ? ['Not tested', 'none', 'Not valid for one-group results'] : r.egger_p === null ? ['Not tested', 'none', `It needs at least ${r.min_bias_studies} studies`]
+    : r.egger_p < 0.1 ? ['Possibly', 'bad', `Egger ${pText(r.egger_p)}`] : ['No sign', 'good', `Egger ${pText(r.egger_p)}`]
+  const ask = (q: string) => askAbout(`About the analysis of ${r.outcome}: ${q}`)
   return (
     <article className="result">
       <div>
@@ -332,39 +396,96 @@ function ResultView({ pid, id, reviewerId }: { pid: string; id: string; reviewer
       </div>
       {r.outdated.length > 0 && <p className="warn" role="status"><strong>This result is out of date.</strong> {r.outdated.join(' ')} <a href={`#/p/${pid}/analysis/new`}>Run it again</a></p>}
       <section className="sheet main-result">
-      <p className="headline">{r.main}</p>
-      <dl>
-        {r.prediction && <div><dt>Expected in a new setting</dt><dd>{r.prediction} (95% prediction interval)</dd></div>}
-        <div><dt>Differences between studies</dt><dd>I² {r.i2.toFixed(0)}%{r.tau2 !== null && `, τ² ${r.tau2.toFixed(3)}`}, {pText(r.q_p)} (Q test)</dd></div>
-        {r.p !== null && <div><dt>Test of no effect</dt><dd>{pText(r.p)}</dd></div>}
-        {r.fixed && <div><dt>Fixed effect, for comparison</dt><dd>{r.fixed}</dd></div>}
-        {r.without_high_risk.map((s) => <div key={s.estimate}><dt>Without high-risk studies</dt><dd>{s.estimate}, {s.studies} studies</dd></div>)}
-        <div><dt>Small-study effects</dt><dd>{r.egger_p !== null ? `${pText(r.egger_p)} (Egger's test)` : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
-        {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
-      </dl>
+        <p className="headline">{r.main}</p>
+        {r.prediction && <p className="muted">Expected in a new setting: {r.prediction} (95% prediction interval){r.p !== null && `. Test of no effect: ${pText(r.p)}`}</p>}
+        {!r.prediction && r.p !== null && <p className="muted">Test of no effect: {pText(r.p)}</p>}
       </section>
+      <div className="verdicts-row">
+        <Verdict q="Do the studies agree?" verdict={agree[0]} tone={agree[1] as 'good'} detail={`I² ${r.i2.toFixed(0)}%, Q test ${pText(r.q_p)}`} on={tab === 'agree'} onOpen={() => setTab('agree')} />
+        <Verdict q="Does it hold up?" verdict={holds[0]} tone={holds[1] as 'good'} detail={holds[2]} on={tab === 'robust'} onOpen={() => setTab('robust')} />
+        <Verdict q="Studies missing?" verdict={missing[0]} tone={missing[1] as 'good'} detail={missing[2]} on={tab === 'small'} onOpen={() => setTab('small')} />
+        <Verdict q="How sure are we?" verdict={certainty ? certainty[0].toUpperCase() + certainty.slice(1) : 'Not rated'} tone={!certainty ? 'none' : /high/i.test(certainty) ? 'good' : /moderate/i.test(certainty) ? 'mid' : 'bad'} detail={certainty ? 'GRADE certainty' : 'Rate it with GRADE'} on={tab === 'sure'} onOpen={() => setTab('sure')} />
+      </div>
       {[...r.excluded.map((x) => `Left out: ${x.label}. ${x.reason}`), ...r.warnings].map((w) => <p key={w} className="warn">{w}</p>)}
-      <label className="row">Look of the forest plot
-        <select className="auto" value={r.style} onChange={(e) => {
-          const style = e.target.value
-          api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
-        }}>{r.styles.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-      </label>
-      <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
-      <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
-      {r.subgroups.length > 0 && (
-        <section>
-          <h3>Subgroups</h3>
-          <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
-            <thead><tr><th>Subgroup</th><th>Studies</th><th>Result (95% CI)</th></tr></thead>
-            <tbody>{r.subgroups.map((g) => <tr key={g.name}><td>{g.name}</td><td>{g.studies}</td><td>{g.estimate}</td></tr>)}</tbody>
-          </table></div>
-          {r.subgroup_p !== null && <p className="muted">Difference between subgroups: {pText(r.subgroup_p)}</p>}
+
+      <div className="seg result-tabs" role="tablist" aria-label="Result">
+        {TABS.map(([t, name]) => <button type="button" role="tab" key={t} aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{name}</button>)}
+      </div>
+
+      {tab === 'forest' && (
+        <section className="tab-body">
+          <label className="row">Look of the forest plot
+            <select className="auto" value={r.style} onChange={(e) => {
+              const style = e.target.value
+              api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
+            }}>{r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          </label>
+          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} />
+          {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
+          {r.subgroups.length > 0 && (
+            <>
+              <h3>Subgroups</h3>
+              <div className="table" tabIndex={0} role="region" aria-label="Table"><table>
+                <thead><tr><th>Subgroup</th><th>Studies</th><th>Result (95% CI)</th></tr></thead>
+                <tbody>{r.subgroups.map((g) => <tr key={g.name}><td>{g.name}</td><td>{g.studies}</td><td>{g.estimate}</td></tr>)}</tbody>
+              </table></div>
+              {r.subgroup_p !== null && <p className="muted">Difference between subgroups: {pText(r.subgroup_p)}</p>}
+            </>
+          )}
         </section>
       )}
-      <details><summary>Funnel plot</summary><Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" /></details>
-      {!!r.trimmed?.added && <details><summary>Trim-and-fill plot</summary><Picture url={file('funnel-filled.svg')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></details>}
-      <Further pid={pid} id={id} outcome={r.outcome} />
+
+      {tab === 'agree' && (
+        <section className="tab-body">
+          <dl>
+            <div><dt>Differences between studies</dt><dd>I² {r.i2.toFixed(0)}%{r.tau2 !== null && `, τ² ${r.tau2.toFixed(3)}`}, {pText(r.q_p)} (Q test)</dd></div>
+            {r.prediction && <div><dt>Expected in a new setting</dt><dd>{r.prediction} (95% prediction interval)</dd></div>}
+          </dl>
+          <Further pid={pid} id={id} outcome={r.outcome} only="agree" />
+        </section>
+      )}
+
+      {tab === 'robust' && (
+        <section className="tab-body">
+          <dl>
+            {r.fixed && <div><dt>Fixed effect, for comparison</dt><dd>{r.fixed}</dd></div>}
+            {r.without_high_risk.map((x) => <div key={x.estimate}><dt>Without high-risk studies</dt><dd>{x.estimate}, {x.studies} studies</dd></div>)}
+          </dl>
+          {robust.leave_one_out && <><h3>Leave one out</h3><Picture url={file('leave-one-out.svg')} name={`leave-one-out-${r.outcome}`} alt={`Leave one out. Results from ${robust.low} to ${robust.high}`} />
+            <p className={robust.flips.length ? 'warn' : 'muted'}>{robust.flips.length ? `Without ${robust.flips.join(', ')}, the test of no effect gives the other answer. Check that study first.` : 'No single study changes the conclusion.'}</p></>}
+          {robust.sensitivity && <><h3>Other ways of pooling</h3><Picture url={file('sensitivity.svg')} name={`sensitivity-${r.outcome}`} alt="The main result beside the same studies pooled in other ways" /></>}
+          {!robust.leave_one_out && !robust.sensitivity && <p className="muted">With so few studies there is nothing to compare yet.</p>}
+          <Further pid={pid} id={id} outcome={r.outcome} only="robust" />
+        </section>
+      )}
+
+      {tab === 'small' && (
+        <section className="tab-body">
+          <dl>
+            <div><dt>Egger's test</dt><dd>{r.egger_p !== null ? pText(r.egger_p) : r.bias_valid ? `Not tested. It needs at least ${r.min_bias_studies} studies.` : 'Not tested. These tests are not valid for one-group results.'}</dd></div>
+            {r.trimmed && <div><dt>Trim-and-fill</dt><dd>{r.trimmed.added ? `${r.trimmed.estimate} after adding ${r.trimmed.added} ${r.trimmed.added === 1 ? 'study' : 'studies'} on the ${r.trimmed.side}` : 'No missing studies found'}</dd></div>}
+          </dl>
+          <Picture url={file('funnel.svg')} name={`funnel-${r.outcome}`} alt="Funnel plot" />
+          {!!r.trimmed?.added && <><h3>Trim-and-fill</h3><Picture url={file('funnel-filled.svg')} name={`trim-and-fill-${r.outcome}`} alt="Funnel plot with the studies that seem to be missing" /></>}
+          <Further pid={pid} id={id} outcome={r.outcome} only="small" />
+        </section>
+      )}
+
+      {tab === 'sure' && (
+        <section className="tab-body">
+          <Grade pid={pid} id={id} data={r.grade} reviewerId={reviewerId} onSaved={(grade) => setResult({ ...r, grade })} />
+        </section>
+      )}
+
+      {asks && (
+        <div className="ask-row">
+          <Murph size={30} />
+          <span className="muted">Ask about this result</span>
+          <button type="button" onClick={() => ask('write the results paragraph for my manuscript.')}>Write the results paragraph</button>
+          <button type="button" onClick={() => ask('explain what the heterogeneity and the prediction interval mean here.')}>Explain the spread</button>
+          <button type="button" onClick={() => ask('which study should I check first, and why?')}>Which study to check?</button>
+        </div>
+      )}
       <div className="row">
         <a className="button" href={file('analysis.xlsx')} download="analysis.xlsx">Save the numbers as Excel</a>
         <a className="button" href={file('analysis.R')} download="analysis.R">Save as R script</a>

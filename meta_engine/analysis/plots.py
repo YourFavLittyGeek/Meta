@@ -62,6 +62,23 @@ def _trunc_ellipsis(text: str, max_chars: int) -> str:
     return (cut or s[: max_chars - 3]) + "..."
 
 
+_ROB_COLOURS = (
+    (("low", "yes", "no concerns", "high confidence"), "#1b7f4b"),
+    (("some concerns", "moderate", "partial yes", "moderate confidence"), "#d9a400"),
+    (("high", "serious", "at risk", "serious concerns", "low confidence"), "#c0392b"),
+    (("critical", "very high", "critically low confidence"), "#7b1e14"),
+)
+
+
+def _rob_colour(judgement: str) -> str:
+    """The colour of an overall judgement of risk of bias, as in the traffic-light figure"""
+    said = judgement.strip().lower()
+    for names, colour in _ROB_COLOURS:
+        if said in names:
+            return colour
+    return "#7f8c8d"
+
+
 def render_forest_plot_svg(
     result: MetaAnalysisResult,
     *,
@@ -103,8 +120,11 @@ def render_forest_plot_svg(
     elif measure == EffectMeasure.ZCOR:
         x_min, x_max = max(-1.0, x_min), min(1.0, x_max)
 
-    # Layout dimensions
-    width = 960
+    # Layout dimensions. Studies with a judgement of risk of bias get a coloured dot beside them, as in RevMan
+    has_rob = any(s.risk_of_bias for s in studies)
+    width = 1010 if has_rob else 960
+    weight_x = 880
+    rob_x = 975
     left_label_w = 270
     plot_x = left_label_w
     plot_w = 390
@@ -134,9 +154,11 @@ def render_forest_plot_svg(
         # Column headers
         f'<text x="20" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Study</text>',
         f'<text x="{right_col_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">{_esc("Rate" if measure == EffectMeasure.IR else measure_label(measure))} [95% CI]</text>',
-        f'<text x="{width - 80}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Weight</text>',
+        f'<text x="{weight_x}" y="{header_h - 8}" font-size="11" font-weight="bold" fill="#1f2937">Weight</text>',
         f'<line x1="20" y1="{header_h - 2}" x2="{width - 20}" y2="{header_h - 2}" stroke="#d1d5db" stroke-width="1"/>',
     ]
+    if has_rob:
+        parts.append(f'<text x="{rob_x}" y="{header_h - 8}" text-anchor="middle" font-size="11" font-weight="bold" fill="#1f2937">Bias</text>')
 
     # Null reference line
     null_x = sx(null_val)
@@ -165,7 +187,10 @@ def render_forest_plot_svg(
             f'<rect x="{xm - box / 2:.1f}" y="{cy - box / 2:.1f}" width="{box:.1f}" height="{box:.1f}" fill="#1d4ed8"/>'
         )
         parts.append(f'<text x="{right_col_x}" y="{cy + 4:.1f}" font-size="11" fill="#111827">{_esc(ci_txt)}</text>')
-        parts.append(f'<text x="{width - 80}" y="{cy + 4:.1f}" font-size="11" fill="#374151">{w_pct:.1f}%</text>')
+        parts.append(f'<text x="{weight_x}" y="{cy + 4:.1f}" font-size="11" fill="#374151">{w_pct:.1f}%</text>')
+        if s.risk_of_bias:
+            colour = _rob_colour(s.risk_of_bias)
+            parts.append(f'<g><title>Risk of bias: {_esc(s.risk_of_bias)}</title><circle cx="{rob_x}" cy="{cy:.1f}" r="7" fill="{colour}"/></g>')
 
     # Pooled diamond
     px_l = sx(on_axis(pooled.display_ci_lower))
@@ -182,7 +207,7 @@ def render_forest_plot_svg(
     pool_txt = _format_ci(measure, pooled.display_estimate, pooled.display_ci_lower, pooled.display_ci_upper)
     parts.append(f'<text x="20" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">Pooled ({_esc(pooled.estimator.value)})</text>')
     parts.append(f'<text x="{right_col_x}" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">{_esc(pool_txt)}</text>')
-    parts.append(f'<text x="{width - 80}" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">100.0%</text>')
+    parts.append(f'<text x="{weight_x}" y="{pooled_y + 4:.1f}" font-size="11" font-weight="bold" fill="#7f1d1d">100.0%</text>')
 
     if has_pi:
         pi_y = pooled_y + row_h

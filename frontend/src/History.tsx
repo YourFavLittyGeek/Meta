@@ -6,14 +6,10 @@ import { Tile } from './Tile'
 export const OPEN_CHAT = 'open-chat'
 /** Asks the project page to show its conversation */
 export const ASK = 'ask-murph'
+/** Opens Murph with a question already asked, from anywhere on a project page */
+export const ASK_ABOUT = 'ask-murph-about'
+export const askAbout = (question: string) => dispatchEvent(new CustomEvent(ASK_ABOUT, { detail: question }))
 
-/** The button for Murph: the conversation of this project, or the last one there was, or a new one on the start page. */
-export async function askMurph(pid: string | null) {
-  if (pid) return void dispatchEvent(new Event(ASK))
-  const last = (await api.conversations().catch(() => []))[0]
-  if (last) open(last)
-  else { location.hash = '#/'; document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus() }
-}
 const open = (c: Conversation) => {
   if (c.kind === 'assistant') sessionStorage.setItem(OPEN_CHAT, c.id)
   location.hash = c.kind === 'planning' ? `#/p/${c.project}/chat` : `#/p/${c.project}`

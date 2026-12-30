@@ -19,6 +19,7 @@ from starlette.responses import Response
 from meta_engine.analysis import rob2
 from meta_engine.analysis.appraisal import BIAS, CHECK_ANSWERS, TOOLS, TRUST, bias_states, check_ids, list_grades, list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
+from meta_engine.analysis.robust_plots import has_leave_one_out, has_sensitivity
 from meta_engine.core.db import Database
 from meta_engine.web import (
     accuracy,
@@ -148,6 +149,10 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         add("picture", f"Funnel plot: {r.config.outcome_name}", about, f"{at}/funnel.svg", f"funnel-{name}", "svg", bool(state(r)))
         if r.publication_bias.trim_and_fill_k0 and r.publication_bias.trim_and_fill_side:
             add("picture", f"Trim-and-fill: {r.config.outcome_name}", about, f"{at}/funnel-filled.svg", f"trim-and-fill-{name}", "svg", bool(state(r)))
+        if has_leave_one_out(r):
+            add("picture", f"Leave one out: {r.config.outcome_name}", about, f"{at}/leave-one-out.svg", f"leave-one-out-{name}", "svg", bool(state(r)))
+        if has_sensitivity(r):
+            add("picture", f"Sensitivity: {r.config.outcome_name}", about, f"{at}/sensitivity.svg", f"sensitivity-{name}", "svg", bool(state(r)))
         for plot in further.more(r) if is_on("plots") else []:
             add("picture", f"{plot['name']}: {r.config.outcome_name}", about, f"{at}/{plot['id']}.svg", f"{plot['id']}-{name}", "svg", bool(state(r)))
     tests, newest = accuracy.runs(db, pid), {r["id"] for r in accuracy.latest(db, pid)}
@@ -171,6 +176,7 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     used = {v.tool for k, v in (*judged.items(), *list_risk_of_bias(db, pid, kind=TRUST).items()) if k in subjects}
     for tool in (t for t in TOOLS if t in used):
         add("picture", f"{'Risk of bias' if TOOLS[tool].kind == BIAS else 'Trustworthiness'}: {TOOLS[tool].name}", "Every study and question", f"risk-of-bias/{tool}.svg", f"risk-of-bias-{file_name(tool, 'tool')}", "svg")
+        add("picture", f"{'Risk of bias' if TOOLS[tool].kind == BIAS else 'Trustworthiness'} summary: {TOOLS[tool].name}", "Share of studies with each judgement", f"risk-of-bias/{tool}.svg?look=summary", f"risk-of-bias-summary-{file_name(tool, 'tool')}", "svg")
     for outcome in dict.fromkeys(o for (_, o), state in bias_states(db, pid).items() if o and state.final):
         own = {v.tool for k, v in list_risk_of_bias(db, pid, outcome).items() if k in subjects}
         for tool in (t for t in TOOLS if t in own):

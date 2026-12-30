@@ -20,14 +20,18 @@ function Sheet({ title, heads, rows, problem, children }: { title: string; heads
 }
 
 /** The advanced methods that are turned on in Settings. */
-export function Further({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
+export function Further({ pid, id, outcome, only }: { pid: string; id: string; outcome: string; only?: 'agree' | 'robust' | 'small' }) {
   const [data, setData] = useState<FurtherData | null>(null)
   const [error, setError] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   useEffect(() => void api.further(pid, id).then(setData, (e) => setError(message(e))), [pid, id])
   if (!data) return error ? <p className="error" role="alert">{error}</p> : null
-  const { small_study: tests, influence, cumulative, regression } = data
+  // On the result page each tab shows its own part: agreement, robustness or small studies
+  const part = (p: 'agree' | 'robust' | 'small') => !only || only === p
+  const tests = part('small') ? data.small_study : null, influence = part('agree') ? data.influence : null
+  const cumulative = part('robust') ? data.cumulative : null, regression = part('agree') ? data.regression : null
+  const plots = part('agree') ? data.plots : []
   const file = (name: string) => api.resultFile(pid, id, name)
   const run = () => {
     setBusy(true)
@@ -49,10 +53,15 @@ export function Further({ pid, id, outcome }: { pid: string; id: string; outcome
           title="Influence of single studies" problem={influence.problem} heads={['Study', 'Distance from the others', 'DFFITS', "Cook's distance", 'τ² without it', 'Weight']}
           rows={influence.rows.map((r) => [r.marked ? `${r.label} (stands out)` : r.label, r.residual.toFixed(2), r.dffits.toFixed(2), r.cook.toFixed(2), r.tau2_without.toFixed(3), `${r.weight.toFixed(1)}%`])}
         >
+          {influence.rows.length > 0 && <Picture url={file('influence.svg')} name={`influence-${outcome}`} alt="Cook's distance of each study" />}
           {influence.rows.length > 0 && <p>{marked.length ? `Check ${marked.join(', ')} for mistakes, and for people or methods that differ. Do not leave a study out only because it stands out.` : 'No study stands out.'}</p>}
         </Sheet>
       )}
-      {cumulative && <Sheet title="Cumulative result, by year" problem={cumulative.problem} heads={['Year', 'Study added', 'Studies', 'Result (95% CI)']} rows={cumulative.rows.map((r) => [r.year, r.label, r.studies, r.result])} />}
+      {cumulative && (
+        <Sheet title="Cumulative result, by year" problem={cumulative.problem} heads={['Year', 'Study added', 'Studies', 'Result (95% CI)']} rows={cumulative.rows.map((r) => [r.year, r.label, r.studies, r.result])}>
+          {cumulative.rows.length > 0 && <Picture url={file('cumulative.svg')} name={`cumulative-${outcome}`} alt="The pooled result after each year of publication" />}
+        </Sheet>
+      )}
       {regression && (
         <details open={regression.saved.length > 0}>
           <summary>Meta-regression</summary>
@@ -83,7 +92,7 @@ export function Further({ pid, id, outcome }: { pid: string; id: string; outcome
           ))}
         </details>
       )}
-      {data.plots.map((p) => (
+      {plots.map((p) => (
         <details key={p.id}><summary>{p.name}</summary>
           <Picture url={file(`${p.id}.svg`)} name={`${p.id}-${outcome}`} alt={p.name} />
           <p className="muted">{p.about}</p>

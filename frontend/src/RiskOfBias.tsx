@@ -76,6 +76,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel, 
                 <h3 aria-level={2}>All studies{outcome && `, ${outcome}`}: {data.tools.find((t) => t.id === id)!.name}</h3>
                 {/* The count makes the browser load the figure again after each judgement */}
                 <Picture url={`${api.robFigure(project.id, id, outcome)}&n=${JSON.stringify(data.papers.map((p) => p.judgement)).length}-${done}`} name={`risk-of-bias-${id}`} alt={`${data.kind === 'trust' ? 'Trustworthiness' : 'Risk of bias'} for each study and question`} />
+                <Picture url={`${api.robFigure(project.id, id, outcome)}&look=summary&n=${JSON.stringify(data.papers.map((p) => p.judgement)).length}-${done}`} name={`risk-of-bias-summary-${id}`} alt={`${data.kind === 'trust' ? 'Trustworthiness' : 'Risk of bias'}: share of studies with each judgement, for each question`} />
               </section>
             ))}
           </div>

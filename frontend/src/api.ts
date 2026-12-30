@@ -417,6 +417,8 @@ export interface Result {
   subgroup_p: number | null
   excluded: { label: string; reason: string }[]
   warnings: string[]
+  /** How firm the result is: leave-one-out and other ways of pooling */
+  robust: { leave_one_out: boolean; sensitivity: boolean; low: string | null; high: string | null; flips: string[] }
 }
 
 export interface GradeData {

@@ -53,6 +53,7 @@ from meta_engine.analysis.plots import (
     render_forest_plot_svg,
     render_funnel_plot_svg,
 )
+from meta_engine.analysis.robust_plots import has_leave_one_out, has_sensitivity, render_leave_one_out_svg, render_sensitivity_svg
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
@@ -342,6 +343,21 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             *(["This prediction interval was calculated by an older version, with one degree of freedom less than Cochrane uses now. Run the analysis again for the present one."] if prediction and pooled.pi_df is None else []),
         ],
         "outdated": dependencies.outdated(db, request.path_params["pid"], [result]).get(result.analysis_id, []),
+        "robust": _robust(result),
+    }
+
+
+def _robust(result: MetaAnalysisResult) -> dict[str, Any]:
+    """How firm the result is, for its card: the range of leave-one-out and how many of them change the conclusion."""
+    measure = result.config.effect_measure
+    main = result.pooled_fixed if result.config.estimator == Estimator.FE else result.pooled_random
+    loo = result.leave_one_out
+    flips = [e.label.replace("Omitting ", "") for e in loo if e.p_value is not None and main.p_value is not None and (e.p_value < 0.05) != (main.p_value < 0.05)]
+    return {
+        "leave_one_out": has_leave_one_out(result), "sensitivity": has_sensitivity(result),
+        "low": format_effect(measure, min(e.display_estimate for e in loo)) if loo else None,
+        "high": format_effect(measure, max(e.display_estimate for e in loo)) if loo else None,
+        "flips": flips,
     }
 
 
@@ -369,6 +385,10 @@ def get_result_file(db: Database, request: Request, body: Any) -> Response:
         return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", saved)
     if name == "funnel-filled.svg":
         return _download(render_filled_funnel_svg(result).encode(), "image/svg+xml", saved)
+    if name == "leave-one-out.svg":
+        return _download(render_leave_one_out_svg(result).encode(), "image/svg+xml", saved)
+    if name == "sensitivity.svg":
+        return _download(render_sensitivity_svg(result).encode(), "image/svg+xml", saved)
     if name in _MORE:
         need("plots")
         return _download(_MORE[name](result).encode(), "image/svg+xml", saved)

@@ -385,3 +385,52 @@ def render_risk_of_bias_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, ou
         out.append(f'<circle cx="{x}" cy="{y}" r="9" fill="{colour}"/><text x="{x}" y="{y + 4}" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">{mark}</text><text x="{x + 15}" y="{y + 4}">{esc(answer.capitalize())}</text>')
         x += 38 + 7 * len(answer)
     return "\n".join([*out, "</svg>"])
+
+
+def render_risk_of_bias_summary_svg(rows: list[tuple[str, RiskOfBias]], tool_id: str, outcome: str = "") -> str:
+    """Summary bars, as Cochrane shows them: for each item and overall, the share of studies with each judgement."""
+    tool = TOOLS[tool_id]
+    esc, left, bar, top, step = html.escape, 300, 420, 64, 30
+    n, total = len(tool.items), max(len(rows), 1)
+    names = [*(f"{i + 1}. {item}" for i, item in enumerate(tool.items)), "Overall"]
+    answers = list(dict.fromkeys((*(a for i in range(n) for a in tool.options(i)), *tool.overall, *(a for _, v in rows for a in (*v.answers, v.overall)))))
+    legend_y = top + step * (n + 1) + 26
+    width = left + bar + 40
+    room = sum(38 + 7 * len(a) for a in answers)
+    height = legend_y + 30 + 26 * (room // (width - 60))
+    about = esc(f": {outcome}" if outcome else "")
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="Arial, sans-serif" font-size="13" fill="#1a1a1a">',
+        f'<rect width="{width}" height="{height}" fill="#fff"/>',
+        f'<text x="20" y="28" font-size="16" font-weight="bold">{"Trustworthiness" if tool.kind == TRUST else "Risk of bias"} summary ({esc(tool.name)}){about}</text>',
+        f'<text x="20" y="48" font-size="12" fill="#4b5563">{len(rows)} {"study" if len(rows) == 1 else "studies"}. Each bar shows the share of studies with each judgement.</text>',
+    ]
+    for c, name in enumerate(names):
+        y = top + step * c
+        label = name if len(name) <= 42 else name[:41] + "…"
+        bold = ' font-weight="bold"' if c == n else ""
+        out.append(f'<text x="20" y="{y + 15}"{bold}>{esc(label)}<title>{esc(name)}</title></text>')
+        counts: dict[str, int] = {}
+        for _, value in rows:
+            answer = value.overall if c == n else (value.answers[c] if c < len(value.answers) else "no information")
+            counts[answer] = counts.get(answer, 0) + 1
+        x = float(left)
+        for answer in answers:
+            if not counts.get(answer):
+                continue
+            w = counts[answer] / total * bar
+            colour = _MARKS.get(answer, ("#7f8c8d", ""))[0]
+            out.append(f'<g><title>{esc(answer)}: {counts[answer]}</title><rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="20" fill="{colour}"/></g>')
+            x += w
+    for p in (0, 50, 100):
+        x = left + bar * p / 100
+        out.append(f'<text x="{x:.0f}" y="{top + step * (n + 1) + 4}" text-anchor="middle" font-size="11" fill="#4b5563">{p}%</text>')
+    x, y = 26, legend_y + 8
+    for answer in answers:
+        colour = _MARKS.get(answer, ("#7f8c8d", ""))[0]
+        if x + 38 + 7 * len(answer) > width:
+            x, y = 26, y + 26
+        out.append(f'<rect x="{x - 8}" y="{y - 8}" width="16" height="16" fill="{colour}"/><text x="{x + 15}" y="{y + 4}">{esc(answer.capitalize())}</text>')
+        x += 38 + 7 * len(answer)
+    return "\n".join([*out, "</svg>"])
+

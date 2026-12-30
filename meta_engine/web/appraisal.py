@@ -23,6 +23,7 @@ from meta_engine.analysis.appraisal import (
     check_ids,
     list_grades,
     list_risk_of_bias,
+    render_risk_of_bias_summary_svg,
     render_risk_of_bias_svg,
     save_grade,
     save_risk_of_bias,
@@ -172,6 +173,8 @@ def get_rob_figure(db: Database, request: Request, body: Any) -> Response:
     ]
     if not rows:
         raise NotFound("No study has been judged with this tool yet.")
+    if request.query_params.get("look") == "summary":
+        return analysis._download(render_risk_of_bias_summary_svg(rows, tool, outcome).encode(), "image/svg+xml", "risk-of-bias-summary.svg")
     return analysis._download(render_risk_of_bias_svg(rows, tool, outcome).encode(), "image/svg+xml", "risk-of-bias.svg")
 
 

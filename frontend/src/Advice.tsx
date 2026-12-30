@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type AdviceData, type AdviceItem, type Project } from './api'
+import { Murph } from './Murph'
 import { Working } from './Working'
 
 const MODES = [
@@ -47,12 +48,21 @@ export function useAdvice(project: Project | null, revision: number, onDone: () 
   return [data, setData] as const
 }
 
-/** Quiet, Advice or Work with me: at the top of the project, where it is seen */
+/** The pictures on the stops of the slider: asleep, an idea, working */
+const MODE_ICONS: Record<string, React.ReactNode> = {
+  quiet: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />,
+  advice: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />,
+  work: <path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zM18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" />,
+}
+const toSettings = () => { sessionStorage.setItem('settings-tab', 'AI'); location.hash = '#/settings' }
+
+/** Quiet, Advice or Work with me: a slider at the top of the project, with Murph's eye as its thumb */
 export function Modes({ project, data, setData }: { project: Project; data: AdviceData | null; setData: (d: AdviceData) => void }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!data) return null
+  const at = Math.max(0, MODES.findIndex(([id]) => id === data.mode))
   const choose = async (mode: string, consent = false) => {
     setAsking(false)
     setBusy(true)
@@ -65,17 +75,39 @@ export function Modes({ project, data, setData }: { project: Project; data: Advi
     }
     setBusy(false)
   }
+  const pick = (id: string) => {
+    if (busy || id === data.mode) return
+    if (id === 'work' && !project.ai.ready) return toSettings() // a stop that leads somewhere, not a grey button
+    if (id === 'work' && !project.ai.local && !data.agreed) return setAsking(true)
+    void choose(id)
+  }
+  const keys = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0
+    const next = MODES[at + step]
+    if (!step || !next) return
+    e.preventDefault()
+    pick(next[0])
+  }
+  const mood = data.job.running ? 'thinking' as const : 'rest' as const
   return (
-    <span className="mode-switch">
-      <span className="seg" role="group" aria-label="How much Murph does">
-        {MODES.map(([id, name, about]) => (
-          <button key={id} aria-pressed={data.mode === id} title={id === 'work' && !project.ai.ready ? `${about} Set up the AI in Settings first.` : about} disabled={busy || (id === 'work' && !project.ai.ready)}
-            onClick={() => (id === 'work' && !project.ai.local && !data.agreed ? setAsking(true) : void choose(id))}>{name}</button>
-        ))}
+    <span className="mode-switch" data-mode={data.mode}>
+      <span className="ai-slider" role="radiogroup" aria-label="How much Murph does" style={{ '--at': at } as React.CSSProperties} onKeyDown={keys} data-busy={busy || undefined}>
+        <span className="ai-fill" aria-hidden="true" />
+        <span className="ai-thumb" aria-hidden="true"><Murph size={28} mood={mood} /></span>
+        {MODES.map(([id, name, about], i) => {
+          const off = id === 'work' && !project.ai.ready
+          return (
+            <button key={id} type="button" role="radio" aria-checked={i === at} aria-label={name} tabIndex={i === at ? 0 : -1} data-passed={i < at || undefined}
+              title={off ? `${about} Set up the AI in Settings first.` : about} onClick={() => pick(id)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{MODE_ICONS[id]}</svg>
+            </button>
+          )
+        })}
       </span>
+      <span className="ai-name" aria-hidden="true">{MODES[at][1]}</span>
       {asking && (
         <span className="ask pop-ask" role="alertdialog" aria-label="Agree to send papers">
-          <span>This sends the text of papers in this project to {project.ai.name}, an outside service. Murph asks only once for each project on this computer.</span>
+          <span>“Work with me” sends the text of papers in this project to {project.ai.name}, an outside service. Murph asks only once for each project on this computer.</span>
           <span className="row"><button className="primary" onClick={() => void choose('work', true)}>Agree and start</button><button onClick={() => setAsking(false)}>Cancel</button></span>
         </span>
       )}

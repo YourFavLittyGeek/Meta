@@ -17,6 +17,7 @@ from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
 from meta_engine.analysis.more_plots import why_not
 from meta_engine.analysis.plots import format_effect, render_bubble_plot_svg, render_contour_funnel_svg
+from meta_engine.analysis.robust_plots import render_cumulative_svg, render_influence_svg
 from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, new_id
 from meta_engine.pipeline.extractor import ValueState, classify_value_state
@@ -191,6 +192,19 @@ def get_contour(db: Database, request: Request, body: Any) -> Response:
     if not analysis.has_funnel(result):
         raise NotFound("One-group results have no value of no difference, so there is nothing to draw.")
     return analysis._download(render_contour_funnel_svg(result).encode(), "image/svg+xml", f"contour-funnel-{file_name(result.config.outcome_name, 'outcome')}.svg")
+
+
+def get_cumulative_plot(db: Database, request: Request, body: Any) -> Response:
+    need("cumulative")
+    result = analysis._find(db, request)
+    steps = further.cumulative(result, years(db, request.path_params["pid"], result))
+    return analysis._download(render_cumulative_svg(result, steps).encode(), "image/svg+xml", f"cumulative-{file_name(result.config.outcome_name, 'outcome')}.svg")
+
+
+def get_influence_plot(db: Database, request: Request, body: Any) -> Response:
+    need("influence")
+    result = analysis._find(db, request)
+    return analysis._download(render_influence_svg(result, further.influence(result)).encode(), "image/svg+xml", f"influence-{file_name(result.config.outcome_name, 'outcome')}.svg")
 
 
 def get_file(db: Database, request: Request, body: Any) -> Response:

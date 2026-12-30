@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type ListedProject, type Project } from './api'
 import { filesOpen, nextStage, pageOf, stageOf } from './Journey'
-import { askMurph } from './History'
 import { Murph } from './Murph'
 import { ProjectMenu } from './ProjectMenu'
 import { Tile } from './Tile'
@@ -144,7 +143,6 @@ export function Sidebar({ area, view, item, inProject, onNew }: { area: string; 
         <button type="button" aria-expanded={!small} aria-label={small ? 'Open the sidebar' : 'Close the sidebar'} title={small ? 'Open the sidebar' : 'Close the sidebar'} onClick={toggle}><Icon name="panel" /></button>
       </div>
       <a className="new" href="#/" title={small ? 'New project' : undefined} aria-label="New project" aria-current={area === '' ? 'page' : undefined} onClick={() => { setOver(false); onNew() }}><Icon name="add" /><span>New project</span></a>
-      <button type="button" className="ask-murph" title={small ? 'Ask Murph' : undefined} aria-label="Ask Murph" onClick={() => { setOver(false); void askMurph(view ? area : null) }}><Murph size={22} /><span>Ask Murph</span></button>
       {link('#/today', 'list', 'Today', area === 'today', undefined, waiting)}
       {link('#/papers', 'book', 'My papers', area === 'papers')}
       {link('#/chats', 'talk', 'Conversations', area === 'chats')}

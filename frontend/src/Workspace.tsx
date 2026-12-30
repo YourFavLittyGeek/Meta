@@ -11,7 +11,7 @@ import { Extract } from './Extract'
 import { Files } from './Files'
 import { FinalCheck } from './FinalCheck'
 import { FullTextReview } from './FullTextReview'
-import { ASK, OPEN_CHAT } from './History'
+import { ASK, ASK_ABOUT, OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Murph } from './Murph'
 import { Overview } from './Panel'
@@ -65,13 +65,14 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const [chat, setChat] = useState('')
   const [revision, setRevision] = useState(0)
   const [unsaved, setUnsaved] = useState(false)
-  const [tab, setTab] = useState<'overview' | 'ask'>('overview')
+  const [question, setQuestion] = useState('')
+  const [docked, setOpen] = useState(false) // the dock of Murph shows the conversation
   // The conversation goes on where it stopped, or the one chosen in Conversations opens
   useEffect(() => {
     let current = true
     const wanted = sessionStorage.getItem(OPEN_CHAT)
     sessionStorage.removeItem(OPEN_CHAT)
-    if (wanted) setTab('ask')
+    if (wanted) setOpen(true)
     void (async () => {
       const id = wanted ?? (await api.conversations(pid)).find((c) => c.kind === 'assistant')?.id
       if (!id) return
@@ -83,13 +84,15 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   // The button for Murph shows the conversation, also when the panel is below the page or was scrolled away
   const [asked, setAsked] = useState(0)
   useEffect(() => {
-    const show = () => { setTab('ask'); setAsked((n) => n + 1) }
+    const show = () => { setOpen(true); setAsked((n) => n + 1) }
+    const about = (e: Event) => { setQuestion((e as CustomEvent<string>).detail); setOpen(true) }
     addEventListener(ASK, show)
-    return () => removeEventListener(ASK, show)
+    addEventListener(ASK_ABOUT, about)
+    return () => { removeEventListener(ASK, show); removeEventListener(ASK_ABOUT, about) }
   }, [])
   useEffect(() => {
     if (!asked) return
-    const box = document.querySelector<HTMLElement>('.assistant'), notice = box?.querySelector('.noticed:last-child')
+    const box = document.querySelector<HTMLElement>('.murph-dock .assistant'), notice = box?.querySelector('.noticed:last-child')
     box?.scrollIntoView({ block: 'nearest' })
     notice?.scrollIntoView({ block: 'nearest' })
     box?.querySelector('textarea')?.focus({ preventScroll: true })
@@ -114,7 +117,6 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   }, [project])
 
   const [advice, setAdvice] = useAdvice(project, revision, () => refresh())
-  const [question, setQuestion] = useState('')
   const known = VIEWS.find((v) => v === view)
   useEffect(() => {
     if (project && !known) location.replace(`#/p/${pid}/${startView(project)}`)
@@ -146,25 +148,33 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const here = adviceHere(advice, known, itemKey).length
   const noticed = advice?.job.running ? 'thinking' as const : advice?.items.some((i) => i.must) ? 'warning' as const : 'rest' as const
   const first = adviceHere(advice, known, itemKey)[0] ?? advice?.items[0]
-  const showMurph = () => dispatchEvent(new Event(ASK))
   const panel = (
-    <>
-      <div className="tabs" role="tablist" aria-label="Panel" data-tab={tab}>
-        <button role="tab" aria-selected={tab === 'overview'} onClick={() => setTab('overview')}>Overview</button>
-        <button role="tab" aria-selected={tab === 'ask'} onClick={() => setTab('ask')}>Ask Murph</button>
-      </div>
-      <Assistant
-        project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
-        onChanged={() => { setRevision((r) => r + 1); void reload() }}
-        noticed={noticed}
-        notice={<Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setTab('ask') }} reload={refresh} />}
-      />
-      <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload}>
-        {advice?.job.running && known !== 'auto' ? <Working job={advice.job} onStop={() => api.autoStop(pid)} /> : first && (
-          <button className="says" data-must={first.must || undefined} onClick={showMurph}><Murph size={34} mood={noticed} /><span><b>{first.text}</b><small>{advice!.items.length > 1 ? `Murph has ${advice!.items.length} tips. ` : 'A tip from Murph. '}Open the chat</small></span></button>
-        )}
-      </Overview>
-    </>
+    <Overview project={project} view={known} item={itemKey} reviewerId={reviewerId} onReviewer={setReviewer} reload={reload}>
+      {advice?.job.running && known !== 'auto' && <Working job={advice.job} onStop={() => api.autoStop(pid)} />}
+    </Overview>
+  )
+  const tipCount = advice?.items.length ?? 0
+  // One Murph for every page: a bar at the bottom that opens the conversation in place
+  const dock = !project.draft && (
+    <div className="murph-dock" data-open={docked || undefined}>
+      {docked ? (
+        <div className="dock-sheet" role="dialog" aria-label="Murph" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
+          <button className="dock-close" aria-label="Close Murph" onClick={() => setOpen(false)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          <Assistant
+            project={project} view={known} item={itemKey} turns={turns} setTurns={setTurns} chat={chat} setChat={setChat} unsaved={unsaved} question={question} onAsked={() => setQuestion('')}
+            onChanged={() => { setRevision((r) => r + 1); void reload() }}
+            noticed={noticed}
+            notice={<Advice project={project} view={known} item={itemKey} data={advice} setData={setAdvice} onAsk={(q) => { setQuestion(q); setOpen(true) }} reload={refresh} />}
+          />
+        </div>
+      ) : (
+        <button className="dock-bar" data-must={first?.must || undefined} aria-label={here ? `Ask Murph, ${here} ${here === 1 ? 'tip' : 'tips'} for this page` : 'Ask Murph'} onClick={() => setOpen(true)}>
+          <Murph size={32} mood={noticed} />
+          <span className="dock-text">{first && !advice?.job.running ? first.text : 'Ask Murph about this page'}</span>
+          {tipCount > 0 && <small className="dock-tips">{tipCount} {tipCount === 1 ? 'tip' : 'tips'}</small>}
+        </button>
+      )}
+    </div>
   )
   return (
     <div className="workspace">
@@ -172,7 +182,6 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         <h1>{project.title}</h1>
         <span className="muted">{project.ai.local ? 'Everything stays on this computer.' : 'Papers stay on this computer unless you let the online AI read them.'}</span>
         {!project.draft && <Modes key={project.id} project={project} data={advice} setData={setAdvice} />}
-        {!project.draft && <button className="to-murph" aria-label={here ? `Ask Murph, ${here} ${here === 1 ? 'tip' : 'tips'} for this page` : 'Ask Murph'} title="Ask Murph" onClick={showMurph}><Murph size={34} mood={noticed} />{here > 0 && <small>{here}</small>}</button>}
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       <Journey project={project} view={known} item={itemKey} />
@@ -192,6 +201,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
         panel={panel}
       />
       )}
+      {dock}
     </div>
   )
 }
