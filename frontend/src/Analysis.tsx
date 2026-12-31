@@ -12,7 +12,7 @@ import type { ViewProps } from './Workspace'
 
 export const MEASURES: Record<string, string> = {
   PLOGIT: 'Proportion', PFT: 'Proportion (Freeman-Tukey)', MEAN: 'Mean', RR: 'Risk ratio', OR: 'Odds ratio', RD: 'Risk difference',
-  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio', ZCOR: 'Correlation',
+  MD: 'Mean difference', SMD: 'Standardised mean difference', HEDGES_G: "Hedges' g", HR: 'Hazard ratio', IR: 'Incidence rate per 1,000 person-years', IRR: 'Rate ratio', ZCOR: 'Correlation', ROM: 'Ratio of means',
   ACCURACY: 'Sensitivity and specificity',
 }
 const TYPED = 'typed'
@@ -68,6 +68,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const [model, setModel] = useState('random')
   const [interval, setInterval] = useState('hksj')
   const [zero, setZero] = useState('continuity_0.5')
+  const [borrow, setBorrow] = useState('')
   const [fixedMethod, setFixedMethod] = useState('MH')
   const [standalone, setStandalone] = useState(false)
   const [choices, setChoices] = useState<Record<string, string[]>>({})
@@ -95,7 +96,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
   const filled = rows.filter((r) => Object.values(r).some((v) => v.trim()))
   const clean = filled.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'label' ? v : v.replace(/(\d),(?=\d{3}\b)/g, '$1')])))
   const asked = {
-    outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, standalone, choices, checked, reason, rows: typed ? clean : null,
+    outcome: outcome.name, type: outcome.type, measure: chosen, model, fixed_method: method, ci_method: interval, zero_events: zero, borrow_sd: outcome.type === 'continuous' ? borrow : '', standalone, choices, checked, reason, rows: typed ? clean : null,
   }
   // Looked at while the table is filled in, and once more before it is calculated
   const [look, setLook] = useState<AnalysisCheck | null>(null)
@@ -158,6 +159,7 @@ function NewAnalysis({ pid, reviewerId, data, onDone }: { pid: string; reviewerI
       {!accuracy && <div className="field-like"><span id="model">Model</span><div className="seg" role="group" aria-labelledby="model">{[['random', 'Random effects'], ['fixed', 'Fixed effect']].map(([v, n]) => <button type="button" key={v} aria-pressed={model === v} onClick={() => setModel(v)}>{n}</button>)}</div></div>}
       {model === 'random' && chosen !== 'PLOGIT' && !accuracy && <label>Confidence interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="hksj">Hartung-Knapp (safer with few studies)</option><option value="normal">Standard</option></select></label>}
       {outcome.type === 'binary' && model === 'fixed' && <label>Method<select value={method} onChange={(e) => setFixedMethod(e.target.value)}><option value="MH">Mantel-Haenszel (keeps studies with no events in one group)</option>{chosen === 'OR' && <option value="PETO">Peto (for very rare events)</option>}<option value="FE">Inverse variance</option></select></label>}
+      {outcome.type === 'continuous' && <label>Studies without an SD<select value={borrow} onChange={(e) => setBorrow(e.target.value)}><option value="">Leave out</option><option value="pooled">Borrow the pooled SD of the other studies</option><option value="largest">Borrow the largest SD of the other studies (cautious)</option></select></label>}
       {['binary', 'rate', 'rate_ratio'].includes(outcome.type) && method === 'FE' && <label>{outcome.type === 'rate' ? 'Studies with no events' : 'Studies with no events in one group'}<select value={zero} onChange={(e) => setZero(e.target.value)}><option value="continuity_0.5">Keep, and add 0.5 to each count</option><option value="exclude">Leave out (can bias the result)</option></select></label>}
     </div>
   )
@@ -410,8 +412,8 @@ function SmallStudies({ r }: { r: Result }) {
           </Card>
         )}
         {b?.p_curve && (
-          <Card title="p-curve" tone={b.p_curve.p_skew == null ? 'muted' : b.p_curve.p_skew < 0.05 ? 'good' : 'warn'}
-            verdict={b.p_curve.p_skew == null ? 'Not shown' : b.p_curve.p_skew < 0.05 ? 'Real effect likely' : b.p_curve.p_flat! < 0.05 ? 'Little evidence' : 'Unclear'} value={b.p_curve.p_skew != null ? pText(b.p_curve.p_skew) : undefined}>
+          <Card title="p-curve" tone={b.p_curve.p_skew == null ? 'muted' : skewed(b.p_curve) ? 'good' : 'warn'}
+            verdict={b.p_curve.p_skew == null ? 'Not shown' : skewed(b.p_curve) ? 'Real effect likely' : b.p_curve.p_flat! < 0.05 ? 'Little evidence' : 'Unclear'} value={b.p_curve.p_skew != null ? pText(b.p_curve.p_skew) : undefined}>
             {b.p_curve.note ?? `Of ${b.p_curve.k} significant results, are the p values bunched near 0, as with a real effect? Flatter than with 33% power: ${pText(b.p_curve.p_flat!)}.`}
           </Card>
         )}
@@ -423,7 +425,8 @@ function SmallStudies({ r }: { r: Result }) {
         {b?.copas && (
           <Card title="Copas selection model" tone="info" verdict={b.copas.rows ? 'If small studies went missing' : 'Not shown'} value={b.copas.rows?.length ? b.copas.rows[b.copas.rows.length - 1].estimate : undefined}>
             {b.copas.note ?? <>The effect if the least precise study had each chance of being published, and the studies that would then be missing.{b.copas.against && ' The model fits best if small studies with smaller effects were published more often, which is unusual.'}
-              <table className="copas-table"><tbody>{b.copas.rows!.map((row) => <tr key={row.published}><td>{Math.round(row.published * 100)}%</td><td>{row.estimate}</td><td className="muted">{row.missing} missing</td></tr>)}</tbody></table></>}
+              <table className="copas-table"><tbody>{b.copas.rows!.map((row) => <tr key={row.published}><td>{Math.round(row.published * 100)}%</td><td>{row.estimate}</td><td className="muted">{row.missing} missing</td></tr>)}</tbody></table>
+              {!!b.copas.left?.length && <p className="muted">The model could not be fitted at {b.copas.left.map((c) => `${c}%`).join(', ')}.</p>}</>}
           </Card>
         )}
         {b && (
@@ -433,6 +436,9 @@ function SmallStudies({ r }: { r: Result }) {
     </>
   )
 }
+
+/** The rule of the p-curve app (4.06): the half curve below .05, or the full and the half curve both below .10 */
+const skewed = (c: { p_skew?: number; p_skew_half?: number | null }) => (c.p_skew_half ?? 1) < 0.05 || ((c.p_skew ?? 1) < 0.1 && (c.p_skew_half ?? 1) < 0.1)
 
 const TABS = [['forest', 'Forest plot'], ['agree', 'Agreement'], ['robust', 'Robustness'], ['small', 'Small studies'], ['sure', 'Certainty']] as const
 type Tab = (typeof TABS)[number][0]

@@ -872,6 +872,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/analysis/{aid}/cumulative.svg", further.get_cumulative_plot),
             route(p + "/analysis/{aid}/influence.svg", further.get_influence_plot),
             route(p + "/analysis/{aid}/tsa", further.get_tsa),
+            route(p + "/analysis/{aid}/fragility", further.get_fragility),
             route(p + "/analysis/{aid}/tsa.svg", further.get_tsa_plot),
             route(p + "/analysis/{aid}/tsa.R", further.get_tsa_plot),
             route(p + "/analysis/{aid}/bayes", further.get_bayes),

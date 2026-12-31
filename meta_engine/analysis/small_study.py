@@ -239,7 +239,7 @@ def rank_test(y: np.ndarray, v: np.ndarray) -> RankTest:
 #   their p values right-skewed (Stouffer's test of p / 0.05), and is it flatter than with 33% power?
 # - p-uniform (van Assen, van Aert and Wicherts 2015), as puniform(method = "P"): the effect at which the significant
 #   results' p values, given that they are significant, are uniform. Their sum then follows the Irwin-Hall distribution.
-# - The Copas selection model (Copas and Shi 2000, 2001), as metasens::copas(): the chance that a study is published
+# - The Copas selection model (Copas and Shi 2000, 2001), in the way of metasens::copas(), with rho held to ±0.95 where metasens allows ±0.9999: the chance that a study is published
 #   grows with its precision. For each assumed chance that the least precise study was published, the pooled effect is
 #   estimated again. It is a sensitivity analysis, not a correction.
 
@@ -282,6 +282,8 @@ def _irwin_hall_cdf(x: float, n: int) -> float:
         return 1.0
     if n > 30:
         return norm_cdf((x - n / 2) / math.sqrt(n / 12))
+    if x > n / 2:  # the sum of alternating terms loses its digits near n: the curve is symmetric
+        return 1.0 - _irwin_hall_cdf(n - x, n)
     return sum((-1) ** j * math.comb(n, j) * (x - j) ** n for j in range(int(math.floor(x)) + 1)) / math.factorial(n)
 
 

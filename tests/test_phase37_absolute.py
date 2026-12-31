@@ -41,7 +41,9 @@ def test_the_studies_give_the_baseline(web) -> None:  # noqa: F811
     with Database(path) as db:
         result = list_analysis_history(db, pid)[0]
     p = result.pooled_random
-    assert row["absolute"]["words"] == {
+    words = dict(row["absolute"]["words"])
+    assert "through no difference" in words.pop("nnt")  # the interval of the difference crosses 0
+    assert words == {
         "without": "205", "with_it": f"{205 * p.display_estimate:.0f} ({205 * p.display_ci_lower:.0f} to {205 * p.display_ci_upper:.0f})",
         "difference": f"{205 * (1 - p.display_estimate):.0f} fewer ({205 * (1 - p.display_ci_lower):.0f} fewer to {205 * (p.display_ci_upper - 1):.0f} more)",
     }

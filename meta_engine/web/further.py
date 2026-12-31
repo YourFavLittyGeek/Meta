@@ -15,6 +15,7 @@ from starlette.responses import Response
 
 from meta_engine.analysis import further
 from meta_engine.analysis.dataset import OUTCOME_ROLES
+from meta_engine.analysis.fragility import permutation_test
 from meta_engine.analysis.further import shown
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult
 from meta_engine.analysis.more_plots import why_not
@@ -93,12 +94,15 @@ def _scale(result: MetaAnalysisResult) -> str:
 def _regression_view(result: MetaAnalysisResult, run: dict[str, Any], now: dict[str, dict[str, Any]]) -> dict[str, Any]:
     r = run["result"]
     rows = [
-        {"name": c["name"], "estimate": f"{shown(result, c['estimate']):.3g} (95% CI {shown(result, c['low']):.3g} to {shown(result, c['high']):.3g})", "p": c["p"]}
+        {"name": c["name"], "estimate": f"{shown(result, c['estimate']):.3g} (95% CI {shown(result, c['low']):.3g} to {shown(result, c['high']):.3g})", "p": c["p"],
+         "p_shuffled": (run.get("permutation") or {}).get("coefficients", {}).get(c["name"])}
         for c in r["coefficients"][1:]
     ]
+    shuffled = run.get("permutation")  # saved before Murph had it: none
     return {
         "id": run["id"], "names": [c["name"] for c in run["covariates"].values()], "studies": r["studies"], "rows": rows, "p": r["p"], "r2": r["r2"], "tau2": r["tau2"], "q_p": r["q_p"],
         "scale": _scale(result), "warnings": r["warnings"], "bubble": bool(run["line"]),
+        "permutation": {"p": shuffled["p"], "shuffles": shuffled["shuffles"], "exact": shuffled["exact"]} if shuffled else None,
         "outdated": any((now.get(k) or {}).get("values") != c["values"] for k, c in run["covariates"].items()),
     }
 
@@ -163,11 +167,12 @@ def run_regression(db: Database, request: Request, body: Any) -> Any:
         raise ValueError(f"This covariate cannot be used here any more ({len(missing)}). Reload the page.")
     used = {str(w): offered[str(w)] for w in wanted}
     made = further.regression(result, {v["name"]: v["values"] for v in used.values()})
+    shuffled = permutation_test(result, {v["name"]: v["values"] for v in used.values()}, made)
     values = next(iter(used.values()))["values"]
     one = len(used) == 1 and all(isinstance(v, (int, float)) for v in values.values())
     db.append_audit_event(
         project_id=pid, entity_type=LOG, entity_id=result.analysis_id, action="calculated",
-        payload={"id": new_id(), "covariates": used, "result": asdict(made), "line": further.line(result, made, values) if one else []},
+        payload={"id": new_id(), "covariates": used, "result": asdict(made), "permutation": asdict(shuffled), "line": further.line(result, made, values) if one else []},
     )
     return get_further(db, request, None)
 
@@ -261,6 +266,30 @@ def _tsa(db: Database, request: Request) -> tuple[MetaAnalysisResult, tsa.Sequen
         **({"relative": rrr / 100 if rrr is not None else None} if result.config.effect_measure.value in ("RR", "OR", "RD") else {"difference": number("difference"), "sd": number("sd")}),
     )
     return result, found
+
+
+def get_fragility(db: Database, request: Request, body: Any) -> Any:
+    """The fragility index, worked out when it is asked for: it can take some seconds."""
+    from meta_engine.analysis.fragility import fragility
+
+    result = analysis._find(db, request)
+    try:
+        f = fragility(result)
+    except ValueError as exc:
+        return {"problem": f"Not shown: {exc}."}
+    alpha = result.config.alpha
+    if f.index is None:
+        verdict = (f"Even {len(f.changes)} changed outcomes did not {'take away' if f.significant else 'bring'} significance"
+                   + (", and Murph stops looking there." if len(f.changes) >= f.limit else ": no group had people left whose outcome could change."))
+    else:
+        verdict = (f"{f.index} {'person' if f.index == 1 else 'people'} with the other outcome would make this result {'no longer significant' if f.significant else 'significant'}"
+                   f" (p {f.p_after:.3f} instead of {f.p_before:.3g}).")
+    people = sum(int(s.raw_inputs.get("total_treat", 0)) + int(s.raw_inputs.get("total_ctrl", 0)) for s in result.included_studies)
+    return {
+        "problem": "", "index": f.index, "significant": f.significant, "p_before": f.p_before, "p_after": f.p_after, "verdict": verdict, "alpha": alpha,
+        "quotient": (f.index / people) if f.index and people else None, "people": people,
+        "changes": [{"study": c.study, "group": c.group, "events": c.events} for c in f.changes],
+    }
 
 
 def get_tsa(db: Database, request: Request, body: Any) -> Any:

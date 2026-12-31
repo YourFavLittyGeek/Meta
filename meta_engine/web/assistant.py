@@ -260,7 +260,7 @@ def _order(db: Database, project: Project, text: str) -> tuple[str, list[dict[st
         return str(exc), []
 
 
-_MEASURE_NAMES = {"RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g", "HR": "hazard ratio", "PLOGIT": "proportion", "PFT": "proportion, Freeman-Tukey", "MEAN": "mean", "IR": "rate", "IRR": "rate ratio", "ZCOR": "correlation"}
+_MEASURE_NAMES = {"RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g", "HR": "hazard ratio", "PLOGIT": "proportion", "PFT": "proportion, Freeman-Tukey", "MEAN": "mean", "IR": "rate", "IRR": "rate ratio", "ZCOR": "correlation", "ROM": "ratio of means"}
 
 
 def _analysis_card(db: Database, project: Project, a: Action) -> dict[str, Any]:

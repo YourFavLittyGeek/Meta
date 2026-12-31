@@ -136,7 +136,7 @@ export function Summary({ pid, reviewerId }: { pid: string; reviewerId: string }
                     <td>
                       {!r.absolute ? 'Does not apply' : (
                         <>
-                          {r.absolute.words && <p>Without the intervention: {r.absolute.words.without}<br />With it: {r.absolute.words.with_it}<br /><b>{r.absolute.words.difference}</b></p>}
+                          {r.absolute.words && <p>Without the intervention: {r.absolute.words.without}<br />With it: {r.absolute.words.with_it}<br /><b>{r.absolute.words.difference}</b>{r.absolute.words.nnt && <><br />Number needed to treat: {r.absolute.words.nnt}</>}</p>}
                           <p className="muted">{r.absolute.source}</p>
                           <Baseline key={`${r.absolute.per} ${r.absolute.chosen}`} pid={pid} row={r} reviewerId={reviewerId} onSaved={setRows} />
                         </>

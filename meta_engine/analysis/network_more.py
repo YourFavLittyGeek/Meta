@@ -261,7 +261,9 @@ def bayes_network(arms: Sequence[Arm], made: Network, scale: float, higher_is_be
         return Interval(*(_quantile(weights, means, sds, q) for q in (0.5, 0.025, 0.975)), below)
 
     league = {(a, b): interval(_contrast(a, b, place, len(others))) for a in names for b in names if a != b}
-    cum = np.cumsum(weights)
+    density = np.exp(logs_ - logs_.max())
+    cum = np.concatenate(([0.0], np.cumsum((density[1:] + density[:-1]) / 2 * np.diff(taus))))
+    cum /= cum[-1]
     tau_iv = Interval(*(float(np.interp(q, cum, taus)) for q in (0.5, 0.025, 0.975)), float("nan"))
     rng = np.random.default_rng(20261231)
     picks = rng.choice(len(taus), size=draws, p=weights)

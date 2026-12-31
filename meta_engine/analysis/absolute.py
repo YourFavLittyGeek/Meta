@@ -1,7 +1,13 @@
-"""What a relative effect means for 1,000 people, given the risk without the intervention (Cochrane Handbook, chapters 14 and 15)."""
+"""What a relative effect means for 1,000 people, given the risk without the intervention (Cochrane Handbook, chapters 14 and 15).
+
+And the number needed to treat: one over the difference in risk, with its interval from the limits of the difference. When that
+interval includes no difference, the interval of the number needed to treat goes through infinity, from one fewer event to one
+more (Altman 1998, BMJ 317:1309).
+"""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from meta_engine.analysis.models import EffectMeasure, Estimator, MetaAnalysisResult
@@ -81,4 +87,24 @@ def in_words(a: Absolute) -> dict[str, str]:
     return {
         "without": _count(a.without, digits), "with_it": f"{_count(a.with_it, digits)} ({_count(a.with_low, digits)} to {_count(a.with_high, digits)})",
         "difference": f"{change(a.difference)} ({change(a.low)} to {change(a.high)})",
+        "nnt": nnt(a) or "",
     }
+
+
+def _whole_people(share: float) -> str:
+    n = 1 / abs(share)
+    return f"{math.ceil(n - 1e-9):,}" if n < 1e7 else "∞"
+
+
+def nnt(a: Absolute) -> str | None:
+    """The number needed to treat in words, rounded up as the Cochrane Handbook asks (15.4.4). None when there is no difference to speak of."""
+    if a.difference == 0:
+        return None
+    fewer = a.difference < 0
+    word = "fewer" if fewer else "more"
+    near, far = (a.high, a.low) if fewer else (a.low, a.high)  # the limit nearer to no difference, and the one further away
+    if near * a.difference > 0:  # the whole interval is on one side
+        return f"{_whole_people(a.difference)} ({_whole_people(far)} to {_whole_people(near)}) treated for one {word} event"
+    other = "more" if fewer else "fewer"
+    return (f"{_whole_people(a.difference)} treated for one {word} event; the 95% CI goes from {_whole_people(far)} for one {word} through no difference "
+            f"to {_whole_people(near)} for one {other}" if near else f"{_whole_people(a.difference)} ({_whole_people(far)} to ∞) treated for one {word} event")

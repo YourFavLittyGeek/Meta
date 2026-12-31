@@ -110,12 +110,12 @@ def posterior(y: np.ndarray, v: np.ndarray, scale: float = 0.5, null: float = 0.
     return Posterior(mu, tau_sum, new, below, scale, tau, dens, (weights, mu_hat, sd_mu))
 
 
-COMPARATIVE = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IRR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.ZCOR}
+COMPARATIVE = {EffectMeasure.ROM, EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IRR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.ZCOR}
 
 
 def default_scale(measure: EffectMeasure) -> float | None:
     """0.5 for a ratio or a standardised difference; none for measures in the units of the outcome."""
-    if measure in (EffectMeasure.RR, EffectMeasure.OR, EffectMeasure.HR, EffectMeasure.IRR, EffectMeasure.SMD, EffectMeasure.HEDGES_G):
+    if measure in (EffectMeasure.ROM, EffectMeasure.RR, EffectMeasure.OR, EffectMeasure.HR, EffectMeasure.IRR, EffectMeasure.SMD, EffectMeasure.HEDGES_G):
         return 0.5
     return None
 

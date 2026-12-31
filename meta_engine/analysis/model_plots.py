@@ -163,7 +163,7 @@ def network_funnel(arms: Sequence[Arm], n: Network, order: Sequence[str]) -> tup
 
 def network_funnel_svg(title: str, points: Sequence[tuple[str, float, float]], p: float | None, ratio: bool) -> str:
     width, height, left, top, plot_w, plot_h = 760.0, 480.0, 80.0, 80.0, 620.0, 330.0
-    about = "Each point: one comparison in a study, minus the network's estimate of it" + (" (on the log scale)" if ratio else "") + (f". Egger's test p = {p:.3f}" if p is not None else ". Egger's test needs at least 10 comparisons")
+    about = "Each point: one comparison in a study, minus the network's estimate of it" + (" (on the log scale)" if ratio else "") + ". Treatments are taken in the order shown, so read its shape for comparisons with the reference first" + (f". Egger's test p = {p:.3f}" if p is not None else ". Egger's test needs at least 10 comparisons")
     out = _open(width, height, title, about)
     most_se = max(s for *_, s in points) * 1.08
     reach = max(max(abs(d) for _, d, _ in points), 1.96 * most_se) * 1.05

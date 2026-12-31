@@ -213,8 +213,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         name, note = f"{r['kind']}-{file_name(r['outcome'], 'outcome')}", "" if r["id"] in last else "An earlier run. "
         add("table", f"{METHODS[r['kind']][0]}: {r['outcome']}", f"{note}The result, its tables and every number. {r['date'][:10]}", f"models/{r['id']}/model.xlsx", name, "xlsx", bool(note))
         add("table", f"R script: {r['outcome']}", f"{note}R calculates it again and shows its numbers beside Murph's. {r['date'][:10]}", f"models/{r['id']}/model.R", name, "R", bool(note))
-    if any(r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event") for r in results):
-        add("table", "RevMan 5 file", "The included studies and the newest analysis of each outcome, to open in RevMan 5 or RevMan Web", "review.rm5", f"review-{file_name(project.title, 'project')}", "rm5")
+    if any(r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event") and r.config.effect_measure.value != "ROM" for r in results):
+        add("table", "RevMan 5 file", "The included studies and the newest analysis of each outcome, in the layout of RevMan 5. Open it in RevMan and check it before you rely on it", "review.rm5", f"review-{file_name(project.title, 'project')}", "rm5")
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
@@ -243,7 +243,7 @@ def get_revman(db: Database, request: Request, body: Any) -> Response:
     project = require_project(db, request.path_params["pid"])
     newest: dict[str, Any] = {}
     for r in list_analysis_history(db, project.project_id):  # newest first
-        if r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event"):
+        if r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event") and r.config.effect_measure.value != "ROM":  # RevMan has no ratio of means
             newest.setdefault(r.config.outcome_name.strip().lower(), r)
     if not newest:
         raise ValueError("Save an analysis first.")

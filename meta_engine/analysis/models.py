@@ -41,6 +41,7 @@ class EffectMeasure(str, Enum):
     IR = "IR"  # incidence rate for 1,000 person-years, on the log scale
     IRR = "IRR"  # incidence rate ratio
     ZCOR = "ZCOR"  # correlation, pooled as Fisher's z
+    ROM = "ROM"  # ratio of means, on the log scale (Friedrich 2008)
 
 
 class ModelType(str, Enum):
@@ -324,9 +325,15 @@ class MetaAnalysisConfig(BaseModel):
     subgroup_analysis: bool = True
     exclude_high_rob_sensitivity: bool = True
     direction_description: str = "Positive/higher values favor treatment unless otherwise specified by outcome definition."
+    # A study with means and Ns but no SD: "pooled" borrows the pooled SD of the other studies, "largest" their largest (Cochrane Handbook 6.5.2.7)
+    borrow_sd: str = ""
 
     @model_validator(mode="after")
     def _resolve_estimator(self) -> MetaAnalysisConfig:
+        if self.borrow_sd not in ("", "pooled", "largest"):
+            raise ValueError("Borrow the pooled or the largest SD of the other studies.")
+        if self.borrow_sd and self.outcome_type != OutcomeType.CONTINUOUS:
+            raise ValueError("Only the SDs of means can be borrowed from other studies.")
         if self.fixed_method != Estimator.FE:
             if self.estimator != Estimator.FE or self.fixed_method not in (Estimator.MH, Estimator.PETO):
                 raise ValueError("Mantel-Haenszel and Peto belong to the fixed-effect model.")

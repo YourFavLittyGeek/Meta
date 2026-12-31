@@ -33,7 +33,7 @@ _KIND_NAMES = {
 }
 _MEASURE_NAMES = {
     "RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g",
-    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean", "IR": "incidence rate for 1,000 person-years", "IRR": "incidence rate ratio", "ZCOR": "correlation, pooled with Fisher's z transformation",
+    "HR": "hazard ratio", "PLOGIT": "proportion, on the logit scale", "PFT": "proportion, with the Freeman-Tukey transformation", "MEAN": "mean", "IR": "incidence rate for 1,000 person-years", "IRR": "incidence rate ratio", "ZCOR": "correlation, pooled with Fisher's z transformation", "ROM": "ratio of means, pooled on the log scale",
 }
 Line = tuple[str, Any]
 

@@ -34,6 +34,7 @@ _EFFECTS: dict[EffectMeasure, tuple[dict[str, str], str]] = {
     M.MD: (_MEANS, f'measure = "MD", {_THREE}'),
     M.SMD: (_MEANS, f'measure = "SMD", correct = FALSE, {_THREE}'),
     M.HEDGES_G: (_MEANS, f'measure = "SMD", {_THREE}'),
+    M.ROM: (_MEANS, f'measure = "ROM", {_THREE}'),
     M.PLOGIT: ({"events": "events", "total": "total"}, 'measure = "PLO", xi = events + add, mi = total - events + add, add = 0, to = "none"'),
     M.PFT: ({"events": "events", "total": "total"}, 'measure = "PFT", xi = events, ni = total, add = 0, to = "none"'),
     M.MEAN: ({"mean": "mean", "sd": "sd", "n": "n"}, 'measure = "MN", mi = mean, sdi = sd, ni = n'),

@@ -71,7 +71,7 @@ MEASURES = {
     OutcomeType.PROPORTION: ["PLOGIT", "PFT"],
     OutcomeType.SINGLE_MEAN: ["MEAN"],
     OutcomeType.BINARY: ["RR", "OR", "RD"],
-    OutcomeType.CONTINUOUS: ["MD", "SMD", "HEDGES_G"],
+    OutcomeType.CONTINUOUS: ["MD", "SMD", "HEDGES_G", "ROM"],
     OutcomeType.TIME_TO_EVENT: ["HR"],
     OutcomeType.RATE: ["IR"],
     OutcomeType.RATE_RATIO: ["IRR"],
@@ -157,15 +157,15 @@ def settle_trial(db: Database, request: Request, body: Any) -> Any:
 _ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES) | {role for roles in DESIGN_ROLES.values() for role in roles} | {role for roles in GIVEN_ROLES.values() for role in roles}
 
 
-def _read_rows(rows: Any, outcome: str, kind: OutcomeType) -> tuple[list[StudyInput], list[str]]:
-    """Rows a person typed or pasted, and what is wrong with the others."""
+def _read_rows(rows: Any, outcome: str, kind: OutcomeType, borrow: bool = False) -> tuple[list[StudyInput], list[str]]:
+    """Rows a person typed or pasted, and what is wrong with the others. With `borrow`, an SD may be missing: it comes from the other studies."""
     allowed = {**OUTCOME_ROLES[kind], **optional_roles(kind)}
     studies, problems, labels = [], [], set()
     for n, row in enumerate(rows, start=1):
         label = str(row.get("label") or "").strip()
         name = label or f"Row {n}"
         values: dict[str, Any] = {r: str(row[r]).strip() for r in allowed if str(row.get(r) or "").strip()}
-        missing = [text for role, (text, _) in OUTCOME_ROLES[kind].items() if role not in values]
+        missing = [text for role, (text, _) in OUTCOME_ROLES[kind].items() if role not in values and not (borrow and role in ("sd_treat", "sd_ctrl"))]
         if not label:
             problems.append(f"{name} has no study name.")
         elif label.lower() in labels:
@@ -185,9 +185,9 @@ def _read_rows(rows: Any, outcome: str, kind: OutcomeType) -> tuple[list[StudyIn
     return studies, problems
 
 
-def _typed_studies(rows: Any, outcome: str, kind: OutcomeType) -> list[StudyInput]:
+def _typed_studies(rows: Any, outcome: str, kind: OutcomeType, borrow: bool = False) -> list[StudyInput]:
     """Any mistake refuses the whole table, so no study is lost quietly."""
-    studies, problems = _read_rows(rows, outcome, kind)
+    studies, problems = _read_rows(rows, outcome, kind, borrow)
     if problems:
         raise ValueError(" ".join(problems[:8]))
     return studies
@@ -256,7 +256,7 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
     if rows is not None:
         if body.get("checked") is not True:
             raise ValueError("Confirm that you checked these numbers against the papers.")
-        studies = _typed_studies(rows, outcome, kind)
+        studies = _typed_studies(rows, outcome, kind, bool(body.get("borrow_sd")) and kind == OutcomeType.CONTINUOUS)
     else:
         build = _build(db, pid, outcome, kind, body.get("standalone") is True, body.get("choices"))
         trials.read_missing_notes(db, pid, [s.study_id for s in build.studies])
@@ -275,11 +275,14 @@ def run_analysis(db: Database, request: Request, body: Any) -> Any:
         settings["fixed_method"] = Estimator(body.get("fixed_method") or "FE")
     elif body.get("measure") != "PLOGIT":  # proportions use the GLMM, which has no Hartung-Knapp form
         settings["ci_method"] = CIMethod(body.get("ci_method") or "hksj")
-    config = MetaAnalysisConfig(
-        direction_description="",  # which direction is better depends on the outcome, and nobody was asked
-        outcome_name=outcome, outcome_type=kind, effect_measure=EffectMeasure(body.get("measure")),
-        zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), **settings,
-    )
+    try:
+        config = MetaAnalysisConfig(
+            direction_description="",  # which direction is better depends on the outcome, and nobody was asked
+            outcome_name=outcome, outcome_type=kind, effect_measure=EffectMeasure(body.get("measure")),
+            zero_event_method=ZeroEventMethod(body.get("zero_events") or "exclude"), borrow_sd=str(body.get("borrow_sd") or "") if kind == OutcomeType.CONTINUOUS else "", **settings,
+        )
+    except ValidationError as exc:  # in words, without the names of the fields
+        raise ValueError(str(exc.errors()[0]["msg"]).removeprefix("Value error, ")) from None
     result = run_meta_analysis(studies, config, project_id=pid)
     result.warnings += calculated_values(db, pid, studies)
     result.warnings += notes
@@ -335,7 +338,8 @@ def _evidence(result: MetaAnalysisResult) -> dict[str, Any]:
         rows = copas(y, v)
         out["copas"] = {"rows": [{"published": r.published, "estimate": f"{show(r.estimate)} (95% CI {show(r.estimate - 1.959964 * r.se)} to {show(r.estimate + 1.959964 * r.se)})",
                                   "missing": round(r.missing, 1)} for r in rows],
-                          "against": rows[-1].rho < 0}  # the model fits better if the small studies with smaller effects were the missing ones
+                          "against": rows[-1].rho * pooled < 0,  # the model fits better if the small studies with smaller effects were the missing ones
+                          "left": [round(c * 100) for c in (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3) if all(abs(r.published - c) > 1e-9 for r in rows)]}
     except ValueError as exc:
         out["copas"] = {"note": f"Not shown: {exc}."}
     return out

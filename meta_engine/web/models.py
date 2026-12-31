@@ -326,6 +326,8 @@ def _certainty(rows: list[dict[str, Any]], arms: list[Arm], made: Any, measure: 
         raise ValueError("The smallest important effect has to be a number.") from None
     if ratio and (given <= 0 or given == 1):
         raise ValueError("The smallest important ratio has to be above 0 and not 1, such as 1.25.")
+    if not math.isfinite(given):
+        raise ValueError("The smallest important effect has to be a number, such as 1.25.")
     important = abs(math.log(given)) if ratio else abs(given)
     if not important > 0:
         raise ValueError("The smallest important difference has to be more than 0.")
@@ -337,6 +339,8 @@ def _certainty(rows: list[dict[str, Any]], arms: list[Arm], made: Any, measure: 
             level = concern_of(word)
             if word and level is None:
                 raise ValueError(f"{r['study']}: write the {'risk of bias' if key == 'bias' else 'indirectness'} as Low, Some concerns or High.")
+            if level is not None and into.get(r["study"]) not in (None, level):
+                raise ValueError(f"{r['study']}: its rows give two different judgements of {'risk of bias' if key == 'bias' else 'indirectness'}. Give one for the study.")
             if into.get(r["study"]) is None:
                 into[r["study"]] = level
     for a in arms:
@@ -374,6 +378,8 @@ def _bayes(arms: list[Arm], made: Any, measure: str, ratio: bool, options: dict[
         scale = float(text.replace(",", ".")) if text else 0.5
     except ValueError:
         raise ValueError("The scale of the prior for τ has to be a number.") from None
+    if not 0 < scale <= 100:
+        raise ValueError("The scale of the prior for τ has to be above 0 and not more than 100.")
     b = bayes_network(arms, made, scale, higher)
     by_sucra = sorted(made.treatments, key=lambda t: -b.sucra[t])
 

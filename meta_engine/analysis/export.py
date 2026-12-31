@@ -65,6 +65,11 @@ def export_meta_csv(result: MetaAnalysisResult, out_path: str | Path) -> Path:
     return _atomic_write_text(path, df.to_csv(index=False))
 
 
+def _safe(frame: pd.DataFrame) -> pd.DataFrame:
+    """Text that starts like a formula would run as one in Excel: a quote in front keeps it text."""
+    return frame.map(lambda v: f"'{v}" if isinstance(v, str) and v[:1] in ("=", "+", "@", "\t", "\r") or isinstance(v, str) and v[:1] == "-" and not v[1:2].isdigit() else v)
+
+
 def export_meta_excel(result: MetaAnalysisResult, out_path: str | Path) -> Path:
     path = Path(out_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +78,7 @@ def export_meta_excel(result: MetaAnalysisResult, out_path: str | Path) -> Path:
     tmp_path = Path(tmp_name)
     try:
         with pd.ExcelWriter(tmp_path, engine="openpyxl") as writer:
-            pd.DataFrame(_study_rows(result)).to_excel(writer, sheet_name="Studies", index=False)
+            _safe(pd.DataFrame(_study_rows(result))).to_excel(writer, sheet_name="Studies", index=False)
             summary_rows = [
                 {"model": "fixed", "estimator": result.pooled_fixed.estimator.value, "measure": result.config.effect_measure.value,
                  "estimate": result.pooled_fixed.display_estimate, "ci_lower": result.pooled_fixed.display_ci_lower,
@@ -92,9 +97,9 @@ def export_meta_excel(result: MetaAnalysisResult, out_path: str | Path) -> Path:
             ]
             pd.DataFrame(summary_rows).to_excel(writer, sheet_name="Pooled_Summary", index=False)
             if result.leave_one_out:
-                pd.DataFrame([e.model_dump() for e in result.leave_one_out]).to_excel(writer, sheet_name="Leave_One_Out", index=False)
+                _safe(pd.DataFrame([e.model_dump() for e in result.leave_one_out])).to_excel(writer, sheet_name="Leave_One_Out", index=False)
             if result.excluded_studies:
-                pd.DataFrame([e.model_dump() for e in result.excluded_studies]).to_excel(writer, sheet_name="Excluded", index=False)
+                _safe(pd.DataFrame([e.model_dump() for e in result.excluded_studies])).to_excel(writer, sheet_name="Excluded", index=False)
         os.replace(tmp_path, path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)

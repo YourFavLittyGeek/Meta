@@ -411,7 +411,7 @@ export interface Result {
   more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number; begg_tau: number | null; begg_p: number | null
     p_curve?: { k?: number; p_skew?: number; p_flat?: number; p_skew_half?: number | null; note?: string }
     p_uniform?: { k?: number; estimate?: string; p?: number; note?: string }
-    copas?: { rows?: { published: number; estimate: string; missing: number }[]; against?: boolean; note?: string } } | null
+    copas?: { rows?: { published: number; estimate: string; missing: number }[]; against?: boolean; left?: number[]; note?: string } } | null
   hartung_knapp: boolean
   bias_valid: boolean
   style: string
@@ -447,7 +447,7 @@ export interface SummaryRow {
   certainty: string
   reasons: string[]
   /** For 1,000 people. Null for a measure without a risk; `words` is null until there is a baseline risk */
-  absolute: { words: { without: string; with_it: string; difference: string } | null; source: string; chosen: boolean; per: number | null } | null
+  absolute: { words: { without: string; with_it: string; difference: string; nnt?: string } | null; source: string; chosen: boolean; per: number | null } | null
 }
 
 /** What the reference lists of your papers hold, and how many papers cite them */
@@ -777,11 +777,23 @@ export interface FurtherData {
   cumulative: Rows<{ label: string; year: number; studies: number; result: string }> | null
   regression: {
     offered: { id: string; name: string; studies: number }[]
-    saved: { id: string; names: string[]; studies: number; rows: { name: string; estimate: string; p: number }[]; p: number; r2: number | null; tau2: number; q_p: number; scale: string; warnings: string[]; bubble: boolean; outdated: boolean }[]
+    saved: { id: string; names: string[]; studies: number; rows: { name: string; estimate: string; p: number; p_shuffled?: number | null }[]; p: number; r2: number | null; tau2: number; q_p: number; scale: string; warnings: string[]; bubble: boolean; outdated: boolean; permutation?: { p: number; shuffles: number; exact: boolean } | null }[]
   } | null
 }
 
 export interface DraftPart { text: string; source?: string; analysis?: string | null }
+
+export interface FragilityData {
+  problem: string
+  index?: number | null
+  significant?: boolean
+  p_before?: number
+  p_after?: number | null
+  verdict?: string
+  quotient?: number | null
+  people?: number
+  changes?: { study: string; group: string; events: number }[]
+}
 export interface DraftData {
   /** The last saved Word file, and what is different now */
   saved: { date: string; changed: { name: string; old: string | null; new: string | null }[] } | null
@@ -950,6 +962,7 @@ export const api = {
   accuracyFile: (pid: string, id: string, name: string) => `${project(pid)}/accuracy/${id}/${name}`,
   further: (pid: string, id: string) => request<FurtherData>(`${project(pid)}/analysis/${id}/further`),
   rve: (pid: string, id: string) => request<RveData>(`${project(pid)}/analysis/${id}/rve`),
+  fragility: (pid: string, id: string) => request<FragilityData>(`${project(pid)}/analysis/${id}/fragility`),
   gosh: (pid: string, id: string) => request<GoshData>(`${project(pid)}/analysis/${id}/gosh`),
   bayes: (pid: string, id: string, query: string) => request<BayesData>(`${project(pid)}/analysis/${id}/bayes?${query}`),
   tsa: (pid: string, id: string, query: string) => request<TsaData>(`${project(pid)}/analysis/${id}/tsa?${query}`),

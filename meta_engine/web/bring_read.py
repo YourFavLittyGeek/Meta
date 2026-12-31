@@ -139,13 +139,13 @@ _BIBLIOGRAPHIC = {
 _TREAT = re.compile(r"\b(?:treat(?:ment|ed)?|tx|trt|intervention|interv|int|exp|experimental|active|exposed|(?:group|arm) ?(?:1|a)|t|tg|ig|eg)\b")
 _CONTROL = re.compile(r"\b(?:controls?|ctrl|ctl|cont|con|placebo|comparator|comparison|sham|usual care|standard care|soc|unexposed|(?:group|arm) ?(?:2|b)|c|cg|pg)\b")
 _MEANING = (  # the first that fits counts
-    ("se", re.compile(r"\b(?:se|standard error)\b")),
-    ("estimate", re.compile(r"\b(?:estimate|adjusted (?:or|rr|hr|odds ratio|risk ratio|hazard ratio|mean difference)|aor|arr|ahr|effect size)\b")),
     ("low", re.compile(r"\b(?:lower|lcl|ll|lci|ci low|low ci|95 low)\b")), ("high", re.compile(r"\b(?:upper|ucl|ul|uci|ci high|high ci|95 high)\b")),
     ("hr", re.compile(r"\b(?:hr|hazard ratio)\b")), ("sd", re.compile(r"\b(?:sd|std|stdev|standard deviation)\b")), ("mean", re.compile(r"\bmean\b")),
     ("tp", re.compile(r"\b(?:tp|true positives?)\b")), ("fp", re.compile(r"\b(?:fp|false positives?)\b")), ("fn", re.compile(r"\b(?:fn|false negatives?)\b")), ("tn", re.compile(r"\b(?:tn|true negatives?)\b")),
     ("events", re.compile(r"\b(?:n of |no of |number of )?(?:events?|cases|responders?)\b")),
     ("total", re.compile(r"\b(?:total(?: n)?|n total|sample size|sample|(?:number of |no of |n )?(?:participants|patients|people|subjects)|randomi[sz]ed|analy[sz]ed)\b")),
+    ("se", re.compile(r"\b(?:se|standard error)\b")),
+    ("estimate", re.compile(r"\b(?:estimate|adjusted (?:or|rr|hr|odds ratio|risk ratio|hazard ratio|mean difference)|aor|arr|ahr|effect size|odds ratio|risk ratio|relative risk|mean difference|or|rr)\b")),
 )
 _COUNTED = re.compile(r"\b(?:deaths?|died|dead|mortality|relapses?|recurrences?|bleeds?|strokes?|infections?)\b")
 _PAIR = re.compile(r"^\s*(\d[\d,]*)\s*(?:/|of|out of)\s*(\d[\d,]*)\s*(?:\(.*\))?\s*$")
@@ -519,6 +519,15 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
         if whole and (p["side"] or not sided or arm or p["what"] in alone):
             found[i] = {"role": "result", "what": p["what"], "side": "" if p["what"] in alone else p["side"], "outcome": " ".join(capitals.get(w, w) for w in p["outcome"].split())}
             found[i]["outcome"] = found[i]["outcome"][:1].upper() + found[i]["outcome"][1:]  # type: ignore[index]
+    # An estimate as the paper gives it, beside the counts or means of the groups, is a result of its own: “Death (adjusted)”
+    results = [f for f in found if f and f["role"] == "result"]
+    for name in {f["outcome"] for f in results}:
+        mine = [f for f in results if f["outcome"] == name]
+        if any(f["what"] == "estimate" for f in mine) and any(f["what"] in ("events", "mean", "sd", "hr", "events_total", "mean_sd") for f in mine):
+            with_hr = any(f["what"] in ("hr", "hr_ci") for f in mine)
+            for f in mine:
+                if f["what"] in ("estimate", "se") or f["what"] in ("low", "high") and not with_hr:
+                    f["outcome"] = f"{name} (adjusted)" if name else "Adjusted result"
     return [f or ({"role": "variable", "unsure": True} if words[i] and not columns[i].startswith("Column ") else {"role": "skip"}) for i, f in enumerate(found)]
 
 

@@ -244,7 +244,7 @@ def _grade_draft(db: Database, pid: str, result: MetaAnalysisResult, hints: dict
     if result.k_included > 1 and (i2 >= 75 or i2 < 40):
         rate("inconsistency", i2 >= 75, f"The results differ a lot between the studies (I² {i2:.0f}%)")
     people = participants(result)
-    none = 1.0 if config.effect_measure.value in ("OR", "RR", "HR", "IRR") else 0.0
+    none = 1.0 if pooled.on_log_scale else 0.0
     unsure = not one_group and pooled.display_ci_lower <= none <= pooled.display_ci_upper
     few = people is not None and people < 400
     if unsure or few or people is not None:
@@ -256,8 +256,9 @@ def _grade_draft(db: Database, pid: str, result: MetaAnalysisResult, hints: dict
         rate("publication_bias", p < 0.1, f"The funnel plot is uneven (Egger's test p {'below 0.001' if p < 0.001 else f'{p:.3f}'})")
     judged = list_risk_of_bias(db, pid)
     tools = {judged[s.study_id].tool if s.study_id in judged else judged[s.report_id].tool if s.report_id in judged else "" for s in studies}
-    observed = {"robins_i", "robins_e", "nos_cohort", "nos_case-control", "quips", "jbi_case_series", "jbi_cross_sectional"}
-    return {"start": "high" if tools and tools <= {"rob2", "rob2_cluster", "rob2_crossover"} else "low" if tools and tools <= observed else "", "ratings": ratings}
+    observed = {"robins_i", "robins_e", "nos_cohort", "nos_case-control", "jbi_case_series", "jbi_cross_sectional"}
+    # GRADE for prognosis starts cohort studies of a prognostic factor high (Iorio 2015, Foroutan 2020)
+    return {"start": "high" if tools and (tools <= {"rob2", "rob2_cluster", "rob2_crossover"} or tools <= {"quips"}) else "low" if tools and tools <= observed else "", "ratings": ratings}
 
 
 def grade_view(db: Database, pid: str, result: MetaAnalysisResult) -> dict[str, Any]:

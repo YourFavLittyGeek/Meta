@@ -9,6 +9,7 @@ trim-and-fill, and immutable provenance persistence in `audit_events`.
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Sequence
 import platform
@@ -47,11 +48,11 @@ from meta_engine.analysis.models import (
 )
 from meta_engine.core.db import Database
 
-_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IR, EffectMeasure.IRR}
+_RATIO_MEASURES = {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.IR, EffectMeasure.IRR, EffectMeasure.ROM}
 
 _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.BINARY: {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD},
-    OutcomeType.CONTINUOUS: {EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G},
+    OutcomeType.CONTINUOUS: {EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.ROM},
     OutcomeType.TIME_TO_EVENT: {EffectMeasure.HR},
     OutcomeType.PROPORTION: {EffectMeasure.PLOGIT, EffectMeasure.PFT},
     OutcomeType.SINGLE_MEAN: {EffectMeasure.MEAN},
@@ -270,8 +271,9 @@ def _bisect(func, lo: float, hi: float) -> float:
     return 0.5 * (lo + hi)
 
 
+@functools.lru_cache(maxsize=4096)
 def t_crit(alpha: float, df: int) -> float:
-    """Two-sided critical value of Student's t."""
+    """Two-sided critical value of Student's t. The same few are asked for again and again, so they are kept."""
     return _bisect(lambda t: t_sf_two_sided(t, df) - alpha, 0.0, 1e6)
 
 
@@ -280,7 +282,7 @@ def t_crit(alpha: float, df: int) -> float:
 # ---------------------------------------------------------------------------
 
 
-_TWO_GROUPS = (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.HR)
+_TWO_GROUPS = (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.HR, EffectMeasure.ROM)
 
 
 def _hedges_j(df: int) -> float:
@@ -380,7 +382,7 @@ def compute_study_effect(
 
         raw_inputs = dict(zip(("events_treat", "total_treat", "events_ctrl", "total_ctrl"), counts))
 
-    elif measure in (EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G):
+    elif measure in (EffectMeasure.MD, EffectMeasure.SMD, EffectMeasure.HEDGES_G, EffectMeasure.ROM):
         if any(v is None for v in (study.mean_treat, study.sd_treat, study.n_treat, study.mean_ctrl, study.sd_ctrl, study.n_ctrl)):
             return None, "Missing required continuous outcome inputs (mean, sd, n)."
         m1 = float(study.mean_treat)  # type: ignore[arg-type]
@@ -402,6 +404,13 @@ def compute_study_effect(
             est = m1 - m2
             var = (s1 * s1) / n1 + (s2 * s2) / n2 if pair is None else (s1 * s1 + s2 * s2 - 2 * pair * s1 * s2) / n1
             direction = "MD = treatment - control; negative means lower in treatment."
+        elif measure == EffectMeasure.ROM:  # Friedrich 2008, as metafor's escalc(measure = "ROM")
+            if m1 <= 0 or m2 <= 0:
+                return None, "The ratio of means needs means above 0 in both groups, such as a length of stay or a score that starts at 0."
+            est = math.log(m1 / m2)
+            a, b = s1 * s1 / (n1 * m1 * m1), s2 * s2 / (n2 * m2 * m2)
+            var = a + b if pair is None else a + b - 2 * pair * s1 * s2 / (n1 * m1 * m2)
+            direction = "ROM = treatment mean / control mean; below 1 means lower in treatment."
         else:
             df = n1 + n2 - 2
             s_pooled = math.sqrt(((n1 - 1.0) * s1 * s1 + (n2 - 1.0) * s2 * s2) / df)
@@ -660,7 +669,24 @@ def _estimate_tau2_reml(yi: np.ndarray, vi: np.ndarray, x: np.ndarray | None = N
     upper = max(1.0, dl * 10.0, float(np.var(yi, ddof=1)) * 10.0)
     # Dense scan including 0.0 to locate global maximum bracket
     grid = np.concatenate(([0.0], np.geomspace(1e-8, upper, 400)))
-    vals = np.array([_reml_loglik(float(t), yi, vi, x) for t in grid])
+    if x is None:  # the whole grid at once: the same sums as _reml_loglik, for every tau² together
+        v = vi[None, :] + grid[:, None]
+        w = 1.0 / v
+        sw = w.sum(axis=1)
+        mu = (w * yi[None, :]).sum(axis=1) / sw
+        vals = -0.5 * (np.log(v).sum(axis=1) + np.log(sw) + (w * (yi[None, :] - mu[:, None]) ** 2).sum(axis=1))
+    else:  # the same with covariates, the fits for every tau² solved together
+        v = vi[None, :] + grid[:, None]
+        w = 1.0 / v
+        xtwx = np.einsum("gk,ki,kj->gij", w, x, x)
+        xtwy = np.einsum("gk,ki,k->gi", w, x, yi)
+        try:
+            beta = np.linalg.solve(xtwx, xtwy[:, :, None])[:, :, 0]
+            fitted = beta @ x.T
+            rss = (w * (yi[None, :] - fitted) ** 2).sum(axis=1)
+            vals = -0.5 * (np.log(v).sum(axis=1) + np.linalg.slogdet(xtwx)[1] + rss)
+        except np.linalg.LinAlgError:
+            vals = np.array([_reml_loglik(float(t), yi, vi, x) for t in grid])
     best_idx = int(np.argmax(vals))
     if best_idx == 0:
         lo, hi = 0.0, float(grid[1])
@@ -1070,6 +1096,31 @@ def contradiction(study: StudyInput) -> str | None:
     return None
 
 
+def borrow_sds(studies: list[StudyInput], how: str, warnings: list[str], lends: Any = lambda s: True) -> list[StudyInput]:
+    """An SD that a study does not give, borrowed from the groups of the studies that do (Cochrane Handbook 6.5.2.7; Furukawa 2006).
+
+    "pooled": the SD of all those groups together, weighted by their degrees of freedom. "largest": the largest of them, the cautious choice.
+    """
+    donors = [(sd, n) for s in studies if lends(s) for sd, n in ((s.sd_treat, s.n_treat), (s.sd_ctrl, s.n_ctrl)) if sd is not None and n]
+    if len({s.study_id for s in studies if lends(s) and (s.sd_treat is not None or s.sd_ctrl is not None)}) < 2:
+        raise ValueError("At least two studies have to give their SDs before one can be borrowed from them.")
+    value = math.sqrt(sum((n - 1) * sd**2 for sd, n in donors) / sum(n - 1 for _, n in donors)) if how == "pooled" else max(sd for sd, _ in donors)
+    out, borrowed = [], []
+    for s in studies:
+        update = {k: value for k in ("sd_treat", "sd_ctrl") if getattr(s, k) is None}
+        if update and None not in (s.mean_treat, s.mean_ctrl, s.n_treat, s.n_ctrl):
+            out.append(s.model_copy(update=update))
+            borrowed.append(s.label)
+        else:
+            out.append(s)
+    if borrowed:
+        warnings.append(
+            f"The SD was borrowed from the other studies for {', '.join(borrowed)}: {'their pooled SD' if how == 'pooled' else 'their largest SD'}, {value:.4g} (Cochrane Handbook 6.5.2.7). "
+            "This assumes that the outcome varies as much in these studies. Run it again without them to see how much it changes."
+        )
+    return out
+
+
 def run_meta_analysis(
     studies: list[StudyInput],
     config: MetaAnalysisConfig,
@@ -1098,6 +1149,8 @@ def run_meta_analysis(
     # Mantel-Haenszel also pools the counts as they are: the correction only draws the study and gives Q and I²
     zero_method = ZeroEventMethod.CONTINUITY_0_5 if is_glmm or config.fixed_method == Estimator.MH else config.zero_event_method
 
+    if config.borrow_sd:  # only from the studies that will be pooled themselves
+        studies = borrow_sds(studies, config.borrow_sd, warnings, lambda s: (s.human_verified or not config.require_human_verified) and not contradiction(s))
     for study in studies:
         if config.require_human_verified and not study.human_verified:
             excluded.append(ExcludedStudy(study_id=study.study_id, label=study.label, reason="Excluded: unverified extraction value (require_human_verified=True; set \"human_verified\": true once checked)."))

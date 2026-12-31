@@ -7,7 +7,8 @@ that the import reads like a spreadsheet. RevMan's risk of bias tables use its f
 have, so they are left out and said.
 
 What Murph writes: the included studies with their reference, and one comparison with an outcome for the newest analysis
-of each outcome, with the numbers it used. It follows the layout of RevMan 5.4's files; RevMan Web can import such a file.
+of each outcome, with the numbers it used. It follows the layout of RevMan 5.4's files. It has not been opened in RevMan itself here,
+so the app says to check it there.
 """
 
 from __future__ import annotations
@@ -35,14 +36,15 @@ def _number(value: str | None) -> str:
         x = float(value)
     except ValueError:
         return ""
-    return f"{x:g}" if math.isfinite(x) else ""
+    return (str(int(x)) if x.is_integer() and abs(x) < 1e15 else repr(x)) if math.isfinite(x) else ""
 
 
 def parse(body: bytes) -> ET.Element:
     if len(body) > _MOST:
         raise ValueError("This RevMan file is too large to read here.")
-    head = body[:4000].decode("utf-8", "ignore").upper()
-    if "<!DOCTYPE" in head or "<!ENTITY" in body.decode("utf-8", "ignore").upper():
+    if body[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in body[:200]:  # UTF-16, whose parts the check below could not see
+        raise ValueError("Save this RevMan file again as UTF-8, the way RevMan 5 saves it.")
+    if b"<!DOCTYPE" in body.upper() or b"<!ENTITY" in body.upper():
         raise ValueError("This RevMan file holds parts that Murph does not open. Save it again from RevMan.")
     root = ET.fromstring(body)
     if root.tag != "COCHRANE_REVIEW":
@@ -73,16 +75,21 @@ def tables(body: bytes) -> tuple[list[dict[str, Any]], list[str]]:
     if studies:
         found.append({"name": "Studies", "rows": [["Study", "Year", "Title", "Authors", "Journal", "DOI", "PMID", "Full-text decision", "Reason for exclusion"], *studies]})
     left: list[str] = []
-    for comparison in root.iter("COMPARISON"):
+    # an outcome of the same name in two comparisons is two outcomes: otherwise their studies would be pooled together
+    titles = [_text(o.find("NAME")) or "Outcome" for c in root.iter("COMPARISON") for o in c if o.tag in ("DICH_OUTCOME", "CONT_OUTCOME", "IV_OUTCOME")]
+    shared = {t.lower() for t in titles if sum(x.lower() == t.lower() for x in titles) > 1}
+    kinds = {"O": "O − E and variance data", "IPD": "individual patient data", "OTHER": "other data"}
+    for number, comparison in enumerate(root.iter("COMPARISON"), start=1):
         compared = _text(comparison.find("NAME"))
         for outcome in comparison:
             kind = outcome.tag
             if kind not in ("DICH_OUTCOME", "CONT_OUTCOME", "IV_OUTCOME"):
                 if kind.endswith("_OUTCOME"):
-                    left.append(f"{_text(outcome.find('NAME')) or 'An outcome'} ({kind.split('_')[0].lower()} data, which Murph does not read from RevMan)")
+                    left.append(f"{_text(outcome.find('NAME')) or 'An outcome'} ({kinds.get(kind.split('_')[0], 'data of a kind')}, which Murph does not read from RevMan)")
                 continue
             title = _text(outcome.find("NAME")) or "Outcome"
-            label = re.sub(r"[:;]", " ", title)
+            # the words of a comparison name the groups, which the import would take for groups: its number, and its name on the table
+            label = re.sub(r"[:;]", " ", f"{title}, set {number}" if title.lower() in shared else title)
             rows: list[list[str]] = []
             for subgroup in [outcome, *outcome.findall("./*")]:
                 if subgroup is not outcome and not subgroup.tag.endswith("_SUBGROUP"):
@@ -97,16 +104,23 @@ def tables(body: bytes) -> tuple[list[dict[str, Any]], list[str]]:
                     else:
                         size, se = data.get("EFFECT_SIZE"), data.get("SE")
                         log = outcome.get("LOG_DATA", "").upper() == "YES" or outcome.get("EFFECT_MEASURE", "").upper() in ("OR", "RR", "HR", "PETO_OR")
-                        values = [f"{math.exp(float(size)):.6g}" if log and _number(size) else size, se]
+                        if log and _number(size) and abs(float(size)) > 700:
+                            left.append(f"the result of {who} in {title}, which is too large to be a log ratio")
+                            continue
+                        values = [repr(math.exp(float(size))) if log and _number(size) else size, se]
                     rows.append([who, sub_name, *(_number(v) for v in values)])
             if not rows:
                 continue
+            if subgrouped := any(r[1] for r in rows):
+                left.append(f"the subgroups of {title}, which are in their own column: give them to the studies in extraction to use them")
             heads = {
                 "DICH_OUTCOME": [f"{label}: events, treatment", f"{label}: total, treatment", f"{label}: events, control", f"{label}: total, control"],
                 "CONT_OUTCOME": [f"{label}: mean, treatment", f"{label}: SD, treatment", f"{label}: N, treatment", f"{label}: mean, control", f"{label}: SD, control", f"{label}: N, control"],
                 "IV_OUTCOME": [f"{label}: estimate", f"{label}: SE"],
             }[kind]
-            found.append({"name": f"{compared}: {title}"[:80] or title, "rows": [["Study", "Subgroup", *heads], *rows]})
+            if not subgrouped:
+                rows = [[r[0], *r[2:]] for r in rows]
+            found.append({"name": f"{compared}: {title}"[:80] or title, "rows": [["Study", *(["Subgroup"] if subgrouped else []), *heads], *rows]})
     if any(True for _ in root.iter("QUALITY_ITEM")):
         left.append("the risk of bias tables, which RevMan 5 keeps for its first tool (RoB 1). Murph has RoB 2 and other tools: judge the studies again there")
     return found, left
@@ -180,14 +194,16 @@ def write(title: str, results: list[MetaAnalysisResult], references: dict[str, d
         ET.SubElement(outcome, "NAME").text = c.outcome_name
         ET.SubElement(outcome, "GROUP_LABEL_1").text = "Treatment"
         ET.SubElement(outcome, "GROUP_LABEL_2").text = "Control"
+        ET.SubElement(outcome, "GRAPH_LABEL_1").text = "Favours treatment"
+        ET.SubElement(outcome, "GRAPH_LABEL_2").text = "Favours control"
         for e in result.included_studies:
             raw, row = e.raw_inputs, {"STUDY_ID": ids[e.label], "ESTIMABLE": "YES", "MODIFIED": now, "ORDER": "0", "WEIGHT": f"{(e.weight_fixed if fixed else e.weight_random):.6g}"}
             if kind == "DICH":
-                row |= {k: f"{float(raw[s]):g}" for k, s in (("EVENTS_1", "events_treat"), ("TOTAL_1", "total_treat"), ("EVENTS_2", "events_ctrl"), ("TOTAL_2", "total_ctrl"))}
+                row |= {k: _number(str(raw[s])) for k, s in (("EVENTS_1", "events_treat"), ("TOTAL_1", "total_treat"), ("EVENTS_2", "events_ctrl"), ("TOTAL_2", "total_ctrl"))}
             elif kind == "CONT":
-                row |= {k: f"{float(raw[s]):g}" for k, s in (("MEAN_1", "mean_treat"), ("SD_1", "sd_treat"), ("TOTAL_1", "n_treat"), ("MEAN_2", "mean_ctrl"), ("SD_2", "sd_ctrl"), ("TOTAL_2", "n_ctrl"))}
+                row |= {k: _number(str(raw[s])) for k, s in (("MEAN_1", "mean_treat"), ("SD_1", "sd_treat"), ("TOTAL_1", "n_treat"), ("MEAN_2", "mean_ctrl"), ("SD_2", "sd_ctrl"), ("TOTAL_2", "n_ctrl"))}
             else:  # the effect of each study as Murph calculated it, on the log scale for ratios as RevMan wants it
-                row |= {"EFFECT_SIZE": f"{e.estimate:.6g}", "SE": f"{e.se:.6g}"}
+                row |= {"EFFECT_SIZE": repr(e.estimate), "SE": repr(e.se)}
             ET.SubElement(outcome, f"{kind}_DATA", row)
     ET.indent(root)
     return b'<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n' + ET.tostring(root, encoding="utf-8")

@@ -29,10 +29,10 @@ STYLES = {"cochrane": "Cochrane", "jama": "JAMA", "dalil": "Murph"}
 M = EffectMeasure
 _NAMES = {
     M.OR: "Odds ratio", M.RR: "Risk ratio", M.RD: "Risk difference", M.MD: "Mean difference", M.SMD: "Std. mean difference", M.HEDGES_G: "Std. mean difference", M.HR: "Hazard ratio",
-    M.PLOGIT: "Proportion", M.PFT: "Proportion", M.MEAN: "Mean", M.IR: "Rate per 1,000 person-years", M.IRR: "Rate ratio", M.ZCOR: "Correlation",
+    M.PLOGIT: "Proportion", M.PFT: "Proportion", M.MEAN: "Mean", M.IR: "Rate per 1,000 person-years", M.IRR: "Rate ratio", M.ZCOR: "Correlation", M.ROM: "Ratio of means",
 }
 # Cochrane reviews write every word of the measure with a capital
-_COCHRANE = {M.OR: "Odds Ratio", M.RR: "Risk Ratio", M.RD: "Risk Difference", M.MD: "Mean Difference", M.SMD: "Std. Mean Difference", M.HEDGES_G: "Std. Mean Difference", M.HR: "Hazard Ratio", M.IRR: "Rate Ratio"}
+_COCHRANE = {M.OR: "Odds Ratio", M.RR: "Risk Ratio", M.RD: "Risk Difference", M.MD: "Mean Difference", M.SMD: "Std. Mean Difference", M.HEDGES_G: "Std. Mean Difference", M.HR: "Hazard Ratio", M.IRR: "Rate Ratio", M.ROM: "Ratio of Means"}
 _ROW, _SIZE = 22, 12
 
 
@@ -48,7 +48,7 @@ def _columns(measure: EffectMeasure, cochrane: bool = False) -> list[_Column]:
     two = lambda parts: [_Column(name, head, key + end, total) for name, end in zip(names, ("_treat", "_ctrl")) for head, key, total in parts]  # noqa: E731
     if measure in (M.OR, M.RR, M.RD):
         return two((("Events", "events", True), ("Total", "total", True)))
-    if measure in (M.MD, M.SMD, M.HEDGES_G):
+    if measure in (M.MD, M.SMD, M.HEDGES_G, M.ROM):
         return two((("Mean", "mean", False), ("SD", "sd", False), ("Total", "n", True)))
     if measure == M.IRR:
         return two((("Events", "events", True), ("Years", "time", True)))

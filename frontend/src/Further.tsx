@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
-import { api, message, type BayesData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
+import { api, message, type BayesData, type FragilityData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
 import { Picture, RCode, SaveFiles } from './Picture'
 import { Controls, Pills, Stepper, Verdict } from './Controls'
 
@@ -124,6 +124,33 @@ function RobustVariance({ pid, id, outcome }: { pid: string; id: string; outcome
   )
 }
 
+/** How few people with the other outcome would change the conclusion. Worked out only when it is opened, as it takes some seconds. */
+function Fragile({ pid, id }: { pid: string; id: string }) {
+  const [data, setData] = useState<FragilityData | null>(null)
+  const [asked, setAsked] = useState(false)
+  useEffect(() => { if (asked) void api.fragility(pid, id).then(setData, (e) => setData({ problem: message(e) })) }, [pid, id, asked])
+  return (
+    <details onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) setAsked(true) }}>
+      <summary>Fragility index: how many people decide it?</summary>
+      {!data ? <p className="muted">{asked ? 'Working it out…' : ''}</p> : data.problem ? <p className="muted">{data.problem}</p> : (
+        <>
+          <div className="verdicts-grid">
+            <Verdict title="Fragility index" tone={data.index !== null && data.index !== undefined && data.index <= 3 ? 'warn' : 'info'} value={data.index ?? `more than ${data.changes?.length ?? 0}`}>{data.verdict}</Verdict>
+            {data.quotient != null && <Verdict title="Fragility quotient" tone="info" value={`${(data.quotient * 100).toFixed(2)}%`}>Of the {data.people?.toLocaleString()} people in these studies.</Verdict>}
+          </div>
+          {!!data.changes?.length && (
+            <div className="table" tabIndex={0} role="region" aria-label="The changes, one by one"><table>
+              <thead><tr><th>Step</th><th>Study</th><th>Group</th><th>Events after</th></tr></thead>
+              <tbody>{data.changes.slice(0, 30).map((c, i) => <tr key={i}><td>{i + 1}</td><td>{c.study}</td><td>{c.group}</td><td>{c.events}</td></tr>)}</tbody>
+            </table></div>
+          )}
+          <p className="muted">One person at a time gets the other outcome, in the group and study that moves the p value most, with the same model as the analysis (Atal 2019). A small number means a few people decide the result. It says nothing about bias.</p>
+        </>
+      )}
+    </details>
+  )
+}
+
 /** GOSH plot: the estimate and I² of every subset of the studies. */
 function Gosh({ pid, id, outcome }: { pid: string; id: string; outcome: string }) {
   const [data, setData] = useState<GoshData | null>(null)
@@ -196,6 +223,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
       {part('robust') && <Sequential pid={pid} id={id} outcome={outcome} />}
       {part('robust') && <Bayesian pid={pid} id={id} outcome={outcome} />}
       {part('robust') && <RobustVariance pid={pid} id={id} outcome={outcome} />}
+      {part('robust') && <Fragile pid={pid} id={id} />}
       {part('agree') && <Gosh pid={pid} id={id} outcome={outcome} />}
       {regression && (
         <details open={regression.saved.length > 0}>
@@ -216,11 +244,12 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
               <h3>{r.names.join(' and ')}</h3>
               {r.outdated && <p className="warn">Out of date: a value of these covariates changed. Calculate it again.</p>}
               <div className="table" tabIndex={0} role="region" aria-label={`Meta-regression: ${r.names.join(', ')}`}><table>
-                <thead><tr><th>Covariate</th><th>{r.scale}</th><th>p</th></tr></thead>
-                <tbody>{r.rows.map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.estimate}</td><td>{pText(x.p)}</td></tr>)}</tbody>
+                <thead><tr><th>Covariate</th><th>{r.scale}</th><th>p</th>{r.permutation && <th>p, shuffled</th>}</tr></thead>
+                <tbody>{r.rows.map((x) => <tr key={x.name}><td>{x.name}</td><td>{x.estimate}</td><td>{pText(x.p)}</td>{r.permutation && <td>{x.p_shuffled != null ? pText(x.p_shuffled) : ''}</td>}</tr>)}</tbody>
               </table></div>
               <p className="muted">For a number, this is the change for each unit more.</p>
               <p>{r.studies} studies. All covariates together: {pText(r.p)}. {r.r2 !== null && `They explain ${r.r2.toFixed(0)}% of the variance between studies. `}Remaining τ² {r.tau2.toFixed(3)}, {pText(r.q_p)} (Q test).</p>
+              {r.permutation && <p className="muted">Permutation test: {pText(r.permutation.p)} for all covariates together, from {r.permutation.exact ? `every one of the ${r.permutation.shuffles.toLocaleString()} orders of the studies` : `${r.permutation.shuffles.toLocaleString()} shuffles of the studies`}. It guards against chance findings when the studies are few (Higgins and Thompson 2004).</p>}
               {r.warnings.map((w) => <p key={w} className="warn">{w}</p>)}
               {r.bubble && <Picture url={file(`regression/${r.id}/bubble.svg`)} name={`meta-regression-${outcome}`} alt={`Meta-regression on ${r.names[0]}`} />}
             </section>

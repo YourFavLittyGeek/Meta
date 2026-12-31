@@ -101,7 +101,7 @@ def offers(db: Database, pid: str) -> dict[str, str]:
     weak = []
     for name, r in latest.items():
         points, pooled, people = [], _pooled(r), appraisal.participants(r)
-        none = 1.0 if r.config.effect_measure.value in ("OR", "RR", "HR", "IRR") else 0.0
+        none = 1.0 if pooled.on_log_scale else 0.0
         if r.k_included < _FEW:
             points.append(f"only {_n(r.k_included, 'study', 'studies')}")
         if people and people < 400:
