@@ -23,7 +23,7 @@ export function Forest({ lines, r, ratio, unit, good, bad, pi = true, onTap, sec
   let k = -1
   return (
     <div className="lab-forest" ref={box} style={{ minHeight: end + 58 }}>
-      {w > 0 && <svg width={w} height={end + 58} role="img" aria-label={`Forest plot, ${unit}. ${list}. ${r ? `Together: ${says(r, ratio)}` : 'Nothing to put together'}`}>
+      {w > 0 && <svg width={w} height={end + 58} role={onTap ? 'group' : 'img'} aria-label={`Forest plot, ${unit}. ${list}. ${r ? `Together: ${says(r, ratio)}` : 'Nothing to put together'}`}>
         <path className="lab-null" d={`M${X(0)} ${top}V${end}`} />
         {lines.map((l, i) => {
           if (!l.out && l.one) k++

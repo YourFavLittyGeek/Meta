@@ -228,12 +228,12 @@ function Forest({ b, done }: P) {
           <text className={K(`r${i} studies`)} x="632" y={y(i) + 7}>{off ? 'left out' : ci(v, lo, hi)}{!off && show.includes('weights') ? `  ${num(r.weights[at] * 100, 0)}%` : ''}</text></g>
       })}
       {show.includes('diamond') && <g className={K('diamond')}><text className="strong" x="14" y={y(rows.length) + 14}>{b.name ?? 'Together'}</text><path className="g-diamond" d={`M${x(r.low)} ${y(rows.length) + 7}L${x(r.y)} ${y(rows.length) - 9}L${x(r.high)} ${y(rows.length) + 7}L${x(r.y)} ${y(rows.length) + 23}Z`} /><text className="strong" x="632" y={y(rows.length) + 14}>{ci(r.y, r.low, r.high)}</text></g>}
-      {show.includes('pi') && <g className={K('pi')}><path className="pi" d={`M${x(r.pi[0])} ${y(rows.length) + 7}H${x(r.pi[1])}`} /></g>}
+      {show.includes('pi') && Number.isFinite(r.pi[0]) && <g className={K('pi')}><path className="pi" d={`M${x(r.pi[0])} ${y(rows.length) + 7}H${x(r.pi[1])}`} /></g>}
       <Axis x={x} y={foot} ticks={ticks} /><text className={K('left')} x={x(f(none)) - 14} y={foot + 70} textAnchor="end">← {b.left}</text><text className={K('right')} x={x(f(none)) + 14} y={foot + 70}>{b.right} →</text>
     </svg>
     <div className="under">
       {b.models && <div className="toggle">{(['fixed', 'random'] as const).map((m) => <button key={m} type="button" className={K(m)} aria-pressed={model === m} onClick={() => { setModel(m); done() }}>{m === 'fixed' ? 'Fixed effect' : 'Random effects'}</button>)}</div>}
-      <div className="outs">{([['q', 'Q', `${num(r.Q)} (expected about ${used.length - 1})`], ['q', 'p-value for Q', showP(r.pQ)], ['i2', 'I²', `${num(r.i2 * 100, 0)}%`], ['tau', 'tau²', num(r.tau2, 2)], ['pi', 'Prediction interval', `${num(g(r.pi[0]), d)} to ${num(g(r.pi[1]), d)}`], ['p', 'p-value', showP(r.p)]] as const).filter(([k]) => show.includes(k)).map(([k, n, v]) => <div key={n} className={K(k)}><small>{n}</small><b>{v}</b></div>)}</div>
+      <div className="outs">{([['q', 'Q', `${num(r.Q)} (expected about ${used.length - 1})`], ['q', 'p-value for Q', showP(r.pQ)], ['i2', 'I²', `${num(r.i2 * 100, 0)}%`], ['tau', 'tau²', num(r.tau2, 2)], ['pi', 'Prediction interval', Number.isFinite(r.pi[0]) ? `${num(g(r.pi[0]), d)} to ${num(g(r.pi[1]), d)}` : 'not possible'], ['p', 'p-value', showP(r.p)]] as const).filter(([k]) => show.includes(k)).map(([k, n, v]) => <div key={n} className={K(k)}><small>{n}</small><b>{v}</b></div>)}</div>
     </div>
   </>
 }

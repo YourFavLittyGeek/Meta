@@ -16,7 +16,7 @@ export const Rich = ({ text }: { text: string }) => <>{text.split(/(\*\*[^*]+\*\
 
 export function Slider({ name, v, set, min, max, step = 1, unit = '', hint, show }: { name: string; v: number; set: (v: number) => void; min: number; max: number; step?: number; unit?: string; hint?: string; show?: (v: number) => string }) {
   const d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3, text = show ? show(v) : `${num(v, d)}${unit}`
-  return <label className="lab-slider"><span>{name}<output>{text}</output></span><input type="range" min={min} max={max} step={step} value={v} aria-valuetext={text} onChange={(e) => set(+e.target.value)} />{hint && <small>{hint}</small>}</label>
+  return <label className="lab-slider"><span>{name}<b aria-hidden="true">{text}</b></span><input type="range" aria-label={name} min={min} max={max} step={step} value={v} aria-valuetext={text} onChange={(e) => set(+e.target.value)} />{hint && <small>{hint}</small>}</label>
 }
 export function Pick<T extends string>({ name, v, set, of, hint }: { name: string; v: T; set: (v: T) => void; of: [T, string][]; hint?: string }) {
   const id = useId()

@@ -29,7 +29,7 @@ function Written({ text }: { text: string }) {
     return () => clearInterval(timer)
   }, [text])
   const odd = 'アカサタナハマヤラワ0189'
-  return <span aria-label={text}><span aria-hidden="true">{[...text].map((c, i) => (i < at ? c : i < at + 3 ? <i key={i}>{odd[Math.floor(Math.random() * odd.length)]}</i> : ''))}</span></span>
+  return <span role="img" aria-label={text}><span aria-hidden="true">{[...text].map((c, i) => (i < at ? c : i < at + 3 ? <i key={i}>{odd[Math.floor(Math.random() * odd.length)]}</i> : ''))}</span></span>
 }
 
 // Where each planet stands when all are seen at once: percent of the width, percent of the height, percent of the width as size

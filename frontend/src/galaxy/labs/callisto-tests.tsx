@@ -6,7 +6,7 @@ import { times } from '../engine/random'
 import { Chart, Controls, Key, pct, Presets, Row, Says, Slider, span, Tiles, type Lab } from './kit'
 
 const X: [number, number] = [0, 24]
-const Boxes = ({ r }: { r: ReturnType<typeof result> }) => <div className="lab-table"><table><caption>1,000 people</caption><thead><tr><th scope="col" /><th scope="col">Ill</th><th scope="col">Healthy</th><th scope="col">Together</th></tr></thead><tbody><tr><th scope="row">Test positive</th><td><b>{num(r.tp, 0)}</b> found</td><td><b>{num(r.fp, 0)}</b> false alarms</td><td>{num(r.tp + r.fp, 0)}</td></tr><tr><th scope="row">Test negative</th><td><b>{num(r.fn, 0)}</b> missed</td><td><b>{num(r.tn, 0)}</b> cleared</td><td>{num(r.fn + r.tn, 0)}</td></tr></tbody></table></div>
+const Boxes = ({ r }: { r: ReturnType<typeof result> }) => <div className="lab-table"><table><caption>1,000 people</caption><thead><tr><th scope="col"><span className="lab-hide">Row</span></th><th scope="col">Ill</th><th scope="col">Healthy</th><th scope="col">Together</th></tr></thead><tbody><tr><th scope="row">Test positive</th><td><b>{num(r.tp, 0)}</b> found</td><td><b>{num(r.fp, 0)}</b> false alarms</td><td>{num(r.tp + r.fp, 0)}</td></tr><tr><th scope="row">Test negative</th><td><b>{num(r.fn, 0)}</b> missed</td><td><b>{num(r.tn, 0)}</b> cleared</td><td>{num(r.fn + r.tn, 0)}</td></tr></tbody></table></div>
 function useHills() {
   const [cut, setCut] = useState(11), [gap, setGap] = useState(5), [prev, setPrev] = useState(0.2), h: Hills = { well: [8, 2.2], ill: [8 + gap, 3] }, q = at(h, cut)
   return { cut, setCut, gap, setGap, prev, setPrev, h, q, r: result(q.sens, q.spec, prev), top: bell(0, 0, 2.2) * 1.08 }
