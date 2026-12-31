@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -90,6 +91,7 @@ def test_r_gives_the_same_results(tmp_path) -> None:
     r = shutil.which("Rscript")
     start = '.libPaths(c("~/Rlib", .libPaths())); '
     if not r or subprocess.run([r, "-e", start + "library(metafor); library(lme4)"], capture_output=True).returncode:
+        assert not os.environ.get("NEEDS_R"), "R with metafor and lme4 is not installed"
         pytest.skip("needs R with metafor and lme4")
     for name, make in CASES.items():
         (tmp_path / f"{name}.R").write_text(write(make()), encoding="ascii")

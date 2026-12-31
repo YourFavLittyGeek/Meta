@@ -221,7 +221,8 @@ def test_a_plan_in_the_making_goes_into_the_import(work):
 
 def test_files_may_come_before_the_ai_has_read_the_question(work, monkeypatch):
     answers = []
-    monkeypatch.setattr(planner, "_answer", lambda db, pid, consent, by_hand=False: answers.append(pid))  # it is still thinking
+    monkeypatch.setattr(planner, "_answer", lambda db, pid, consent, by_hand=False: answers.append(pid))
+    monkeypatch.setattr(planner, "thinking", lambda db, pid: True)
     pid = work.post("/api/chats", {"text": "Does Drug A lower mortality in adults with stroke?"})["id"]
     view = work.start(pid=pid, files=True, text="here is my data").add("review.xlsx", _excel(HEAD, *ROWS))
     assert answers == [pid] and not any(e["value"] for e in view["design"]["elements"])
@@ -231,6 +232,22 @@ def test_files_may_come_before_the_ai_has_read_the_question(work, monkeypatch):
     design = work.get(work.at)["design"]
     values = {e["field"]: e["value"] for e in design["elements"]}
     assert "stroke" in values["population"].lower() and values["intervention"] == "Drug A, 5 mg" and design["title"]
+
+
+@pytest.mark.parametrize("thinking", [False, True])
+def test_the_question_is_kept_when_the_ai_never_answers(work, monkeypatch, thinking):
+    question = "Does Drug A lower mortality in adults with stroke?"
+    monkeypatch.setattr(planner, "_answer", lambda *a, **k: None)
+    pid = work.post("/api/chats", {"text": question})["id"]
+    monkeypatch.setattr(planner, "thinking", lambda db, pid: thinking)  # switched off, or still busy when the person goes on
+    design = work.start(pid=pid, files=True, text="here is my data").add("review.xlsx", _excel(HEAD, *ROWS))["design"]
+    assert design["question"] == question
+    assert any("stroke" in e["value"].lower() for e in design["elements"]) is not thinking
+    made = work.confirm()
+    with Database(work.path) as db:
+        project = db.get_project(made)
+    assert project.research_question == question and "stroke" in project.pico.population.lower() and "Drug A" in project.pico.intervention
+    assert project.title.lower() != "review"  # not the name of the file
 
 
 def test_having_the_papers_is_not_having_the_numbers():

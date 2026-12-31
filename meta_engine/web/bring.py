@@ -123,22 +123,26 @@ def start(db: Database, request: Request, body: Any) -> Any:
     return {"id": bid}
 
 
-def _take_plan(db: Database, state: dict[str, Any]) -> None:
+def _take_plan(db: Database, state: dict[str, Any], last: bool = False) -> None:
     """Puts what a plan in the making already holds into the design of an import.
 
     An AI may still be reading the question when the files come: then this is done again at the next look, and what the
-    person or a file has said in the meantime stays."""
-    if not (project := db.get_project(state["draft"])):
+    person or a file has said in the meantime stays. When no answer comes, or at the `last` look, plain rules read it."""
+    pid, d = state["draft"], state["design"]
+    thinking = planner.thinking(db, pid)  # before the data, or an answer that comes in between is missed
+    if not (project := db.get_project(pid)):
         state["unread"] = False
         return
-    chat = planner._Chat(db, state["draft"])
-    parts = {k: v for k, v in (chat.info.get("parts") or {}).items() if v}
-    state["unread"] = chat.waiting
-    # The name is taken last: the AI may still find a better one
-    out = {"text": chat.words, "framework": chat.info.get("framework"), **parts} | ({} if chat.waiting else {"title": project.title})
+    chat = planner._Chat(db, pid)
+    state["unread"] = chat.waiting and thinking and not last
+    # Their own words are never lost, whoever reads them
+    out: dict[str, Any] = {"question": " ".join(chat.words.split())[:2000]}
+    if not state["unread"]:
+        info = planner.read_plainly(chat) if chat.waiting and not chat.info.get("topic") else chat.info
+        out |= {"text": chat.words, "title": project.title, "framework": info.get("framework"), **(info.get("parts") or {})}
     for k, v in out.items():
         if v:
-            state["design"].setdefault(k, v)
+            d.setdefault(k, v)
 
 
 def _first_answer(state: dict[str, Any], text: str) -> tuple[str, list[str]]:
@@ -1246,6 +1250,8 @@ def confirm(db: Database, request: Request, body: Any) -> Any:
     bid = request.path_params["bid"]
     with _lock:
         state = _open(db, bid)
+        if state.get("unread"):
+            _take_plan(db, state, last=True)
         if body.get("name"):
             state["name"] = _text(body["name"], 200)
         w = _whole(db, state)

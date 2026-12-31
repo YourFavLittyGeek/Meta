@@ -10,6 +10,22 @@ Download the file for your computer from the [Releases page](https://github.com/
 
 **Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
 
+### Build the Mac app yourself
+
+You need [Python 3.12](https://www.python.org/downloads/) and Git. In Terminal:
+
+```bash
+git clone https://github.com/YourFavLittyGeek/Meta.git && cd Meta
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -c requirements.lock.txt -r packaging/requirements.txt
+pip install --no-deps .
+mkdir -p build && cp packaging/icon.png build/icon.png
+pyinstaller --noconfirm --distpath dist --workpath build/work packaging/meta.spec
+open dist
+```
+
+Drag `Murph.app` from the window that opens into Applications. After an update, run `git pull` and then the same commands from `pip install --no-deps .` on.
+
 To make a release: change `__version__` in `meta_engine/__init__.py`, then create a release on GitHub with the matching new tag (`v1.1.0`). The *Desktop apps* workflow builds each app, opens it, and attaches the files to the release only if every check passes. The commit that gets the tag must not have `[skip ci]` in its message, or GitHub starts no build. `packaging/` holds the build files.
 
 ---

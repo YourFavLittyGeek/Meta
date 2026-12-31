@@ -4,6 +4,7 @@ import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import './galaxy.css'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { api } from '../api'
 import { recall, remember } from '../store'
 import { BoardView } from './boards'
 import { PARTS, PLANETS, PLOTS, type Planet } from './planets'
@@ -17,6 +18,16 @@ const phone = () => matchMedia('(max-width: 860px)').matches
 
 const DONE = 'galaxy-done', LAST = 'galaxy-last'
 const finished = () => new Set(recall(DONE).split(' ').filter(Boolean))
+/** Finished lessons are kept with the library too, so that another browser or a new window knows them */
+const share = async (first = false) => {
+  try {
+    const kept = await api.shareLessons({ done: [...finished()], ...(first ? {} : { last: recall(LAST) }) })
+    remember(DONE, [...new Set([...finished(), ...kept.done])].join(' '))
+    if (kept.last && !recall(LAST)) remember(LAST, kept.last)
+  } catch {
+    // This browser still remembers them
+  }
+}
 const tint = (p: Planet) => ({ '--t': p.tint }) as CSSProperties
 
 /** Signs flicker and lock into the letters, as if a machine writes the name */
@@ -131,8 +142,8 @@ function Play({ planet: p, lesson, n, next }: { planet: Planet; lesson: Lesson; 
   const talk = useRef<HTMLDivElement>(null), now = beats[at], end = at === beats.length - 1, right = !!now?.ask && tried.some((i) => mix(now)[i].right)
   const ready = now?.ask ? right : !now?.act || did
   useEffect(() => { talk.current?.scrollTo({ top: 1e6 }) }, [at, tried])
-  useEffect(() => { if (end && ready) remember(DONE, [...finished().add(`${p.id}/${n}`)].join(' ')) }, [end, ready, p.id, n])
-  useEffect(() => { remember(LAST, `${p.id}/${n}`) }, [p.id, n])
+  useEffect(() => { if (end && ready) { remember(DONE, [...finished().add(`${p.id}/${n}`)].join(' ')); void share() } }, [end, ready, p.id, n])
+  useEffect(() => { remember(LAST, `${p.id}/${n}`); void share() }, [p.id, n])
   if (!now) return null
   const go = (to: number) => { setAt(to); setLight(beats[to].light); setDid(false); setTried([]) }
   const from = beats.findIndex((b) => b.at === now.at), board = now.board
@@ -168,6 +179,8 @@ function LessonPage({ planet: p, n }: { planet: Planet; n: number }) {
 }
 
 export function GalaxyPage({ planet, lesson }: { planet: string | null; lesson: string | null }) {
+  const [, again] = useState(0)
+  useEffect(() => { void share(true).then(() => again((n) => n + 1)) }, [])
   const p = PLANETS.find((q) => q.id === planet)
   return !p ? <Sky /> : lesson ? <LessonPage planet={p} n={+lesson} /> : <World key={p.id} planet={p} />
 }

@@ -165,7 +165,7 @@ def chi2_ppf(p: float, df: int) -> float:
 
 
 def q_profile(y: Sequence[float] | np.ndarray, v: Sequence[float] | np.ndarray, alpha: float = 0.05) -> dict[str, float] | None:
-    """95% intervals of tau², I² and H² by the Q-profile method (Viechtbauer 2007), the default of metafor's confint().
+    """Intervals of tau², I² and H² by the Q-profile method (Viechtbauer 2007), the default of metafor's confint().
 
     The generalised Q falls as tau² grows. Each end of the interval is the tau² at which it equals a quantile of chi-square
     with k - 1 df. I² and H² come from tau² and the typical within-study variance, as metafor does.

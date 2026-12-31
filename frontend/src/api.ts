@@ -833,6 +833,7 @@ const shown = (result: string | null, reviewer = '') => {
 }
 
 export const api = {
+  shareLessons: (body: { done: string[]; last?: string }) => post<{ done: string[]; last: string }>('/api/galaxy', body),
   startChat: (text: string, consent: boolean) => post<{ id?: string; import?: string }>('/api/chats', { text, consent }),
   startBring: (body: { pid?: string; text?: string; files?: boolean }) => post<{ id: string }>('/api/imports', body),
   bring: (id: string) => request<Bringing>(`/api/imports/${id}`),

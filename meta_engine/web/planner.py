@@ -824,11 +824,22 @@ def start(db: Database, request: Request, body: Any) -> Any:
     return {"id": project.project_id}
 
 
+def thinking(db: Database, pid: str) -> bool:
+    """The AI is working on the answer right now."""
+    job = autopilot._jobs.get(autopilot._key(db, pid))
+    return bool(job and job.running and job.kind == "chat")
+
+
+def read_plainly(chat: _Chat) -> dict[str, Any]:
+    """What plain rules read in the words of the person, when no AI has answered."""
+    return dict(_talk(chat, None, False)["info"])
+
+
 def get(db: Database, request: Request, body: Any) -> Any:
     pid = request.path_params["pid"]
     project = require_project(db, pid)
     job = autopilot._jobs.get(autopilot._key(db, pid))
-    running = bool(job and job.running and job.kind == "chat")  # before the data, or an answer that comes in between is missed
+    running = thinking(db, pid)  # before the data, or an answer that comes in between is missed
     chat = _Chat(db, pid)
     questions = chat.messages[-1].get("questions") if chat.messages and not chat.plan else None
     return {

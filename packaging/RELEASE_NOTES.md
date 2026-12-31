@@ -8,6 +8,8 @@ Murph for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **Stats Galaxy.** Learn the statistics of a meta-analysis on 16 planets with 138 short lessons: everyday examples, a board you can touch, what each value means, and questions.
+- **Your question is never lost.** When the AI is off or still busy, files you add keep your question, and plain rules read it.
 - **DALIL is now Murph.** The name, the icon and the logo are new. Your projects, settings and keys are found by themselves, and backups that end in .dalil still open. On a Mac, Murph stands beside the old app: delete DALIL when Murph has opened your projects.
 - **Murph has a face.** It is the iris of the start screen, with coloured light in it. The light moves while Murph works, and turns amber when something needs you.
 - **Ask Murph from every page.** The iris at the top of a project and in the sidebar opens the conversation. Warnings and advice stand in the conversation too.

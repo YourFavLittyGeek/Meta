@@ -330,6 +330,9 @@ export function Issues({ data, onChange, onLookUp, busy }: { data: Bringing; onC
   )
 }
 
+/** Nothing is known yet about what the review asks */
+const noDesign = ({ design: d }: Bringing) => !d.question && !d.elements.some((e) => e.value)
+
 function Design({ data, onChange }: { data: Bringing; onChange: Change }) {
   const d = data.design
   const [now, setNow] = useState<Record<string, string>>({ title: d.title, question: d.question, inclusion: d.inclusion.join('\n'), exclusion: d.exclusion.join('\n'), start_year: String(d.start_year ?? ''), end_year: String(d.end_year ?? ''), ...Object.fromEntries(d.elements.map((e) => [e.field, e.value])) })
@@ -338,7 +341,7 @@ function Design({ data, onChange }: { data: Bringing; onChange: Change }) {
     const props = { value: now[name] ?? '', onChange: (e: { target: { value: string } }) => setNow({ ...now, [name]: e.target.value }), onBlur: () => { if (now[name] !== was.current[name]) void onChange({ do: 'design', name, value: now[name] }) } }
     return <label key={name}>{label}{rows ? <textarea rows={rows} {...props} /> : <input {...props} />}</label>
   }
-  const empty = !d.title && !d.question && !d.elements.some((e) => e.value)
+  const empty = noDesign(data)
   return (
     <section>
       <h2>Your design{empty && <small>Not given yet</small>}</h2>
@@ -402,6 +405,7 @@ export function Finish({ data, pdfs, sentence, busy, onFinish }: { data: Bringin
     <form className="save-bar" onSubmit={(e) => { e.preventDefault(); void onFinish(name.trim()) }}>
       <p><b>{some(data.summary.papers, 'paper')}</b>{sentence && data.stage !== 'papers' ? `: ${sentence}` : ' to screen'}{pdfs ? `, and ${some(pdfs, 'PDF')}` : ''}</p>
       {data.need_name && <label>Your name, recorded with every decision<input value={name} autoComplete="name" onChange={(e) => setName(e.target.value)} /></label>}
+      {!data.project && noDesign(data) && <p className="warn">Your question is still missing. The project will be named after your file. Write the question in the chat, or fill it in under “Your design”.</p>}
       <div className="row"><button className="primary" disabled={!!busy || !data.ready || (data.need_name && !name.trim())}>{busy || 'Bring it in'}</button>
         <span className="muted">{must ? <button type="button" className="link" onClick={() => document.getElementById('look-first')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>First settle {some(must, 'point')}</button> : data.project ? 'It is added to this project. What you decided in Murph stays.' : 'It becomes a new project. You can undo it.'}</span></div>
     </form>

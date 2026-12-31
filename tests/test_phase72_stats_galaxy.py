@@ -8,6 +8,9 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
+
+from meta_engine.web.server import create_app
 
 LESSONS = Path(__file__).parent.parent / "lessons"
 spec = importlib.util.spec_from_file_location("lessons_build", LESSONS / "build.py")
@@ -48,3 +51,13 @@ def test_index_and_zip_match_the_lessons():
     # The bytes of a zip differ between systems, so what is inside is compared
     with zipfile.ZipFile(LESSONS / "stats-galaxy-lessons.zip") as saved, zipfile.ZipFile(io.BytesIO(build.pack(files))) as fresh:
         assert {n: saved.read(n) for n in saved.namelist()} == {n: fresh.read(n) for n in fresh.namelist()}, "run python3 lessons/build.py"
+
+
+def test_finished_lessons_are_kept_with_the_library(tmp_path):
+    web = lambda: TestClient(create_app(tmp_path / "a.db"), base_url="http://127.0.0.1")  # noqa: E731
+    assert web().get("/api/galaxy").json() == {"done": [], "last": ""}
+    web().post("/api/galaxy", json={"done": ["earth/1", "../x", 5], "last": "earth/2"})
+    web().post("/api/galaxy", json={"done": ["mars/5"], "last": "<b>"})  # another window that knows nothing of the first
+    assert web().get("/api/galaxy").json() == {"done": ["earth/1", "mars/5"], "last": "earth/2"}
+    (tmp_path / "galaxy.json").write_text("{broken")
+    assert web().post("/api/galaxy", json={"done": ["io/3"]}).json() == {"done": ["io/3"], "last": ""}
