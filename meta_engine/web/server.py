@@ -906,6 +906,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/amstar", checklists.get_amstar),
             route(p + "/amstar", checklists.save_amstar, "POST"),
             route(p + "/amstar-2.docx", checklists.get_amstar_file),
+            route(p + "/review.rm5", files.get_revman),
             route(p + "/use-of-ai.docx", ai_statement.get_file),
             route(p + "/double", double.get),
             route(p + "/double", double.change, "POST"),

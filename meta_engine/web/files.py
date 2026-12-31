@@ -213,6 +213,8 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
         name, note = f"{r['kind']}-{file_name(r['outcome'], 'outcome')}", "" if r["id"] in last else "An earlier run. "
         add("table", f"{METHODS[r['kind']][0]}: {r['outcome']}", f"{note}The result, its tables and every number. {r['date'][:10]}", f"models/{r['id']}/model.xlsx", name, "xlsx", bool(note))
         add("table", f"R script: {r['outcome']}", f"{note}R calculates it again and shows its numbers beside Murph's. {r['date'][:10]}", f"models/{r['id']}/model.R", name, "R", bool(note))
+    if any(r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event") for r in results):
+        add("table", "RevMan 5 file", "The included studies and the newest analysis of each outcome, to open in RevMan 5 or RevMan Web", "review.rm5", f"review-{file_name(project.title, 'project')}", "rm5")
     if used:
         add("table", "Risk of bias", "The answer to every question, for each study", "risk-of-bias.xlsx", "risk-of-bias", "xlsx")
     rated = list_grades(db, pid)
@@ -232,6 +234,27 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
 
 def get_files(db: Database, request: Request, body: Any) -> Any:
     return list_files(db, request.path_params["pid"])
+
+
+def get_revman(db: Database, request: Request, body: Any) -> Response:
+    """A RevMan 5 file: the included studies with their reference, and the newest analysis of each outcome."""
+    from meta_engine.web import revman
+
+    project = require_project(db, request.path_params["pid"])
+    newest: dict[str, Any] = {}
+    for r in list_analysis_history(db, project.project_id):  # newest first
+        if r.config.outcome_type.value in ("binary", "continuous", "adjusted", "time_to_event"):
+            newest.setdefault(r.config.outcome_name.strip().lower(), r)
+    if not newest:
+        raise ValueError("Save an analysis first.")
+    studies = {s.study_id: s for s in db.list_canonical_studies(project.project_id)}
+    refs = {
+        e.label: {"title": s.title, "authors": ", ".join(s.authors), "journal": s.journal or "", "year": str(s.year or ""), "doi": s.doi or ""}
+        for r in newest.values() for e in r.included_studies if (s := studies.get(e.study_id))
+    }
+    body_ = revman.write(project.title, list(newest.values()), refs)
+    name = file_name(project.title, "project")
+    return Response(body_, media_type="application/xml", headers={"Content-Disposition": f'attachment; filename="review-{name}.rm5"'})
 
 
 def get_rob_table(db: Database, request: Request, body: Any) -> Response:
@@ -318,7 +341,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
     return ask({
         "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
         "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "excluded-studies.docx": excluded_table.get_table,
-        "prisma-checklist.docx": checklists.get_prisma_file, "amstar-2.docx": checklists.get_amstar_file, "use-of-ai.docx": ai_statement.get_file, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
+        "review.rm5": get_revman, "prisma-checklist.docx": checklists.get_prisma_file, "amstar-2.docx": checklists.get_amstar_file, "use-of-ai.docx": ai_statement.get_file, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])
 
 

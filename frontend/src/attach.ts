@@ -2,7 +2,7 @@ import { api, message } from './api'
 import { expand } from './zip'
 
 /** What the chat takes. PDFs belong to papers, the rest is read. */
-export const TAKES = '.xlsx,.xlsm,.xls,.csv,.tsv,.ris,.txt,.nbib,.bib,.xml,.enw,.docx,.md,.pdf,.zip'
+export const TAKES = '.xlsx,.xlsm,.xls,.csv,.tsv,.rm5,.ris,.txt,.nbib,.bib,.xml,.enw,.docx,.md,.pdf,.zip'
 export const isPdf = (f: File) => /\.pdf$/i.test(f.name)
 
 /** PDFs wait here until their papers are in the project. They are never sent anywhere */

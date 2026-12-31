@@ -25,7 +25,7 @@ from starlette.requests import Request
 from meta_engine.ai import loader as prompts
 from meta_engine.analysis import sense
 from meta_engine.analysis.appraisal import BIAS, TOOLS, RiskOfBias, bias_states, save_risk_of_bias, suggest_overall
-from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields, field_name
+from meta_engine.analysis.dataset import GIVEN_ROLES, OUTCOME_ROLES, create_outcome_fields, field_name
 from meta_engine.analysis.engine import compute_study_effect, contradiction
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput
 from meta_engine.core.db import Database
@@ -178,7 +178,7 @@ def about_file(f: dict[str, Any]) -> str:
     used = [t for t in f["sheets"] if t["used"]]
     rows, roles = sum(t["rows"] for t in used), {c["role"] for t in used for c in t["columns"]}
     if f.get("tool"):
-        kind = f"an export from {f['tool']}" if f["tool"] != "Rayyan" else "a Rayyan export"
+        kind = {"Rayyan": "a Rayyan export", "RevMan": "a RevMan review file"}.get(f["tool"], f"an export from {f['tool']}")
         if f["tool"] == "Covidence" and f["every"]:
             kind += {("include", "fulltext"): " of included studies", ("exclude", "fulltext"): " of studies excluded by full text", ("exclude", "abstract"): " of studies excluded by title and abstract", ("include", "abstract"): " of studies waiting for full-text review"}.get((f["every"], f.get("level") or ""), "")
     elif any(c["name"] == "Screening decision" for t in used for c in t["columns"]):
@@ -195,6 +195,8 @@ def about_file(f: dict[str, Any]) -> str:
     tool = TOOLS.get(f["bias"]["tool"]) if f.get("bias") else None
     said = (f" I read them as {tool.name}." if tool else " They were judged with Cochrane's first tool (RoB 1), which Murph does not have, so they are left out." if f["bias"].get("old")
             else f" Say which tool its {f['bias']['parts']} parts come from.") if f.get("bias") else ""
+    left = next((t["left"] for t in f["sheets"] if t.get("left")), [])
+    said += f" Not read from it: {_and(left)}." if left else ""
     return f"{f['name']} is {kind} with {rows:,} {'row' if rows == 1 else 'rows'}." + (f" I matched {_and(matched)}." if matched else " I could not match its columns yet.") + said
 
 
@@ -630,6 +632,8 @@ def _numbers(w: _Whole) -> dict[str, list[StudyInput]]:
             if p.decision.get("fulltext", ("",))[0] != "include":
                 continue
             given = {role: v[0][0] for role, (label, _) in OUTCOME_ROLES[kind].items() if (v := p.values.get(field_name(outcome, label)))}
+            if len(given) == len(OUTCOME_ROLES[kind]) and kind == OutcomeType.ADJUSTED:  # with its CI or SE, as the paper gives it
+                given |= {role: v[0][0] for role, (label, _) in GIVEN_ROLES[kind].items() if (v := p.values.get(field_name(outcome, label)))}
             if len(given) == len(OUTCOME_ROLES[kind]):
                 try:
                     found.setdefault(outcome, []).append(StudyInput(study_id=p.key, label=p.label, human_verified=True, outcome_name=outcome, **given))  # type: ignore[arg-type]
@@ -750,7 +754,7 @@ def _view(db: Database, bid: str, state: dict[str, Any]) -> dict[str, Any]:
         "files": [{
             **{k: f[k] for k in ("id", "name", "references", "every", "search", "source", "date", "query", "found")}, "tool": f.get("tool", ""), "level": f.get("level", ""), "bias": _bias_of(f),
             "sheets": [{
-                "name": t["name"], "used": t["used"], "rows": len(t["rows"]),
+                "name": t["name"], "used": t["used"], "rows": len(t["rows"]), "left": t.get("left") or [],
                 "columns": [{"name": c, "example": next((r[i][:80] for r in t["rows"] if r[i]), ""), **t["roles"][i]} for i, c in enumerate(t["columns"])],
             } for t in f["sheets"]],
         } for f in state["files"]],

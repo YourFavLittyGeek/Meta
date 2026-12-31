@@ -18,7 +18,7 @@ from xml.etree import ElementTree
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
-from meta_engine.analysis.dataset import OUTCOME_ROLES
+from meta_engine.analysis.dataset import GIVEN_ROLES, OUTCOME_ROLES
 from meta_engine.analysis.models import OutcomeType
 from meta_engine.connectors.file_importer import _detect_method, read_records
 from meta_engine.core.models import SourceDB
@@ -27,7 +27,7 @@ from meta_engine.core.normalize import normalize_doi
 MOST_ROWS = 20_000
 MOST_COLUMNS = 200
 REFERENCES = (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw")
-TABLES = (".xlsx", ".xlsm", ".xls", ".csv", ".tsv")
+TABLES = (".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".rm5")
 
 # What a column can hold, beside a result, a variable of one's own, or nothing of use
 ROLES = {
@@ -107,6 +107,7 @@ WHAT = {
     "events": "Events", "total": "Total", "mean": "Mean", "sd": "SD", "hr": "Hazard ratio", "low": "HR 95% CI lower", "high": "HR 95% CI upper", "r": "Correlation",
     "tp": "True positives", "fp": "False positives", "fn": "False negatives", "tn": "True negatives",
     "events_total": "Events / total in one cell", "mean_sd": "Mean (SD) in one cell", "hr_ci": "Hazard ratio (CI) in one cell",
+    "estimate": "Estimate as the paper gives it (adjusted)", "se": "SE of the estimate",
 }
 _NAMES = {
     "title": ("title", "article title", "paper title", "study title", "document title", "ti", "primary title"),
@@ -138,6 +139,8 @@ _BIBLIOGRAPHIC = {
 _TREAT = re.compile(r"\b(?:treat(?:ment|ed)?|tx|trt|intervention|interv|int|exp|experimental|active|exposed|(?:group|arm) ?(?:1|a)|t|tg|ig|eg)\b")
 _CONTROL = re.compile(r"\b(?:controls?|ctrl|ctl|cont|con|placebo|comparator|comparison|sham|usual care|standard care|soc|unexposed|(?:group|arm) ?(?:2|b)|c|cg|pg)\b")
 _MEANING = (  # the first that fits counts
+    ("se", re.compile(r"\b(?:se|standard error)\b")),
+    ("estimate", re.compile(r"\b(?:estimate|adjusted (?:or|rr|hr|odds ratio|risk ratio|hazard ratio|mean difference)|aor|arr|ahr|effect size)\b")),
     ("low", re.compile(r"\b(?:lower|lcl|ll|lci|ci low|low ci|95 low)\b")), ("high", re.compile(r"\b(?:upper|ucl|ul|uci|ci high|high ci|95 high)\b")),
     ("hr", re.compile(r"\b(?:hr|hazard ratio)\b")), ("sd", re.compile(r"\b(?:sd|std|stdev|standard deviation)\b")), ("mean", re.compile(r"\bmean\b")),
     ("tp", re.compile(r"\b(?:tp|true positives?)\b")), ("fp", re.compile(r"\b(?:fp|false positives?)\b")), ("fn", re.compile(r"\b(?:fn|false negatives?)\b")), ("tn", re.compile(r"\b(?:tn|true negatives?)\b")),
@@ -344,10 +347,18 @@ def sheets(name: str, body: bytes) -> list[dict[str, Any]]:
     if kind == ".enl":
         raise ValueError("Murph cannot read this EndNote library directly. In EndNote, choose File, Export, and save as XML or RIS.")
     if kind not in REFERENCES + TABLES:
-        raise ValueError("Murph reads Excel, CSV, RIS, EndNote (XML or ENW), BibTeX, NBIB, Word and PDF files.")
+        raise ValueError("Murph reads Excel, CSV, RIS, EndNote (XML or ENW), BibTeX, NBIB, RevMan 5, Word and PDF files.")
     try:
         if kind in (".csv", ".tsv"):
             found = [from_text(_decode(body))]
+        elif kind == ".rm5":  # a RevMan 5 review: its studies, and the data of each outcome
+            from meta_engine.web import revman
+
+            made, left = revman.tables(body)
+            found = [_table(t["name"], t["rows"], letters=False) for t in made]
+            for t in found:
+                if t is not None:
+                    t["left"], t["tool"] = left, "RevMan"
         elif kind == ".xls":  # the old Excel format, which Web of Science still exports
             import pandas as pd
 
@@ -498,12 +509,15 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
     for i, p in parts.items():
         with_it = kinds[p["outcome"]]
         shared = kinds.get("", set()) | with_it
+        every = {x for k in kinds.values() for x in k}
         whole = {
-            "events": bool({"total"} & shared), "total": bool(any(k & {"events", "mean", "r"} for k in kinds.values())), "mean": "sd" in with_it, "sd": "mean" in with_it,
-            "low": "hr" in shared or "hr" in {x for k in kinds.values() for x in k}, "high": "hr" in {x for k in kinds.values() for x in k}, "hr": bool({"low", "high"} & {x for k in kinds.values() for x in k}),
+            "events": bool({"total"} & shared), "total": bool(any(k & {"events", "mean", "r", "estimate"} for k in kinds.values())), "mean": "sd" in with_it, "sd": "mean" in with_it,
+            "low": bool({"hr", "estimate"} & every), "high": bool({"hr", "estimate"} & every), "hr": bool({"low", "high"} & every),
+            "estimate": bool({"low", "high", "se"} & every), "se": "estimate" in every,
         }.get(p["what"], True)
-        if whole and (p["side"] or not sided or arm or p["what"] in ("hr", "low", "high", "hr_ci")):
-            found[i] = {"role": "result", "what": p["what"], "side": "" if p["what"] in ("hr", "low", "high", "hr_ci") else p["side"], "outcome": " ".join(capitals.get(w, w) for w in p["outcome"].split())}
+        alone = ("hr", "low", "high", "hr_ci", "estimate", "se")  # one number for the whole study, with no group
+        if whole and (p["side"] or not sided or arm or p["what"] in alone):
+            found[i] = {"role": "result", "what": p["what"], "side": "" if p["what"] in alone else p["side"], "outcome": " ".join(capitals.get(w, w) for w in p["outcome"].split())}
             found[i]["outcome"] = found[i]["outcome"][:1].upper() + found[i]["outcome"][1:]  # type: ignore[index]
     return [f or ({"role": "variable", "unsure": True} if words[i] and not columns[i].startswith("Column ") else {"role": "skip"}) for i, f in enumerate(found)]
 
@@ -511,6 +525,8 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
 def kind_of(whats: set[tuple[str, str]]) -> OutcomeType | None:
     """The type of result that these numbers make: pairs of what and side."""
     names, sided = {w for w, _ in whats}, any(s for _, s in whats)
+    if "estimate" in names:
+        return OutcomeType.ADJUSTED
     if "tp" in names:
         return OutcomeType.ACCURACY
     if "hr" in names:
@@ -526,6 +542,10 @@ def kind_of(whats: set[tuple[str, str]]) -> OutcomeType | None:
 
 def role_name(kind: OutcomeType, what: str, side: str) -> str | None:
     """The label of a number in Murph, such as “Events, treatment”."""
+    if kind == OutcomeType.ADJUSTED:
+        key = {"low": "ci_lower", "high": "ci_upper", "se": "se_estimate", "total": "n"}.get(what, what)
+        roles = {**OUTCOME_ROLES[kind], **GIVEN_ROLES[kind]}
+        return roles[key][0] if key in roles else None
     key = {"total": "total" if kind in (OutcomeType.BINARY, OutcomeType.PROPORTION) else "n", "low": "ci_lower_hr", "high": "ci_upper_hr"}.get(what, what)
     if side and kind in (OutcomeType.BINARY, OutcomeType.CONTINUOUS):
         key += "_treat" if side == "treat" else "_ctrl"

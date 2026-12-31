@@ -67,7 +67,7 @@ function List({ project, panel, revision }: ViewProps) {
               <h3>Tables</h3>
               <ul className="options">
                 {tables.map((f) => (
-                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}{f.path === 'amstar-2.docx' && <a className="button" href={`#/p/${pid}/check/amstar`}>Answer</a>}<SaveFiles what={f.title} files={[{ label: f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : f.file.endsWith('.R') ? 'R script' : 'Excel', url: api.fileUrl(pid, f.path), file: f.file }]} /></li>
+                  <li key={f.path}><div className="grow"><strong>{f.title}</strong><p className="muted">{f.about}</p></div>{f.path === 'draft.docx' && <a className="button" href={`#/p/${pid}/files/draft`}>Read</a>}{f.path === 'amstar-2.docx' && <a className="button" href={`#/p/${pid}/check/amstar`}>Answer</a>}<SaveFiles what={f.title} files={[{ label: f.file.endsWith('.csv') ? 'CSV' : f.file.endsWith('.docx') ? 'Word' : f.file.endsWith('.R') ? 'R script' : f.file.endsWith('.rm5') ? 'RevMan 5' : 'Excel', url: api.fileUrl(pid, f.path), file: f.file }]} /></li>
                 ))}
               </ul>
             </section>
