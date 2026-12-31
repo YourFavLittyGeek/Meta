@@ -18,6 +18,7 @@ from meta_engine.analysis.models import (
     EffectMeasure,
     Estimator,
     MetaAnalysisResult,
+    OutcomeType,
     PooledEstimate,
     StudyEffect,
 )
@@ -109,7 +110,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     log, null = pooled.on_log_scale, None if measure in SINGLE_ARM_MEASURES else 1.0 if pooled.on_log_scale else 0.0
     weight = lambda s: s.weight_fixed if fixed else s.weight_random  # noqa: E731
     show = lambda e, lo, hi: f"{format_effect(measure, e)} ({format_effect(measure, lo)} to {format_effect(measure, hi)})" if jama else f"{format_effect(measure, e)} [{format_effect(measure, lo)}, {format_effect(measure, hi)}]"  # noqa: E731
-    columns = _columns(measure, cochrane)
+    columns = [] if result.config.outcome_type == OutcomeType.ADJUSTED else _columns(measure, cochrane)  # a result given with its CI has no counts to show
     # JAMA gives the events of a group as No./total in one column
     paired = jama and [k.head for k in columns][:2] == ["Events", "Total"]
 

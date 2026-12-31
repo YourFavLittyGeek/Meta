@@ -26,7 +26,12 @@ _NAMES = {
     SourceDB.PUBMED: ("PubMed", "NCBI E-utilities"), SourceDB.OPENALEX: ("OpenAlex", "OpenAlex API"), SourceDB.EUROPEPMC: ("Europe PMC", "Europe PMC REST API"),
     SourceDB.SCOPUS: ("Scopus", "Elsevier API"), SourceDB.WOS: ("Web of Science", "Clarivate API"), SourceDB.EMBASE: ("Embase", "Elsevier API"),
     SourceDB.CTGOV: ("ClinicalTrials.gov", "ClinicalTrials.gov API"), SourceDB.ICTRP: ("WHO ICTRP", "the search portal of the WHO"),
+    SourceDB.CENTRAL: ("Cochrane Central Register of Controlled Trials (CENTRAL)", "the Cochrane Library"), SourceDB.CINAHL: ("CINAHL", "EBSCOhost"),
+    SourceDB.PSYCINFO: ("APA PsycInfo", "EBSCOhost or Ovid"), SourceDB.LILACS: ("LILACS", "the BVS portal"), SourceDB.SCHOLAR: ("Google Scholar", "Google Scholar"),
 }
+# Where a database that is searched on its own site is reached, when that is not a site of its own name
+_SITES = {SourceDB.CENTRAL: "the Cochrane Library", SourceDB.CINAHL: "EBSCOhost", SourceDB.PSYCINFO: "EBSCOhost or Ovid", SourceDB.LILACS: "the BVS portal (bvsalud.org)",
+          SourceDB.SCHOLAR: "Google Scholar, through Publish or Perish or My library"}
 _BLANK = "[to be filled in]"
 
 
@@ -55,7 +60,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     files = [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]
     for r in files:
         name = _NAMES.get(r.source_db, ("Reference library", ""))[0]
-        site = f"the website of {name}" if r.source_db != SourceDB.LIBRARY else "a reference manager"
+        site = _SITES.get(r.source_db) or (f"the website of {name}" if r.source_db != SourceDB.LIBRARY else "a reference manager")
         searched = (r.started_at or "")[:10] if r.query_string or r.source_filename else ""
         out += [
             ("Heading2", f"{name}, imported file"),

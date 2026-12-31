@@ -1012,7 +1012,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', library: 'Reference library' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', central: 'Cochrane CENTRAL', cinahl: 'CINAHL', psycinfo: 'APA PsycInfo', lilacs: 'LILACS', scholar: 'Google Scholar', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',
@@ -1024,6 +1024,7 @@ export const TYPES: Record<string, string> = {
   rate_ratio: 'Rates with person-years, two groups',
   correlation: 'Correlation',
   accuracy: 'Accuracy of a test',
+  adjusted: 'Result with its CI, as the paper gives it (adjusted)',
 }
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

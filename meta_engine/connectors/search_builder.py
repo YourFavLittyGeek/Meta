@@ -166,6 +166,10 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
             words = [f"TITLE_ABS:{_quoted(p)}" for p in phrases]
         elif source == SourceDB.EMBASE:
             words = [f"'{_escape_single_quoted(p)}':ti,ab,kw" for p in phrases]
+        elif source == SourceDB.CENTRAL:
+            words = [f"{_quoted(p)}:ti,ab,kw" for p in phrases]
+        elif source in (SourceDB.CINAHL, SourceDB.PSYCINFO):  # EBSCOhost: in the title or the abstract
+            words = [f"TI {_quoted(p)} OR AB {_quoted(p)}" for p in phrases]
         else:
             words = [_quoted(p) for p in phrases]
         text = "(" + " OR ".join(dict.fromkeys([*ready, *words])) + ")"
@@ -173,6 +177,11 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
     query = " AND ".join(p["text"] for p in parts)
     if source == SourceDB.ICTRP:  # its search has no brackets and looks for synonyms itself
         query = " AND ".join(_quoted(b["terms"][0]) for b in found if b["terms"])
+    if source == SourceDB.LILACS and query:  # the BVS portal: tw searches title, abstract and subject
+        query = " AND ".join(f"tw:{p['text']}" for p in parts) + ' AND db:("LILACS")'
+    if source == SourceDB.SCHOLAR:  # Google Scholar reads at most 256 characters and no nested brackets: a few words for each part
+        query = " ".join("(" + " OR ".join(t if _contains_boolean_group(t) else _quoted(t) for t in b["terms"][:3]) + ")" for b in found if b["terms"])
+        query = query if len(query) <= 256 else " ".join("(" + _quoted(b["terms"][0]) + ")" for b in found if b["terms"])[:256]
     if source in REGISTERS:  # without the years of the protocol: a trial is registered long before its paper
         return {"query": query, "blocks": parts, "left_out": left}
     start, end = pico.start_year, pico.end_year
@@ -189,4 +198,9 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
         query = f"TS=({query})" + (f" AND PY=({start or 1900}-{end or 2100})" if years else "")
     elif source == SourceDB.EMBASE:
         query += f" AND [{start or 1900}-{end or 2100}]/py" if years else ""
+    elif source in (SourceDB.CINAHL, SourceDB.PSYCINFO):
+        query += f" AND DT {start or 1900}-{end or 2100}" if years else ""
+    elif source == SourceDB.LILACS:
+        query += f" AND year_cluster:[{start or 1900} TO {end or 2100}]" if years else ""
+    # CENTRAL and Google Scholar take the years in their own date boxes
     return {"query": query, "blocks": parts, "left_out": left}

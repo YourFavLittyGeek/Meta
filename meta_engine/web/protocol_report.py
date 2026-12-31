@@ -29,7 +29,7 @@ _KIND_NAMES = {
     OutcomeType.BINARY: "events in two groups", OutcomeType.CONTINUOUS: "a mean in two groups", OutcomeType.TIME_TO_EVENT: "time until an event",
     OutcomeType.PROPORTION: "a proportion in one group", OutcomeType.SINGLE_MEAN: "a mean in one group",
     OutcomeType.CORRELATION: "a correlation", OutcomeType.RATE: "events for the person-years of one group", OutcomeType.RATE_RATIO: "events for the person-years of two groups",
-    OutcomeType.ACCURACY: "true and false results of a test",
+    OutcomeType.ACCURACY: "true and false results of a test", OutcomeType.ADJUSTED: "a ratio or difference with its confidence interval, as each paper gives it",
 }
 _MEASURE_NAMES = {
     "RR": "risk ratio", "OR": "odds ratio", "RD": "risk difference", "MD": "mean difference", "SMD": "standardised mean difference", "HEDGES_G": "Hedges' g",

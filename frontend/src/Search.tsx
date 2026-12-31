@@ -217,6 +217,11 @@ const EXPORT: Record<string, string[]> = {
   openalex: ['Run your search on OpenAlex.', 'Choose Export and pick RIS or CSV.', 'Download the file.'],
   clinicaltrials: ['Run your search on ClinicalTrials.gov.', 'Choose Download and pick CSV, with all studies and all fields.', 'Download the file.'],
   ictrp: ['Run your search on the WHO ICTRP portal.', 'Choose Export results as XML.', 'Download the file.'],
+  central: ['Open the Cochrane Library, choose Advanced search, then Search manager.', 'Paste the search, set the years in the date limits, and run it. Open the Trials tab.', 'Select all, choose Export selected citations, and pick RIS.'],
+  cinahl: ['Run the search on CINAHL through EBSCOhost, with Boolean/Phrase as the search mode.', 'Choose Share, then Export results, and pick RIS.', 'EBSCOhost exports up to 25,000 records at a time, by email if there are many. Add each file here.'],
+  psycinfo: ['Run the search on APA PsycInfo through EBSCOhost or Ovid. The search here is written for EBSCOhost.', 'Choose Export and pick RIS.', 'Download the file. Add each part here if it comes in parts.'],
+  lilacs: ['Run the search on the BVS portal (bvsalud.org), which holds LILACS.', 'Choose Export, select all, and pick RIS.', 'Download the file.'],
+  scholar: ['Google Scholar has no export of all results, and shows only the first 1,000.', 'Use the free program Publish or Perish with this search, then save the results as RIS or CSV.', 'Or save the papers to My library on Google Scholar and export them as RIS from there.'],
   library: ['In Zotero, right-click the collection and choose Export collection as RIS.', 'In EndNote, choose File, Export, and save as XML.', 'In Mendeley, select the papers and export them as RIS or BibTeX.'],
 }
 const TAKES_FILES = '.ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx,.xls'

@@ -17,6 +17,7 @@ from meta_engine.analysis import r_script, sense
 from meta_engine.analysis.convert import KINDS, METHODS
 from meta_engine.analysis.dataset import (
     DESIGN_ROLES,
+    GIVEN_ROLES,
     OPTIONAL_ROLES,
     OUTCOME_ROLES,
     DatasetBuild,
@@ -75,13 +76,14 @@ MEASURES = {
     OutcomeType.RATE_RATIO: ["IRR"],
     OutcomeType.CORRELATION: ["ZCOR"],
     OutcomeType.ACCURACY: ["ACCURACY"],
+    OutcomeType.ADJUSTED: ["OR", "RR", "HR", "RD", "MD", "SMD"],
 }
 _FIXED = {Estimator.FE: "Fixed effect", Estimator.MH: "Fixed effect, Mantel-Haenszel method", Estimator.PETO: "Fixed effect, Peto method", Estimator.GLMM: "Fixed effect"}
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _columns(kind: OutcomeType) -> list[dict[str, str]]:
-    return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **(DESIGN_ROLES.get(kind, {}) if is_on("designs") else {}), **OPTIONAL_ROLES}.items()]
+    return [{"id": role, "label": label} for role, (label, _) in {**OUTCOME_ROLES[kind], **GIVEN_ROLES.get(kind, {}), **(DESIGN_ROLES.get(kind, {}) if is_on("designs") else {}), **OPTIONAL_ROLES}.items()]
 
 
 def _accuracy_history(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -151,7 +153,7 @@ def settle_trial(db: Database, request: Request, body: Any) -> Any:
     return {}
 
 
-_ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES) | {role for roles in DESIGN_ROLES.values() for role in roles}
+_ROLES = {role for roles in OUTCOME_ROLES.values() for role in roles} | set(OPTIONAL_ROLES) | {role for roles in DESIGN_ROLES.values() for role in roles} | {role for roles in GIVEN_ROLES.values() for role in roles}
 
 
 def _read_rows(rows: Any, outcome: str, kind: OutcomeType) -> tuple[list[StudyInput], list[str]]:

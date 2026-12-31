@@ -302,7 +302,9 @@ def add_zotero(db: Database, request: Request, body: Any) -> Any:
 
 
 def _source(name: str) -> str:
-    for s, words in ((SourceDB.EUROPEPMC, "europe pmc|europepmc"), (SourceDB.PUBMED, "pubmed|medline"), (SourceDB.EMBASE, "embase"), (SourceDB.SCOPUS, "scopus"), (SourceDB.WOS, "web of science|wos|savedrecs"), (SourceDB.OPENALEX, "openalex"), (SourceDB.CTGOV, "clinicaltrials|clinical trials gov|ctgov"), (SourceDB.ICTRP, "ictrp")):
+    for s, words in ((SourceDB.EUROPEPMC, "europe pmc|europepmc"), (SourceDB.PUBMED, "pubmed|medline"), (SourceDB.EMBASE, "embase"), (SourceDB.SCOPUS, "scopus"), (SourceDB.WOS, "web of science|wos|savedrecs"), (SourceDB.OPENALEX, "openalex"), (SourceDB.CTGOV, "clinicaltrials|clinical trials gov|ctgov"), (SourceDB.ICTRP, "ictrp"),
+                     (SourceDB.CENTRAL, "central|cochrane library|cochrane"), (SourceDB.CINAHL, "cinahl"), (SourceDB.PSYCINFO, "psycinfo|psych info"), (SourceDB.LILACS, "lilacs"),
+                     (SourceDB.SCHOLAR, "google scholar|scholar|publish or perish")):
         if re.search(rf"\b(?:{words})\b", name, re.I):
             return s.value
     return SourceDB.LIBRARY.value

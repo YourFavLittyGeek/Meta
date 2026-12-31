@@ -16,6 +16,7 @@ from meta_engine.analysis.models import (
     EffectMeasure,
     Estimator,
     MetaAnalysisResult,
+    OutcomeType,
     PooledEstimate,
     StudyEffect,
 )
@@ -97,11 +98,33 @@ def _hazard(effects: Sequence[StudyEffect]) -> tuple[list[str], list[str]]:
     return [_column(k, v) for k, v in columns.items()], lines
 
 
+def _given(effects: Sequence[StudyEffect], ratio: bool) -> tuple[list[str], list[str]]:
+    """Results as the papers gave them: the SE where given, or else from the 95% interval, as in the engine."""
+    columns: dict[str, list[str]] = {k: [] for k in ("estimate", "low", "high", "se")}
+    for e in effects:
+        r = e.raw_inputs
+        known = r.get("se_estimate") is not None
+        columns["estimate"].append(number(r.get("estimate")))
+        columns["low"].append(number(None if known else r.get("ci_lower")))
+        columns["high"].append(number(None if known else r.get("ci_upper")))
+        columns["se"].append(number(r.get("se_estimate") if known else None))
+    scale = ("log(", ")") if ratio else ("", "")
+    lines = [
+        "# Each result as the paper gave it (generic inverse variance)" + (", on the log scale" if ratio else "") + ", with its SE from the 95% interval where the paper gave no SE",
+        f"studies$yi <- {scale[0]}studies$estimate{scale[1]}",
+        f"studies$vi <- ifelse(is.na(studies$se), ({scale[0]}studies$high{scale[1]} - {scale[0]}studies$low{scale[1]}) / (2 * qnorm(0.975)), studies$se)^2",
+    ]
+    return [_column(k, v) for k, v in columns.items()], lines
+
+
 def _table(result: MetaAnalysisResult) -> tuple[list[str], list[str]]:
     effects, measure = result.included_studies, result.config.effect_measure
     names = [_column("study", (text(e.label) for e in effects))]
     if result.subgroups:
         names.append(_column("subgroup", (text((e.subgroup or "").strip()) for e in effects)))
+    if result.config.outcome_type == OutcomeType.ADJUSTED:
+        columns, how = _given(effects, measure in (M.OR, M.RR, M.HR))
+        return names + columns, how
     if measure == M.HR:
         columns, how = _hazard(effects)
         return names + columns, how

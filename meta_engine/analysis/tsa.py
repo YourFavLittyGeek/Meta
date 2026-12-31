@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from meta_engine.analysis.engine import _pool_effects, norm_cdf, norm_ppf
-from meta_engine.analysis.models import EffectMeasure, Estimator, MetaAnalysisResult, ModelType, StudyEffect
+from meta_engine.analysis.models import EffectMeasure, Estimator, OutcomeType, MetaAnalysisResult, ModelType, StudyEffect
 
 _GRID = 1601
 
@@ -122,6 +122,8 @@ def required_information(result: MetaAnalysisResult, *, alpha: float, power: flo
     d2 = 0.0 if result.config.estimator == Estimator.FE or random.se <= 0 else max(0.0, 1 - fixed.se**2 / random.se**2)
     z = norm_ppf(1 - alpha / 2) + norm_ppf(power)
     measure = result.config.effect_measure
+    if result.config.outcome_type == OutcomeType.ADJUSTED:
+        raise ValueError("Trial sequential analysis needs the counts or means of each group, and these results were given with their CI.")
     if measure in (EffectMeasure.RR, EffectMeasure.OR, EffectMeasure.RD):
         events = sum(s.raw_inputs.get("events_ctrl") or 0 for s in studies)
         total = sum(s.raw_inputs.get("total_ctrl") or 0 for s in studies)

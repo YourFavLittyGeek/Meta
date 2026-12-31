@@ -56,6 +56,14 @@ OUTCOME_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
     },
     OutcomeType.CORRELATION: {"r": ("Correlation", _FLOAT), "n": ("N", _INT)},
     OutcomeType.ACCURACY: {"tp": ("True positives", _INT), "fp": ("False positives", _INT), "fn": ("False negatives", _INT), "tn": ("True negatives", _INT)},
+    OutcomeType.ADJUSTED: {"estimate": ("Estimate", _FLOAT)},
+}
+# Given with a result as the paper reports it: its 95% CI, or else its SE, and the people in the study for GRADE
+GIVEN_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
+    OutcomeType.ADJUSTED: {
+        "ci_lower": ("Estimate 95% CI lower", _FLOAT), "ci_upper": ("Estimate 95% CI upper", _FLOAT),
+        "se_estimate": ("Estimate SE (of the log, for a ratio)", _FLOAT), "n": ("People in the study", _INT),
+    },
 }
 OPTIONAL_ROLES: dict[str, tuple[str, FieldDataType]] = {
     "subgroup": ("Subgroup", _TEXT),
@@ -70,7 +78,7 @@ DESIGN_ROLES: dict[OutcomeType, dict[str, tuple[str, FieldDataType]]] = {
 
 
 def optional_roles(kind: OutcomeType) -> dict[str, tuple[str, FieldDataType]]:
-    return {**OPTIONAL_ROLES, **DESIGN_ROLES.get(kind, {})}
+    return {**OPTIONAL_ROLES, **DESIGN_ROLES.get(kind, {}), **GIVEN_ROLES.get(kind, {})}
 
 
 LEFT_OUT = "-"  # in `choices`: do not use this paper
@@ -170,7 +178,7 @@ def create_outcome_fields(db: Database, project_id: str, outcome: str, outcome_t
         raise ValueError("Name the outcome first, for example 'Mortality at 12 months'.")
     existing = {f.name.lower() for f in db.list_extraction_fields(project_id)}
     created = []
-    for label, dtype in [*OUTCOME_ROLES[outcome_type].values(), *(DESIGN_ROLES.get(outcome_type, {}).values() if designs else [])]:
+    for label, dtype in [*OUTCOME_ROLES[outcome_type].values(), *GIVEN_ROLES.get(outcome_type, {}).values(), *(DESIGN_ROLES.get(outcome_type, {}).values() if designs else [])]:
         name = field_name(outcome, label)
         if name.lower() not in existing:
             created.append(db.create_extraction_field(ExtractionField(project_id=project_id, name=name, data_type=dtype)))

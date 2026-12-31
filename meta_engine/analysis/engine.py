@@ -59,6 +59,7 @@ _VALID_MEASURE_BY_TYPE: dict[OutcomeType, set[EffectMeasure]] = {
     OutcomeType.RATE_RATIO: {EffectMeasure.IRR},
     OutcomeType.CORRELATION: {EffectMeasure.ZCOR},
     OutcomeType.ACCURACY: set(),
+    OutcomeType.ADJUSTED: {EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.HR, EffectMeasure.RD, EffectMeasure.MD, EffectMeasure.SMD},
 }
 
 
@@ -312,6 +313,8 @@ def compute_study_effect(
     """
     z_crit = norm_ppf(1.0 - alpha / 2.0)
     on_log = measure in _RATIO_MEASURES
+    if study.estimate is not None:
+        return _given_effect(study, measure, z_crit, on_log)
     less, reason = _design_effect(study, measure)
     if reason:
         return None, reason
@@ -570,6 +573,37 @@ def compute_study_effect(
 # ---------------------------------------------------------------------------
 # Fixed-effect, DL, and REML pooling
 # ---------------------------------------------------------------------------
+
+
+def _given_effect(study: StudyInput, measure: EffectMeasure, z_crit: float, on_log: bool) -> tuple[StudyEffect | None, str | None]:
+    """A result as the paper gives it, already adjusted where the paper adjusted it (generic inverse variance, as RevMan and metafor do).
+
+    Ratios are pooled on the log scale. The SE comes from the 95% CI, which is symmetric on that scale, or is given; a given SE of a ratio is the SE of its log.
+    """
+    est, low, high, se = study.estimate, study.ci_lower, study.ci_upper, study.se_estimate
+    if est is None or (se is None and (low is None or high is None)):
+        return None, "Give the estimate with its 95% CI, or with its SE."
+    if on_log and (est <= 0 or (low is not None and low <= 0) or (high is not None and high <= 0)):
+        return None, "A ratio and its interval must be above 0."
+    if se is None:
+        if not low < high:  # type: ignore[operator]
+            return None, "The lower end of the interval must be below the upper end."
+        se = (math.log(high) - math.log(low) if on_log else high - low) / (2.0 * norm_ppf(0.975))  # type: ignore[arg-type]
+    y = math.log(est) if on_log else float(est)
+    var = se * se
+    if not math.isfinite(y) or not math.isfinite(var) or var <= 0.0:
+        return None, "Computed effect size or variance is non-finite or non-positive."
+    lo, hi = y - z_crit * se, y + z_crit * se
+    raw: dict[str, Any] = {"estimate": est, "ci_lower": low, "ci_upper": high, "se_estimate": study.se_estimate, "yi": y, "sei": se}
+    if study.n is not None:
+        raw["people"] = study.n
+    return StudyEffect(
+        study_id=study.study_id, label=study.label, report_id=study.report_id, extraction_version_ids=list(study.extraction_version_ids), human_verified=study.human_verified,
+        subgroup=study.subgroup, risk_of_bias=study.risk_of_bias, effect_measure=measure, on_log_scale=on_log,
+        estimate=y, display_estimate=math.exp(y) if on_log else y, se=se, variance=var, ci_lower=lo, ci_upper=hi,
+        display_ci_lower=math.exp(lo) if on_log else lo, display_ci_upper=math.exp(hi) if on_log else hi,
+        direction_note="As the paper gives it, adjusted where the paper adjusted it.", raw_inputs=raw,
+    ), None
 
 
 def _compute_heterogeneity(yi: np.ndarray, vi: np.ndarray, tau2: float, center: float | None = None) -> HeterogeneityStats:
@@ -1029,6 +1063,8 @@ def is_high_risk(judgement: str | None) -> bool:
 
 def contradiction(study: StudyInput) -> str | None:
     """Why the numbers of a study cannot all be right."""
+    if study.estimate is not None and study.ci_lower is not None and study.ci_upper is not None and not study.ci_lower <= study.estimate <= study.ci_upper:
+        return f"The estimate {study.estimate:g} is outside its interval, {study.ci_lower:g} to {study.ci_upper:g}. Check all three numbers."
     if study.hr is not None and study.ci_lower_hr is not None and study.ci_upper_hr is not None and not study.ci_lower_hr <= study.hr <= study.ci_upper_hr:
         return f"The hazard ratio {study.hr:g} is outside its interval, {study.ci_lower_hr:g} to {study.ci_upper_hr:g}. Check all three numbers."
     return None

@@ -20,6 +20,7 @@ class OutcomeType(str, Enum):
     RATE_RATIO = "rate_ratio"  # events per person-time in two groups
     CORRELATION = "correlation"  # how two things go together in one group of people
     ACCURACY = "accuracy"  # a test against a reference standard: pooled in accuracy.py, not by the engine
+    ADJUSTED = "adjusted"  # a ratio or difference as the paper gives it, often adjusted, with its CI or SE: the generic inverse-variance method
 
 
 ONE_GROUP = (OutcomeType.PROPORTION, OutcomeType.SINGLE_MEAN, OutcomeType.RATE)
@@ -107,6 +108,13 @@ class StudyInput(BaseModel):
 
     # Correlation, with `n`
     r: float | None = Field(default=None, gt=-1, lt=1)
+
+    # A result as the paper gives it (generic inverse variance): the estimate on its own scale, with its 95% CI, or the SE
+    # of the estimate (of its log, for a ratio). `n`, where given, is the number of people
+    estimate: float | None = None
+    ci_lower: float | None = None
+    ci_upper: float | None = None
+    se_estimate: float | None = Field(default=None, gt=0)
 
     # Person-years, with `events` or with `events_treat` and `events_ctrl`
     time: float | None = Field(default=None, gt=0)
@@ -322,6 +330,8 @@ class MetaAnalysisConfig(BaseModel):
         if self.fixed_method != Estimator.FE:
             if self.estimator != Estimator.FE or self.fixed_method not in (Estimator.MH, Estimator.PETO):
                 raise ValueError("Mantel-Haenszel and Peto belong to the fixed-effect model.")
+            if self.outcome_type == OutcomeType.ADJUSTED:
+                raise ValueError("Mantel-Haenszel and Peto need the counts of each group. Results given with their CI are pooled by the inverse of their variance.")
             if self.effect_measure not in ((EffectMeasure.OR,) if self.fixed_method == Estimator.PETO else (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD)):
                 raise ValueError("Peto needs the odds ratio, and Mantel-Haenszel a measure for events in two groups.")
         if self.effect_measure == EffectMeasure.PLOGIT and "estimator" not in self.model_fields_set:

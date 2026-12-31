@@ -34,6 +34,12 @@ class SourceDB(str, Enum):
     LIBRARY = "library"  # a Zotero, EndNote or Mendeley library, which mixes databases
     CTGOV = "clinicaltrials"
     ICTRP = "ictrp"  # the WHO portal over most national registers. It has no free API, so its results come as a file
+    # Searched on their own sites, so their results come as a file. Cochrane asks for CENTRAL; nursing, psychology and Latin American reviews for the others
+    CENTRAL = "central"
+    CINAHL = "cinahl"
+    PSYCINFO = "psycinfo"
+    LILACS = "lilacs"
+    SCHOLAR = "scholar"
 
 
 # Registers of trials. PRISMA counts them apart from databases
@@ -42,6 +48,7 @@ DATABASES = tuple(s for s in SourceDB if s != SourceDB.LIBRARY and s not in REGI
 SOURCE_NAMES: dict[str, str] = {  # a SourceDB is also its text
     SourceDB.PUBMED: "PubMed", SourceDB.OPENALEX: "OpenAlex", SourceDB.SCOPUS: "Scopus", SourceDB.WOS: "Web of Science", SourceDB.EMBASE: "Embase",
     SourceDB.EUROPEPMC: "Europe PMC", SourceDB.LIBRARY: "Reference library", SourceDB.CTGOV: "ClinicalTrials.gov", SourceDB.ICTRP: "WHO ICTRP",
+    SourceDB.CENTRAL: "Cochrane CENTRAL", SourceDB.CINAHL: "CINAHL", SourceDB.PSYCINFO: "APA PsycInfo", SourceDB.LILACS: "LILACS", SourceDB.SCHOLAR: "Google Scholar",
 }
 
 

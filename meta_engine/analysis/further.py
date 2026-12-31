@@ -22,7 +22,7 @@ from meta_engine.analysis.engine import (
     t_crit,
     t_sf_two_sided,
 )
-from meta_engine.analysis.models import CIMethod, EffectMeasure, Estimator, MetaAnalysisResult, ModelType, StudyEffect
+from meta_engine.analysis.models import CIMethod, EffectMeasure, OutcomeType, Estimator, MetaAnalysisResult, ModelType, StudyEffect
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 
 LEAST_FOR_TESTS = 10
@@ -52,8 +52,8 @@ def _regression_test(name: str, y: np.ndarray, x: np.ndarray, w: np.ndarray, coe
 
 def odds_ratio_tests(result: MetaAnalysisResult) -> list[AsymmetryTest]:
     """Harbord 2006 (score test) and Peters 2006. For odds ratios, where Egger's test finds asymmetry that is not there."""
-    if result.config.effect_measure != EffectMeasure.OR:
-        raise ValueError("These tests are made for odds ratios.")
+    if result.config.effect_measure != EffectMeasure.OR or result.config.outcome_type != OutcomeType.BINARY:
+        raise ValueError("These tests are made for odds ratios from the counts of each group.")
     if result.k_included < LEAST_FOR_TESTS:
         raise ValueError(f"These tests need at least {LEAST_FOR_TESTS} studies.")
     a, n1, c, n2 = (np.array([float(s.raw_inputs[k]) for s in result.included_studies]) for k in ("events_treat", "total_treat", "events_ctrl", "total_ctrl"))

@@ -47,7 +47,10 @@ def test_every_database_gets_a_valid_search_with_the_years() -> None:
     for source in DATABASES:
         query = suggest(pico, source, {"alzheimer's disease": ALZHEIMER})["query"]
         assert validate_query_syntax(query).is_valid, query
-        assert "20" in query and "(early OR late) onset" in query and re.search("child", query)
+        if source == SourceDB.SCHOLAR:  # a few words of each part, in at most 256 characters
+            assert len(query) <= 256 and "(early OR late) onset" in query
+            continue
+        assert ("20" in query or source == SourceDB.CENTRAL) and "(early OR late) onset" in query and re.search("child", query)  # CENTRAL takes the years in its date box
         assert suggest(PICO(), source)["query"] == ""
 
 

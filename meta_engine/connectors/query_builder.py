@@ -385,6 +385,25 @@ def build_embase_query(pico: PICO, *, include_emtree: bool = True) -> str:
     return query
 
 
+def build_site_query(pico: PICO, db: SourceDB) -> str:
+    """The search for a database that is searched on its own site: CENTRAL, CINAHL, PsycInfo, LILACS and Google Scholar."""
+    groups = _pico_groups(pico)
+    if not groups:
+        return ""
+    quoted = [[_quote_phrase(t, '"') for t in terms] for terms in groups]
+    start, end = pico.start_year, pico.end_year
+    years = start is not None or end is not None
+    if db == SourceDB.CENTRAL:  # the years go in the date box of the Cochrane Library
+        return " AND ".join("(" + " OR ".join(f"{t}:ti,ab,kw" for t in terms) + ")" for terms in quoted)
+    if db in (SourceDB.CINAHL, SourceDB.PSYCINFO):
+        query = " AND ".join("(" + " OR ".join(f"TI {t} OR AB {t}" for t in terms) + ")" for terms in quoted)
+        return query + (f" AND DT {start or 1900}-{end or 2100}" if years else "")
+    if db == SourceDB.LILACS:
+        query = " AND ".join("tw:(" + " OR ".join(terms) + ")" for terms in quoted) + ' AND db:("LILACS")'
+        return query + (f" AND year_cluster:[{start or 1900} TO {end or 2100}]" if years else "")
+    return " ".join("(" + " OR ".join(terms[:3]) + ")" for terms in quoted)[:256]  # Google Scholar
+
+
 def build_query(
     pico: PICO,
     source_db: SourceDB | str,
@@ -407,6 +426,8 @@ def build_query(
         return build_wos_query(pico)
     if db == SourceDB.EMBASE:
         return build_embase_query(pico, include_emtree=include_controlled_vocab)
+    if db in (SourceDB.CENTRAL, SourceDB.CINAHL, SourceDB.PSYCINFO, SourceDB.LILACS, SourceDB.SCHOLAR):
+        return build_site_query(pico, db)
     raise ValueError(f"Unsupported database: {source_db}")
 
 

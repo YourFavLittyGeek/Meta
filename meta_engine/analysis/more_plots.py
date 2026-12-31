@@ -8,7 +8,7 @@ from collections.abc import Callable
 import numpy as np
 
 from meta_engine.analysis.engine import _fill, _pool_effects
-from meta_engine.analysis.models import EffectMeasure, Estimator, MetaAnalysisResult, ModelType
+from meta_engine.analysis.models import EffectMeasure, Estimator, OutcomeType, MetaAnalysisResult, ModelType
 from meta_engine.analysis.plots import _esc, _frame, _shown, measure_label
 
 _BOX = (75, 62, 645, 366)
@@ -25,7 +25,7 @@ def _chosen(result: MetaAnalysisResult) -> tuple[ModelType, Estimator, float, fl
 def why_not(kind: str, result: MetaAnalysisResult) -> str:
     """Why this plot does not fit the analysis, or nothing. Drawing it to find out would be slow."""
     if kind == "labbe":
-        return "" if result.config.effect_measure in (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD) else "This plot needs the events of two groups."
+        return "" if result.config.effect_measure in (EffectMeasure.OR, EffectMeasure.RR, EffectMeasure.RD) and result.config.outcome_type == OutcomeType.BINARY else "This plot needs the events of two groups."
     if result.k_included < 3:
         return "This needs at least 3 studies."
     other = result.config.estimator == Estimator.FE and result.config.fixed_method != Estimator.FE or result.config.estimator == Estimator.GLMM
