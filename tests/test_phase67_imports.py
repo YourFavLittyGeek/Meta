@@ -200,3 +200,9 @@ def test_a_date_that_does_not_exist_is_refused(work, project):
     r = work.web.post(f"/api/projects/{project}/import", params={"name": "embase.ris", "source": "embase"}, content=_ris(["Smith"]), headers={"Content-Type": "application/octet-stream"})
     rid = r.json()["imported"]
     assert work.web.post(f"/api/projects/{project}/search/runs/{rid}", json={"query": "x", "date": "2026-02-31"}).status_code == 400
+
+
+def test_a_table_of_symbols_is_still_known_and_a_dash_is_asked_about(work):
+    view = work.start().add("rob2-symbols.csv", _csv(["Study", "D1", "D2", "D3", "D4", "D5", "Overall"], ["Smith 2019", "+", "-", "+", "+", "+", "-"], ["Lee 2020", "+", "+", "+", "+", "+", "+"]))
+    assert view["files"][0]["bias"]["tool"] == "rob2" and view["summary"]["judged"] == 1
+    assert any("“-” means high risk in RevMan and some concerns in robvis" in i["text"] for i in view["issues"])

@@ -59,7 +59,7 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
         searched = (r.started_at or "")[:10] if r.query_string or r.source_filename else ""
         out += [
             ("Heading2", f"{name}, imported file"),
-            ("Normal", f"Platform: {site}. Date of the search: {searched or _BLANK}. File: {r.source_filename or 'not recorded'}, imported {str(r.executed_at)[:10]}. Records: {saved.get(r.run_id, 0):,}."),
+            ("Normal", f"Platform: {site}. Date of the search: {searched or _BLANK}. File: {r.source_filename or 'not recorded'}. Records: {saved.get(r.run_id, 0):,}."),
         ]
         out += [("Normal", "The search, exactly as it was run:"), ("Code", r.query_string)] if r.query_string else [("Normal", f"The search, exactly as it was run: {_BLANK}")]
     if not searches and not files:

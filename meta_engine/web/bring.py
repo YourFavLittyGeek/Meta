@@ -545,6 +545,8 @@ def judgement(bias: tuple[str, list[str], str, str]) -> tuple[RiskOfBias | None,
         return None, f"{tool.name} has {len(tool.items)} parts, and the file has {len(parts)}"
     answers = [read.bias_answer(w, tool.options(i)) for i, w in enumerate(parts)]
     if (n := next((i for i, a in enumerate(answers) if a is None), None)) is not None:
+        if parts[n].strip() == "-":
+            return None, f"“-” means high risk in RevMan and some concerns in robvis ({tool.items[n]}). Write the word in the file instead"
         return None, f"“{parts[n][:40] or 'an empty cell'}” is not an answer of {tool.name} ({tool.items[n]})"
     done = [str(a) for a in answers]
     rule = suggest_overall(tool.id, done)
@@ -775,10 +777,12 @@ def _date(value: Any) -> str:
     text = _text(value, 20)
     if text:
         try:
-            if date.fromisoformat(text) > date.today():
+            day = date.fromisoformat(text)
+            if day > date.today() or not re.fullmatch(r"\d{4}-\d\d-\d\d", text):
                 raise ValueError
         except ValueError as exc:
             raise ValueError("Give the date as year, month and day, for example 2024-05-03. It cannot be in the future.") from exc
+        return day.isoformat()
     return text
 
 

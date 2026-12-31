@@ -432,7 +432,7 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
             found[i] = {"role": "skip"}  # PubMed's citation is the journal and pages, not the name of a study
             taken.discard("study")
     # A table of risk of bias, as robvis and most reviews make it: one column for each part, and the overall judgement
-    judged = [i for i in range(len(columns)) if found[i] is None and words[i] and sum(bias_word(w) is not None for w in words[i]) >= 0.8 * len(words[i])]
+    judged = [i for i in range(len(columns)) if found[i] is None and words[i] and sum(bias_word(w) is not None or w.strip() == "-" for w in words[i]) >= 0.8 * len(words[i])]
     bias_parts = [i for i in judged if _BIAS_PART.search(names[i]) and "overall" not in names[i]]
     if len(bias_parts) >= 3:
         for i in bias_parts:
