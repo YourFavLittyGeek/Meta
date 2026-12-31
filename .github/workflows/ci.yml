@@ -76,6 +76,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm run check
 
       - name: The committed app is the one its source makes
         run: |

@@ -3,32 +3,21 @@ import '@fontsource/share-tech-mono/latin-400.css'
 import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import './galaxy.css'
+import './labs/labs.css'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { api } from '../api'
-import { recall, remember } from '../store'
 import { BoardView } from './boards'
-import { PARTS, PLANETS, PLOTS, type Planet } from './planets'
+import { labOf } from './labs'
+import { LabPage, LabsPage } from './LabPage'
+import { PathPage, PathsPage, ProgressPage, ReviewPage, SearchPage } from './Learn'
+import { labsFor, MarkOf, nextUp, picture, Tabs, tint, useProgress } from './parts'
+import { PATHS } from './paths'
+import { PARTS, PLANETS, type Planet } from './planets'
+import { answered, complete, due, lastPlace, practised, saw, share } from './progress'
 import { lessonsOf, type Beat, type Lesson } from './read'
 import stars from './art/stars.webp'
 
-const art = import.meta.glob<string>('./art/*.webp', { query: '?url', import: 'default', eager: true })
-const picture = (name: string) => art[`./art/${name}.webp`]
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const phone = () => matchMedia('(max-width: 860px)').matches
-
-const DONE = 'galaxy-done', LAST = 'galaxy-last'
-const finished = () => new Set(recall(DONE).split(' ').filter(Boolean))
-/** Finished lessons are kept with the library too, so that another browser or a new window knows them */
-const share = async (first = false) => {
-  try {
-    const kept = await api.shareLessons({ done: [...finished()], ...(first ? {} : { last: recall(LAST) }) })
-    remember(DONE, [...new Set([...finished(), ...kept.done])].join(' '))
-    if (kept.last && !recall(LAST)) remember(LAST, kept.last)
-  } catch {
-    // This browser still remembers them
-  }
-}
-const tint = (p: Planet) => ({ '--t': p.tint }) as CSSProperties
 
 /** Signs flicker and lock into the letters, as if a machine writes the name */
 function Written({ text }: { text: string }) {
@@ -52,8 +41,8 @@ const FAR = (() => {
 })()
 
 function Sky() {
-  const [near, setNear] = useState(phone() ? 1 : 0), [dive, setDive] = useState<CSSProperties | null>(null), [find, setFind] = useState(false)
-  const view = useRef<HTMLDivElement>(null), done = finished(), last = recall(LAST)
+  const [near, setNear] = useState(phone() ? 1 : 0), [dive, setDive] = useState<CSSProperties | null>(null)
+  const view = useRef<HTMLDivElement>(null), { done } = useProgress(), last = lastPlace(), next = nextUp(), again = due().length
   useEffect(() => { document.title = 'Stats Galaxy · Murph' }, [])
   // A mouse wheel moves along the line of planets
   useEffect(() => {
@@ -78,8 +67,8 @@ function Sky() {
   return (
     <main className="galaxy g-sky" data-dive={dive ? '' : undefined}>
       <header><h1>Stats Galaxy</h1><p>{near ? `Part ${near}: ${PARTS[near - 1]}` : `16 planets, ${PLANETS.reduce((n, p) => n + p.lessons, 0)} lessons${done.size ? `, ${done.size} done` : ''}`}</p></header>
-      <div className="sky-tools">{last && <a className="pill lead" href={`#/galaxy/${last}`}>Continue</a>}<button type="button" className="pill" aria-expanded={find} onClick={() => setFind(!find)}>Find a plot</button></div>
-      {find && <div className="g-finder"><h2>Which figure do you want to read?</h2><ul>{PLOTS.map(([name, id, n]) => <li key={name}><a href={`#/galaxy/${id}/${n}`}>{name}<small>{PLANETS.find((p) => p.id === id)!.name}</small></a></li>)}</ul></div>}
+      <div className="sky-tools"><Tabs at="" /></div>
+      <div className="sky-next">{again > 0 && <a className="pill" href="#/galaxy/review">Review {again} {again === 1 ? 'question' : 'questions'}</a>}<a className="pill lead" href={next.href}>{last ? 'Go on' : 'Start here'}: {next.name}</a></div>
       <div className="line-view" ref={view} data-near={near ? '' : undefined}>
         <div className="line-in" style={dive ?? undefined}>
           <img className="stars" src={stars} alt="" />
@@ -110,16 +99,17 @@ function useLessons(id: string) {
 }
 
 function World({ planet: p }: { planet: Planet }) {
-  const all = useLessons(p.id), done = finished(), first = all?.findIndex((_, i) => !done.has(`${p.id}/${i + 1}`)) ?? 0, start = Math.max(0, first), at = PLANETS.indexOf(p)
+  const all = useLessons(p.id), { done } = useProgress(), labs = labsFor(p.id), first = all?.findIndex((_, i) => !done.has(`${p.id}/${i + 1}`)) ?? 0, start = Math.max(0, first), at = PLANETS.indexOf(p)
   useEffect(() => { document.title = `${p.name}: ${p.topic} · Murph` }, [p])
   return (
     <main className="galaxy world" style={tint(p)}>
       <img className="land" src={picture(`world-${p.id}`)} alt="" />
-      <a className="pill back" href="#/galaxy">‹ Galaxy</a>
+      <div className="back"><a className="pill" href="#/galaxy">‹ All planets</a></div>
       <div className="title"><h1><Written key={p.id} text={p.name} /></h1><h2>{p.topic}</h2><p>{p.fact}</p></div>
       <section className="list">
         <h2>{p.lessons} lessons</h2><p>Part {p.part}: {PARTS[p.part - 1]}</p><p>Most trials and numbers in the lessons are made up, to learn with. They aren’t medical advice.</p>
-        <ol>{all?.map((l, i) => <li key={l.title}><a href={`#/galaxy/${p.id}/${i + 1}`} data-next={i === start || undefined}><b>{i + 1}</b><span>{l.title}</span>{done.has(`${p.id}/${i + 1}`) ? <small>done</small> : i === start && <small>start here</small>}</a></li>)}</ol>
+        <ol>{all?.map((l, i) => <li key={l.title}><a href={`#/galaxy/${p.id}/${i + 1}`} data-next={i === start || undefined}><b>{i + 1}</b><span>{l.title}</span>{i === start && !done.has(`${p.id}/${i + 1}`) && <small>{i ? 'go on here' : 'start here'}</small>}<MarkOf id={`${p.id}/${i + 1}`} /></a></li>)}</ol>
+        {labs.length > 0 && <><h2>{labs.length === 1 ? 'Lab' : 'Labs'}</h2><p>Change the numbers yourself.</p><ul>{labs.map((l) => <li key={l.id}><a href={`#/galaxy/lab/${l.id}`}><b aria-hidden="true">◆</b><span>{l.name}</span><MarkOf id={`lab/${l.id}`} /></a></li>)}</ul></>}
         <div className="go"><a className="pill lead" href={`#/galaxy/${p.id}/${start + 1}`}>Start lesson {start + 1}</a>{PLANETS[at + 1] && <a className="quiet-link" href={`#/galaxy/${PLANETS[at + 1].id}`}>Next planet: {PLANETS[at + 1].name}</a>}</div>
       </section>
     </main>
@@ -142,8 +132,10 @@ function Play({ planet: p, lesson, n, next }: { planet: Planet; lesson: Lesson; 
   const talk = useRef<HTMLDivElement>(null), now = beats[at], end = at === beats.length - 1, right = !!now?.ask && tried.some((i) => mix(now)[i].right)
   const ready = now?.ask ? right : !now?.act || did
   useEffect(() => { talk.current?.scrollTo({ top: 1e6 }) }, [at, tried])
-  useEffect(() => { if (end && ready) { remember(DONE, [...finished().add(`${p.id}/${n}`)].join(' ')); void share() } }, [end, ready, p.id, n])
-  useEffect(() => { remember(LAST, `${p.id}/${n}`); void share() }, [p.id, n])
+  const id = `${p.id}/${n}`, asks = beats.filter((b) => b.ask), lab = labsFor(p.id, n)[0]
+  useEffect(() => { if (end && ready) complete(id, asks.length) }, [end, ready, id, asks.length])
+  useEffect(() => { saw(id) }, [id])
+  useEffect(() => { if (did) practised(id) }, [did, id])
   if (!now) return null
   const go = (to: number) => { setAt(to); setLight(beats[to].light); setDid(false); setTried([]) }
   const from = beats.findIndex((b) => b.at === now.at), board = now.board
@@ -160,8 +152,8 @@ function Play({ planet: p, lesson, n, next }: { planet: Planet; lesson: Lesson; 
           {now.ask && tried.map((i) => { const a = mix(now)[i]; return <Fragment key={i}><div className="msg you">{a.text}</div><div className="msg" data-right={a.right || undefined}><Text text={a.why} /></div></Fragment> })}
         </div>
         <div className="do">
-          {now.ask && !right ? mix(now).map((a, i) => <button key={a.text} type="button" className="answer" disabled={tried.includes(i)} onClick={() => setTried([...tried, i])}>{a.text}</button>)
-            : end ? <>{next ? <a className="pill lead" href={next}>Next lesson</a> : null}<a className={next ? 'pill' : 'pill lead'} href={`#/galaxy/${p.id}`}>All lessons of {p.name}</a></>
+          {now.ask && !right ? mix(now).map((a, i) => <button key={a.text} type="button" className="answer" disabled={tried.includes(i)} onClick={() => { if (!tried.length) answered(`${id}?q${asks.indexOf(now) + 1}`, a.right); setTried([...tried, i]) }}>{a.text}</button>)
+            : end ? <>{next ? <a className="pill lead" href={next}>Next lesson</a> : null}{lab && <a className="pill" href={`#/galaxy/lab/${lab.id}`}>Try it in the lab</a>}<a className={next ? 'pill' : 'pill lead'} href={`#/galaxy/${p.id}`}>All lessons of {p.name}</a></>
               : <><button type="button" className={ready ? 'pill lead' : 'pill'} onClick={() => go(at + 1)}>{ready ? (beats[at + 1].at !== now.at ? `Go on: ${beats[at + 1].part}` : 'Next') : 'Skip this'}</button>{at > 0 && <button type="button" className="pill g-plain" onClick={() => go(at - 1)}>Back</button>}</>}
         </div>
       </section>
@@ -178,9 +170,15 @@ function LessonPage({ planet: p, n }: { planet: Planet; n: number }) {
   return <Play key={`${p.id}/${n}`} planet={p} lesson={lesson} n={n} next={n < all.length ? `#/galaxy/${p.id}/${n + 1}` : after ? `#/galaxy/${after.id}` : null} />
 }
 
-export function GalaxyPage({ planet, lesson }: { planet: string | null; lesson: string | null }) {
-  const [, again] = useState(0)
-  useEffect(() => { void share(true).then(() => again((n) => n + 1)) }, [])
-  const p = PLANETS.find((q) => q.id === planet)
+export function GalaxyPage({ planet, lesson, more }: { planet: string | null; lesson: string | null; more: string | null }) {
+  useEffect(() => { void share(true) }, [])
+  const p = PLANETS.find((q) => q.id === planet), lab = planet === 'lab' ? labOf(lesson ?? '') : undefined, path = planet === 'paths' ? PATHS.find((q) => q.id === lesson) : undefined
+  if (planet === 'lab' && lab) return <LabPage key={lab.id} info={lab} exp={more} />
+  if (path) return <PathPage key={path.id} path={path} step={+(more ?? 0)} />
+  if (planet === 'labs' || planet === 'lab') return <LabsPage />
+  if (planet === 'paths') return <PathsPage />
+  if (planet === 'progress') return <ProgressPage />
+  if (planet === 'review') return <ReviewPage />
+  if (planet === 'search') return <SearchPage />
   return !p ? <Sky /> : lesson ? <LessonPage planet={p} n={+lesson} /> : <World key={p.id} planet={p} />
 }
