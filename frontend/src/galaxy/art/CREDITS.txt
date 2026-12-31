@@ -9,6 +9,10 @@ Planet maps
   Uranus, Neptune, Ceres, the Moon and the stars. Changed as described above.
   NASA/JPL (public domain): Titan, Europa, Pluto, Callisto, Ganymede, Io.
   NASA does not endorse this app.
+  The maps in spin/ are for the turning planets. Earth, Mercury, Mars, Venus, Saturn, Jupiter, Uranus, Neptune
+  and Ceres: Solar System Scope, as above. Rimal: made from the map of Mars. Io, Europa, Ganymede and Callisto:
+  USGS Astrogeology Science Center with NASA/JPL data (public domain), the last three coloured by us.
+  Titan (PIA22770) and Pluto (PIA11707): NASA/JPL (public domain). Changed: holes filled, seams softened.
 
 Landscapes from Unsplash (unsplash.com/license), photo numbers
   1547234935-80c7145ec969, 1473580044384-7ba9967e16a0, 1439405326854-014607f694d7,

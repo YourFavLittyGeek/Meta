@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { LABS, labOf } from './labs'
 import { PATHS } from './paths'
 import { PLANETS, type Planet } from './planets'
+import { Meteors } from './sky'
 import { finished, lastPlace, level, LEVELS, notes, onProgress, type Level } from './progress'
 
 const art = import.meta.glob<string>('./art/*.webp', { query: '?url', import: 'default', eager: true })
@@ -51,7 +52,8 @@ export function Page({ at, title, sub, land, planet, children, crumbs }: { at: s
   useEffect(() => { document.title = `${title} · Murph` }, [title])
   return (
     <main className="galaxy g-page" style={planet ? tint(planet) : undefined}>
-      <img className="land" src={picture(land ?? 'stars')} alt="" />
+      <img className={land ? 'land' : 'land g-drift'} src={picture(land ?? 'stars')} alt="" />
+      {!land && <Meteors />}
       <div className="g-scroll"><div className="g-in">
         <Tabs at={at} />
         {crumbs && <nav className="g-crumbs" aria-label="Where you are">{crumbs.map(([n, h]) => <a key={h} href={h}>{n}</a>)}<span aria-current="page">{title}</span></nav>}

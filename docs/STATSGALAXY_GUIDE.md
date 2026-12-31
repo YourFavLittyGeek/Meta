@@ -28,6 +28,8 @@ node tests/browser/learners.cjs http://127.0.0.1:8600   # does learners' tasks i
 | `labs/index.ts` | The list of labs: name, planet, experiments, lessons, search words. |
 | `labs/kit.tsx`, `labs/forest.tsx` | Sliders, choices, charts, questions, forest plot. Every lab uses these. |
 | `labs/<name>.tsx` | One lab: what you see, tasks, questions, formulas, limits. |
+| `planets.ts` | The 16 planets and the five parts, named after the five books of Moses. |
+| `sky.tsx` | What moves: turning planets (`art/spin` holds their maps), shooting stars, the flight between pages. All of it stops when the computer asks for less motion. |
 | `paths.ts` | The pathways, as plain data. |
 | `progress.ts` | What the learner has seen, tried, finished and got wrong. |
 | `lessons/*.md` (top folder) | The lessons. After a change: `python3 lessons/build.py`. |

@@ -9,6 +9,7 @@
 .galaxy .pill.lead { background: var(--t); border-color: transparent; color: #0c1414; }
 .galaxy .pill.lead:hover { filter: brightness(1.1); }
 .galaxy .pill.g-plain { border-color: transparent; background: none; }
+.galaxy { view-transition-name: galaxy; }
 .galaxy .land { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: arrive 1.4s cubic-bezier(.2, .7, .2, 1); }
 @keyframes arrive { from { transform: scale(1.18); filter: brightness(.1); } }
 
@@ -17,16 +18,27 @@
 .g-sky > header h1 { font-size: 20px; letter-spacing: .16em; }
 .g-sky > header p { font: 18px 'Share Tech Mono', monospace; color: #d8d3ca; margin-top: 4px; }
 .sky-tools { position: absolute; z-index: 3; right: 30px; top: 24px; display: flex; gap: 10px; }
-.sky-next { position: absolute; z-index: 3; left: 34px; right: 30px; bottom: 116px; display: flex; gap: 10px; flex-wrap: wrap; }
+.sky-next { position: absolute; z-index: 3; left: 32px; top: 94px; display: flex; gap: 10px; flex-wrap: wrap; }
 .line-view { position: absolute; inset: 0; overflow: auto hidden; scrollbar-width: none; container-type: size; }
-.line-in { position: relative; height: 100%; width: 100%; transition: transform 1.05s cubic-bezier(.7, 0, .9, .5), filter 1.05s ease-in; }
+.line-in { position: relative; height: 100%; width: 100%; transition: transform .85s cubic-bezier(.7, 0, .9, .5), filter .85s ease-in; }
 [data-near] > .line-in { width: 640cqh; }
 .g-sky[data-dive] .line-in { filter: brightness(.15); }
-.g-sky[data-dive] :is(header, .sky-tools, .sky-next, .parts, .planet span) { opacity: 0; transition: opacity .3s; }
-.stars { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.planet { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); transition: left 1.2s cubic-bezier(.3, 0, .2, 1), top 1.2s, width 1.2s cubic-bezier(.3, 0, .2, 1); }
-.planet img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; transition: filter .3s; }
-.planet:hover img { filter: brightness(1.25); }
+.g-sky[data-dive] :is(header, .sky-tools, .sky-next, .parts, .g-arrow, .planet span) { opacity: 0; transition: opacity .3s; }
+.g-back, .g-back > div, .meteors { position: absolute; inset: 0; pointer-events: none; }
+.g-back { overflow: hidden; transition: transform .85s cubic-bezier(.7, 0, .9, .5); }
+.g-sky[data-dive] .g-back { transform: scale(1.7); }
+.stars { position: absolute; top: 0; left: 0; height: 100%; width: auto; min-width: 100%; max-width: none; object-fit: cover; animation: drift 160s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translateX(-9%); } }
+.g-drift { width: 112% !important; animation: arrive 1.4s cubic-bezier(.2, .7, .2, 1), float 70s ease-in-out infinite alternate !important; }
+@keyframes float { to { transform: translateX(-10%); } }
+.meteors { width: 100%; height: 100%; }
+.g-page > .meteors { opacity: .55; }
+.ball { position: absolute; left: 50%; top: 50%; aspect-ratio: 1; transform: translate(-50%, -50%); transition: filter .3s; }
+.globe { position: absolute; left: 50%; top: 50%; aspect-ratio: 1; transform: translate(-50%, -50%); opacity: 0; transition: opacity .9s; }
+.globe[data-on] { opacity: 1; }
+.planet { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); }
+.planet img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.planet:hover .ball { filter: brightness(1.25); }
 .planet span { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 0 0 10px #000, 0 0 4px #000; }
 .planet[data-up] span { top: auto; bottom: calc(100% + 10px); }
 .planet[href$=saturn] span { top: calc(100% + 26px); }
@@ -41,10 +53,15 @@
 .parts { position: absolute; z-index: 3; left: 30px; right: 30px; bottom: 26px; display: flex; gap: 14px; }
 .galaxy .parts button { flex: 1; min-height: 58px; border-radius: 0; background: none; border-top: 2px solid rgb(255 255 255 / .28); flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 10px 6px; text-align: left; text-shadow: 0 0 6px #000; }
 .galaxy .parts button.g-all { flex: 0 0 60px; font: 14px Michroma, sans-serif; }
-.galaxy .parts button:hover { border-color: rgb(255 255 255 / .7); }
-.galaxy .parts button[aria-pressed=true] { border-color: #fff; }
+.galaxy .parts button:hover:not(:disabled) { border-color: rgb(255 255 255 / .7); background: none; color: inherit; }
+.galaxy .parts button[aria-pressed=true]:not(:disabled) { border-color: #fff; }
 .parts b { font: 14px Michroma, sans-serif; }
 .parts span { font: 16px/1.3 'Share Tech Mono', monospace; color: #d8d3ca; }
+
+.galaxy .g-arrow, .galaxy .g-arrow:hover:not(:disabled) { position: absolute; z-index: 3; top: 47%; width: 48px; height: 48px; min-height: 0; margin-top: -24px; padding: 0; display: grid; place-items: center; border: 1px solid rgb(255 255 255 / .32); border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; }
+.galaxy .g-arrow:hover:not(:disabled) { background: rgb(60 66 70 / .85); border-color: #fff; }
+.g-arrow[data-to=back] { left: 14px; } .g-arrow[data-to=on] { right: 14px; }
+.g-arrow svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* On a planet */
 .world::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, rgb(0 0 0 / .66), rgb(0 0 0 / .22) 45%, transparent 65%); pointer-events: none; }
@@ -197,8 +214,8 @@ rect.g-box { fill: rgb(255 196 107 / .24); stroke: #ffc46b; stroke-width: 2; }
 .g-short { display: grid; gap: 12px; } .galaxy .g-short button { display: grid; grid-template-columns: 31% 1fr; gap: 4px 18px; width: 100%; min-height: 76px; padding: 13px 18px; border-radius: 16px; background: rgb(255 255 255 / .06); border-left: 5px solid var(--t); text-align: left; line-height: 1.38; } .galaxy .g-short button.off { opacity: .25; } .galaxy .g-short button:hover { background: rgb(255 255 255 / .13); } .g-short b { font-weight: 500; grid-row: span 2; } .g-short em { font-style: normal; color: #ffd79a; }
 
 @media (max-width: 860px) {
-  .g-sky > header { left: 18px; top: 16px; } .sky-tools { left: 12px; right: 12px; top: 74px; } .sky-next { left: 12px; right: 12px; bottom: 70px; justify-content: center; }
-  .parts { left: 12px; right: 12px; bottom: 12px; gap: 6px; } .parts span { display: none; } .galaxy .parts button { min-height: 44px; } .galaxy .parts button.g-all { display: none; }
+  .g-sky > header { left: 18px; top: 16px; } .sky-tools { left: 12px; right: 12px; top: 74px; } .sky-next { left: 12px; right: 12px; top: auto; bottom: 68px; justify-content: center; flex-wrap: nowrap; gap: 6px; } .galaxy .sky-next .pill { min-height: 40px; padding: 0 13px; font-size: 14px; white-space: nowrap; min-width: 0; } .g-sky > header p span { display: none; }
+  .parts { left: 12px; right: 0; bottom: 12px; gap: 14px; overflow-x: auto; scrollbar-width: none; } .parts span { display: none; } .galaxy .parts button { min-height: 44px; flex: 0 0 auto; } .galaxy .parts button.g-all { display: none; }
   .world { overflow: auto; } .world .land { position: fixed; } .world::after { position: fixed; }
   .world .back { left: 16px; top: 14px; } .world .title { position: relative; left: 0; top: 0; width: auto; padding: 76px 20px 40px; } .world .title h1 { font-size: 40px; } .world .list { position: relative; inset: auto; margin: 0 12px 16px; width: auto; max-height: none; }
   .g-lesson { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46% minmax(0, 1fr); gap: 10px; padding: 10px; font-size: 16px; } .g-lesson .board { order: -1; border-width: 5px; } .g-talk { padding: 11px 14px; } .g-talk header { display: flex; gap: 10px; align-items: baseline; } .g-talk header a { white-space: nowrap; } .g-talk header h1 { font-size: 13px; }
@@ -211,3 +228,17 @@ rect.g-box { fill: rgb(255 196 107 / .24); stroke: #ffc46b; stroke-width: 2; }
 /* From here on, the menu is a bar on top */
 @media (max-width: 760px) { .galaxy { height: calc(100dvh - 45px); } }
 @media (prefers-reduced-motion: reduce) { .galaxy *, .galaxy *::after { animation: none !important; transition: none !important; } }
+
+/* The flight from page to page. Only the galaxy moves, the sidebar stays still. */
+::view-transition { pointer-events: none; }
+::view-transition-old(root) { display: none; } ::view-transition-new(root) { animation: none; }
+::view-transition-group(galaxy) { overflow: clip; background: #000; animation-duration: .75s; }
+::view-transition-old(galaxy), ::view-transition-new(galaxy) { transform-origin: var(--fly-to, 50% 45%); animation-duration: .75s; animation-fill-mode: both; mix-blend-mode: normal; }
+[data-fly=in]::view-transition-old(galaxy) { animation-name: past; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+[data-fly=in]::view-transition-new(galaxy) { animation-name: come; animation-timing-function: cubic-bezier(.1, .6, .2, 1); }
+[data-fly=out]::view-transition-old(galaxy) { animation-name: leave; animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
+[data-fly=out]::view-transition-new(galaxy) { animation-name: back; animation-timing-function: cubic-bezier(.1, .6, .2, 1); }
+@keyframes past { 60% { opacity: .5; } to { transform: scale(3.2); opacity: 0; } }
+@keyframes come { from { transform: scale(.45); opacity: 0; } 35% { opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes leave { to { transform: scale(.4); opacity: 0; } }
+@keyframes back { from { transform: scale(2.6); opacity: 0; } 25% { opacity: 0; } to { transform: none; opacity: 1; } }

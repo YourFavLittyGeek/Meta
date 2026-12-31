@@ -4,7 +4,8 @@ import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import './galaxy.css'
 import './labs/labs.css'
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { BoardView } from './boards'
 import { labOf } from './labs'
 import { LabPage, LabsPage } from './LabPage'
@@ -14,9 +15,9 @@ import { PATHS } from './paths'
 import { PARTS, PLANETS, type Planet } from './planets'
 import { answered, complete, due, lastPlace, practised, saw, share } from './progress'
 import { lessonsOf, type Beat, type Lesson } from './read'
+import { calm, fly, Globe, Meteors, ringInFront } from './sky'
 import stars from './art/stars.webp'
 
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const phone = () => matchMedia('(max-width: 860px)').matches
 
 /** Signs flicker and lock into the letters, as if a machine writes the name */
@@ -51,42 +52,69 @@ function Sky() {
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [])
-  const go = (part: number) => {
-    const first = near === 0
-    setNear(part)
-    setTimeout(() => view.current?.scrollTo({ left: part ? ((Math.min(...PLANETS.filter((p) => p.part === part).map((p) => p.near[0] - p.near[2] / 2)) - 60) / 1000) * view.current.clientHeight : 0, behavior: calm() || first ? 'auto' : 'smooth' }), first ? 60 : 0)
+  // The stars are far behind the planets, so they pass by more slowly
+  const back = useRef<HTMLDivElement>(null)
+  const slide = () => {
+    const el = view.current!
+    if (back.current) back.current.style.transform = `translateX(${-el.scrollLeft * 0.35}px)`
+    if (!near) return
+    // The name of the part follows the planets that you see
+    const x = ((el.scrollLeft + el.clientWidth * 0.35) / el.clientHeight) * 1000, here = PLANETS.reduce((a, p) => (Math.abs(p.near[0] - x) < Math.abs(a.near[0] - x) ? p : a)).part
+    if (here !== near) setNear(here)
   }
+  // Fly into a part, or back out to see all
+  const go = (part: number) => {
+    if (part === near) return
+    const mine = PLANETS.map((p, i) => [p, FAR[i][0]] as const).filter(([p]) => p.part === (part || near)).map(([, x]) => x), mid = mine.reduce((s, x) => s + x, 0) / mine.length
+    fly(part > near ? 'in' : 'out', () => {
+      flushSync(() => setNear(part))
+      const el = view.current
+      if (el) { el.scrollLeft = part ? ((Math.min(...PLANETS.filter((p) => p.part === part).map((p) => p.near[0] - p.near[2] / 2)) - 60) / 1000) * el.clientHeight : 0 }
+    }, near && part ? [part > near ? 75 : 25, 47] : [mid, 47])
+  }
+  // One part back or on, with the arrows on the screen or on the keyboard. A phone doesn't show all planets at once.
+  const least = phone() ? 1 : 0, step = (by: number) => { const to = near + by; if (!dive && to >= least && to <= PARTS.length) go(to) }
+  const keys = useRef(step); keys.current = step
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return; e.preventDefault(); keys.current(e.key === 'ArrowRight' ? 1 : -1) }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [])
+  const nameOf = (part: number) => (part ? PARTS[part - 1][0] : 'All planets')
   const enter = (e: MouseEvent, p: Planet) => {
     if (calm() || e.metaKey || e.ctrlKey) return
     e.preventDefault()
     const box = view.current!.getBoundingClientRect(), it = (e.currentTarget as HTMLElement).querySelector('img')!.getBoundingClientRect(), x = it.left + it.width / 2 - box.left, y = it.top + it.height / 2 - box.top
     const k = (1.7 * Math.max(box.width, box.height)) / it.height
     setDive({ transformOrigin: `${x}px ${y}px`, transform: `translate(${box.width / 2 - x}px, ${box.height / 2 - y}px) scale(${k})` })
-    setTimeout(() => { location.hash = `#/galaxy/${p.id}` }, 1050)
+    setTimeout(() => { location.hash = `#/galaxy/${p.id}` }, 850)
   }
   return (
     <main className="galaxy g-sky" data-dive={dive ? '' : undefined}>
-      <header><h1>Stats Galaxy</h1><p>{near ? `Part ${near}: ${PARTS[near - 1]}` : `16 planets, ${PLANETS.reduce((n, p) => n + p.lessons, 0)} lessons${done.size ? `, ${done.size} done` : ''}`}</p></header>
+      <header><h1>Stats Galaxy</h1><p>{near ? <>{PARTS[near - 1][0]}<span>. {PARTS[near - 1][1]}</span></> : `16 planets, ${PLANETS.reduce((n, p) => n + p.lessons, 0)} lessons${done.size ? `, ${done.size} done` : ''}`}</p></header>
       <div className="sky-tools"><Tabs at="" /></div>
       <div className="sky-next">{again > 0 && <a className="pill" href="#/galaxy/review">Review {again} {again === 1 ? 'question' : 'questions'}</a>}<a className="pill lead" href={next.href}>{last ? 'Go on' : 'Start here'}: {next.name}</a></div>
-      <div className="line-view" ref={view} data-near={near ? '' : undefined}>
+      <div className="g-back" aria-hidden="true"><div ref={back}><img className="stars" src={stars} alt="" /></div></div>
+      <Meteors box={view} />
+      <div className="line-view" ref={view} data-near={near ? '' : undefined} onScroll={slide}>
         <div className="line-in" style={dive ?? undefined}>
-          <img className="stars" src={stars} alt="" />
           {PLANETS.map((p, i) => {
             const [x, y, s] = near ? [p.near[0] / 64, p.near[1] / 10, p.near[2] / 64] : FAR[i], grow = p.id === 'saturn' ? 2.5 : 1.2
             const here = [...done].filter((d) => d.startsWith(`${p.id}/`)).length
             return (
               <a key={p.id} className="planet" href={`#/galaxy/${p.id}`} style={{ left: `${x}%`, top: `${y}%`, width: `${s}%`, ...tint(p) }} data-up={(!near && i % 2 === 1) || undefined} onClick={(e) => enter(e, p)}>
-                <img src={picture(p.id)} alt="" style={{ width: `${grow * 100}%` }} />
+                <i className="ball" style={{ width: `${grow * 100}%` }}><img src={picture(p.id)} alt="" /><Globe id={p.id} />{p.id === 'saturn' && <img src={ringInFront} alt="" />}</i>
                 <span><b>{p.name}</b><em>{p.topic}</em><small>{here ? `${here} of ${p.lessons} done` : `${p.lessons} lessons`}</small></span>
               </a>
             )
           })}
         </div>
       </div>
+      {near > least && <button type="button" className="g-arrow" data-to="back" title={nameOf(near - 1)} aria-label={`Back: ${nameOf(near - 1)}`} onClick={() => step(-1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg></button>}
+      {near < PARTS.length && <button type="button" className="g-arrow" data-to="on" title={nameOf(near + 1)} aria-label={`On: ${nameOf(near + 1)}`} onClick={() => step(1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8" /></svg></button>}
       <nav className="parts" aria-label="Parts of the course">
         <button type="button" className="g-all" aria-pressed={!near} onClick={() => go(0)}>All</button>
-        {PARTS.map((name, i) => <button key={name} type="button" aria-pressed={near === i + 1} onClick={() => go(i + 1)}><b>Part {i + 1}</b><span>{name}</span></button>)}
+        {PARTS.map(([book, about], i) => <button key={book} type="button" aria-pressed={near === i + 1} onClick={() => go(i + 1)}><b>{book}</b><span>{about}</span></button>)}
       </nav>
     </main>
   )
@@ -107,7 +135,7 @@ function World({ planet: p }: { planet: Planet }) {
       <div className="back"><a className="pill" href="#/galaxy">‹ All planets</a></div>
       <div className="title"><h1><Written key={p.id} text={p.name} /></h1><h2>{p.topic}</h2><p>{p.fact}</p></div>
       <section className="list">
-        <h2>{p.lessons} lessons</h2><p>Part {p.part}: {PARTS[p.part - 1]}</p><p>Most trials and numbers in the lessons are made up, to learn with. They aren’t medical advice.</p>
+        <h2>{p.lessons} lessons</h2><p>{PARTS[p.part - 1][0]}. {PARTS[p.part - 1][1]}</p><p>Most trials and numbers in the lessons are made up, to learn with. They aren’t medical advice.</p>
         <ol>{all?.map((l, i) => <li key={l.title}><a href={`#/galaxy/${p.id}/${i + 1}`} data-next={i === start || undefined}><b>{i + 1}</b><span>{l.title}</span>{i === start && !done.has(`${p.id}/${i + 1}`) && <small>{i ? 'go on here' : 'start here'}</small>}<MarkOf id={`${p.id}/${i + 1}`} /></a></li>)}</ol>
         {labs.length > 0 && <><h2>{labs.length === 1 ? 'Lab' : 'Labs'}</h2><p>Change the numbers yourself.</p><ul>{labs.map((l) => <li key={l.id}><a href={`#/galaxy/lab/${l.id}`}><b aria-hidden="true">◆</b><span>{l.name}</span><MarkOf id={`lab/${l.id}`} /></a></li>)}</ul></>}
         <div className="go"><a className="pill lead" href={`#/galaxy/${p.id}/${start + 1}`}>Start lesson {start + 1}</a>{PLANETS[at + 1] && <a className="quiet-link" href={`#/galaxy/${PLANETS[at + 1].id}`}>Next planet: {PLANETS[at + 1].name}</a>}</div>
@@ -170,8 +198,19 @@ function LessonPage({ planet: p, n }: { planet: Planet; n: number }) {
   return <Play key={`${p.id}/${n}`} planet={p} lesson={lesson} n={n} next={n < all.length ? `#/galaxy/${p.id}/${n + 1}` : after ? `#/galaxy/${after.id}` : null} />
 }
 
-export function GalaxyPage({ planet, lesson, more }: { planet: string | null; lesson: string | null; more: string | null }) {
+type Route = { planet: string | null; lesson: string | null; more: string | null }
+/** How deep a page lies: all planets, one planet or a list, one lesson or lab */
+const deep = (r: Route) => (r.lesson ? 2 : r.planet ? 1 : 0)
+export function GalaxyPage({ planet: a, lesson: b, more: c }: Route) {
+  const [{ planet, lesson, more }, setShown] = useState<Route>({ planet: a, lesson: b, more: c })
   useEffect(() => { void share(true) }, [])
+  // The camera flies in to the next page, and out again on the way back
+  useLayoutEffect(() => {
+    if (a === planet && b === lesson && c === more) return
+    const to = { planet: a, lesson: b, more: c }, change = () => setShown(to)
+    if (a === 'lab' && planet === 'lab' && b === lesson) return change() // the next experiment on the same page
+    fly(deep(to) < deep({ planet, lesson, more }) ? 'out' : 'in', change)
+  }, [a, b, c]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = PLANETS.find((q) => q.id === planet), lab = planet === 'lab' ? labOf(lesson ?? '') : undefined, path = planet === 'paths' ? PATHS.find((q) => q.id === lesson) : undefined
   if (planet === 'lab' && lab) return <LabPage key={lab.id} info={lab} exp={more} />
   if (path) return <PathPage key={path.id} path={path} step={+(more ?? 0)} />
