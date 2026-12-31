@@ -151,14 +151,14 @@ Now imagine the travel agent knows: the next guest gets the nice hotel. Then he 
 
 ### In short
 
-- **What it tells you:** good randomisation makes both groups similar at the start, also in things nobody thought of.
+- **What it tells you:** good randomisation gives both groups a fair start, also in things nobody thought of. Only luck can make them different.
 
 | If | It means | So you |
 |---|---|---|
 | A computer list, held by somebody else | Fair and hidden | Low risk |
 | “Randomised”, but not how | You can’t check it | Some concerns |
 | By birthday, or every second patient | You can guess what’s next | High risk |
-| The groups differ a lot at the start | Something may have gone wrong | Look closer |
+| The groups differ at the start | Can be pure luck, above all in small trials | Look how it was done, and how big and how many the differences are |
 
 - **Where to look:** in the Methods, and in Table 1, which shows both groups at the start.
 
@@ -176,7 +176,7 @@ Now imagine the travel agent knows: the next guest gets the nice hotel. Then he 
 > | Smokers | 12% | 31% |
 > | Women | 49% | 51% |
 
-Look at this Table 1. The placebo group is **13 years older** and smokes much more. With a fair coin and many patients, that hardly ever happens. <!--r0 r1-->
+Look at this Table 1. The placebo group is **13 years older** and smokes much more. With a fair coin and hundreds of patients, that hardly ever happens. With 20 patients, it can. So it’s a reason to look, not proof that somebody cheated. <!--r0 r1-->
 
 If the drug group does better, was it the drug, or their age?
 
@@ -314,6 +314,8 @@ They only weighed those who stayed. So the better question is: what about everyb
 
 Counting everybody in the group where they started has a name: intention to treat. You count what you intended, not what people did.
 
+But it doesn’t bring back lost numbers! If nobody knows how the nine did, you must guess, and you should try more than one guess.
+
 <a id="lesson-4-3"></a>
 
 ### In short
@@ -322,7 +324,7 @@ Counting everybody in the group where they started has a name: intention to trea
 
 | If | It means | So you |
 |---|---|---|
-| Few left, same in both groups | Probably fine | Low risk |
+| Few left, same in both groups, for similar reasons | Probably fine | Low risk |
 | Many left in one group | Maybe because of the treatment | High risk |
 | Everybody is counted in their first group | Intention to treat | That’s what you want |
 | Only those who finished are counted | Per protocol: the best patients | Be careful |
@@ -486,7 +488,9 @@ That’s RoB 2 (**R**isk **o**f **B**ias, version 2): the tool for randomised tr
 
 How do you get one answer from five? Think of a chain. It’s only as strong as its weakest part.
 
-**Contest C** was perfect, except that the judge knew who baked what. So the whole contest isn’t reliable. <!--r2-->
+**Contest C** was perfect, except that the judge knew who baked what. So this result isn’t reliable. <!--r2-->
+
+But it’s not only a colour game. Several yellow lights together can also make it red, if they really shake your trust. And behind every colour there must be a reason in words.
 
 <a id="lesson-6-3"></a>
 
@@ -498,7 +502,7 @@ How do you get one answer from five? Think of a chain. It’s only as strong as 
 |---|---|---|
 | All five are low | Low risk | Trust it more |
 | At least one with some concerns | Some concerns | Be careful |
-| At least one high | High risk | Test your result without this trial |
+| At least one high, or several with concerns that add up | High risk | Test your result without this trial |
 
 - **What you need:** the full paper, the registry, and two people who judge on their own.
 - **For each result:** you judge one outcome, not the whole paper. Death may be fine while pain isn’t.
@@ -508,17 +512,17 @@ How do you get one answer from five? Think of a chain. It’s only as strong as 
 
 ### In medicine
 
-<!--board table {"head":["Trial","Chance","Rules","Left","Measured","Report","Overall"],"rows":[["A","g:","g:","g:","g:","g:","?"],["B","y:","g:","g:","g:","y:","?"],["C","g:","g:","r:","g:","g:","?"]],"hide":[[0,6],[1,6],[2,6]]}-->
+<!--board table {"head":["Trial","Chance","Rules","Left","Measured","Report","Overall"],"rows":[["A","g:","g:","g:","g:","g:","g:"],["B","y:","g:","g:","g:","y:","y:"],["C","g:","g:","r:","g:","g:","r:"]],"hide":[[0,6],[1,6],[2,6]]}-->
 
 > **On the board**
 >
 > | Trial | Chance | Rules | Left | Measured | Report | Overall |
 > | --- | --- | --- | --- | --- | --- | --- |
-> | A | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | ? |
-> | B | 🟡 | 🟢 | 🟢 | 🟢 | 🟡 | ? |
-> | C | 🟢 | 🟢 | 🔴 | 🟢 | 🟢 | ? |
+> | A | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
+> | B | 🟡 | 🟢 | 🟢 | 🟢 | 🟡 | 🟡 |
+> | C | 🟢 | 🟢 | 🔴 | 🟢 | 🟢 | 🔴 |
 
-👉 Three trials. **What’s the overall answer** for each? Think first, then tap.
+👉 Three trials. **What’s the overall answer** for each? Think first, then tap. For trial B, yellow is the usual answer. If its two problems together really shake your trust, you may say red, and write why.
 
 <a id="lesson-6-5"></a>
 
@@ -583,12 +587,13 @@ It’s quick and very common in papers. But it’s like hotel stars, too: 7 star
 
 | If | It means | So you |
 |---|---|---|
-| ROBINS-I: low or moderate | Close to a good trial | Can use it |
+| ROBINS-I: low | Like a good trial. That’s rare | Can use it |
+| ROBINS-I: moderate | Good for a study without a coin, but not like a trial | Can use it, with care |
 | ROBINS-I: serious or critical | Something important is wrong | Critical: often better not to pool |
-| Newcastle-Ottawa: 7 to 9 stars | Often called good | Still look which star is missing |
-| Newcastle-Ottawa: few stars | Weak | Test your result without it |
+| Newcastle-Ottawa: 7 to 9 stars | Often called good, but nobody has shown that this limit works | Look which star is missing |
+| Newcastle-Ottawa: few stars | Several things are missing | Say which ones, and test your result without it |
 
-- **Which one:** ROBINS-I is more careful but takes longer. Newcastle-Ottawa is fast. Say in your plan which one you use.
+- **Which one:** ROBINS-I is more careful but takes longer. Newcastle-Ottawa is fast. Say in your plan which one you use. ROBINS-I has a second version (V2). In December 2026 it was still a draft, so write down which version you used.
 
 <a id="lesson-7-4"></a>
 
@@ -620,7 +625,7 @@ A cohort says that people with an operation live longer than those without. But 
 
 ### Example 1: The right tool in the kitchen
 
-<!--board sort {"bins":["A test","A factor that predicts","A prediction model","One group, or how common"],"items":[["Is this quick test for flu any good?",0,"Right: QUADAS-2."],["Do smokers heal more slowly?",1,"Right: QUIPS."],["A score that tells who will need a hospital",2,"Right: PROBAST."],["How many people have back pain?",3,"Right: a JBI checklist."]]}-->
+<!--board sort {"bins":["A test","A factor that predicts","A prediction model","One group, or how common"],"items":[["Is this quick test for flu any good?",0,"Right: QUADAS."],["Do smokers heal more slowly?",1,"Right: QUIPS."],["A score that tells who will need a hospital",2,"Right: PROBAST."],["How many people have back pain?",3,"Right: a JBI checklist."]]}-->
 
 > **On the board**
 >
@@ -651,9 +656,9 @@ It happens with studies, too. Some trials are invented, or their data can’t be
 |---|---|---|
 | Randomised trial | Chance decided | RoB 2 |
 | Not randomised, a treatment | People chose | ROBINS-I |
-| A diagnostic test | Compared with the best test | QUADAS-2 |
+| A diagnostic test | Compared with the best test | QUADAS-3 (new in 2026). Older reviews used QUADAS-2 |
 | A prognostic factor | Who does worse? | QUIPS |
-| A prediction model | A score or an app | PROBAST |
+| A prediction model | A score or an app | PROBAST (the 2025 version is called PROBAST+AI) |
 | One group, or how common | No comparison | JBI checklist |
 | You doubt that it’s real | Trust, not bias | INSPECT-SR |
 
@@ -663,7 +668,7 @@ It happens with studies, too. Some trials are invented, or their data can’t be
 
 ### In medicine
 
-Your review is about a blood test for heart attacks. You find 12 studies that compare it with the final diagnosis of the doctors. Tool? QUADAS-2. It asks, for example: did the people who read the test already know who had a heart attack?
+Your review is about a blood test for heart attacks. You find 12 studies that compare it with the final diagnosis of the doctors. Tool? QUADAS-3, or QUADAS-2 if your plan was written before 2026. A typical question is: did the people who read the test already know who had a heart attack?
 
 <a id="lesson-8-5"></a>
 
@@ -848,7 +853,7 @@ Two trials are weak, A and D. With all four, the drug looks good.
 
 👉 **Tap A and D** to leave them out. What happens to the diamond?
 
-Now it’s close to 1. The good trials say: hardly any effect. That’s the most important sentence of your whole review.
+Now it’s close to 1. The two good trials alone don’t show a clear effect: about 20% less risk fits, and a bit more risk fits, too. That’s the most important sentence of your whole review.
 
 <a id="lesson-10-5"></a>
 
@@ -856,7 +861,7 @@ Now it’s close to 1. The good trials say: hardly any effect. That’s the most
 
 **Without the weak trials, the effect disappears. What do you write?**
 - [ ] Only the nice result with all of them — Readers must know.
-- [x] That the effect came from the weak trials — Right.
+- [x] That the result depends on the weak trials — Right.
 
 **What do you do with a study at high risk of bias?**
 - [ ] Always throw it out — Better: show both ways.

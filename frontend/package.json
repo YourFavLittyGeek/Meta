@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "check": "node check.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

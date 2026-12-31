@@ -50,7 +50,8 @@ def drawing(kind, b):
     if kind == "forest":
         head = ["", "Best guess", "From", "To"]
         sides = [f"Left: {b['left']}. " if b.get("left") else "", f"Right: {b['right']}." if b.get("right") else ""]
-        return [*grid(head, b["rows"]), "", "".join(sides)]
+        cum = ["", "The app shows each row together with all rows before it."] if b.get("cum") else []
+        return [*grid(head, b["rows"]), "", "".join(sides), *cum]
     if kind == "faces":
         out = []
         for g in b["groups"]:
@@ -158,6 +159,7 @@ def build():
         "# Stats Galaxy: all lessons",
         f"{len(world)} planets, {total} lessons. Statistics and meta-analysis from the very beginning, in easy words. The app shows the same lessons on an interactive board.",
         "Every lesson goes the same way: a first everyday example from start to finish, a second one where you do more yourself, **in short** (what it tells you, and what to do with each answer), then medicine, then questions. In the questions, the right answer has a tick.",
+        "**Most trials and numbers in the lessons are made up**, to learn with. They aren’t medical advice.",
         "**[Download all lessons as a zip](stats-galaxy-lessons.zip)**",
     ]
     files["README.md"] = "\n\n".join([*intro, *readme]) + "\n"

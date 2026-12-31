@@ -17,17 +17,12 @@
 .g-sky > header h1 { font-size: 20px; letter-spacing: .16em; }
 .g-sky > header p { font: 18px 'Share Tech Mono', monospace; color: #d8d3ca; margin-top: 4px; }
 .sky-tools { position: absolute; z-index: 3; right: 30px; top: 24px; display: flex; gap: 10px; }
-.g-finder { position: absolute; z-index: 4; right: 30px; top: 78px; width: min(420px, calc(100% - 32px)); max-height: calc(100% - 200px); overflow: auto; border-radius: 20px; background: rgb(14 16 18 / .96); padding: 18px 20px; }
-.g-finder h2 { font-size: 17px; font-weight: 500; margin-bottom: 8px; }
-.g-finder ul { list-style: none; }
-.g-finder a { display: flex; justify-content: space-between; gap: 12px; padding: 9px 8px; border-top: 1px solid rgb(255 255 255 / .1); }
-.g-finder a:hover { background: rgb(255 255 255 / .1); }
-.g-finder small { color: #b9c2c0; white-space: nowrap; }
+.sky-next { position: absolute; z-index: 3; left: 34px; right: 30px; bottom: 116px; display: flex; gap: 10px; flex-wrap: wrap; }
 .line-view { position: absolute; inset: 0; overflow: auto hidden; scrollbar-width: none; container-type: size; }
 .line-in { position: relative; height: 100%; width: 100%; transition: transform 1.05s cubic-bezier(.7, 0, .9, .5), filter 1.05s ease-in; }
 [data-near] > .line-in { width: 640cqh; }
 .g-sky[data-dive] .line-in { filter: brightness(.15); }
-.g-sky[data-dive] :is(header, .sky-tools, .parts, .planet span, .g-finder) { opacity: 0; transition: opacity .3s; }
+.g-sky[data-dive] :is(header, .sky-tools, .sky-next, .parts, .planet span) { opacity: 0; transition: opacity .3s; }
 .stars { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .planet { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); transition: left 1.2s cubic-bezier(.3, 0, .2, 1), top 1.2s, width 1.2s cubic-bezier(.3, 0, .2, 1); }
 .planet img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; transition: filter .3s; }
@@ -69,6 +64,8 @@
 .world li a:hover { background: rgb(255 255 255 / .1); }
 .world li a[data-next] { background: rgb(255 255 255 / .1); border-radius: 10px; border-color: transparent; font-weight: 500; }
 .world li b { font: 15px 'Share Tech Mono', monospace; color: var(--t); width: 20px; }
+.world .list h2:not(:first-child) { margin-top: 20px; } .world .list ul { list-style: none; }
+.world li .g-mark { align-self: center; margin-left: auto; } .world li small + .g-mark { margin-left: 0; }
 .world li small { margin-left: auto; font: 14px 'Share Tech Mono', monospace; color: #cfc6ba; white-space: nowrap; }
 .world .go { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 16px; }
 .quiet-link { text-decoration: underline !important; text-underline-offset: 4px; font-size: 15px; }
@@ -200,7 +197,7 @@ rect.g-box { fill: rgb(255 196 107 / .24); stroke: #ffc46b; stroke-width: 2; }
 .g-short { display: grid; gap: 12px; } .galaxy .g-short button { display: grid; grid-template-columns: 31% 1fr; gap: 4px 18px; width: 100%; min-height: 76px; padding: 13px 18px; border-radius: 16px; background: rgb(255 255 255 / .06); border-left: 5px solid var(--t); text-align: left; line-height: 1.38; } .galaxy .g-short button.off { opacity: .25; } .galaxy .g-short button:hover { background: rgb(255 255 255 / .13); } .g-short b { font-weight: 500; grid-row: span 2; } .g-short em { font-style: normal; color: #ffd79a; }
 
 @media (max-width: 860px) {
-  .g-sky > header { left: 18px; top: 16px; } .sky-tools { right: 14px; top: 74px; } .g-finder { right: 14px; top: 126px; }
+  .g-sky > header { left: 18px; top: 16px; } .sky-tools { left: 12px; right: 12px; top: 74px; } .sky-next { left: 12px; right: 12px; bottom: 70px; justify-content: center; }
   .parts { left: 12px; right: 12px; bottom: 12px; gap: 6px; } .parts span { display: none; } .galaxy .parts button { min-height: 44px; } .galaxy .parts button.g-all { display: none; }
   .world { overflow: auto; } .world .land { position: fixed; } .world::after { position: fixed; }
   .world .back { left: 16px; top: 14px; } .world .title { position: relative; left: 0; top: 0; width: auto; padding: 76px 20px 40px; } .world .title h1 { font-size: 40px; } .world .list { position: relative; inset: auto; margin: 0 12px 16px; width: auto; max-height: none; }

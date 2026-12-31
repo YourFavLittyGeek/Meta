@@ -122,14 +122,14 @@ You can always look for reasons in four places: the people, what was done, how i
 
 **The diamond** sits in the middle, at 0.73. But no trial in this picture found anything like that! <!--diamond-->
 
-**With the high dose** it helps a lot. **With the low dose** it does nothing. That’s what your patient needs to know. <!--r0 r1 r2 r3-->
+**With the high dose** it helps a lot. **With the low dose** you see no clear effect. That’s what your patient needs to know. <!--r0 r1 r2 r3-->
 
 <a id="lesson-1-5"></a>
 
 ### Check yourself
 
 **Two studies: 20% better and 21% better. Is that heterogeneity?**
-- [x] No, that’s just luck — Right.
+- [x] Not really, such a small difference fits with luck — Right.
 - [ ] Yes, the numbers differ — Numbers always differ a bit.
 
 **You see a lot of heterogeneity. What’s your first step?**
@@ -189,7 +189,7 @@ Here **Q is small** and p is big. So: no sign that they really disagree. <!--q--
 
 Five guests, five very different scores. You’d expect Q to be about 4. **Look what it is!** <!--q-->
 
-So p is tiny: luck alone doesn’t do this. They really disagree.
+So p is tiny: if they all agreed, luck would hardly ever do this. That speaks strongly against “they all agree”.
 
 👉 **Take out guest 2 and guest 4.** What happens to Q?
 
@@ -255,7 +255,7 @@ A paper with 4 trials writes: “Q = 4.1, p = 0.25, so there’s no heterogeneit
 
 The scores of your friends jump around. A part of this is just luck, because everybody has good and bad days. The rest is a real difference in taste.
 
-**I²** tells you how big the real part is. Here, most of the jumping isn’t luck. <!--i2-->
+**I²** estimates how big the part is that luck doesn’t explain. Here, most of the jumping isn’t luck. <!--i2-->
 
 👉 **Take out Tom**, then Lea. Watch I² go down.
 
@@ -289,34 +289,37 @@ So I² tells you **which part** is real, not **how big** the difference is.
 
 ### In short
 
-- **What it tells you:** how much of the difference between the studies is real, and not just luck.
+- **What it tells you:** of all the differences you see between the studies, about which part is more than luck. It’s an estimate.
 
 | If | It means | So you |
 |---|---|---|
-| 0% to 40% | Mostly luck | May not be important |
-| 30% to 60% | Some real difference | Look for a reason |
-| 50% to 90% | A lot of it is real | Don’t lean on the average alone |
-| 75% to 100% | Nearly all of it is real | First ask if you should pool at all |
+| 0% to 40% | Mostly luck | May not be important, but look at the plot |
+| 30% to 60% | Some of it is more than luck | Look for a reason |
+| 50% to 90% | Much of it is more than luck | Don’t lean on the average alone |
+| 75% to 100% | Most of it is more than luck | Ask how big the differences are (tau²), and if the studies belong together |
 
 - **Yes, the limits overlap.** That’s on purpose: they’re a rough guide, not a law.
 - **The name:** the I stands for inconsistency (not saying the same). You say “I squared”.
 - **What you give it:** the same as before. The program gives you I² for free.
+- **Where it comes from:** Q, from the last lesson. Q minus what you’d expect, divided by Q. If Q is 12 and you expect 3, that’s 9 of 12, so 75%.
 - **Use it with care:** it goes up when studies are big, and with few studies it’s only a rough guess. So also look at tau² and the prediction interval.
 
 <a id="lesson-3-4"></a>
 
 ### In medicine
 
-<!--board scale {"name":"I²","unit":"%","min":0,"max":100,"step":1,"v":68,"d":0,"zones":[[30,"mostly luck","The studies tell about the same story."],[60,"some real difference","Look for a reason: people, dose, time?"],[80,"a lot is real","The average alone isn’t enough. Show the prediction interval."],[100,"nearly all is real","Ask first: do these studies belong together?"]]}-->
+<!--board scale {"note":"The limits are rough, and other books use other ones. The same I² can be harmless or serious: it depends on how big the differences are.","name":"I²","unit":"%","min":0,"max":100,"step":1,"v":68,"d":0,"zones":[[30,"mostly luck","But look at the plot, too. With few studies, this is a rough guess."],[60,"some of it is more than luck","Look for a reason: people, dose, time?"],[80,"much of it is more than luck","The average alone isn’t enough. Show the prediction interval."],[100,"most of it is more than luck","Ask how big the differences are, and if the studies belong together."]]}-->
 
 > **On the board**
 >
 > | I² |  | What it means |
 > | --- | --- | --- |
-> | 0 to 30% | mostly luck | The studies tell about the same story. |
-> | 30 to 60% | some real difference | Look for a reason: people, dose, time? |
-> | 60 to 80% | a lot is real | The average alone isn’t enough. Show the prediction interval. |
-> | 80 to 100% | nearly all is real | Ask first: do these studies belong together? |
+> | 0 to 30% | mostly luck | But look at the plot, too. With few studies, this is a rough guess. |
+> | 30 to 60% | some of it is more than luck | Look for a reason: people, dose, time? |
+> | 60 to 80% | much of it is more than luck | The average alone isn’t enough. Show the prediction interval. |
+> | 80 to 100% | most of it is more than luck | Ask how big the differences are, and if the studies belong together. |
+>
+> The limits are rough, and other books use other ones. The same I² can be harmless or serious: it depends on how big the differences are.
 
 You read: “I² = 68%.”
 
@@ -329,7 +332,7 @@ And your next question is always the same: do they differ in **how much** it hel
 ### Check yourself
 
 **I² = 85%. What does it mean?**
-- [x] Most of the difference between the studies is real — Right.
+- [x] About 85% of the differences you see are more than luck — Right. But it doesn’t say how big they are.
 - [ ] The drug works in 85% — It has nothing to do with that.
 - [ ] 85% of the studies are bad — No, it’s about how they differ.
 
@@ -439,7 +442,7 @@ Six towns, six scores. **The diamond** says: on average about 7, and we’re qui
 
 Now you travel to a new town, Lisbon. What will the pizza be like there? About 7, surely?
 
-No! Towns are very different. It could be 4 or 10. That’s **the thin line** under the diamond: the prediction interval. <!--pi-->
+No! Towns are very different. It could be anything from about 4 to 11. That’s **the thin line** under the diamond: the prediction interval. <!--pi-->
 
 So **the diamond** tells you about the average. **The thin line** tells you about the next place. <!--diamond pi-->
 
@@ -478,6 +481,8 @@ So you can book for next year and relax.
 | Very wide | Studies are very different | Don’t promise anything |
 | Fewer than about 5 studies | Hard to calculate well | Read it with great care |
 
+- **What it expects:** that the true effects form a bell, and that the next place is similar to these.
+- **Careful:** programs work out this line in slightly different ways. With few studies, two programs can give you different lines. So write down which program and method you used.
 - **What you give it:** nothing new. Your program can draw it when you use random effects.
 - **Why I like it:** a doctor doesn’t treat the average hospital. They treat in **their** hospital, the next one.
 
@@ -571,7 +576,7 @@ You compare hotels in all kinds of groups. If you look long enough, some group a
 
 | If | It means | So you |
 |---|---|---|
-| The test between the groups has p below 0.05 | The groups probably differ | Ask if it makes sense |
+| The test between the groups has p below 0.05 | “The groups are the same” doesn’t fit well with the data | Ask if it makes sense |
 | One group is significant, the other isn’t | That’s NOT proof of a difference | Look at the test between the groups |
 | Planned before, few groups, a good reason | You can take it seriously | Report it |
 | Found later, one of many | Could be luck | Call it an idea, not a result |
@@ -596,7 +601,7 @@ You compare hotels in all kinds of groups. If you look long enough, some group a
 
 A paper writes: “The drug works in **women**, but not in **men**.” The women’s line doesn’t touch 1, the men’s line does. <!--r0 r1-->
 
-But look: 0.78 and 0.80! That’s **the same effect**. There were just fewer men. So no, there’s no difference at all between them. <!--squares-->
+But look: 0.78 and 0.80! That’s **nearly the same effect**. There’s just less information about the men. The test between the two groups gives p = 0.89. So there’s no sign that men and women differ. <!--squares-->
 
 <a id="lesson-6-5"></a>
 
@@ -622,13 +627,15 @@ But look: 0.78 and 0.80! That’s **the same effect**. There were just fewer men
 
 ### Example 1: More cheese, more stars?
 
-<!--board plot {"x":[50,250],"y":[2,5],"xn":"grams of cheese","yn":"stars","pts":[[60,2.6,6],[90,3,12],[120,3.3,8],[150,3.7,14],[180,3.9,7],[210,4.4,11],[240,4.5,5]],"fit":true,"r":"slope","drag":true,"d":1}-->
+<!--board plot {"x":[50,250],"y":[2,5],"note":"A simple line: big bubbles count more. A real meta-regression also counts the differences that are left between studies.","xn":"grams of cheese","yn":"stars","pts":[[60,2.6,6],[90,3,12],[120,3.3,8],[150,3.7,14],[180,3.9,7],[210,4.4,11],[240,4.5,5]],"fit":true,"weighted":true,"r":"slope","drag":true,"d":1}-->
 
 > **On the board**
 >
 > A picture. Across: grams of cheese. Up: stars.
 >
 > - **Dots:** (60, 2.6), (90, 3), (120, 3.3), (150, 3.7), (180, 3.9), (210, 4.4), (240, 4.5)
+>
+> A simple line: big bubbles count more. A real meta-regression also counts the differences that are left between studies.
 
 Seven pizzerias. How much cheese do they use, and how many stars do they get?
 
@@ -642,7 +649,7 @@ Seven pizzerias. How much cheese do they use, and how many stars do they get?
 
 ### Example 2: A strange conclusion
 
-<!--board plot {"x":[20,60],"y":[2,5],"xn":"average age of the guests","yn":"stars","pts":[[25,2.8,8],[32,3.2,10],[40,3.6,9],[48,4,12],[55,4.4,8]],"fit":true,"r":"slope","d":1}-->
+<!--board plot {"x":[20,60],"y":[2,5],"xn":"average age of the guests","yn":"stars","pts":[[25,2.8,8],[32,3.2,10],[40,3.6,9],[48,4,12],[55,4.4,8]],"fit":true,"weighted":true,"r":"slope","d":1}-->
 
 > **On the board**
 >
@@ -666,7 +673,7 @@ You only know the average age of each hotel. You don’t know who gave which sta
 |---|---|---|
 | The line goes up or down, and p is small | The effect changes with it | It may explain the heterogeneity |
 | The line is flat | No sign of a link | Look for another reason |
-| Fewer than about 10 studies | Too few | Better don’t do it |
+| Fewer than about 10 studies | Usually too few (a rough rule) | Better don’t do it |
 | It’s about an average, like mean age | It’s about studies, not people | Don’t say “older patients gain more” |
 
 - **What you give it:** one number for each study, like the dose.
@@ -676,7 +683,7 @@ You only know the average age of each hotel. You don’t know who gave which sta
 
 ### In medicine
 
-<!--board plot {"x":[0,100],"y":[-12,2],"xn":"dose in mg","yn":"change in blood pressure","pts":[[10,-1.5,8],[20,-2.8,10],[25,-3.6,6],[40,-5,14],[50,-6.4,9],[60,-6.9,11],[75,-8.7,7],[80,-9,12],[90,-10.2,6],[100,-10.8,8]],"fit":true,"r":"slope","h":0,"d":1}-->
+<!--board plot {"x":[0,100],"y":[-12,2],"xn":"dose in mg","yn":"change in blood pressure","pts":[[10,-1.5,8],[20,-2.8,10],[25,-3.6,6],[40,-5,14],[50,-6.4,9],[60,-6.9,11],[75,-8.7,7],[80,-9,12],[90,-10.2,6],[100,-10.8,8]],"fit":true,"weighted":true,"r":"slope","h":0,"d":1}-->
 
 > **On the board**
 >
@@ -972,7 +979,7 @@ So would you book it? I’d keep looking.
 >
 > Left: drug better. Right: placebo better.
 
-Five versions of the same question. **All five** stay on the left side. You can write: “The result did not change in any sensitivity analysis.” <!--studies-->
+Five versions of the same question. **All five** stay on the left side. You can write: “The conclusion stayed the same in all sensitivity analyses.” The numbers did move a bit, so show them. <!--studies-->
 
 <a id="lesson-10-5"></a>
 

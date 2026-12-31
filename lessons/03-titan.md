@@ -53,7 +53,7 @@ Your town has a big library. You want everything about pizza.
 
 **The shelf** is MEDLINE. A librarian reads each book and puts labels on it, like “food” or “Italy”. <!--c0-->
 
-**The building** is PubMed. It has the shelf, but also new books that nobody has labelled yet. <!--c1-->
+**The building** is PubMed. It has the shelf, but also books without labels: very new ones, and some that never get a label. <!--c1-->
 
 So when you search PubMed, you search MEDLINE, too, and a bit more. It’s free for everybody.
 
@@ -72,11 +72,11 @@ So when you search PubMed, you search MEDLINE, too, and a bit more. It’s free 
 
 A travel site lets you filter by the label “beach”. You get **70 hotels**. <!--b0-->
 
-But a hotel that opened last week has no label yet. If you also search the word “beach” in the text, how many do you get?
+But some hotels have no label. A few are brand new, and some never get one. If you also search the word “beach” in the text, how many do you get?
 
 👉 **Tap the second bar.**
 
-That’s why you search with labels **and** with your own words. New things have no labels yet. <!--b1-->
+That’s why you search with labels **and** with your own words. Papers that aren’t in MEDLINE have no labels at all. <!--b1-->
 
 <a id="lesson-1-3"></a>
 
@@ -86,7 +86,7 @@ That’s why you search with labels **and** with your own words. New things have
 
 | If | It means | So you |
 |---|---|---|
-| You search only with labels | You miss the newest papers | Add your own words |
+| You search only with labels | You miss papers without labels | Add your own words |
 | A paper has a PMID | That’s its number in PubMed | Use it to find the paper again |
 | It says “Free PMC article” | You can read all of it for free | Click and read |
 
@@ -103,7 +103,7 @@ You search for trials on migraine in PubMed and find 400 papers. Good start! But
 ### Check yourself
 
 **Why isn’t it enough to search only with labels?**
-- [x] New papers don’t have labels yet — Right.
+- [x] Some papers in PubMed have no labels — Right. Some are very new, and some never get any.
 - [ ] Labels cost money — No, PubMed is free.
 
 **What’s the difference between PubMed and MEDLINE?**
@@ -379,6 +379,8 @@ You look for travel tips. Some people write “traveller”, others “travellin
 
 The star is called truncation (you cut the word, and every ending is fine). And **quotation marks** keep words together. <!--r1-->
 
+Careful: every database has its own rules. In PubMed, you need at least four letters before the star, and the star switches off PubMed’s own help with synonyms.
+
 <a id="lesson-5-3"></a>
 
 ### In short
@@ -444,7 +446,7 @@ Three menus use three words. A smart waiter puts one label on all of them.
 
 👉 **Tap them.**
 
-Now you only ask for the label, and you get all three. MeSH is this label system for medical papers. Real people and software put the labels on.
+Now you only ask for the label, and you get all three. MeSH is this label system for medical papers. Today a computer program puts on most of the labels, and people check some of them.
 
 <a id="lesson-6-2"></a>
 
@@ -474,7 +476,7 @@ If you ask for **Hotels**, you also get everything below it. In PubMed this happ
 | If | It means | So you |
 |---|---|---|
 | A label exists for your topic | It finds papers with other words, too | Use it |
-| The paper is brand new | It has no label yet | Add your own words with OR |
+| The paper isn’t in MEDLINE | It may never get a label | Add your own words with OR |
 | The label is too wide | You get too much | Go one step down the tree |
 
 - **When to use it:** always together with your own words. Labels plus words, joined with OR.
@@ -495,18 +497,18 @@ Search for high blood pressure. The label is “Hypertension”. Your own words 
 
 👉 **Press OR** and see how many you get together.
 
-The label alone misses the new ones. The words alone miss papers that say it differently. Together they’re strong.
+The label alone misses papers without labels. The words alone miss papers that say it differently. Together they’re strong.
 
 <a id="lesson-6-5"></a>
 
 ### Check yourself
 
-**A paper came out yesterday. Can a MeSH search find it?**
-- [x] Probably not yet, it has no label — Right.
-- [ ] Yes, always — The label comes later.
+**A paper is in PubMed, but not in MEDLINE. Can a MeSH search find it?**
+- [x] No, it has no label — Right. Only your own words can find it.
+- [ ] Yes, always — Only papers in MEDLINE get MeSH labels.
 
 **What’s the best way?**
-- [ ] Only MeSH — You’d miss new papers.
+- [ ] Only MeSH — You’d miss papers without labels.
 - [ ] Only words — You’d miss other wordings.
 - [x] MeSH OR words — Yes.
 
@@ -550,7 +552,7 @@ AND makes it smaller: you need both. OR makes it bigger: one is enough. NOT take
 
 You travel without kids, so you write: beach **NOT** family. <!--NOT-->
 
-Oops. One nice hotel wrote: “Not only for families!” The word family is in the text, so it’s **gone**. <!--both-->
+Oops. One nice hotel wrote: “Not only for family holidays!” The word family is in the text, so it’s **gone**. <!--both-->
 
 That’s why NOT is dangerous. It throws away good things, and you don’t even see them.
 
@@ -566,7 +568,7 @@ That’s why NOT is dangerous. It throws away good things, and you don’t even 
 | AND | All of these must be there: fewer results | Use it between the parts of PICO |
 | NOT | Everything with this word is thrown out | Better don’t use it |
 
-- **Brackets:** (pizza OR pizzeria) AND (garden OR terrace). First what’s in the brackets, then the rest.
+- **Brackets:** (pizza OR pizzeria) AND (garden OR terrace). First what’s in the brackets, then the rest. Without brackets, PubMed simply reads from left to right.
 
 <a id="lesson-7-4"></a>
 

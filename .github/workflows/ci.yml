@@ -76,6 +76,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm run check
 
       - name: The committed app is the one its source makes
         run: |
@@ -103,6 +104,7 @@ jobs:
           (cd "$RUNNER_TEMP/dalil" && exec "$GITHUB_WORKSPACE/.venv/bin/python" -c "import uvicorn; from meta_engine.web.server import create_app; uvicorn.run(create_app('smoke.db'), host='127.0.0.1', port=8600, log_level='error')") &
           timeout 60 sh -c 'until curl -sf http://127.0.0.1:8600/ > /dev/null; do sleep 1; done'
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser/smoke.cjs http://127.0.0.1:8600
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser/learners.cjs http://127.0.0.1:8600
 
       - uses: actions/upload-artifact@v4
         if: failure()

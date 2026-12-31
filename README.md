@@ -102,6 +102,8 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 ---
 
+Murph also has a place to learn statistics, **Stats Galaxy**: lessons, labs and pathways. Its guide is [docs/STATSGALAXY_GUIDE.md](docs/STATSGALAXY_GUIDE.md).
+
 ## 3. Core Workflow Summary
 
 1. **Project & Protocol Versioning:** Immutable `protocol_versions` preserve PICO, inclusion/exclusion rules, and amendment notes. Changes always create a new version. Prevalence questions use condition, context and population (CoCoPop); context is left out of generated searches because abstracts often omit it.

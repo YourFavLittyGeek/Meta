@@ -39,7 +39,7 @@
 
 ### Example 1: Whose stars count more?
 
-<!--board forest {"rows":[["Website A, 5 votes",5.0,3.6,6.4],["Website B, 2,000 votes",4.0,3.93,4.07]],"min":3,"max":6.5,"ticks":[3,4,5,6],"left":"","right":"more stars","show":["diamond","weights"],"model":"fixed","d":1}-->
+<!--board forest {"rows":[["Website A, 5 votes",5.0,3.6,6.4],["Website B, 2,000 votes",4.0,3.93,4.07]],"note":"The line for website A goes past 5 stars. Nobody can give that. Simple maths does this when there are very few votes.","min":3,"max":6.5,"ticks":[3,4,5,6],"left":"","right":"more stars","show":["diamond","weights"],"model":"fixed","d":1}-->
 
 > **On the board**
 >
@@ -49,6 +49,8 @@
 > | Website B, 2,000 votes | 4.0 | 3.93 | 4.07 |
 >
 > Right: more stars.
+>
+> The line for website A goes past 5 stars. Nobody can give that. Simple maths does this when there are very few votes.
 
 Tony’s has 5.0 stars on website A and 4.0 on website B. So on average 4.5?
 
@@ -239,7 +241,7 @@ Five numbers for “how hot is a pizza oven”: 380, 395, 400, 410, 440.
 
 In the first story, there’s one truth. That’s the **fixed effect** model. In the second one, every place has its own truth. That’s the **random effects** model. <!--c0 c1-->
 
-Studies are usually like the second story. Other hospitals, other people, other doses.
+Studies are usually like the second story. Other hospitals, other people, other doses. The model imagines all these true values as one big hill, and looks for its middle.
 
 <a id="lesson-3-2"></a>
 
@@ -263,7 +265,7 @@ Hotel prices in five cities. Of course they’re different, it’s not one price
 
 👉 Now **switch between fixed and random**. Watch the squares and the diamond.
 
-With random, two things happen. **The diamond** gets wider, so it’s more honest. And **the weights** become more equal, because each city tells you something about cities. <!--diamond squares-->
+With random, two things happen. **The diamond** gets wider, because now it also counts that cities really differ. And **the weights** become more equal, because each city tells you something about cities. <!--diamond squares-->
 
 <a id="lesson-3-3"></a>
 
@@ -279,6 +281,7 @@ With random, two things happen. **The diamond** gets wider, so it’s more hones
 | They give different answers | Small studies pull, or studies disagree | Find out why |
 
 - **When to decide:** in the plan, by thinking about your studies. Not by looking at I² afterwards, and not by picking the nicer result.
+- **What it can’t do:** random effects don’t repair apples and fish. If studies don’t belong together, no model helps.
 - **Other names:** fixed effect is also called common effect.
 
 <a id="lesson-3-4"></a>
@@ -343,7 +346,7 @@ Is the new oven better? Tony asked his guests. Here’s one row of a forest plot
 
 **The line** is the confidence interval: it could be 0.5, or 3.5. <!--ci-->
 
-**The line in the middle** is “no difference”. Tony’s line doesn’t touch it. So the new oven is probably better. <!--null-->
+**The line in the middle** is “no difference”. Tony’s line doesn’t touch it. So the data speak for the new oven. <!--null-->
 
 <a id="lesson-4-2"></a>
 
@@ -641,7 +644,7 @@ If the guess is too low, you think the studies are more alike than they are. The
 
 | If | It means | So you |
 |---|---|---|
-| You can choose | REML is a good normal choice | Use it, and say so |
+| You can choose | REML is a good normal choice, but no method is always the best | Use it, and say so |
 | An old paper used DL | That was normal then | Don’t panic, just know it |
 | You have only 2 to 4 studies | Every method guesses badly | Be careful, whatever you use |
 | REML and DL give different answers | Your result hangs on the guess | Tell the reader |
@@ -724,9 +727,9 @@ Now it even touches 0. So with three friends, you’d better try the place yours
 
 | If | It means | So you |
 |---|---|---|
-| Few studies, random effects | The normal interval is often too narrow | Use Hartung-Knapp |
+| Few studies that differ, random effects | The normal interval is often too narrow | Use Hartung-Knapp |
 | The result is clear only without it | It’s not very stable | Say so |
-| It gives a narrower interval than the normal way | This can happen when studies agree by luck | Report both |
+| It gives a narrower interval than the normal way | This can happen when the studies agree very well | Don’t trust the narrow one. Report both, or use the modified version |
 | Only 2 studies | It can get huge | Show the two studies, and don’t lean on the diamond |
 
 - **The name:** two (sometimes four) scientists. In programs you’ll see HKSJ or “Knapp-Hartung”. Same thing.
@@ -780,7 +783,9 @@ With the new pizza, nobody of 50 found a stone. With the old one, **2 of 50** di
 
 Two airlines, 100 flights each, no suitcase lost. What does it tell you about which one is better? Nothing. But it tells you that both are pretty good!
 
-So a study with zero on both sides can’t say anything about the ratio. But it can say something about the difference: 0 of 100 minus 0 of 100 is 0.
+So in the usual methods, a study with zero on both sides says nothing about the ratio, and the program leaves it out. It still tells you that the event is rare.
+
+Could you pool the differences, just to keep it? Better not: with rare events, that method gives very wide, unsure answers. Some special models can use such studies. Ask a statistician for that.
 
 <a id="lesson-9-3"></a>
 
@@ -790,8 +795,8 @@ So a study with zero on both sides can’t say anything about the ratio. But it 
 
 | If | It means | So you |
 |---|---|---|
-| Zero in one group | Many programs add 0.5 to each box | Know it, and check another method |
-| Zero in both groups | It says nothing about the ratio | Report it anyway |
+| Zero in one group | Many programs add 0.5 to each box. It’s a trick, and it can pull the result | Know it, and check another method |
+| Zero in both groups | In the usual methods, it says nothing about the ratio | Report it anyway |
 | Few events in all studies | The normal way isn’t good | Mantel-Haenszel without adding, Peto, or a model made for it (GLMM) |
 | The result changes with the method | You don’t really know | Say so |
 
@@ -808,7 +813,7 @@ A new drug: 0 deaths of 120. Placebo: 3 of 118. The program adds half a person t
 ### Check yourself
 
 **“No serious side effects in 30 patients.” Is the drug safe?**
-- [ ] Yes — With 30 people, you’d often miss something that happens to 1 in 20.
+- [ ] Yes — If it happens to 1 in 20, about 1 in 5 such groups of 30 would still see nothing.
 - [x] We can’t know yet — Right.
 
 **What does a study with zero events in both groups tell you?**

@@ -184,6 +184,7 @@ Sounds terrible! But look at **the dots**: nearly all suitcases arrived, with bo
 | The interval includes 1 | It could be the same | Say you’re not sure |
 
 - **What you give it:** events and total for both groups.
+- **Always with a time:** “half the risk within one year”. Without the time, a risk means little.
 - **When to use it:** for yes or no outcomes in trials and cohorts. It’s the easiest one to explain.
 
 <a id="lesson-2-4"></a>
@@ -268,7 +269,7 @@ Neither is wrong. They count in different ways. But you must know which one you�
 | OR = 1 | The same odds | No difference |
 | OR below 1 | Less likely in the first group | Good, if the event is bad |
 | OR above 1 | More likely in the first group | Bad, if the event is bad |
-| The event is rare, under about 10% | OR and RR are nearly the same | Can read it like a RR |
+| The event is rare in both groups, under about 10% | OR and RR are nearly the same, if the effect isn’t huge | Can read it like a RR |
 | The event is common | The OR looks more extreme than the RR | Don’t say “times as likely” |
 
 - **What you give it:** the same four numbers from the 2×2 table.
@@ -347,7 +348,7 @@ But sometimes you can’t. Say you pick 100 people with a stomach ache and 100 w
 | The results come from logistic regression | It gives odds ratios | Take the odds ratio |
 | Some studies give RR, others only OR | You can’t mix them | Turn them into the same kind first |
 
-- **Never mix** ORs and RRs in one forest plot, unless you’ve converted them.
+- **Never mix** ORs and RRs in one forest plot, unless you’ve converted them. For that, you need the risk in the comparison group.
 
 <a id="lesson-4-4"></a>
 
@@ -442,7 +443,7 @@ A small NNT is good: you help somebody quickly. A big NNT means a lot of people 
 > - Heart attacks with the drug: 5 in 100
 > - Without it: 10 in 100
 
-Our heart drug: 5% instead of 10%. The difference is 5 in 100, so the NNT is 20. Twenty people take it, one heart attack is prevented.
+Our heart drug: 5% instead of 10% within 5 years. The difference is 5 in 100, so the NNT is 20. Twenty people take it for 5 years, and on average one heart attack is prevented.
 
 For people with a low risk, say 1% instead of 2%, the ratio is the same, but the NNT is 100. So the same drug is worth more for people with a high risk.
 
@@ -471,14 +472,14 @@ For people with a low risk, say 1% instead of 2%, the ratio is the same, but the
 
 ### Example 1: Who breaks more plates?
 
-<!--board calc {"sum":"rate","slides":[["Plates broken",0,40,1,10],["Months worked, all waiters together",10,400,10,100]]}-->
+<!--board calc {"sum":"rate","slides":[["Plates broken",0,40,1,10],["Years worked",1,40,1,10]]}-->
 
 > **On the board**
 >
 > Sliders you can move:
 >
 > - Plates broken: 10
-> - Months worked, all waiters together: 100
+> - Years worked: 10
 
 Waiter Tom broke 10 plates, and Lea broke 5. Is Tom worse? Wait. Tom has worked for 10 years, Lea for one.
 
@@ -486,7 +487,7 @@ You need to count the time, too. So: how many plates **for each year of work**? 
 
 👉 **Give them more time** with the same number of plates. What happens to the rate?
 
-(For the board, read “person-years” as time that all people spent together.)
+A person-year is one person for one year. Tom: 10 plates in 10 years, so 1 each year. Lea: 5 plates in 1 year, so 5 each year. Tom is the careful one!
 
 <a id="lesson-6-2"></a>
 
@@ -512,6 +513,7 @@ If you divide the rate of one group by the rate of another, you get the incidenc
 | One person can have the event many times | You count events, not people | Use rates |
 
 - **What you give it:** the number of events and the person-time, for both groups.
+- **Careful:** if a few people have most of the events (one person falls 20 times), simple methods look too sure. The program can correct for that.
 
 <a id="lesson-6-4"></a>
 
@@ -578,7 +580,7 @@ You ask 40 tourists: when did you get your first sunburn? But some fly home **on
 
 You don’t throw them out. You count them until day 7, and then they leave the picture. That’s called censoring (you know it only up to a certain day).
 
-And how do you compare the two lines in one number? With the hazard ratio, HR. It says: at any moment, how much more likely is it to happen in one group?
+And how do you compare the two lines in one number? With the hazard ratio, HR. It says: among those who are still free of it, how fast does it happen in one group compared with the other? This speed is called the hazard.
 
 <a id="lesson-7-3"></a>
 
@@ -589,19 +591,20 @@ And how do you compare the two lines in one number? With the hazard ratio, HR. I
 | If | It means | So you |
 |---|---|---|
 | HR = 1 | The event comes equally fast | No difference |
-| HR = 0.7 | At any time, 30% less likely | Good, if the event is bad |
-| HR = 1.5 | At any time, 50% more likely | Bad, if the event is bad |
+| HR = 0.7 | The hazard is 30% lower | Good, if the event is bad |
+| HR = 1.5 | The hazard is 50% higher | Bad, if the event is bad |
 | The two curves cross | One is better early, the other one later | One HR doesn’t tell the story |
 
 - **What you give it:** the HR and its confidence interval, from the paper.
 - **When to use it:** when it matters **when** something happens, like death or a cancer that comes back.
-- **Careful:** HR 0.5 doesn’t mean living twice as long.
+- **Careful:** HR 0.5 doesn’t mean living twice as long, and it doesn’t mean half as many deaths in the end. Read the curves for that.
+- **What it expects:** that the ratio stays about the same all the time (proportional hazards), and that people don’t leave because they’re about to have the event.
 
 <a id="lesson-7-4"></a>
 
 ### In medicine
 
-<!--board plot {"x":[0,60],"y":[0,100],"xn":"months","yn":"alive, %","at":24,"step":1,"unit":"%","h":50,"lines":[{"name":"new drug","pts":[[0,100],[12,88],[24,74],[36,62],[48,50],[60,42]]},{"name":"old drug","pts":[[0,100],[12,80],[24,60],[36,42],[48,30],[60,22]]}]}-->
+<!--board plot {"x":[0,60],"y":[0,100],"note":"Drawn as smooth lines to make reading easier. Real Kaplan-Meier curves go down in steps.","xn":"months","yn":"alive, %","at":24,"step":1,"unit":"%","h":50,"lines":[{"name":"new drug","pts":[[0,100],[12,88],[24,74],[36,62],[48,50],[60,42]]},{"name":"old drug","pts":[[0,100],[12,80],[24,60],[36,42],[48,30],[60,22]]}]}-->
 
 > **On the board**
 >
@@ -609,6 +612,8 @@ And how do you compare the two lines in one number? With the hazard ratio, HR. I
 >
 > - **new drug:** (0, 100), (12, 88), (24, 74), (36, 62), (48, 50), (60, 42)
 > - **old drug:** (0, 100), (12, 80), (24, 60), (36, 42), (48, 30), (60, 22)
+>
+> Drawn as smooth lines to make reading easier. Real Kaplan-Meier curves go down in steps.
 
 👉 Find **where each line reaches 50%**. That’s the median survival: half of the patients are still alive.
 
@@ -619,7 +624,8 @@ With the new drug, it’s about 48 months. With the old one, about 31.
 ### Check yourself
 
 **HR = 0.6 for death. What does it mean?**
-- [x] At any time, the risk of dying is 40% lower — Right.
+- [x] The hazard of dying is 40% lower: among those still alive, deaths come more slowly — Right.
+- [ ] 40% fewer patients die in the end — Not the same. For that, compare the curves at one point in time.
 - [ ] 60% of the patients die — It compares, it doesn’t count.
 - [ ] They live 60% longer — A hazard ratio isn’t about how long.
 
@@ -763,9 +769,9 @@ At 0.2 you hardly notice it. At 0.8 you see it at once.
 
 | If | It means | So you |
 |---|---|---|
-| About 0.2 | Small | Most people won’t notice |
-| About 0.5 | Medium | You can see it |
-| 0.8 or more | Large | Hard to miss |
+| About 0.2 | Small | Can still matter, for example for deaths or cheap treatments |
+| About 0.5 | Medium | Check with a real scale if patients feel it |
+| 0.8 or more | Large | Check if it’s too good to be true |
 | 0 | No difference | Same average |
 
 - **When to use it:** when studies measure the same thing with different scales, like two pain scores.
@@ -777,15 +783,15 @@ At 0.2 you hardly notice it. At 0.8 you see it at once.
 
 ### In medicine
 
-<!--board scale {"name":"SMD","min":0,"max":1.4,"v":0.3,"d":1,"step":0.1,"zones":[[0.35,"small","Real perhaps, but patients may not feel it."],[0.65,"medium","Many patients would notice."],[1.4,"large","Hard to miss. Check if it’s too good to be true."]]}-->
+<!--board scale {"name":"SMD","min":0,"max":1.4,"v":0.3,"d":1,"step":0.1,"zones":[[0.35,"small","The two hills overlap a lot. Can still matter."],[0.65,"medium","The hills overlap less. Do patients feel it? The SMD can’t tell."],[1.4,"large","The hills are far apart. Check if it’s too good to be true."]]}-->
 
 > **On the board**
 >
 > | SMD |  | What it means |
 > | --- | --- | --- |
-> | 0 to 0.35 | small | Real perhaps, but patients may not feel it. |
-> | 0.35 to 0.65 | medium | Many patients would notice. |
-> | 0.65 to 1.4 | large | Hard to miss. Check if it’s too good to be true. |
+> | 0 to 0.35 | small | The two hills overlap a lot. Can still matter. |
+> | 0.35 to 0.65 | medium | The hills overlap less. Do patients feel it? The SMD can’t tell. |
+> | 0.65 to 1.4 | large | The hills are far apart. Check if it’s too good to be true. |
 
 Three trials on depression use three questionnaires. With the SMD, they fit in one forest plot.
 
@@ -826,7 +832,7 @@ You can say it in two ways.
 
 👉 **Tap both.** Which one is easier to understand?
 
-The ratio of means, ROM, divides the two averages. 1 means the same, and 1.2 means 20% more. It works for any scale, as long as nothing is below zero.
+The ratio of means, ROM, divides the two averages. 1 means the same, and 1.2 means 20% more. It works for things with a real zero, like grams, minutes or euros. Not for degrees Celsius: 20 °C isn’t twice as warm as 10 °C.
 
 <a id="lesson-10-2"></a>
 
@@ -908,7 +914,7 @@ You don’t compare anything. You only ask: how many guests are happy?
 
 That’s a proportion (a share of all). Three days, three shares. Put together, about 86% are happy.
 
-Why not just add them up? A program does it better, because it knows that **100 guests** tell you more than 20. <!--b2-->
+Why not just add them up, 146 of 170? Then you act as if all guests came on one single day. A program also asks if **the days** are really different, and gives an honest range. <!--b0 b1 b2-->
 
 <a id="lesson-11-2"></a>
 
@@ -1004,10 +1010,11 @@ People in expensive hotels are less often ill. Before you believe it, think: wha
 | If | It means | So you |
 |---|---|---|
 | A randomised trial | The groups are similar anyway | Unadjusted is mostly fine |
-| An observational study | The groups differ | Take the adjusted result |
+| An observational study | The groups differ | Usually take the adjusted result, if they adjusted for the right things |
 | Adjusted and unadjusted are very different | Something was mixed in | Look what it was |
 | Every study adjusts for other things | They aren’t the same any more | Say it, and test it |
 
+- **Not more is better:** never adjust for something that the treatment itself changed. If a drug works by lowering blood pressure, and you adjust for blood pressure, you hide the effect.
 - **Which one to take:** decide it in the plan. Choose the most important confounders before you see the results.
 
 <a id="lesson-12-4"></a>
