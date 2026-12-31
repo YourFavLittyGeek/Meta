@@ -362,7 +362,7 @@ export interface ModelForm {
 export interface ModelResult {
   id: string; kind: string; name: string; outcome: string; date: string; headline: string
   facts: [string, string][]
-  tables: { title: string; heads: string[]; rows: string[][]; about: string }[]
+  tables: { title: string; heads: string[]; rows: string[][]; about: string; why?: string[][] }[]
   pictures: { id: string; name: string }[]
   warnings: string[]
   input: string

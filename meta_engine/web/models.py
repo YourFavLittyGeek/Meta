@@ -18,7 +18,8 @@ from meta_engine.analysis import r_models
 from meta_engine.analysis.dataset import OUTCOME_ROLES
 from meta_engine.analysis.engine import compute_study_effect, contradiction, norm_ppf
 from meta_engine.analysis.mixed import Arm, DoseRow, Estimate, arms_of_contrasts, at_dose, dose_response, network, several
-from meta_engine.analysis.model_plots import Row, dose_svg, network_funnel, network_funnel_svg, network_svg, rows_svg
+from meta_engine.analysis.model_plots import Row, dose_svg, network_funnel, network_funnel_svg, network_svg, ranks_svg, rows_svg
+from meta_engine.analysis.network_more import LEVELS, bayes_network, cinema, concern_of
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput, ZeroEventMethod
 from meta_engine.core.db import Database
 from meta_engine.core.models import new_id, utc_now_iso
@@ -36,6 +37,7 @@ _DIFFERENCE = [("ratio", "Difference"), *_ONE[1:]]
 _PAIR = [*_ARM, ("against", "Compared with")]
 _OWN = [_STUDY, ("result", "Which result")]
 _DOSE = [_STUDY, ("dose", "Dose"), ("cases", "Cases")]
+_JUDGED = [("bias", "Risk of bias (optional)"), ("indirect", "Indirectness (optional)")]  # of the study, for the certainty of each comparison
 
 
 def _of(kind: OutcomeType) -> list[tuple[str, str]]:
@@ -45,11 +47,11 @@ def _of(kind: OutcomeType) -> list[tuple[str, str]]:
 # For each model: what the numbers are, the word for the result, whether it is a ratio, and the columns to fill in
 INPUTS: dict[str, dict[str, tuple[str, str, bool, list[tuple[str, str]]]]] = {
     "network": {
-        "OR": ("Events in each group, as odds ratios", "Odds ratio", True, [*_ARM, ("events", "Events"), ("total", "Total")]),
-        "RR": ("Events in each group, as risk ratios", "Risk ratio", True, [*_ARM, ("events", "Events"), ("total", "Total")]),
-        "MD": ("Mean and SD of each group", "Mean difference", False, [*_ARM, ("mean", "Mean"), ("sd", "SD"), ("n", "N")]),
-        "RATIO": ("Ratios between two treatments, such as hazard ratios", "Ratio", True, [*_PAIR, *_ONE]),
-        "DIFF": ("Differences between two treatments", "Difference", False, [*_PAIR, *_DIFFERENCE]),
+        "OR": ("Events in each group, as odds ratios", "Odds ratio", True, [*_ARM, ("events", "Events"), ("total", "Total"), *_JUDGED]),
+        "RR": ("Events in each group, as risk ratios", "Risk ratio", True, [*_ARM, ("events", "Events"), ("total", "Total"), *_JUDGED]),
+        "MD": ("Mean and SD of each group", "Mean difference", False, [*_ARM, ("mean", "Mean"), ("sd", "SD"), ("n", "N"), *_JUDGED]),
+        "RATIO": ("Ratios between two treatments, such as hazard ratios", "Ratio", True, [*_PAIR, *_ONE, *_JUDGED]),
+        "DIFF": ("Differences between two treatments", "Difference", False, [*_PAIR, *_DIFFERENCE, *_JUDGED]),
     },
     "several": {
         "OR": ("Events in two groups, as odds ratios", "Odds ratio", True, [*_OWN, *_of(OutcomeType.BINARY)]),
@@ -125,11 +127,12 @@ def get_rows(db: Database, request: Request, body: Any) -> Any:
                 rows += [{"study": paper["label"], "result": r["name"], **cells(s)} for s in got.studies if s.study_id == (r["id"] or paper["id"]) and s.human_verified]  # type: ignore[dict-item]
     else:
         for s in (s for s in first.studies if s.human_verified):
+            judged = {"bias": str(getattr(s, "risk_of_bias", "") or "")}  # the project's own judgement of the study, if it has one
             if measure == "RATIO":
-                rows.append({"study": s.label, "treatment": "Treatment", "against": "Control"})
+                rows.append({"study": s.label, "treatment": "Treatment", "against": "Control", **judged})
                 continue
             for end, name in (("_treat", "Treatment"), ("_ctrl", "Control")):
-                rows.append({"study": s.label, "treatment": name, **{k.removesuffix(end): v for k, v in cells(s).items() if k.endswith(end)}})
+                rows.append({"study": s.label, "treatment": name, **{k.removesuffix(end): v for k, v in cells(s).items() if k.endswith(end)}, **judged})
     if measure == "RATIO":
         kept = {s.label: s for s in first.studies}
         for row in rows:
@@ -292,15 +295,103 @@ def _run_network(rows: list[dict[str, Any]], measure: str, outcome: str, options
         if funnel_p is not None:
             facts.append(["Comparison-adjusted funnel", f"Egger's test {_p(funnel_p)}" + (". Small studies may differ from large ones" if funnel_p < 0.1 else "")])
     first = others[0]
+    more_methods, more_results = _certainty(rows, arms, made, measure, ratio, options, say, order, reference, tables, facts, notes)
+    if options.get("bayes") == "yes":
+        m, r_ = _bayes(arms, made, measure, ratio, options, say, order, others, reference, higher, tables, facts, pictures, outcome)
+        more_methods, more_results = more_methods + m, more_results + r_
     return {
         "headline": f"{len(made.treatments)} treatments in {made.studies} studies", "facts": facts, "tables": tables, "pictures": pictures, "warnings": [*notes, *made.warnings], "studies": made.studies,
         "methods": f"a network meta-analysis with a random-effects model for contrasts ({name.lower()}), one variance between studies for the whole network, estimated by restricted maximum likelihood (REML), and {reference} as the reference. "
-                   "Inconsistency was examined with the Q statistic between designs and by separating direct from indirect evidence. Treatments were ordered by P-scores",
+                   "Inconsistency was examined with the Q statistic between designs and by separating direct from indirect evidence. Treatments were ordered by P-scores" + more_methods,
         "results": f"{made.studies} studies compared {len(made.treatments)} treatments. Compared with {reference}, the {name.lower()} was " + "; ".join(f"{say(made.league[t, reference])} for {t}" for t in others)
                    + f". Differences between studies: τ {made.tau:.3f}, I² {made.i2:.0f}%." + (f" Test for inconsistency: {_p(made.p_between)}." if made.df_between else " Inconsistency could not be tested.")
-                   + f" {order[0]} had the highest P-score ({better(order[0]):.2f}).",
+                   + f" {order[0]} had the highest P-score ({better(order[0]):.2f})." + more_results,
         "r": r_models.network_script(outcome, arms, made, ratio), "short": f"{first} {say(made.league[first, reference])}",
     }
+
+
+_CONCERN_WORD = ("No", "Some", "Major")
+
+
+def _certainty(rows: list[dict[str, Any]], arms: list[Arm], made: Any, measure: str, ratio: bool, options: dict[str, Any], say: _Words, order: list[str], reference: str,
+               tables: list[dict[str, Any]], facts: list[list[str]], notes: list[str]) -> tuple[str, str]:
+    """The certainty of every comparison, by the six domains of CINeMA."""
+    text = str(options.get("important") or "").strip()
+    if not text and not ratio:
+        notes.append("Give the smallest important difference to judge the certainty of each comparison (CINeMA).")
+        return "", ""
+    try:
+        given = float(text.replace(",", ".")) if text else 1.25
+    except ValueError:
+        raise ValueError("The smallest important effect has to be a number.") from None
+    if ratio and (given <= 0 or given == 1):
+        raise ValueError("The smallest important ratio has to be above 0 and not 1, such as 1.25.")
+    important = abs(math.log(given)) if ratio else abs(given)
+    if not important > 0:
+        raise ValueError("The smallest important difference has to be more than 0.")
+    bias: dict[str, int | None] = {}
+    indirect: dict[str, int | None] = {}
+    for r in rows:
+        for key, into in (("bias", bias), ("indirect", indirect)):
+            word = str(r.get(key) or "").strip()
+            level = concern_of(word)
+            if word and level is None:
+                raise ValueError(f"{r['study']}: write the {'risk of bias' if key == 'bias' else 'indirectness'} as Low, Some concerns or High.")
+            if into.get(r["study"]) is None:
+                into[r["study"]] = level
+    for a in arms:
+        bias.setdefault(a.study, None)
+        indirect.setdefault(a.study, None)
+    reporting = {"": None, "no": 0, "suspected": 1, "strong": 2}.get(str(options.get("reporting") or ""), None)
+    judged = cinema(arms, made, important, bias, indirect, reporting)
+    notes += judged.notes
+    shown = (f"{math.exp(important):.2f}" if ratio else f"{important:g}")
+    pairs = [(a, b) for i, a in enumerate(order) for b in order[i + 1:]]
+    by = {(r.a, r.b): r for r in judged.ratings} | {(r.b, r.a): r for r in judged.ratings}
+    heads = ["Comparison", "Within-study bias", "Reporting bias", "Indirectness", "Imprecision", "Heterogeneity", "Incoherence", "Certainty"]
+    table_rows = []
+    for a, b in pairs:
+        r = by[a, b]
+        table_rows.append([f"{a} vs {b}: {say(made.league[a, b], False)}", *("Not judged" if d.level is None else _CONCERN_WORD[d.level] for d in r.domains.values()), r.certainty])
+    tables.append({
+        "title": "Certainty of each comparison (CINeMA)", "heads": heads, "rows": table_rows,
+        "about": f"Each concern lowers the certainty from High: some concerns by one step, major by two. Smallest important effect: {shown}" + (" (the usual 0.8 to 1.25 when none is given)" if ratio and not text else "")
+                 + ". Within-study bias and indirectness count each study by how much it adds to the comparison. You can change any judgement: CINeMA leaves the last word to the reviewers.",
+        "why": [[f"{r.a} vs {r.b}", name, d.why] for r in judged.ratings for name, d in r.domains.items()],
+    })
+    counts = {lv: sum(by[p].certainty == lv for p in pairs) for lv in LEVELS}
+    facts.append(["Certainty (CINeMA)", ", ".join(f"{n} {lv.lower()}" for lv, n in counts.items() if n)])
+    return (f". The certainty of each comparison was judged with the six domains of CINeMA (within-study bias, reporting bias, indirectness, imprecision, heterogeneity and incoherence), "
+            f"with a smallest important effect of {shown} and the contribution of each study found by a random walk on the network's flow (Davies 2022)"), ""
+
+
+def _bayes(arms: list[Arm], made: Any, measure: str, ratio: bool, options: dict[str, Any], say: _Words, order: list[str], others: list[str], reference: str, higher: bool,
+           tables: list[dict[str, Any]], facts: list[list[str]], pictures: dict[str, Any], outcome: str) -> tuple[str, str]:
+    text = str(options.get("prior") or "").strip()
+    if not text and not ratio:
+        raise ValueError("Give the scale of the prior for τ, in the units of the outcome: about half the largest difference between studies you think plausible.")
+    try:
+        scale = float(text.replace(",", ".")) if text else 0.5
+    except ValueError:
+        raise ValueError("The scale of the prior for τ has to be a number.") from None
+    b = bayes_network(arms, made, scale, higher)
+    by_sucra = sorted(made.treatments, key=lambda t: -b.sucra[t])
+
+    def cri(iv: Any) -> str:
+        return f"{_digits(say.back(iv.median))} ({_digits(say.back(iv.low))} to {_digits(say.back(iv.high))})"
+
+    tables.append({
+        "title": f"Bayesian network, compared with {reference}", "heads": ["Treatment", "Median (95% credible interval)", "Chance of being better", "SUCRA"],
+        "rows": [[t, cri(b.league[t, reference]), f"{(1 - b.league[t, reference].better) if higher else b.league[t, reference].better:.0%}", f"{b.sucra[t]:.2f}"] for t in by_sucra if t != reference]
+                + [[reference, "", "", f"{b.sucra[reference]:.2f}"]],
+        "about": f"Flat prior for the effects, half-normal prior for τ with scale {scale:g}{' on the log scale' if ratio else ''}. SUCRA goes from 0 to 1: the surface under the curve of the chances of each place.",
+    })
+    tables.append({"title": "Chance of each place (Bayesian)", "heads": ["Treatment", *(str(i + 1) for i in range(len(order)))],
+                   "rows": [[t, *(f"{p:.0%}" for p in b.ranks[t])] for t in by_sucra], "about": "1 is the best place."})
+    pictures["ranks"] = ("Chance of each place", ranks_svg(f"Ranks: {outcome}", b.ranks, by_sucra))
+    facts.append(["Bayesian τ", f"{b.tau.median:.3f} (95% CrI {b.tau.low:.3f} to {b.tau.high:.3f})"])
+    return (f". The network was also fitted as a Bayesian model with a flat prior for the effects and a half-normal prior for τ (scale {scale:g}), integrated over a grid of τ; "
+            "treatments were ranked by SUCRA from 20,000 draws of the posterior"), f" In the Bayesian model, {by_sucra[0]} had the highest SUCRA ({b.sucra[by_sucra[0]]:.2f})."
 
 
 def _run_several(rows: list[dict[str, Any]], measure: str, outcome: str, options: dict[str, Any]) -> dict[str, Any]:
@@ -421,7 +512,7 @@ def run(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("These are more than 1,000 rows.")
     if nameless := [n for n, r in enumerate(rows, 1) if not r["study"]]:
         raise ValueError(f"Row {nameless[0]} has no study name.")
-    options = {k: str(v)[:100] for k, v in (body.get("options") or {}).items() if k in ("reference", "better", "rho", "shape", "unit", "step")}
+    options = {k: str(v)[:100] for k, v in (body.get("options") or {}).items() if k in ("reference", "better", "rho", "shape", "unit", "step", "important", "reporting", "prior", "bayes")}
     typed = [dict(r) for r in rows]
     made = _RUN[kind](rows, measure, outcome, options)
     aid = PREFIX + new_id()
@@ -474,6 +565,8 @@ def _workbook(r: dict[str, Any]) -> bytes:
         pd.DataFrame([[safe(c) for c in f] for f in facts], columns=["What", "Value"]).to_excel(book, sheet_name="Result", index=False)
         for i, t in enumerate(r["tables"], 1):
             pd.DataFrame([[safe(c) for c in row] for row in t["rows"]], columns=[safe(h) for h in t["heads"]]).to_excel(book, sheet_name=f"Table {i}", index=False)
+            if t.get("why"):
+                pd.DataFrame([[safe(c) for c in row] for row in t["why"]], columns=["Comparison", "Domain", "Why"]).to_excel(book, sheet_name=f"Table {i}, why", index=False)
         pd.DataFrame([{labels[k]: safe(v) for k, v in row.items()} for row in r["rows"]]).to_excel(book, sheet_name="Numbers", index=False)
     return out.getvalue()
 

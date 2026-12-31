@@ -37,7 +37,12 @@ def network_script(outcome: str, arms: Sequence[Arm], made: Network, ratio: bool
             e, at = made.league[t, made.reference], f"[{text(t)}, {text(made.reference)}]"
             rows += [(f"{t}{' (log)' if ratio else ''}", e.value, f"fit$TE.random{at}"), (f"{t}, standard error", e.se, f"fit$seTE.random{at}")]
     rows += [(f"P-score of {t}, when higher is better", made.scores[t], f'netrank(fit, small.values = "undesirable")$ranking.random[[{text(t)}]]') for t in made.treatments]
-    return "\n".join(lines) + "\n" + _end(rows, 0.005, ["netgraph(fit, number.of.studies = TRUE)", "forest(fit)"])
+    extra = [
+        "netgraph(fit, number.of.studies = TRUE)", "forest(fit)",
+        "# How much each direct comparison adds to each estimate, as Murph's certainty table (CINeMA) counts it",
+        'print(netcontrib(fit, method = "randomwalk"))',
+    ]
+    return "\n".join(lines) + "\n" + _end(rows, 0.005, extra)
 
 
 def several_script(outcome: str, effects: Sequence[tuple[str, str, float, float]], made: Several, ratio: bool, z: bool) -> str:

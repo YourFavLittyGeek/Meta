@@ -179,3 +179,22 @@ def network_funnel_svg(title: str, points: Sequence[tuple[str, float, float]], p
     out.append(f'<text x="{left + plot_w / 2:.1f}" y="{top + plot_h + 40:.1f}" text-anchor="middle" font-size="12" fill="#111827">Difference from the network estimate</text>')
     out.append(f'<text x="24" y="{top + plot_h / 2:.1f}" font-size="12" fill="#111827" transform="rotate(-90 24 {top + plot_h / 2:.1f})" text-anchor="middle">Standard error</text>')
     return "\n".join([*out, "</svg>"])
+
+
+def ranks_svg(title: str, ranks: dict[str, list[float]], order: Sequence[str]) -> str:
+    """The chance of each place for each treatment, best place first: a grid that is darker where the chance is higher."""
+    k = len(order)
+    cell, left, top = min(64.0, 520.0 / k), 40.0 + max(text_width(t, 12) for t in order), 92.0
+    width, height = max(560.0, left + cell * k + 40), top + 26 * len(order) + 60
+    out = _open(width, height, title, "The chance of each place, from the Bayesian network. 1 is the best")
+    for r in range(k):
+        out.append(f'<text x="{left + cell * (r + 0.5):.1f}" y="{top - 8:.1f}" text-anchor="middle" font-size="11" fill="#374151">{r + 1}</text>')
+    for i, name in enumerate(order):
+        y = top + 26 * i
+        out.append(f'<text x="{left - 8:.1f}" y="{y + 17:.1f}" text-anchor="end" font-size="12" fill="#111827">{_esc(name)}</text>')
+        for r, p in enumerate(ranks[name]):
+            out.append(f'<rect x="{left + cell * r:.1f}" y="{y:.1f}" width="{cell - 2:.1f}" height="24" rx="3" fill="#1e40af" fill-opacity="{0.06 + 0.9 * p:.3f}"><title>{_esc(name)}, place {r + 1}: {p:.0%}</title></rect>')
+            if p >= 0.05:
+                out.append(f'<text x="{left + cell * (r + 0.5) - 1:.1f}" y="{y + 16:.1f}" text-anchor="middle" font-size="10.5" fill="{"#ffffff" if p > 0.45 else "#111827"}">{p:.0%}</text>')
+    out.append(f'<text x="{left + cell * k / 2:.1f}" y="{top + 26 * len(order) + 24:.1f}" text-anchor="middle" font-size="12" fill="#111827">Place</text>')
+    return "\n".join([*out, "</svg>"])

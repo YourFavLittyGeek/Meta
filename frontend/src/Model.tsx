@@ -73,6 +73,10 @@ export function NewModel({ pid, from, onDone }: { pid: string; from?: string; on
           <label>Numbers<select value={numbers.id} onChange={(e) => setInput(e.target.value)}>{form.inputs.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
           {form.id === 'network' && <label>Compare with<select value={options.reference ?? ''} onChange={(e) => set('reference', e.target.value)}><option value="">Placebo or control, if there is one</option>{treatments.map((t) => <option key={t}>{t}</option>)}</select></label>}
           {form.id === 'network' && <label>Which is better?<select value={options.better ?? 'lower'} onChange={(e) => set('better', e.target.value)}><option value="lower">A lower value, such as fewer deaths</option><option value="higher">A higher value, such as more recoveries</option></select></label>}
+          {form.id === 'network' && <label>Smallest important effect<input inputMode="decimal" value={options.important ?? ''} placeholder={numbers.id === 'MD' || numbers.id === 'DIFF' ? 'such as 0.5' : '1.25'} onChange={(e) => set('important', e.target.value)} /></label>}
+          {form.id === 'network' && <label>Reporting bias<select value={options.reporting ?? ''} onChange={(e) => set('reporting', e.target.value)}><option value="">Not judged yet</option><option value="no">Undetected</option><option value="suspected">Suspected</option><option value="strong">Strongly suspected</option></select></label>}
+          {form.id === 'network' && <label>Also as a Bayesian model<select value={options.bayes ?? ''} onChange={(e) => set('bayes', e.target.value)}><option value="">No</option><option value="yes">Yes, with ranks</option></select></label>}
+          {form.id === 'network' && options.bayes === 'yes' && <label>Scale of the prior for τ<input inputMode="decimal" value={options.prior ?? ''} placeholder={numbers.id === 'MD' || numbers.id === 'DIFF' ? 'required' : '0.5'} onChange={(e) => set('prior', e.target.value)} /></label>}
           {form.id === 'several' && <label>Correlation between results of one study<input inputMode="decimal" value={options.rho ?? '0.6'} onChange={(e) => set('rho', e.target.value)} /></label>}
           {form.id === 'dose' && <label>Shape<select value={options.shape ?? 'line'} onChange={(e) => set('shape', e.target.value)}><option value="line">Straight line</option><option value="curve">Curve (spline with three knots)</option></select></label>}
           {form.id === 'dose' && <label>Unit of the dose<input value={options.unit ?? ''} placeholder="mg per day" onChange={(e) => set('unit', e.target.value)} /></label>}
@@ -117,6 +121,7 @@ export function ModelView({ pid, id }: { pid: string; id: string }) {
             <tbody>{t.rows.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
           </table></div>
           {t.about && <p className="muted">{t.about}</p>}
+          {!!t.why?.length && <details className="judgements"><summary>Why each judgement</summary><ul>{t.why.map(([c, d, w], i) => <li key={i}><strong>{c}, {d.toLowerCase()}:</strong> {w}</li>)}</ul></details>}
         </section>
       ))}
       <div className="row">

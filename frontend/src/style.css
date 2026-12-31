@@ -1873,3 +1873,6 @@ body[data-sheet] > #root { filter: blur(7px) saturate(.9); transition: filter .1
 /* The Copas model: one row for each chance that the least precise study was published */
 .copas-table { width: 100%; margin-top: 8px; font-size: 13px; border-collapse: collapse; }
 .copas-table td { padding: 3px 6px 3px 0; border-top: 1px solid var(--line, rgba(127,127,127,.2)); white-space: nowrap; }
+details.judgements { margin-top: 6px; font-size: 14px; }
+details.judgements summary { cursor: pointer; color: var(--accent, inherit); }
+details.judgements ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
