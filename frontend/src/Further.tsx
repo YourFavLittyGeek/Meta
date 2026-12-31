@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
 import { api, message, type BayesData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
 import { Picture, RCode, SaveFiles } from './Picture'
-import { ChipPicker, Controls, Pills, Stepper, Verdict } from './Controls'
+import { Controls, Pills, Stepper, Verdict } from './Controls'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
   return (
@@ -136,7 +136,12 @@ function Gosh({ pid, id, outcome }: { pid: string; id: string; outcome: string }
       <summary>GOSH plot: every subset of the studies</summary>
       {data.problem ? <p className="muted">{data.problem}</p> : (
         <>
-          <ChipPicker label="Show in orange the subsets with" items={data.studies} value={mark} none="No study" onChange={setMark} />
+          <label className="inline-field"><span>Show in orange the subsets with</span>
+            <select data-sheet value={mark ?? ''} onChange={(e) => setMark(e.target.value === '' ? null : Number(e.target.value))}>
+              <option value="">No study</option>
+              {data.studies.map((name, i) => <option key={i} value={i}>{name}</option>)}
+            </select>
+          </label>
           <Picture code={api.resultFile(pid, id, 'gosh.R')} url={file('gosh.svg')} name={`gosh-${outcome}`} alt="Estimate and I² of subsets of the studies" />
           <p className="muted">{data.every ? 'Every subset of two studies or more' : 'About 20,000 subsets drawn at random'}, pooled by fixed effect. Separate clusters, or a cluster that moves when one study is marked, point to a study that pulls the result or the heterogeneity.</p>
         </>

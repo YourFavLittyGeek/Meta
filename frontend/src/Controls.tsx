@@ -53,22 +53,6 @@ export function Stepper({ label, value, step, min, max, unit, onChange }: { labe
 /** Controls side by side, lined up on their bottom edge. */
 export const Controls = ({ children }: { children: ReactNode }) => <div className="controls">{children}</div>
 
-/** Pick one item from many: chips, with a search when there are many. */
-export function ChipPicker({ label, items, value, none, onChange }: { label: string; items: string[]; value: number | null; none: string; onChange: (i: number | null) => void }) {
-  const [find, setFind] = useState('')
-  const shown = items.map((name, i) => [name, i] as const).filter(([name]) => !find || name.toLowerCase().includes(find.toLowerCase()))
-  return (
-    <div className="control chip-picker">
-      <span className="control-label">{label}</span>
-      {items.length > 12 && <input className="chip-find" type="search" placeholder="Find a study" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a study" />}
-      <div className="chips" role="radiogroup" aria-label={label}>
-        <button type="button" role="radio" aria-checked={value === null} onClick={() => onChange(null)}>{none}</button>
-        {shown.map(([name, i]) => <button key={i} type="button" role="radio" aria-checked={value === i} onClick={() => onChange(i)}>{name}</button>)}
-      </div>
-    </div>
-  )
-}
-
 export type Tone = 'good' | 'warn' | 'info' | 'muted'
 
 /** One result that has to stand out: what it is, a verdict, the number, and a line on what it means. */

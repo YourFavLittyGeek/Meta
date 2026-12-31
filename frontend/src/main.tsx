@@ -6,6 +6,7 @@ import '@fontsource/ibm-plex-sans/latin-600.css'
 import './style.css'
 import { Bring } from './Bring'
 import { bendLight } from './glass'
+import { glassSelects } from './select'
 import { HistoryPage } from './History'
 import { Home } from './Home'
 import { LessonsPage } from './Lessons'
@@ -16,6 +17,8 @@ import { Settings } from './Settings'
 import { Sidebar } from './Sidebar'
 import { Today } from './Today'
 import { Workspace } from './Workspace'
+
+glassSelects()
 
 const LibraryPage = lazy(() => import('./Library').then((m) => ({ default: m.LibraryPage })))
 

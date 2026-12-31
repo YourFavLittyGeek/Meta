@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, message, TYPES, type AnalysisData, type AnalysisCheck, type Dataset, type Result } from './api'
 import { Accuracy } from './Accuracy'
 import { Further } from './Further'
-import { Pills, Verdict as Card } from './Controls'
+import { Verdict as Card } from './Controls'
 import { Grade, Summary } from './Grade'
 import { askAbout } from './History'
 import { ModelView, NewModel } from './Model'
@@ -475,9 +475,11 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
 
       {tab === 'forest' && (
         <section className="tab-body">
-          <Pills label="Style" value={r.style} options={r.styles.map((x) => [x.id, x.name])} onChange={(style) => {
-            api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x)))
-          }} />
+          <label className="inline-field"><span>Style</span>
+            <select value={r.style} onChange={(e) => { const style = e.target.value; api.savePreferences({ forest_style: style }).then(() => setResult({ ...r, style }), (x) => setError(message(x))) }}>
+              {r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
           <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} code={file('forest.R')} />
           {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
           {r.subgroups.length > 0 && (
