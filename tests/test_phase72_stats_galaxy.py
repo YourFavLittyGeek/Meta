@@ -1,8 +1,10 @@
 """Stats Galaxy: the lessons are Markdown files, and the app reads those same files."""
 
 import importlib.util
+import io
 import json
 import re
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -43,4 +45,6 @@ def test_index_and_zip_match_the_lessons():
     files = build.build()
     for name, text in files.items():
         assert (LESSONS / name).read_text(encoding="utf-8") == text, f"run python3 lessons/build.py ({name})"
-    assert (LESSONS / "stats-galaxy-lessons.zip").read_bytes() == build.pack(files), "run python3 lessons/build.py"
+    # The bytes of a zip differ between systems, so what is inside is compared
+    with zipfile.ZipFile(LESSONS / "stats-galaxy-lessons.zip") as saved, zipfile.ZipFile(io.BytesIO(build.pack(files))) as fresh:
+        assert {n: saved.read(n) for n in saved.namelist()} == {n: fresh.read(n) for n in fresh.namelist()}, "run python3 lessons/build.py"
