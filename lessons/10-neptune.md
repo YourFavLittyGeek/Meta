@@ -189,7 +189,7 @@ Here **Q is small** and p is big. So: no sign that they really disagree. <!--q--
 
 Five guests, five very different scores. You’d expect Q to be about 4. **Look what it is!** <!--q-->
 
-So p is tiny: if they all agreed, luck would hardly ever do this. So they very probably disagree.
+So p is tiny: if they all agreed, luck would hardly ever do this. That speaks strongly against “they all agree”.
 
 👉 **Take out guest 2 and guest 4.** What happens to Q?
 
@@ -308,7 +308,7 @@ So I² tells you **which part** is real, not **how big** the difference is.
 
 ### In medicine
 
-<!--board scale {"name":"I²","unit":"%","min":0,"max":100,"step":1,"v":68,"d":0,"zones":[[30,"mostly luck","But look at the plot, too. With few studies, this is a rough guess."],[60,"some of it is more than luck","Look for a reason: people, dose, time?"],[80,"much of it is more than luck","The average alone isn’t enough. Show the prediction interval."],[100,"most of it is more than luck","Ask how big the differences are, and if the studies belong together."]]}-->
+<!--board scale {"note":"The limits are rough, and other books use other ones. The same I² can be harmless or serious: it depends on how big the differences are.","name":"I²","unit":"%","min":0,"max":100,"step":1,"v":68,"d":0,"zones":[[30,"mostly luck","But look at the plot, too. With few studies, this is a rough guess."],[60,"some of it is more than luck","Look for a reason: people, dose, time?"],[80,"much of it is more than luck","The average alone isn’t enough. Show the prediction interval."],[100,"most of it is more than luck","Ask how big the differences are, and if the studies belong together."]]}-->
 
 > **On the board**
 >
@@ -318,6 +318,8 @@ So I² tells you **which part** is real, not **how big** the difference is.
 > | 30 to 60% | some of it is more than luck | Look for a reason: people, dose, time? |
 > | 60 to 80% | much of it is more than luck | The average alone isn’t enough. Show the prediction interval. |
 > | 80 to 100% | most of it is more than luck | Ask how big the differences are, and if the studies belong together. |
+>
+> The limits are rough, and other books use other ones. The same I² can be harmless or serious: it depends on how big the differences are.
 
 You read: “I² = 68%.”
 
@@ -480,6 +482,7 @@ So you can book for next year and relax.
 | Fewer than about 5 studies | Hard to calculate well | Read it with great care |
 
 - **What it expects:** that the true effects form a bell, and that the next place is similar to these.
+- **Careful:** programs work out this line in slightly different ways. With few studies, two programs can give you different lines. So write down which program and method you used.
 - **What you give it:** nothing new. Your program can draw it when you use random effects.
 - **Why I like it:** a doctor doesn’t treat the average hospital. They treat in **their** hospital, the next one.
 
@@ -573,7 +576,7 @@ You compare hotels in all kinds of groups. If you look long enough, some group a
 
 | If | It means | So you |
 |---|---|---|
-| The test between the groups has p below 0.05 | The groups probably differ | Ask if it makes sense |
+| The test between the groups has p below 0.05 | “The groups are the same” doesn’t fit well with the data | Ask if it makes sense |
 | One group is significant, the other isn’t | That’s NOT proof of a difference | Look at the test between the groups |
 | Planned before, few groups, a good reason | You can take it seriously | Report it |
 | Found later, one of many | Could be luck | Call it an idea, not a result |
@@ -624,13 +627,15 @@ But look: 0.78 and 0.80! That’s **nearly the same effect**. There’s just les
 
 ### Example 1: More cheese, more stars?
 
-<!--board plot {"x":[50,250],"y":[2,5],"xn":"grams of cheese","yn":"stars","pts":[[60,2.6,6],[90,3,12],[120,3.3,8],[150,3.7,14],[180,3.9,7],[210,4.4,11],[240,4.5,5]],"fit":true,"weighted":true,"r":"slope","drag":true,"d":1}-->
+<!--board plot {"x":[50,250],"y":[2,5],"note":"A simple line: big bubbles count more. A real meta-regression also counts the differences that are left between studies.","xn":"grams of cheese","yn":"stars","pts":[[60,2.6,6],[90,3,12],[120,3.3,8],[150,3.7,14],[180,3.9,7],[210,4.4,11],[240,4.5,5]],"fit":true,"weighted":true,"r":"slope","drag":true,"d":1}-->
 
 > **On the board**
 >
 > A picture. Across: grams of cheese. Up: stars.
 >
 > - **Dots:** (60, 2.6), (90, 3), (120, 3.3), (150, 3.7), (180, 3.9), (210, 4.4), (240, 4.5)
+>
+> A simple line: big bubbles count more. A real meta-regression also counts the differences that are left between studies.
 
 Seven pizzerias. How much cheese do they use, and how many stars do they get?
 

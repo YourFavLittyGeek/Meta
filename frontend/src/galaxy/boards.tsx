@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Board } from './read'
-import { area, compare, egger, line, mean, num, pCount, pool, pZ, quantile, sd, showP, SUMS, trimFill } from './sums'
+import { area, below, compare, cutoff, egger, line, mean, num, pCount, pool, pZ, quantile, readLine, sd, showP, SUMS, trimFill, update } from './sums'
 
 /** What the talk points at: these parts shine, the rest goes dark */
 const Light = createContext('')
@@ -186,7 +186,7 @@ function Bell({ b, done }: P) {
       {at !== undefined && b.move !== false && <Slide name={b.slide ?? 'Move the line'} min={b.min} max={b.max} step={b.step ?? st} v={at} unit={u} set={(v) => { setAt(v); done() }} />}
       {b.mean && <Slide name="Mean" min={b.min} max={b.max} step={b.step ?? st} v={c.m} unit={u} set={(v) => move((q, i) => (i ? q : { ...q, m: v }))} />}
       {b.spread && <Slide name={b.spreadName ?? 'SD'} min={b.spread[0]} max={b.spread[1]} step={b.spread[2]} v={c.sd} set={(v) => move((q, i) => (i && !b.both ? q : { ...q, sd: v }))} />}
-      {b.read === 'z' && <Say k="line">z = {num(z, 1)}. {num(area(z) * 100, 0)} of 100 people are below this.</Say>}
+      {b.read === 'z' && <Say k="line">z = {num(z, 1)}. {below(z)} of 100 {b.who ?? 'people'} are below this.</Say>}
       {b.read === 'chance' && <Say k="tail p">Chance of {num(at!, b.d ?? 1)}{u} or more: {num((1 - area(z)) * 100, 0)}%</Say>}
       {b.read === 'p' && <Say k="tail p">{showP(b.count ? pCount(Math.round(at!), b.count[0], b.count[1], b.tail) : b.tail === 'two' ? pZ(z) : b.tail === 'left' ? area(z) : 1 - area(z))}</Say>}
     </div>
@@ -196,7 +196,7 @@ function Bell({ b, done }: P) {
 /** What you believed, what the data say, and what you believe now */
 function Bayes({ b, done }: P) {
   const K = useK(), [p, setP] = useState(b.prior as [number, number]), [q, setQ] = useState(b.data as [number, number]), show = (b.show ?? ['prior', 'data', 'post']) as string[]
-  const w = 1 / p[1] ** 2 + 1 / q[1] ** 2, m = (p[0] / p[1] ** 2 + q[0] / q[1] ** 2) / w, s = Math.sqrt(1 / w), all: [string, string, number, number][] = [['prior', b.names?.[0] ?? 'Prior', ...p], ['data', b.names?.[1] ?? 'Data', ...q], ['post', b.names?.[2] ?? 'Posterior', m, s]]
+  const [m, s] = update(p, q), all: [string, string, number, number][] = [['prior', b.names?.[0] ?? 'Prior', ...p], ['data', b.names?.[1] ?? 'Data', ...q], ['post', b.names?.[2] ?? 'Posterior', m, s]]
   const on = all.filter((c) => show.includes(c[0])), peak = Math.max(...on.map((c) => 1 / c[3])), x = (v: number) => 40 + ((v - b.min) / (b.max - b.min)) * 820, u = b.unit ? ` ${b.unit}` : '', st = b.step ?? 0.1
   return <>
     <svg viewBox="0 0 900 540"><Axis x={x} y={472} ticks={marks(b.min, b.max, u)} />
@@ -270,7 +270,7 @@ function Funnel({ b, done }: P) {
 
 /** Healthy and ill people on one line, and a cut-off that can be moved */
 function Cutoff({ b, done }: P) {
-  const K = useK(), [cut, setCut] = useState(b.cut as number), [wm, ws] = b.well, [sm, ss] = b.sick, sens = 1 - area((cut - sm) / ss), spec = area((cut - wm) / ws), x = (v: number) => 40 + ((v - b.min) / (b.max - b.min)) * (b.roc ? 500 : 820), pts = Array.from({ length: 121 }, (_, i) => b.min + ((b.max - b.min) * i) / 120), top = Math.max(1 / ws, 1 / ss)
+  const K = useK(), [cut, setCut] = useState(b.cut as number), [wm, ws] = b.well, [sm, ss] = b.sick, { sens, spec, auc } = cutoff(cut, b.well, b.sick), x = (v: number) => 40 + ((v - b.min) / (b.max - b.min)) * (b.roc ? 500 : 820), pts = Array.from({ length: 121 }, (_, i) => b.min + ((b.max - b.min) * i) / 120), top = Math.max(1 / ws, 1 / ss)
   const hill = (m: number, s: number, from: number, to: number) => `M${x(from)} 430${pts.filter((v) => v >= from && v <= to).map((v) => `L${x(v)} ${430 - (300 * bell((v - m) / s)) / s / top}`).join('')}L${x(to)} 430Z`, X = (v: number) => 610 + v * 260, Y = (v: number) => 400 - v * 260
   return <>
     <svg viewBox="0 0 900 510">
@@ -279,7 +279,7 @@ function Cutoff({ b, done }: P) {
       <g className={K('cut')}><path className="mean" d={`M${x(cut)} 50V430`} /><text x={x(cut)} y="38" textAnchor="middle">cut-off</text></g><path className="axis" d={`M40 430H${b.roc ? 540 : 860}`} /><text x="40" y="466">← test looks normal</text><text x={b.roc ? 540 : 860} y="466" textAnchor="end">test looks ill →</text>
       {b.roc && <g className={K('roc')}><path className="axis" d="M610 140V400H870" /><path className="null" d="M610 400L870 140" /><path className="curve" d={pts.map((v, i) => `${i ? 'L' : 'M'}${X(1 - area((v - wm) / ws))} ${Y(1 - area((v - sm) / ss))}`).join('')} /><circle className="g-dot on" cx={X(1 - spec)} cy={Y(sens)} r="12" /><text x="610" y="126">finds the ill ↑</text><text x="870" y="434" textAnchor="end">false alarms →</text></g>}
     </svg>
-    <div className="under"><Slide name="Move the cut-off" min={b.min} max={b.max} step={(b.max - b.min) / 100} v={cut} set={(v) => { setCut(v); done() }} /><div className="outs"><div className={K('sens')}><small>Sensitivity: ill people found</small><b>{num(sens * 100, 0)}%</b></div><div className={K('spec')}><small>Specificity: healthy people cleared</small><b>{num(spec * 100, 0)}%</b></div>{b.roc && <div className={K('auc')}><small>Area under the curve</small><b>{num(area((sm - wm) / Math.hypot(ws, ss)), 2)}</b></div>}</div></div>
+    <div className="under"><Slide name="Move the cut-off" min={b.min} max={b.max} step={(b.max - b.min) / 100} v={cut} set={(v) => { setCut(v); done() }} /><div className="outs"><div className={K('sens')}><small>Sensitivity: ill people found</small><b>{num(sens * 100, 0)}%</b></div><div className={K('spec')}><small>Specificity: healthy people cleared</small><b>{num(spec * 100, 0)}%</b></div>{b.roc && <div className={K('auc')}><small>Area under the curve</small><b>{num(auc, 2)}</b></div>}</div></div>
   </>
 }
 
@@ -288,7 +288,6 @@ function Plot({ b, done }: P) {
   const K = useK(), [pts, setPts] = useState((b.pts ?? []) as [number, number, number?][]), [at, setAt] = useState(b.at as number | undefined), L = (b.lines ?? []) as { name: string; pts: [number, number][]; step?: boolean; dash?: boolean }[], [x0, x1] = b.x, [y0, y1] = b.y
   const x = (v: number) => 90 + ((v - x0) / (x1 - x0)) * 770, y = (v: number) => 460 - ((v - y0) / (y1 - y0)) * 400, fit = b.fit && pts.length > 2 ? line(pts.map((p) => p[0]), pts.map((p) => p[1]), b.weighted ? pts.map((p) => (p[2] ?? 11) ** 2) : undefined) : null, d = b.d ?? 0
   const drag = useDrag((i, px, py) => { setPts((o) => o.map((p, j) => (j === i ? [Math.max(x0, Math.min(x1, x0 + ((px - 90) / 770) * (x1 - x0))), Math.max(y0, Math.min(y1, y0 + ((460 - py) / 400) * (y1 - y0))), p[2]] : p))); done() })
-  const read = (l: (typeof L)[0], v: number) => { const i = l.pts.filter((p) => p[0] <= v).length - 1, a = l.pts[Math.max(0, i)], z = l.pts[i + 1]; return l.step || !z ? a[1] : a[1] + ((v - a[0]) / (z[0] - a[0])) * (z[1] - a[1]) }
   const id = useId()
   return <>
     <svg viewBox="0 0 900 550" {...drag.field} data-drag={b.drag || undefined}>
@@ -303,7 +302,7 @@ function Plot({ b, done }: P) {
       {at !== undefined && <path className={`mean ${K('at')}`} d={`M${x(at)} 50V460`} />}
     </svg>
     <div className="under">
-      {at !== undefined && <><Slide name={b.xn} min={x0} max={x1} step={b.step ?? (x1 - x0) / 100} v={at} set={(v) => { setAt(v); done() }} /><div className="outs">{L.filter((l) => !l.dash).map((l, i) => <div key={l.name} className={K(`l${i}`)}><small>{l.name}</small><b>{num(read(l, at), d)}{b.unit ?? ''}</b></div>)}</div></>}
+      {at !== undefined && <><Slide name={b.xn} min={x0} max={x1} step={b.step ?? (x1 - x0) / 100} v={at} set={(v) => { setAt(v); done() }} /><div className="outs">{L.filter((l) => !l.dash).map((l, i) => <div key={l.name} className={K(`l${i}`)}><small>{l.name}</small><b>{num(readLine(l, at), d)}{b.unit ?? ''}</b></div>)}</div></>}
       {fit && b.r && <Say k="r">{b.r === 'r' ? `r = ${num(fit.r, 2)}` : `The line ${Math.abs(fit.b) * (x1 - x0) < (y1 - y0) * 0.04 ? 'is almost flat' : `goes ${fit.b > 0 ? 'up' : 'down'} by ${num(Math.abs(fit.b), 2)} for each step to the right`}`}</Say>}
     </div>
   </>

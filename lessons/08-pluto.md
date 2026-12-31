@@ -593,7 +593,7 @@ It’s quick and very common in papers. But it’s like hotel stars, too: 7 star
 | Newcastle-Ottawa: 7 to 9 stars | Often called good, but nobody has shown that this limit works | Look which star is missing |
 | Newcastle-Ottawa: few stars | Several things are missing | Say which ones, and test your result without it |
 
-- **Which one:** ROBINS-I is more careful but takes longer. Newcastle-Ottawa is fast. Say in your plan which one you use. ROBINS-I has a newer version (V2), so write down the version, too.
+- **Which one:** ROBINS-I is more careful but takes longer. Newcastle-Ottawa is fast. Say in your plan which one you use. ROBINS-I has a second version (V2). In December 2026 it was still a draft, so write down which version you used.
 
 <a id="lesson-7-4"></a>
 
@@ -625,7 +625,7 @@ A cohort says that people with an operation live longer than those without. But 
 
 ### Example 1: The right tool in the kitchen
 
-<!--board sort {"bins":["A test","A factor that predicts","A prediction model","One group, or how common"],"items":[["Is this quick test for flu any good?",0,"Right: QUADAS-2."],["Do smokers heal more slowly?",1,"Right: QUIPS."],["A score that tells who will need a hospital",2,"Right: PROBAST."],["How many people have back pain?",3,"Right: a JBI checklist."]]}-->
+<!--board sort {"bins":["A test","A factor that predicts","A prediction model","One group, or how common"],"items":[["Is this quick test for flu any good?",0,"Right: QUADAS."],["Do smokers heal more slowly?",1,"Right: QUIPS."],["A score that tells who will need a hospital",2,"Right: PROBAST."],["How many people have back pain?",3,"Right: a JBI checklist."]]}-->
 
 > **On the board**
 >
@@ -656,9 +656,9 @@ It happens with studies, too. Some trials are invented, or their data can’t be
 |---|---|---|
 | Randomised trial | Chance decided | RoB 2 |
 | Not randomised, a treatment | People chose | ROBINS-I |
-| A diagnostic test | Compared with the best test | QUADAS-2, or the new QUADAS-3 |
+| A diagnostic test | Compared with the best test | QUADAS-3 (new in 2026). Older reviews used QUADAS-2 |
 | A prognostic factor | Who does worse? | QUIPS |
-| A prediction model | A score or an app | PROBAST |
+| A prediction model | A score or an app | PROBAST (the 2025 version is called PROBAST+AI) |
 | One group, or how common | No comparison | JBI checklist |
 | You doubt that it’s real | Trust, not bias | INSPECT-SR |
 
@@ -668,7 +668,7 @@ It happens with studies, too. Some trials are invented, or their data can’t be
 
 ### In medicine
 
-Your review is about a blood test for heart attacks. You find 12 studies that compare it with the final diagnosis of the doctors. Tool? QUADAS-2 (or its new version from 2026, QUADAS-3). It asks, for example: did the people who read the test already know who had a heart attack?
+Your review is about a blood test for heart attacks. You find 12 studies that compare it with the final diagnosis of the doctors. Tool? QUADAS-3, or QUADAS-2 if your plan was written before 2026. A typical question is: did the people who read the test already know who had a heart attack?
 
 <a id="lesson-8-5"></a>
 
@@ -853,7 +853,7 @@ Two trials are weak, A and D. With all four, the drug looks good.
 
 👉 **Tap A and D** to leave them out. What happens to the diamond?
 
-Now it’s close to 1. The good trials say: probably a small effect or none. That’s the most important sentence of your whole review.
+Now it’s close to 1. The two good trials alone don’t show a clear effect: about 20% less risk fits, and a bit more risk fits, too. That’s the most important sentence of your whole review.
 
 <a id="lesson-10-5"></a>
 

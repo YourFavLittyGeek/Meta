@@ -1,7 +1,7 @@
 /** What the app works out on every board that calculates, as JSON. Used by recalculate.R and by the tests.
  *  node --experimental-strip-types lessons/check/dump.ts */
 import { readdirSync, readFileSync } from 'node:fs'
-import { area, compare, egger, line, mean, pCount, pool, pZ, quantile, sd, SUMS, trimFill } from '../../frontend/src/galaxy/sums.ts'
+import { area, compare, cutoff, egger, line, mean, pCount, pool, pZ, quantile, readLine, sd, SUMS, trimFill, update } from '../../frontend/src/galaxy/sums.ts'
 
 const here = new URL('..', import.meta.url), out: { id: string; kind: string; board: any; got: Record<string, number | string> }[] = []
 for (const file of readdirSync(here).filter((f) => /^\d\d-.*\.md$/.test(f)).sort()) {
@@ -22,6 +22,15 @@ for (const file of readdirSync(here).filter((f) => /^\d\d-.*\.md$/.test(f)).sort
         if (model === 'random') Object.assign(got, { tau2: r.tau2, ...(r.pi ? { 'prediction low': g(r.pi[0]), 'prediction high': g(r.pi[1]) } : {}) })
       }
     }
+    // What the learner sees after tapping one study away
+    if (kind === 'forest' && b.tap && b.rows.length > 2) {
+      const f = b.log ? Math.log : (v: number) => v, g = b.log ? Math.exp : (v: number) => v, s = b.rows.map(([, a, l, h]: any) => ({ y: f(a), se: (f(h) - f(l)) / 3.92 }))
+      s.forEach((_: any, i: number) => { const r = pool(s.filter((_: any, j: number) => j !== i), b.model ?? 'random'); Object.assign(got, { [`without ${i + 1} estimate`]: g(r.y), [`without ${i + 1} low`]: g(r.low), [`without ${i + 1} high`]: g(r.high), [`without ${i + 1} I2 %`]: r.i2 * 100 }) })
+    }
+    if (kind === 'bayes') { const [m, s] = update(b.prior, b.data); Object.assign(got, { 'now mean': m, 'now SD': s, ...(b.null !== undefined ? { 'chance above': 1 - area((b.null - m) / s) } : {}) }) }
+    if (kind === 'cutoff') Object.assign(got, cutoff(b.cut, b.well, b.sick))
+    if (kind === 'bell' && b.read === 'z') { const z = (b.line - b.curves[0].m) / b.curves[0].sd; Object.assign(got, { z, 'share below': area(z) }) }
+    if (kind === 'plot' && b.at !== undefined) for (const l of b.lines.filter((l: any) => !l.dash)) for (const [n, v] of [['start', b.at], ['middle', (b.x[0] + b.x[1]) / 2], ['end', b.x[1]]] as [string, number][]) got[`${l.name} at ${n}`] = readLine(l, v)
     if (kind === 'funnel') {
       const s = b.pts.map(([y, se]: number[]) => ({ y, se })), t = trimFill(s)
       Object.assign(got, { 'plain average': mean(s.map((q: any) => q.y)), 'weighted average': t.before, 'Egger p': egger(s).p, 'filled in': t.made.length, 'average with twins': t.after })

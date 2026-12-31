@@ -56,7 +56,7 @@ If week 1 still has an effect in week 2, everything gets mixed up. That’s call
 
 ### Example 2: Whole buses, not single people
 
-<!--board calc {"sum":"deff","slides":[["People in each bus",1,50,1,40],["How alike people in one bus are (ICC)",0,0.3,0.01,0.05],["All people",40,1000,10,400]]}-->
+<!--board calc {"sum":"deff","slides":[["People in each bus",1,50,1,40],["How alike people in one bus are (ICC)",0,0.3,0.01,0.05],["All people",100,1000,10,400]]}-->
 
 > **On the board**
 >
@@ -417,20 +417,22 @@ Six small trials of a drug in intensive care: RR 0.80, p = 0.03. But together th
 
 ### Example 1: One person changes their mind
 
-<!--board people {"groups":[{"name":"Tony’s","n":30,"on":3},{"name":"Mario’s","n":30,"on":11}],"on":"stomach ache","off":"fine","show":["p"]}-->
+<!--board people {"groups":[{"name":"Tony’s","n":30,"on":3},{"name":"Mario’s","n":30,"on":11}],"on":"stomach ache","off":"fine","show":["fisher"]}-->
 
 > **On the board**
 >
 > - **Tony’s:** 3 of 30 stomach ache
 > - **Mario’s:** 11 of 30 stomach ache
 
-30 people ate at Tony’s, and 3 had a stomach ache. 30 ate at Mario’s, and 11 did. **p is below 0.05.** So Tony’s is safer? <!--p-->
+30 people ate at Tony’s, and 3 had a stomach ache. 30 ate at Mario’s, and 11 did. **p is below 0.05.** So Tony’s is safer? <!--fisher-->
 
 But how solid is that?
 
 👉 At Tony’s, **turn healthy guests into ill ones**, one by one. How many do you need until p goes above 0.05?
 
-Just **two**! (With Fisher’s test, which most papers use, even one is enough.) That’s the fragility index: how many people would have to change until the result is no longer significant. <!--g0 p-->
+Just **one**! That’s the fragility index: how many people would have to change until the result is no longer significant. <!--g0 fisher-->
+
+The rule is: you change people in the group with fewer events, and you use Fisher’s test (a test for yes or no that also works with few people). With another test you can get another number. The chi² test from Saturn would need two people here.
 
 Fragile means easy to break, like a glass. That’s the name.
 
@@ -438,7 +440,7 @@ Fragile means easy to break, like a glass. That’s the name.
 
 ### Example 2: A result like a rock
 
-<!--board people {"groups":[{"name":"Hotel with nets","n":100,"on":8},{"name":"Hotel without","n":100,"on":45}],"on":"mosquito bites","off":"fine","show":["p"]}-->
+<!--board people {"groups":[{"name":"Hotel with nets","n":100,"on":8},{"name":"Hotel without","n":100,"on":45}],"on":"mosquito bites","off":"fine","show":["fisher"]}-->
 
 > **On the board**
 >

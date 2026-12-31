@@ -344,6 +344,7 @@ So a high percentage can fool you. But a low kappa can fool you, too! When nearl
 | If | It means | So you |
 |---|---|---|
 | About 0 | No better than luck | Rules may be unclear, or nearly everything got the same answer: look which |
+| Up to 0.40 | A bit better than luck | Talk about the rules, and look at the percentage, too |
 | 0.41 to 0.60 | Moderate | Discuss the cases where you differ |
 | 0.61 to 0.80 | Good | Go on, and solve the rest by talking |
 | Above 0.80 | Very good | The rules are clear |

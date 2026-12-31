@@ -56,3 +56,24 @@ Last scientifically reviewed: 2026-12-31. Reviewed by an AI assistant (Claude). 
 | Sue Duval et al.. Trim and Fill: A Simple Funnel‐Plot–Based Method of Testing and Adjusting for Publication Bias in Meta‐Analysis. *Biometrics*, 2000. [doi:10.1111/j.0006-341X.2000.00455.x](https://doi.org/10.1111/j.0006-341X.2000.00455.x) | The trim and fill method | Uranus 5 |
 | University of Bristol, QUADAS group. QUADAS-3: a revised tool for the quality assessment of diagnostic test accuracy studies. *Annals of Internal Medicine; tool page*, 2026. [www.bristol.ac.uk/population-health-sciences/projects/quadas/quadas-3/](https://www.bristol.ac.uk/population-health-sciences/projects/quadas/quadas-3/) | There is a third version | Pluto 8 |
 | Uri Simonsohn et al.. P-curve: A key to the file-drawer.. *Journal of Experimental Psychology: General*, 2014. [doi:10.1037/a0033242](https://doi.org/10.1037/a0033242) | What p-curve is for | Uranus 6 |
+
+## Second check, 2026-12-31
+
+- **Abstract read again, and it supports the statement:** calib, cinema, contour, egger, fragility, ft, gradeimp, gradeup, greenland, iceman, inthout_hk, inthout_pi, langan, lau, metareg, paradox, pcurve, press, probast, quadas2, re2009, reitsma, robis, rom, rover, sucra, trimfill, trimhet.
+- **Page read:** Cochrane Handbook chapters 10, 13 and 22, NLM (automated indexing since April 2022, usually within 1 day), PubMed help (at least 4 characters before the star; the star turns off automatic term mapping; left to right), ROBINS-I V2, QUADAS-3, PROSPERO guidance.
+- **Only title, authors, year and DOI checked, no abstract available or statement not in the abstract:** absence, amstar2, grade, hernan, i2, inspect, landis, prisma, rhat, rob2, robinsi, robme, sdse, stang, sterne, swim. An expert should compare these with the full papers.
+- **Not found again in Europe PMC, only in OpenAlex:** rhat.
+- **An erratum exists:** hernan and gradeimp. The errata were not read.
+- No entry was marked as retracted.
+
+**Superseded or changed**
+
+- QUADAS-2 is followed by QUADAS-3, PROBAST by PROBAST+AI. ROBINS-I (2016) stays the finished version while V2 is a draft.
+
+| New or updated source | Supports | Lesson |
+|---|---|---|
+| Moons KGM et al. PROBAST+AI. *BMJ*, 2025. [doi:10.1136/bmj-2024-082505](https://doi.org/10.1136/bmj-2024-082505) | Update of PROBAST, now also for machine learning | Pluto 8 |
+| Whiting et al. QUADAS-3. *Annals of Internal Medicine*, 2026. [doi:10.7326/ANNALS-25-02104](https://doi.org/10.7326/ANNALS-25-02104), [tool page](https://www.bristol.ac.uk/population-health-sciences/projects/quadas/quadas-3/) | Current version. Judges each estimate; domains: participants, index test, target condition, analysis | Pluto 8 |
+| ROBINS-I V2, version of 20 November 2025. [riskofbias.info](https://sites.google.com/site/riskofbiastool/welcome/robins-i-v2) | Still a draft. **Replaces the entry above that names the version of November 2024** | Pluto 7 |
+| Cochrane Handbook, [Chapter 10](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-10), 10.4.4.2, 10.10.4.3 and 10.15 | Zero events; prediction interval; sequential methods | Jupiter 9, Neptune 5, Rimal 5 |
+| PROSPERO, [guidance for reviews of human studies](https://www.crd.york.ac.uk/prospero/documents/Guidance%20for%20registering%20human%20studies.pdf) | What it takes, and when to register | Mercury 5 |

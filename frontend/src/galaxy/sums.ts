@@ -40,6 +40,12 @@ export function pCount(k: number, n: number, q: number, side: 'two' | 'right' | 
   const each = Array.from({ length: n + 1 }, (_, i) => Math.exp(lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) + i * Math.log(q) + (n - i) * Math.log(1 - q)))
   return Math.min(1, sum(each.filter((v, i) => (side === 'right' ? i >= k : side === 'left' ? i <= k : v <= each[k] * (1 + 1e-7)))))
 }
+/** Fisher's exact test, two-sided: all tables with the same totals that are as unlikely as this one, or less likely */
+export function fisher(a: number, n: number, b: number, m: number) {
+  const k = a + b, pick = (x: number, y: number) => lgamma(x + 1) - lgamma(y + 1) - lgamma(x - y + 1)
+  const each = Array.from({ length: Math.min(n, k) - Math.max(0, k - m) + 1 }, (_, i) => { const j = i + Math.max(0, k - m); return Math.exp(pick(n, j) + pick(m, k - j) - pick(n + m, k)) })
+  return Math.min(1, sum(each.filter((v) => v <= each[a - Math.max(0, k - m)] * (1 + 1e-7))))
+}
 /** p from chi² */
 export function pChi(x: number, df: number) {
   if (x <= 0) return 1
@@ -49,6 +55,21 @@ export function pChi(x: number, df: number) {
   for (let i = 1; i < 2000 && term > total * 1e-14; i++) { term *= h / (a + i); total += term }
   return Math.max(0, 1 - total)
 }
+
+/** Two bells together: what you thought before, and the data. Each counts by how sure it is. */
+export function update(before: [number, number], data: [number, number]): [number, number] {
+  const w = 1 / before[1] ** 2 + 1 / data[1] ** 2
+  return [(before[0] / before[1] ** 2 + data[0] / data[1] ** 2) / w, Math.sqrt(1 / w)]
+}
+/** Two bells and a cut-off: ill people found, healthy people cleared, and the area under the curve */
+export const cutoff = (cut: number, [wm, ws]: number[], [sm, ss]: number[]) => ({ sens: 1 - area((cut - sm) / ss), spec: area((cut - wm) / ws), auc: area((sm - wm) / Math.hypot(ws, ss)) })
+/** The height of a drawn line at one place */
+export function readLine(l: { pts: [number, number][]; step?: boolean }, v: number) {
+  const i = l.pts.filter((p) => p[0] <= v).length - 1, a = l.pts[Math.max(0, i)], z = l.pts[i + 1]
+  return l.step || !z ? a[1] : a[1] + ((v - a[0]) / (z[0] - a[0])) * (z[1] - a[1])
+}
+/** How many of 100 lie below z, without pretending that it's nobody or everybody */
+export const below = (z: number) => { const q = area(z) * 100; return q < 1 ? 'Fewer than 1' : q > 99 ? 'More than 99' : num(q, 0) }
 
 export type Study = { y: number; se: number }
 /** Pools the studies: common effect, or random effects with REML */
@@ -90,7 +111,7 @@ export function trimFill(s: Study[]) {
   const made = k ? all.slice(n - k).map((q) => ({ y: flip * (2 * mid - q.y), se: q.se })) : []
   return { made, mid: flip * mid, before: pool(s, 'random').y, after: pool([...s, ...made], 'random').y }
 }
-export const showP = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(p < 0.1 ? 3 : 2)}`)
+export const showP = (p: number) => (!Number.isFinite(p) ? 'not possible here' : p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(p < 0.1 ? 3 : 2)}`)
 export const num = (v: number, d = 1) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('-', '−')
 
 /** Yes or no in two groups: a of n against b of m */
@@ -103,6 +124,7 @@ export function compare(a: number, n: number, b: number, m = 0): [string, string
     ['rd', 'Risk difference', `${num((A - B) * 100, 0)} in 100`],
     ['nnt', A > B ? 'Number needed to harm' : 'Number needed to treat', A === B ? 'no difference' : `${Math.ceil(Math.abs(1 / (A - B)) - 1e-9)}`],
     ['p', 'Chi² test', se ? showP(pZ((A - B) / se)) : 'nothing to test'],
+    ['fisher', 'Fisher’s test', se ? showP(fisher(a, n, b, m)) : 'nothing to test'],
   ]
 }
 /** Small sums with sliders */
@@ -118,5 +140,6 @@ export const SUMS: Record<string, (v: number[]) => [string, string, string][]> =
     : [['with', 'With the treatment', `${num(base * rr, 0)} in 1,000`], ['diff', 'Difference', rr === 1 ? 'none' : `${num(Math.abs(base * rr - base), 0)} ${rr < 1 ? 'fewer' : 'more'} per 1,000`]]),
   deff: ([m, icc, n]) => { const d = 1 + (m - 1) * icc; return [['deff', 'Design effect', num(d, 1)], ['n', 'People that really count', `${num(n / d, 0)} of ${n}`]] },
   rate: ([e, t]) => [['rate', 'Rate', `${num(e / t, 2)} for each person-year`], ['per100', 'The same, for 100 person-years', num((e / t) * 100, 0)]],
-  kappa: ([agree, luck]) => [['kappa', 'Kappa', num((agree - luck) / (100 - luck), 2)]],
+  // With yes or no and two people, agreement P leaves luck only between (1 - (1 - P)²) / 2 and (1 + P²) / 2
+  kappa: ([agree, luck]) => { const P = agree / 100, L = luck / 100; return [['kappa', 'Kappa', L > (1 + P * P) / 2 + 0.005 || L < (1 - (1 - P) ** 2) / 2 - 0.005 ? 'these two numbers can’t happen together' : num((agree - luck) / (100 - luck), 2)]] },
 }

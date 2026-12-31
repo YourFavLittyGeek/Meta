@@ -258,7 +258,7 @@ Few people, long line. Many people, short line. That’s all you need to see.
 | Narrow interval | You know it quite well | Can use the number |
 | Wide interval | It could be very different | Need more people, and be careful |
 | “No difference” is inside the interval | It’s possible that nothing changed | Don’t say that it works |
-| The whole interval is on one side | Probably a real difference | Ask if it’s big enough to matter |
+| The whole interval is on one side | “No difference” doesn’t fit well with the data | Ask if the difference is big enough to matter |
 
 - **Why 95%?** If you did 100 such studies, about 95 of their intervals would hold the truth. It’s a habit, not a law.
 - **Careful:** the 95% belongs to the method, not to this one interval. So don’t say “the truth is in here with 95%”. And no interval knows about bias.
@@ -281,9 +281,9 @@ Few people, long line. Many people, short line. That’s all you need to see.
 
 Three drugs against pain. 0 means no difference.
 
-**Drug A** helps, and we’re quite sure. **Drug B** has the same best guess, but **0 is inside** its line. We don’t know yet. <!--r0 r1 null-->
+**Drug A**: less pain, and its line is short and far from 0. **Drug B** has the same best guess, but **0 is inside** its line. We don’t know yet. <!--r0 r1 null-->
 
-**Drug C** very probably helps, but so little that nobody would feel it. So read both: where the line is, and how big the effect is. <!--r2-->
+**Drug C** is on the good side, too, but the effect is so small that nobody would feel it. So read both: where the line is, and how big the effect is. <!--r2-->
 
 <a id="lesson-3-5"></a>
 
@@ -357,6 +357,7 @@ With 8, you’d write an angry email. You just did a test in your head: how stra
 | 0.04 or 0.06 | Nearly the same thing | Don’t make a big story out of it |
 
 - **What it does NOT tell you:** how big the effect is, how likely it is that it was “just luck”, how likely you are to be right, or if a new study would find it again. For the size, look at the confidence interval.
+- **One side or both sides?** With the coin, very few heads would be strange, too. So the board counts both sides. With the rain, you’d only complain about too much, so it counts one side. In studies, both sides is the normal way. One side must be in the plan, never chosen afterwards to get a smaller p.
 - **Very common mistake:** a large p-value doesn’t mean “it’s the same”. It means “we don’t know”.
 
 <a id="lesson-4-4"></a>
@@ -401,13 +402,13 @@ Which drug would you want? **Trial A** has the nicer p-value, but nobody can fee
 
 ### Example 1: One minute faster
 
-<!--board scale {"name":"The new pizza place is faster by","unit":" min","d":0,"min":0,"max":30,"step":1,"v":1,"zones":[[4,"you won’t notice","It’s real, but who cares?"],[12,"nice","Some people would change."],[30,"wow","Now that’s a reason to change."]]}-->
+<!--board scale {"name":"The new pizza place is faster by","unit":" min","d":0,"min":0,"max":30,"step":1,"v":1,"zones":[[4,"you won’t notice","Clear, but who cares?"],[12,"nice","Some people would change."],[30,"wow","Now that’s a reason to change."]]}-->
 
 > **On the board**
 >
 > | The new pizza place is faster by |  | What it means |
 > | --- | --- | --- |
-> | 0 to 4 min | you won’t notice | It’s real, but who cares? |
+> | 0 to 4 min | you won’t notice | Clear, but who cares? |
 > | 4 to 12 min | nice | Some people would change. |
 > | 12 to 30 min | wow | Now that’s a reason to change. |
 
@@ -415,23 +416,23 @@ Somebody measured 100,000 deliveries. The new place is faster, and p is below 0.
 
 👉 **Move the slider.** From where would you change to the new place?
 
-The p-value says: it’s probably real. Only you can say if it’s big enough to matter.
+The p-value says: this doesn’t fit well with “no difference”. Only you can say if one minute is big enough to matter.
 
 <a id="lesson-5-2"></a>
 
 ### Example 2: The cheaper hotel
 
-<!--board sort {"bins":["Real, but too small","Real and important","We don’t know"],"items":[["2 € cheaper, tested in 10,000 hotels",0],["60 € cheaper, tested in 5,000 hotels",1],["60 € cheaper, but only 3 hotels were tested",2,"Right. Big, but it could be luck."]]}-->
+<!--board sort {"bins":["Clear, but too small","Clear and important","We don’t know"],"items":[["2 € cheaper, tested in 10,000 hotels",0],["60 € cheaper, tested in 5,000 hotels",1],["60 € cheaper, but only 3 hotels were tested",2,"Right. Big, but it could be luck."]]}-->
 
 > **On the board**
 >
-> - **Real, but too small:** 2 € cheaper, tested in 10,000 hotels
-> - **Real and important:** 60 € cheaper, tested in 5,000 hotels
+> - **Clear, but too small:** 2 € cheaper, tested in 10,000 hotels
+> - **Clear and important:** 60 € cheaper, tested in 5,000 hotels
 > - **We don’t know:** 60 € cheaper, but only 3 hotels were tested
 
 👉 **Sort these offers.**
 
-You need both: it should be real, and it should be worth it.
+You need both: it should be hard to explain by luck, and it should be worth it.
 
 <a id="lesson-5-3"></a>
 
@@ -441,8 +442,8 @@ You need both: it should be real, and it should be worth it.
 
 | If | It means | So you |
 |---|---|---|
-| Significant and big | Real, and people feel it | Think about using it |
-| Significant and tiny | Real, but nobody feels it | Don’t change anything for it |
+| Significant and big | Hard to explain by luck, and people feel it | Think about using it |
+| Significant and tiny | Hard to explain by luck, but nobody feels it | Don’t change anything for it |
 | Not significant, but looks big | Maybe important, we don’t know | Wait for more studies |
 
 - **The key word:** the smallest difference that patients care about is called the MCID (minimal clinically important difference). Look for it before you judge a result.
@@ -472,7 +473,7 @@ Pain from 0 to 10. Say that people in this study feel a change from about 1 poin
 
 **A diet drug: 0.4 kg less in a year, p < 0.001. What do you think?**
 - [ ] Great, very significant! — Would you take a drug every day for 0.4 kg?
-- [x] Real, but too small to matter — Right.
+- [x] Clear, but too small to matter — Right.
 
 **Who decides if a difference is big enough?**
 - [ ] The p-value — It doesn’t know what people feel.

@@ -4,6 +4,8 @@ var e=`# Stats Galaxy: all lessons
 
 Every lesson goes the same way: a first everyday example from start to finish, a second one where you do more yourself, **in short** (what it tells you, and what to do with each answer), then medicine, then questions. In the questions, the right answer has a tick.
 
+**Most trials and numbers in the lessons are made up**, to learn with. They aren’t medical advice.
+
 **[Download all lessons as a zip](stats-galaxy-lessons.zip)**
 
 ## 1. [Earth: What is a meta-analysis?](01-earth.md)

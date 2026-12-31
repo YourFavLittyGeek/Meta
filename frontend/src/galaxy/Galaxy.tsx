@@ -118,7 +118,7 @@ function World({ planet: p }: { planet: Planet }) {
       <a className="pill back" href="#/galaxy">‹ Galaxy</a>
       <div className="title"><h1><Written key={p.id} text={p.name} /></h1><h2>{p.topic}</h2><p>{p.fact}</p></div>
       <section className="list">
-        <h2>{p.lessons} lessons</h2><p>Part {p.part}: {PARTS[p.part - 1]}</p>
+        <h2>{p.lessons} lessons</h2><p>Part {p.part}: {PARTS[p.part - 1]}</p><p>Most trials and numbers in the lessons are made up, to learn with. They aren’t medical advice.</p>
         <ol>{all?.map((l, i) => <li key={l.title}><a href={`#/galaxy/${p.id}/${i + 1}`} data-next={i === start || undefined}><b>{i + 1}</b><span>{l.title}</span>{done.has(`${p.id}/${i + 1}`) ? <small>done</small> : i === start && <small>start here</small>}</a></li>)}</ol>
         <div className="go"><a className="pill lead" href={`#/galaxy/${p.id}/${start + 1}`}>Start lesson {start + 1}</a>{PLANETS[at + 1] && <a className="quiet-link" href={`#/galaxy/${PLANETS[at + 1].id}`}>Next planet: {PLANETS[at + 1].name}</a>}</div>
       </section>

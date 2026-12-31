@@ -604,7 +604,7 @@ And how do you compare the two lines in one number? With the hazard ratio, HR. I
 
 ### In medicine
 
-<!--board plot {"x":[0,60],"y":[0,100],"xn":"months","yn":"alive, %","at":24,"step":1,"unit":"%","h":50,"lines":[{"name":"new drug","pts":[[0,100],[12,88],[24,74],[36,62],[48,50],[60,42]]},{"name":"old drug","pts":[[0,100],[12,80],[24,60],[36,42],[48,30],[60,22]]}]}-->
+<!--board plot {"x":[0,60],"y":[0,100],"note":"Drawn as smooth lines to make reading easier. Real Kaplan-Meier curves go down in steps.","xn":"months","yn":"alive, %","at":24,"step":1,"unit":"%","h":50,"lines":[{"name":"new drug","pts":[[0,100],[12,88],[24,74],[36,62],[48,50],[60,42]]},{"name":"old drug","pts":[[0,100],[12,80],[24,60],[36,42],[48,30],[60,22]]}]}-->
 
 > **On the board**
 >
@@ -612,6 +612,8 @@ And how do you compare the two lines in one number? With the hazard ratio, HR. I
 >
 > - **new drug:** (0, 100), (12, 88), (24, 74), (36, 62), (48, 50), (60, 42)
 > - **old drug:** (0, 100), (12, 80), (24, 60), (36, 42), (48, 30), (60, 22)
+>
+> Drawn as smooth lines to make reading easier. Real Kaplan-Meier curves go down in steps.
 
 👉 Find **where each line reaches 50%**. That’s the median survival: half of the patients are still alive.
 

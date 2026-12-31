@@ -1361,3 +1361,13 @@ Review date: 2026-12-31. All 16 files and 138 lessons were read in full. 199 cha
   - After: **20 fewer deaths** in 1,000, with high certainty.
   - Why: High certainty is not sure.
   - Source: [Gordon Henry Guyatt 2008](https://doi.org/10.1136/bmj.39489.470347.AD)
+
+## Addendum: second check, 2026-12-31
+
+Everything above is the original log and was not changed. The second check is in [STATSGALAXY_PHASE_A_VERIFICATION.md](STATSGALAXY_PHASE_A_VERIFICATION.md), row by row in [the register](STATSGALAXY_PHASE_A_REGISTER.csv).
+
+- Of the 199 changes: 159 verified, 32 verified with limitation, 5 partially verified, 3 incorrect.
+- 37 more edits in 21 lessons. They correct the 8 changes that did not pass, and problems that Phase A missed.
+- **Corrections to this log:** the entries for Saturn 3 (drug C), Neptune 2 (“very probably disagree”) and Pluto 10 (“probably a small effect or none”) were themselves wrong. ROBINS-I V2 was not simply “released”: it is still a draft. For Rimal 6, the answer is one person, not two.
+- Values checked in R: 828 (before: 543).
+- The 8 open questions now have a written decision in [STATSGALAXY_SCIENTIFIC_DECISIONS.md](STATSGALAXY_SCIENTIFIC_DECISIONS.md). They are teaching decisions by an AI, not by an expert.

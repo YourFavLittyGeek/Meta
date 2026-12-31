@@ -18,8 +18,21 @@ expected <- function(k, b) {
       if (m == "random") { out$tau2 <- q$tau2
         if (n > 2) { w <- qt(.975, n - 1) * sqrt(q$tau2 + q$se^2); out[["prediction low"]] <- g(q$b[1] - w); out[["prediction high"]] <- g(q$b[1] + w) } }
     }
+    if (isTRUE(b$tap) && n > 2) for (i in 1:n) {
+      q <- rma(y[-i], sei = se[-i], method = if (identical(b$model, "fixed")) "EE" else "REML", control = list(maxiter = 10000, threshold = 1e-10)); h <- paste("without", i)
+      out[[paste(h, "estimate")]] <- g(q$b[1]); out[[paste(h, "low")]] <- g(q$ci.lb); out[[paste(h, "high")]] <- g(q$ci.ub); out[[paste(h, "I2 %")]] <- max(0, (q$QE - n + 2) / q$QE) * 100 }
     return(out)
   }
+  if (k == "bayes") { # by brute force on a fine grid, not with the formula
+    p <- unlist(b$prior); d <- unlist(b$data); x <- seq(min(p[1], d[1]) - 60, max(p[1], d[1]) + 60, length.out = 600001); h <- dnorm(x, p[1], p[2]) * dnorm(x, d[1], d[2]); h <- h / sum(h); m <- sum(x * h)
+    return(c(list("now mean" = m, "now SD" = sqrt(sum((x - m)^2 * h))), if (!is.null(b$null)) list("chance above" = sum(h[x > b$null]))))
+  }
+  if (k == "cutoff") { w <- unlist(b$well); s <- unlist(b$sick)
+    return(list(sens = pnorm(b$cut, s[1], s[2], lower.tail = FALSE), spec = pnorm(b$cut, w[1], w[2]), auc = integrate(function(x) dnorm(x, s[1], s[2]) * pnorm(x, w[1], w[2]), -Inf, Inf)$value)) }
+  if (k == "plot" && !is.null(b$at)) { out <- list()
+    for (l in Filter(function(l) !isTRUE(l$dash), b$lines)) { x <- v(l$pts, 1); y <- v(l$pts, 2); at <- c(start = b$at, middle = (b$x[[1]] + b$x[[2]]) / 2, end = b$x[[2]])
+      for (n in names(at)) out[[paste(l$name, "at", n)]] <- approx(x, y, at[[n]], method = if (isTRUE(l$step)) "constant" else "linear", rule = 2)$y }
+    return(out) }
   if (k == "funnel") {
     y <- v(b$pts, 1); s <- v(b$pts, 2); m <- rma(y, sei = s); t <- trimfill(m)
     return(list("plain average" = mean(y), "weighted average" = m$b[1], "Egger p" = regtest(m, model = "lm")$pval, "filled in" = t$k0, "average with twins" = t$b[1]))
@@ -27,7 +40,7 @@ expected <- function(k, b) {
   if (k == "people") {
     A <- b$groups[[1]]; B <- b$groups[[2]]; a <- A$on; n <- A$n; c <- B$on; m <- B$n; d <- a / n - c / m
     return(list(rr = r0(a / n / (c / m), 2), or = r0(a * (m - c) / ((n - a) * c), 2), rd = paste(r0(d * 100), "in 100"), nnt = as.character(ceiling(round(1 / abs(d), 6))),
-      p = fmt(suppressWarnings(chisq.test(matrix(c(a, n - a, c, m - c), 2), correct = FALSE)$p.value))))
+      p = fmt(suppressWarnings(chisq.test(matrix(c(a, n - a, c, m - c), 2), correct = FALSE)$p.value)), fisher = fmt(fisher.test(matrix(c(a, n - a, c, m - c), 2))$p.value)))
   }
   if (k == "calc") {
     s <- v(b$slides, 5)
@@ -49,6 +62,7 @@ expected <- function(k, b) {
   }
   if (k == "bell") {
     c <- b$curves[[1]]; z <- (b$line - c$m) / c$sd
+    if (b$read == "z") return(list(z = z, "share below" = pnorm(b$line, c$m, c$sd)))
     p <- if (!is.null(b$count)) binom.test(b$line, b$count[[1]], b$count[[2]], alternative = c(two = "two.sided", right = "greater", left = "less")[[b$tail]])$p.value else c(two = 2 * pnorm(-abs(z)), right = pnorm(-z), left = pnorm(z))[[b$tail]]
     return(list(p = p, chance = p))
   }
@@ -56,7 +70,7 @@ expected <- function(k, b) {
   list(intercept = f[[1]], slope = f[[2]])
 }
 say <- function(x) if (is.numeric(x)) formatC(x, digits = 4, format = "g", flag = "#") else x
-given <- function(d) { b <- d$board; as.character(toJSON(b[intersect(names(b), c("rows", "pts", "v", "groups", "slides", "curves", "line", "tail", "count", "model", "log"))], auto_unbox = TRUE, digits = 6)) }
+given <- function(d) { b <- d$board; as.character(toJSON(b[intersect(names(b), c("rows", "pts", "v", "groups", "slides", "curves", "line", "tail", "count", "model", "log", "prior", "data", "null", "cut", "well", "sick", "lines", "at"))], auto_unbox = TRUE, digits = 6)) }
 for (d in D) { e <- expected(d$kind, d$board)
   for (n in names(d$got)) { a <- d$got[[n]]; x <- e[[n]]
     same <- if (is.numeric(a)) abs(a - x) <= 0.002 * max(1, abs(x)) else identical(a, x)

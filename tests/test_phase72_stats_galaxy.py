@@ -66,19 +66,27 @@ def test_finished_lessons_are_kept_with_the_library(tmp_path):
     assert web().post("/api/galaxy", json={"done": ["io/3"]}).json() == {"done": ["io/3"], "last": ""}
 
 
-def test_the_boards_still_calculate_what_was_checked_in_r():
-    """docs/STATSGALAXY_CALCULATION_AUDIT.csv holds every number, worked out a second time in R."""
+def run_check(name):
     node = shutil.which("node")
     if not node or int(subprocess.run([node, "-v"], capture_output=True, text=True).stdout[1:].split(".")[0]) < 22:
         pytest.skip("needs Node 22")
-    out = subprocess.run([node, "--experimental-strip-types", "check/dump.ts"], cwd=LESSONS, capture_output=True, encoding="utf-8")
+    out = subprocess.run([node, "--experimental-strip-types", f"check/{name}.ts"], cwd=LESSONS, capture_output=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
-    now = [(b["id"].split(", ")[0], f"{b['id'].split(', ', 1)[1]}, {b['kind']} board", k, v) for b in json.loads(out.stdout) for k, v in b["got"].items()]
+    return out.stdout
+
+
+def test_extreme_and_impossible_inputs():
+    assert run_check("edges").strip() == "all fine"
+
+
+def test_the_boards_still_calculate_what_was_checked_in_r():
+    """docs/STATSGALAXY_CALCULATION_AUDIT.csv holds every number, worked out a second time in R."""
+    now = [(b["id"].split(", ")[0], f"{b['id'].split(', ', 1)[1]}, {b['kind']} board", k, v) for b in json.loads(run_check("dump")) for k, v in b["got"].items()]
     with (LESSONS.parent / "docs/STATSGALAXY_CALCULATION_AUDIT.csv").open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     assert {r["test_status"] for r in rows} == {"pass"}
     checked = {(r["lesson"], r["example"], r["quantity"]): r["recalculated_result"] for r in rows}
-    assert len(now) > 500
+    assert len(now) > 780
     for lesson, example, name, value in now:
         want = checked.get((lesson, example, name))
         assert want is not None, f"not checked yet: {lesson} {example} {name} (see lessons/check/recalculate.R)"
@@ -96,5 +104,32 @@ def test_hidden_answers_are_not_another_question_mark():
 def test_old_mistakes_do_not_come_back():
     text = "\n".join(p.read_text(encoding="utf-8") for p in PLANETS)
     for wrong in ["The true one is probably in there", "At any time, 30% less likely", "nearly surely the flu", "always moves to the one who’s surer",
-                  "how often would luck alone do this", "always, instead of the plain funnel plot"]:
+                  "how often would luck alone do this", "always, instead of the plain funnel plot",
+                  "it’s probably real", "Probably a real difference", "very probably helps", "very probably disagree", "The groups probably differ", "Real, but too small"]:
         assert wrong not in text, wrong
+
+
+def test_a_small_p_is_never_called_the_chance_that_it_is_real():
+    """Saturn 4 teaches this, so no other lesson may say the opposite."""
+    text = "\n".join(p.read_text(encoding="utf-8") for p in PLANETS)
+    assert not re.search(r"(?:significant|p-value|p is|interval)[^.\n|]{0,60}\b(?:probably|very likely) (?:real|true|works|different)", text)
+
+
+def test_the_fragility_board_uses_the_test_from_the_definition():
+    rimal = next(p for p in PLANETS if p.stem.endswith("rimal")).read_text(encoding="utf-8")
+    lesson = rimal[rimal.index("## 6. Fragility index"):rimal.index("## 7. ")]
+    assert lesson.count('"show":["fisher"]') == 2 and '"show":["p"]' not in lesson
+
+
+def test_every_phase_a_change_has_its_own_verdict():
+    docs = LESSONS.parent / "docs"
+    with (docs / "STATSGALAXY_PHASE_A_REGISTER.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert [r["id"] for r in rows] == [f"A{n:03d}" for n in range(1, 200)]
+    allowed = {"VERIFIED", "VERIFIED WITH LIMITATION", "PARTIALLY VERIFIED", "INCORRECT", "REGRESSION", "NOT IMPLEMENTED", "UNVERIFIABLE"}
+    assert {r["status_at_47a6efb"] for r in rows} <= allowed
+    for r in rows:
+        titles = re.findall(r"(?m)^## (\d+)\. (.*)$", (LESSONS.parent / r["source_file"]).read_text(encoding="utf-8"))
+        assert (r["lesson"], r["lesson_title"]) in titles, r["id"]
+        if r["status_at_47a6efb"] in {"INCORRECT", "PARTIALLY VERIFIED"}:
+            assert r["final_status"] == "CORRECTED IN THIS AUDIT", r["id"]

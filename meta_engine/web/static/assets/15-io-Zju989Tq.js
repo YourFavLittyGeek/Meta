@@ -514,11 +514,11 @@ In Bayesian papers, you see hills instead of diamonds. **The top** is the best g
 
 ### Example 2: What should not surprise you
 
-<!--board plot {"x":[0,100],"y":[0,100],"xn":"at least this much better, points × 10","yn":"chance, %","at":0,"step":10,"unit":"%","d":0,"lines":[{"name":"hotel with music","pts":[[0,96],[10,85],[20,62],[30,36],[40,16],[50,6],[60,2],[80,0],[100,0]]}]}-->
+<!--board plot {"x":[0,100],"y":[0,100],"xn":"at least this much better, in tenths of a point","yn":"chance, %","at":0,"step":10,"unit":"%","d":0,"lines":[{"name":"hotel with music","pts":[[0,96],[10,85],[20,62],[30,36],[40,16],[50,6],[60,2],[80,0],[100,0]]}]}-->
 
 > **On the board**
 >
-> A picture. Across: at least this much better, points × 10. Up: chance, %.
+> A picture. Across: at least this much better, in tenths of a point. Up: chance, %.
 >
 > - **hotel with music:** (0, 96), (10, 85), (20, 62), (30, 36), (40, 16), (50, 6), (60, 2), (80, 0), (100, 0)
 

@@ -39,7 +39,7 @@ var e=`# Jupiter: Putting studies together
 
 ### Example 1: Whose stars count more?
 
-<!--board forest {"rows":[["Website A, 5 votes",5.0,3.6,6.4],["Website B, 2,000 votes",4.0,3.93,4.07]],"min":3,"max":6.5,"ticks":[3,4,5,6],"left":"","right":"more stars","show":["diamond","weights"],"model":"fixed","d":1}-->
+<!--board forest {"rows":[["Website A, 5 votes",5.0,3.6,6.4],["Website B, 2,000 votes",4.0,3.93,4.07]],"note":"The line for website A goes past 5 stars. Nobody can give that. Simple maths does this when there are very few votes.","min":3,"max":6.5,"ticks":[3,4,5,6],"left":"","right":"more stars","show":["diamond","weights"],"model":"fixed","d":1}-->
 
 > **On the board**
 >
@@ -49,6 +49,8 @@ var e=`# Jupiter: Putting studies together
 > | Website B, 2,000 votes | 4.0 | 3.93 | 4.07 |
 >
 > Right: more stars.
+>
+> The line for website A goes past 5 stars. Nobody can give that. Simple maths does this when there are very few votes.
 
 Tony’s has 5.0 stars on website A and 4.0 on website B. So on average 4.5?
 
@@ -344,7 +346,7 @@ Is the new oven better? Tony asked his guests. Here’s one row of a forest plot
 
 **The line** is the confidence interval: it could be 0.5, or 3.5. <!--ci-->
 
-**The line in the middle** is “no difference”. Tony’s line doesn’t touch it. So the new oven is probably better. <!--null-->
+**The line in the middle** is “no difference”. Tony’s line doesn’t touch it. So the data speak for the new oven. <!--null-->
 
 <a id="lesson-4-2"></a>
 
@@ -781,7 +783,9 @@ With the new pizza, nobody of 50 found a stone. With the old one, **2 of 50** di
 
 Two airlines, 100 flights each, no suitcase lost. What does it tell you about which one is better? Nothing. But it tells you that both are pretty good!
 
-So a study with zero on both sides can’t say anything about the ratio. But it can say something about the difference: 0 of 100 minus 0 of 100 is 0.
+So in the usual methods, a study with zero on both sides says nothing about the ratio, and the program leaves it out. It still tells you that the event is rare.
+
+Could you pool the differences, just to keep it? Better not: with rare events, that method gives very wide, unsure answers. Some special models can use such studies. Ask a statistician for that.
 
 <a id="lesson-9-3"></a>
 
@@ -792,7 +796,7 @@ So a study with zero on both sides can’t say anything about the ratio. But it 
 | If | It means | So you |
 |---|---|---|
 | Zero in one group | Many programs add 0.5 to each box. It’s a trick, and it can pull the result | Know it, and check another method |
-| Zero in both groups | It says nothing about the ratio | Report it anyway |
+| Zero in both groups | In the usual methods, it says nothing about the ratio | Report it anyway |
 | Few events in all studies | The normal way isn’t good | Mantel-Haenszel without adding, Peto, or a model made for it (GLMM) |
 | The result changes with the method | You don’t really know | Say so |
 

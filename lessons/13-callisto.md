@@ -155,7 +155,7 @@ The same camera, the same beep. What changed is how rare the thing is that you�
 | You read sensitivity 95% | That’s NOT the chance that you’re ill | Ask for the predictive value |
 
 - **The names:** positive predictive value, PPV: a positive test, how often really ill? Negative predictive value, NPV: a negative test, how often really healthy?
-- **Likelihood ratios** say the same in another way. Above 10, a positive test tells you a lot. Close to 1, it tells you nothing.
+- **Likelihood ratios** say the same in another way. Above 10, a positive test tells you a lot. Below 0.1, a negative test tells you a lot. Close to 1, the test tells you nothing.
 
 <a id="lesson-2-4"></a>
 

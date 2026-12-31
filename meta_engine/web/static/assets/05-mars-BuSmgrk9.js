@@ -467,7 +467,7 @@ In a meta-analysis, you’ll need the SD of **both groups**. Without it, the pro
 
 ### Example 1: How tall is unusual?
 
-<!--board bell {"curves":[{"name":"Men in town","m":176,"sd":7}],"min":152,"max":200,"unit":"cm","line":183,"d":0,"step":1,"read":"z","slide":"Your height","within":1}-->
+<!--board bell {"curves":[{"name":"Men in town","m":176,"sd":7}],"min":152,"max":200,"unit":"cm","line":183,"d":0,"step":1,"read":"z","who":"men","slide":"Your height","within":1}-->
 
 > **On the board**
 >
@@ -487,7 +487,7 @@ It looks like a bell, so people call it the bell curve. Its other name is the no
 
 ### Example 2: A late train and a late plane
 
-<!--board bell {"curves":[{"name":"Trains","m":5,"sd":2},{"name":"Planes","m":20,"sd":10}],"min":0,"max":50,"unit":"min","line":11,"d":0,"step":1,"read":"z","name":"your train","slide":"Your train is late by"}-->
+<!--board bell {"curves":[{"name":"Trains","m":5,"sd":2},{"name":"Planes","m":20,"sd":10}],"min":0,"max":50,"unit":"min","line":11,"d":0,"step":1,"read":"z","who":"trains","name":"your train","slide":"Your train is late by"}-->
 
 > **On the board**
 >
