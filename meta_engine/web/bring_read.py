@@ -41,9 +41,11 @@ MANY = {"bias_domain"}  # roles that more than one column can have, one for each
 _BIAS_PART = re.compile(
     r"^(?:d|domain)\s?\d{1,2}\b|\bbias\b|randomi[sz]|deviation|missing (?:outcome )?data|measurement of|selection of (?:the )?report|reported result|confounding|selection of participants"
     r"|classification of intervention|patient selection|index test|reference standard|flow and timing|applicability|post exposure|interventions after"
+    r"|sequence generation|random sequence|allocation|blinding|incomplete outcome|selective (?:outcome )?reporting"
 )
 _BIAS_WORDS = {
-    "low": "low", "l": "low", "+": "low", "green": "low", "high": "high", "h": "high", "-": "high", "x": "high", "red": "high",
+    "low": "low", "l": "low", "+": "low", "green": "low", "high": "high", "h": "high", "x": "high", "red": "high",
+    # “-” is left out on purpose: RevMan means high by it, robvis some concerns
     "some concerns": "some concerns", "some concern": "some concerns", "some": "some concerns", "yellow": "some concerns", "!": "some concerns",
     "unclear": "unclear", "?": "unclear", "moderate": "moderate", "serious": "serious", "critical": "critical",
     "no information": "no information", "no info": "no information", "ni": "no information", "very high": "very high",
@@ -58,8 +60,16 @@ def bias_word(text: str) -> str | None:
     return _BIAS_WORDS.get(w)
 
 
-def bias_tool(parts: int, words: set[str]) -> str:
-    """The tool that a table of judgements was made with, from how many parts it has and the words used. Empty: a person has to say."""
+_ROB1 = re.compile(r"sequence generation|random sequence|allocation conceal|blinding|incomplete outcome|selective (?:outcome )?reporting|other (?:sources of )?bias")
+_QUADAS = re.compile(r"patient selection|index test|reference standard|flow and timing|applicability")
+ROB1 = "rob1"  # Cochrane's first tool, which Murph does not have
+
+
+def bias_tool(parts: int, words: set[str], names: list[str] | None = None) -> str:
+    """The tool that a table of judgements was made with, from how many parts it has, their names and the words used. Empty: a person has to say."""
+    names = names or []
+    if sum(bool(_ROB1.search(n)) for n in names) >= 3:
+        return ROB1
     if parts == 5 and not words & {"moderate", "serious", "critical", "very high"}:
         return "rob2"
     if parts == 7:
@@ -67,7 +77,7 @@ def bias_tool(parts: int, words: set[str]) -> str:
             return "robins_i"
         if words & {"some concerns", "very high"}:
             return "robins_e"
-        if "unclear" in words:
+        if sum(bool(_QUADAS.search(n)) for n in names) >= 3:
             return "quadas2"
     return ""
 

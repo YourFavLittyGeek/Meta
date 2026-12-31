@@ -128,7 +128,7 @@ def test_asreview_labels_are_title_and_abstract_decisions(work):
 def test_judgements_of_risk_of_bias_are_read_in_the_words_of_each_tool():
     assert [read.bias_word(w) for w in ("Low risk", "+", "Some concerns", "HIGH", "?", "No information", "Serious")] == ["low", "low", "some concerns", "high", "unclear", "no information", "serious"]
     assert read.bias_word("Probably fine") is None
-    assert read.bias_tool(5, {"low", "high"}) == "rob2" and read.bias_tool(7, {"moderate"}) == "robins_i" and read.bias_tool(7, {"very high"}) == "robins_e" and read.bias_tool(7, {"unclear"}) == "quadas2"
+    assert read.bias_tool(5, {"low", "high"}) == "rob2" and read.bias_tool(7, {"moderate"}) == "robins_i" and read.bias_tool(7, {"very high"}) == "robins_e" and read.bias_tool(7, {"unclear"}) == "" and read.bias_tool(7, {"unclear"}, ["patient selection", "index test", "reference standard", "flow and timing", "applicability a", "applicability b", "applicability c"]) == "quadas2"
     assert read.bias_tool(6, {"low"}) == ""
     assert read.bias_answer("Low", ("low, except for uncontrolled confounding", "some concerns")) == "low, except for uncontrolled confounding"
 
@@ -155,7 +155,7 @@ def test_a_robvis_table_brings_risk_of_bias_into_an_existing_project(work):
     judged = {p["title"]: p["judgement"] for p in work.get(f"/api/projects/{pid}/risk-of-bias")["papers"]}
     assert judged[titles[0]]["overall"] == "some concerns" and judged[titles[0]]["answers"][1] == "some concerns" and judged[titles[1]]["overall"] == "high"
     assert judged[titles[2]] is None  # left out, as it said
-    assert judged[titles[0]]["note"] == "Brought in from rob2.csv"
+    assert judged[titles[0]]["note"] == "Brought in from rob2.csv."
 
 
 def test_robins_i_is_known_by_its_words_and_the_tool_can_be_changed(work):
@@ -174,3 +174,29 @@ def test_a_study_name_without_the_parts_of_a_tool_is_not_taken_for_risk_of_bias(
     view = work.start().add("data.csv", _csv(["Study", "Country", "Arm", "Overall survival"], ["Smith 2019", "Egypt", "A", "12"]))
     assert not any(c["role"].startswith("bias") for f in view["files"] for t in f["sheets"] for c in t["columns"])
     assert view["files"][0]["bias"] is None and re.search(r"is a spreadsheet", view["messages"][-1]["text"])
+
+
+def test_an_old_rob_1_table_is_named_and_not_saved_as_another_tool(work):
+    head = ["Study", "Random sequence generation", "Allocation concealment", "Blinding of participants", "Blinding of outcome assessment", "Incomplete outcome data", "Selective reporting", "Other bias"]
+    view = work.start().add("rob1.csv", _csv(head, ["Smith 2019", "Low", "Unclear", "High", "Low", "Low", "Low", "Unclear"]))
+    f = view["files"][0]
+    assert f["bias"]["old"] and f["bias"]["tool"] == "" and view["summary"]["judged"] == 0
+    assert "Cochrane's first tool (RoB 1)" in view["messages"][-1]["text"]
+
+
+def test_a_dash_is_not_read_as_a_judgement_because_tools_mean_different_things_by_it():
+    assert read.bias_word("-") is None and read.bias_word("x") == "high" and read.bias_word("+") == "low"
+
+
+def test_an_overall_judgement_that_was_worked_out_or_differs_from_the_rule_is_said(work):
+    view = work.start().add("rob2.csv", _csv(["Study", "D1", "D2", "D3", "D4", "D5", "Overall"],
+                                             ["Smith 2019", "Low", "Some concerns", "Low", "Low", "Low", "Low"], ["Lee 2020", "Low", "Low", "Low", "Low", "Low", ""]))
+    texts = [i["text"] for i in view["issues"]]
+    assert any("differs from the rule of the tool" in t and "Smith 2019" in t for t in texts) and any("1 row has no overall risk of bias" in t for t in texts)
+    assert view["summary"]["judged"] == 2
+
+
+def test_a_date_that_does_not_exist_is_refused(work, project):
+    r = work.web.post(f"/api/projects/{project}/import", params={"name": "embase.ris", "source": "embase"}, content=_ris(["Smith"]), headers={"Content-Type": "application/octet-stream"})
+    rid = r.json()["imported"]
+    assert work.web.post(f"/api/projects/{project}/search/runs/{rid}", json={"query": "x", "date": "2026-02-31"}).status_code == 400

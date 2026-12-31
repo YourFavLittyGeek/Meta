@@ -276,7 +276,8 @@ export function BiasTool({ file: f, onChange }: { file: Bringing['files'][number
         {!f.bias.tool && <option value="">Choose the tool</option>}
         {choices.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
-      {!choices.length && <small className="muted">No tool in Murph has {f.bias.parts} parts. Leave a column out, or judge these in Murph.</small>}
+      {f.bias.old ? <small className="muted">These were judged with Cochrane's first tool (RoB 1), which Murph does not have. Judge them again with RoB 2.</small>
+        : !choices.length && <small className="muted">No tool in Murph has {f.bias.parts} parts. Leave a column out, or judge these in Murph.</small>}
     </label>
   )
 }

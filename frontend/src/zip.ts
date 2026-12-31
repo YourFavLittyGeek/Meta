@@ -38,10 +38,28 @@ export async function unzip(zip: Blob): Promise<File[]> {
     if (u32(head, 0) !== 0x04034b50) throw new Error('This ZIP file is damaged.')
     const from = local + 30 + u16(head, 26) + u16(head, 28)
     const packedPart = zip.slice(from, from + packed)
-    const body = method === 0 ? packedPart : await new Response(packedPart.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()
+    const body = method === 0 ? packedPart : await inflate(packedPart, unpacked, name)
     found.push(new File([body], name, { type: /\.pdf$/i.test(name) ? 'application/pdf' : '' }))
   }
   return found
+}
+
+/** Unpacks one file, and stops as soon as it gives more than it said it holds, so that a small ZIP cannot fill the memory. */
+async function inflate(packed: Blob, said: number, name: string): Promise<Blob> {
+  const reader = packed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+  const parts: Uint8Array[] = []
+  let got = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    got += value.byteLength
+    if (got > said) {
+      await reader.cancel()
+      throw new Error(`${name} in the ZIP file is larger than it says. Unzip it yourself and add the files.`)
+    }
+    parts.push(value)
+  }
+  return new Blob(parts as BlobPart[])
 }
 
 export const isZip = (f: File) => /\.zip$/i.test(f.name)

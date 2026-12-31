@@ -6,6 +6,7 @@ import re
 import tempfile
 from collections import Counter
 from collections.abc import Callable
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -294,8 +295,12 @@ def edit_run(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Murph ran this search itself, so its words cannot be changed.")
     query = str(body.get("query") or "").strip()[:20_000] or None
     day = str(body.get("date") or "").strip()[:10] or None
-    if day and not re.fullmatch(r"(?:19|20)\d\d-\d\d-\d\d", day):
-        raise ValueError("Give the date of the search as a day, such as 2026-12-30.")
+    if day:
+        try:
+            if not re.fullmatch(r"(?:19|20)\d\d-\d\d-\d\d", day) or date.fromisoformat(day) > date.today() + timedelta(days=1):
+                raise ValueError
+        except ValueError:
+            raise ValueError("Give the date of the search as a day that has passed, such as 2026-12-30.") from None
     with db.transaction():
         db.update_search_run_text(run.run_id, query_string=query, searched_on=day)
     return get_search(db, request, None)

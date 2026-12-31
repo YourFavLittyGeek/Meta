@@ -279,7 +279,7 @@ export interface Bringing {
   made: { pid: string } | null
   project: { id: string; title: string } | null
   stage: string | null
-  files: { id: string; name: string; references: boolean; every: string; search: boolean; source: string; date: string; query: string; found: number | null; tool?: string; level?: string; bias?: { tool: string; parts: number; choices: Record<string, string> } | null; sheets: { name: string; used: boolean; rows: number; columns: BringColumn[] }[] }[]
+  files: { id: string; name: string; references: boolean; every: string; search: boolean; source: string; date: string; query: string; found: number | null; tool?: string; level?: string; bias?: { tool: string; old?: boolean; parts: number; choices: Record<string, string> } | null; sheets: { name: string; used: boolean; rows: number; columns: BringColumn[] }[] }[]
   design: { title: string; question: string; framework: string; file: string; text: boolean; elements: { field: string; label: string; value: string }[]; inclusion: string[]; exclusion: string[]; start_year: number | null; end_year: number | null }
   outcomes: { name: string; type: string; whole: boolean }[]
   words: { word: string; papers: number; means: string | null }[]

@@ -24,7 +24,7 @@ from starlette.requests import Request
 
 from meta_engine.ai import loader as prompts
 from meta_engine.analysis import sense
-from meta_engine.analysis.appraisal import BIAS, TOOLS, RiskOfBias, save_risk_of_bias, suggest_overall
+from meta_engine.analysis.appraisal import BIAS, TOOLS, RiskOfBias, bias_states, save_risk_of_bias, suggest_overall
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields, field_name
 from meta_engine.analysis.engine import compute_study_effect, contradiction
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput
@@ -193,7 +193,8 @@ def about_file(f: dict[str, Any]) -> str:
         kind = "a spreadsheet"
     matched = [w for r, w in _MATCHED.items() if r in roles] + (["numbers for the analysis"] if "result" in roles else [])
     tool = TOOLS.get(f["bias"]["tool"]) if f.get("bias") else None
-    said = f" I read them as {tool.name}." if tool else f" Say which tool its {f['bias']['parts']} parts come from." if f.get("bias") else ""
+    said = (f" I read them as {tool.name}." if tool else " They were judged with Cochrane's first tool (RoB 1), which Murph does not have, so they are left out." if f["bias"].get("old")
+            else f" Say which tool its {f['bias']['parts']} parts come from.") if f.get("bias") else ""
     return f"{f['name']} is {kind} with {rows:,} {'row' if rows == 1 else 'rows'}." + (f" I matched {_and(matched)}." if matched else " I could not match its columns yet.") + said
 
 
@@ -356,6 +357,8 @@ class _Whole:
         self.words: dict[str, dict[str, Any]] = {}
         self.arms: dict[str, int] = {}
         self.issues: list[dict[str, Any]] = []
+        self.bias_before = 0  # papers whose risk of bias the file judges again
+        self.bias_double = False
 
 
 def _outcomes(state: dict[str, Any]) -> tuple[dict[str, OutcomeType], list[str], str]:
@@ -506,6 +509,11 @@ def _whole(db: Database, state: dict[str, Any]) -> _Whole:
                     for what, value in parts.items():
                         if label := read.role_name(kind, what, side):
                             paper.values.setdefault(field_name(outcome, label), []).append((str(value), key, cell))
+    if state["pid"] and any(p.bias for p in w.papers):
+        judged = {s for s, _ in bias_states(db, state["pid"])}
+        w.bias_before = sum(1 for p in w.papers if p.bias and p.study in judged)
+        double = db.double_screening(state["pid"])
+        w.bias_double = bool(double and double["bias"])
     if stage != "papers":
         _settle(state, w)
     _look(state, w, nameless, unknown, vague)
@@ -515,7 +523,10 @@ def _whole(db: Database, state: dict[str, Any]) -> _Whole:
 def _bias_tool(f: dict[str, Any], t: dict[str, Any]) -> str:
     """The tool of a table of judgements: the one the person chose, or the one its parts fit."""
     at = [c for c, r in enumerate(t["roles"]) if r["role"] in ("bias_domain", "bias_overall")]
-    return f.get("bias") or read.bias_tool(sum(t["roles"][c]["role"] == "bias_domain" for c in at), {w for row in t["rows"] for c in at if (w := read.bias_word(row[c]))})
+    return f.get("bias") or read.bias_tool(
+        sum(t["roles"][c]["role"] == "bias_domain" for c in at), {w for row in t["rows"] for c in at if (w := read.bias_word(row[c]))},
+        [read.plain(t["columns"][c]) for c in at if t["roles"][c]["role"] == "bias_domain"],
+    )
 
 
 def _bias_choices(parts: int) -> dict[str, str]:
@@ -526,6 +537,8 @@ def judgement(bias: tuple[str, list[str], str, str]) -> tuple[RiskOfBias | None,
     """The judgement to save, or why it cannot be saved."""
     tool_id, parts, overall, name = bias
     tool = TOOLS.get(tool_id)
+    if tool_id == read.ROB1:
+        return None, "the file was made with Cochrane's first tool (RoB 1), which Murph does not have. Judge it again with RoB 2"
     if tool is None:
         return None, f"Say which tool its {len(parts)} parts of risk of bias come from"
     if len(parts) != len(tool.items):
@@ -534,10 +547,16 @@ def judgement(bias: tuple[str, list[str], str, str]) -> tuple[RiskOfBias | None,
     if (n := next((i for i, a in enumerate(answers) if a is None), None)) is not None:
         return None, f"“{parts[n][:40] or 'an empty cell'}” is not an answer of {tool.name} ({tool.items[n]})"
     done = [str(a) for a in answers]
-    final = read.bias_answer(overall, tool.overall) if overall else suggest_overall(tool.id, done)
+    rule = suggest_overall(tool.id, done)
+    final = read.bias_answer(overall, tool.overall) if overall else rule
     if final is None:
         return None, f"“{overall[:40] or 'nothing'}” is not an overall judgement of {tool.name}"
-    return RiskOfBias(tool=tool.id, answers=done, overall=final, note=f"Brought in from {name}"[:1000]), ""
+    note = f"Brought in from {name}."
+    if not overall:
+        note += f" The file gave no overall judgement, so Murph worked it out by the rule of {tool.rule or tool.name}."
+    elif rule and rule != final:
+        note += f" The rule of {tool.rule or tool.name} gives “{rule}”; the file says “{final}”."
+    return RiskOfBias(tool=tool.id, answers=done, overall=final, note=note[:1000]), ""
 
 
 def _ids(about: dict[str, str]) -> list[Any]:
@@ -635,9 +654,25 @@ def _look(state: dict[str, Any], w: _Whole, nameless: Counter[str], unknown: lis
     if state["stage"] == "papers":
         w.issues = issues
         return
+    differs, worked = [], 0
     for p in w.papers:
-        if p.bias and (why := judgement(p.bias)[1]):
+        if not p.bias:
+            continue
+        value, why = judgement(p.bias)
+        if why:
             issues.append({"kind": "bias", "text": f"{p.label}: {why}", "why": "Its risk of bias is left out. Correct the file, or judge it in Murph.", "sure": False})
+        elif value and "worked it out" in value.note:
+            worked += 1
+        elif value and "the file says" in value.note:
+            differs.append(p.label)
+    if differs:
+        issues.append({"kind": "bias", "text": f"{_and(differs[:3])}{' and others' if len(differs) > 3 else ''}: the overall risk of bias differs from the rule of the tool", "why": "It is brought in as the file says, with a note. Check it on the page for risk of bias.", "sure": False})
+    if worked:
+        issues.append({"kind": "note", "text": f"{worked:,} {'row has' if worked == 1 else 'rows have'} no overall risk of bias", "why": "Murph works it out by the rule of the tool and says so in the note.", "sure": False})
+    if w.bias_before:
+        issues.append({"kind": "note", "text": f"{w.bias_before:,} {'paper has' if w.bias_before == 1 else 'papers have'} a risk of bias judgement in Murph already", "why": "The one in the file becomes the newest. The earlier one stays in the history.", "sure": False})
+    if w.bias_double:
+        issues.append({"kind": "note", "text": "Two people judge risk of bias on their own in this project", "why": "The judgements in the file are recorded under the name you give, which must be one of the two.", "sure": False})
     for word in w.words.values():
         if word["means"] is None:
             issues.append({"kind": "word", "text": f"What does “{word['word'][:60]}” mean?", "why": f"It is the decision of {word['papers']:,} {'paper' if word['papers'] == 1 else 'papers'}. Until you say, they count as not decided.", "sure": False})
@@ -688,7 +723,8 @@ def _bias_of(f: dict[str, Any]) -> dict[str, Any] | None:
     if t is None:
         return None
     parts = sum(r["role"] == "bias_domain" for r in t["roles"])
-    return {"tool": _bias_tool(f, t), "parts": parts, "choices": _bias_choices(parts)}
+    tool = _bias_tool(f, t)
+    return {"tool": tool if tool in TOOLS else "", "old": tool == read.ROB1, "parts": parts, "choices": _bias_choices(parts)}
 
 
 def get(db: Database, request: Request, body: Any) -> Any:
@@ -1307,7 +1343,7 @@ def _records(db: Database, pid: str, state: dict[str, Any], w: _Whole) -> tuple[
     raws: dict[str, list[RawRecord]] = {f["id"]: [] for f in state["files"]}
     made = {f["id"]: SearchRun(
         project_id=pid, source_db=SourceDB(f["source"]) if f["search"] else SourceDB.LIBRARY, method=_METHODS.get(Path(re.sub(r" \(\d+\)$", "", f["name"])).suffix.lower(), SearchMethod.XLSX), query_string=f["query"] or None,
-        source_filename=f["name"], raw_hit_count=0, status=SearchRunStatus.COMPLETE, **({"executed_at": f"{f['date']}T00:00:00+00:00"} if f["date"] else {}),
+        source_filename=f["name"], raw_hit_count=0, status=SearchRunStatus.COMPLETE, **({"executed_at": f"{f['date']}T00:00:00+00:00", "started_at": f"{f['date']}T00:00:00+00:00"} if f["date"] else {}),
     ) for f in state["files"]}
     for p in w.papers:
         rows = [r for r in p.rows if r[1]["search"]] or ([] if p.study else [next((r for r in p.rows if not r[1].get("looked_up")), p.rows[0])])
