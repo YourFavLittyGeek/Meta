@@ -18,7 +18,7 @@ from meta_engine.analysis import r_models
 from meta_engine.analysis.dataset import OUTCOME_ROLES
 from meta_engine.analysis.engine import compute_study_effect, contradiction, norm_ppf
 from meta_engine.analysis.mixed import Arm, DoseRow, Estimate, arms_of_contrasts, at_dose, dose_response, network, several
-from meta_engine.analysis.model_plots import Row, dose_svg, network_svg, rows_svg
+from meta_engine.analysis.model_plots import Row, dose_svg, network_funnel, network_funnel_svg, network_svg, rows_svg
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput, ZeroEventMethod
 from meta_engine.core.db import Database
 from meta_engine.core.models import new_id, utc_now_iso
@@ -286,6 +286,11 @@ def _run_network(rows: list[dict[str, Any]], measure: str, outcome: str, options
         "network": ("Network of treatments", network_svg(f"Network: {outcome}", made)),
         "forest": ("Forest plot", rows_svg(f"{outcome}: compared with {reference}", about, [say.row(t, made.league[t, reference], 0.6) for t in others], ratio, _digits, name)),
     }
+    points, funnel_p = network_funnel(arms, made, [reference, *sorted(others)])
+    if len(points) >= 3:
+        pictures["funnel"] = ("Comparison-adjusted funnel plot", network_funnel_svg(f"Funnel: {outcome}", points, funnel_p, ratio))
+        if funnel_p is not None:
+            facts.append(["Comparison-adjusted funnel", f"Egger's test {_p(funnel_p)}" + (". Small studies may differ from large ones" if funnel_p < 0.1 else "")])
     first = others[0]
     return {
         "headline": f"{len(made.treatments)} treatments in {made.studies} studies", "facts": facts, "tables": tables, "pictures": pictures, "warnings": [*notes, *made.warnings], "studies": made.studies,

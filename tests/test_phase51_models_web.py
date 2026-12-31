@@ -58,7 +58,7 @@ def test_everything_in_the_app(web, on) -> None:  # noqa: F811
     history = client.get(f"{base}/analysis").json()["history"]
     assert len(history) == 4 and all(h["id"].startswith("mod-") for h in history)
     listed = [f for f in client.get(f"{base}/files").json() if f["path"].startswith("models/")]
-    assert len(listed) == 5 + 8 and all(client.get(f"{base}/{f['path']}").status_code == 200 for f in listed)
+    assert len(listed) == 6 + 8 and all(client.get(f"{base}/{f['path']}").status_code == 200 for f in listed)
     assert client.get(f"{base}/files.zip").status_code == 200
     draft = client.get(f"{base}/draft").text
     assert "network meta-analysis with a random-effects model" in draft and "three-level" in draft and "Greenland and Longnecker" in draft

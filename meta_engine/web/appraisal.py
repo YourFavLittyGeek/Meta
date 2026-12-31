@@ -75,7 +75,7 @@ def default_tool(db: Database, project: Project) -> str:
     kind, framework = design.of_project(db, project), project.pico.framework
     if kind in ("diagnostic", "umbrella"):
         return "quadas2" if kind == "diagnostic" else "amstar2"
-    return {"cocopop": "jbi_prevalence", "peco": "robins_e", "pfo": "robins_i"}.get(framework, "rob2")
+    return {"cocopop": "jbi_prevalence", "peco": "robins_e", "pfo": "quips"}.get(framework, "rob2")
 
 
 def _outcomes(db: Database, pid: str) -> list[str]:
@@ -256,8 +256,8 @@ def _grade_draft(db: Database, pid: str, result: MetaAnalysisResult, hints: dict
         rate("publication_bias", p < 0.1, f"The funnel plot is uneven (Egger's test p {'below 0.001' if p < 0.001 else f'{p:.3f}'})")
     judged = list_risk_of_bias(db, pid)
     tools = {judged[s.study_id].tool if s.study_id in judged else judged[s.report_id].tool if s.report_id in judged else "" for s in studies}
-    observed = {"robins_i", "robins_e", "nos_cohort", "nos_case-control"}
-    return {"start": "high" if tools == {"rob2"} else "low" if tools and tools <= observed else "", "ratings": ratings}
+    observed = {"robins_i", "robins_e", "nos_cohort", "nos_case-control", "quips", "jbi_case_series", "jbi_cross_sectional"}
+    return {"start": "high" if tools and tools <= {"rob2", "rob2_cluster", "rob2_crossover"} else "low" if tools and tools <= observed else "", "ratings": ratings}
 
 
 def grade_view(db: Database, pid: str, result: MetaAnalysisResult) -> dict[str, Any]:

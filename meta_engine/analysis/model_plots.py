@@ -9,7 +9,7 @@ from typing import NamedTuple
 import numpy as np
 
 from meta_engine.analysis.forest_table import _limits, _ticks, text_width
-from meta_engine.analysis.mixed import DoseResponse, DoseRow, Network, at_dose
+from meta_engine.analysis.mixed import Arm, DoseResponse, DoseRow, Network, at_dose
 from meta_engine.analysis.plots import _esc
 
 _FONT = 'font-family="system-ui, -apple-system, Segoe UI, sans-serif"'
@@ -128,4 +128,54 @@ def dose_svg(title: str, made: DoseResponse, rows: Sequence[DoseRow], reference:
     out += [f'<text x="{sx(t):.1f}" y="{y0 + h + 18}" text-anchor="middle" font-size="10" fill="#374151">{t:g}</text>' for t in _ticks(made.low, made.high, False)]
     out.append(f'<text x="{x0 + w / 2}" y="{y0 + h + 42}" text-anchor="middle" font-size="12" fill="#111827">{_esc(f"Dose ({unit})" if unit else "Dose")}</text>')
     out.append(f'<text transform="translate(24, {y0 + h / 2}) rotate(-90)" text-anchor="middle" font-size="12" fill="#111827">{_esc(measure)}</text>')
+    return "\n".join([*out, "</svg>"])
+
+
+def network_funnel(arms: Sequence[Arm], n: Network, order: Sequence[str]) -> tuple[list[tuple[str, float, float]], float | None]:
+    """The comparison-adjusted funnel plot (Chaimani 2013): for each comparison in a study, its difference from the network's
+    estimate of that comparison, against its standard error. Each comparison runs from the earlier treatment in `order` to
+    the later one, so asymmetry means that later treatments look better in small studies. The p is Egger's test on these points."""
+    place = {t: i for i, t in enumerate(order)}
+    by_study: dict[str, list[Arm]] = {}
+    for a in arms:
+        by_study.setdefault(a.study, []).append(a)
+    points = []
+    for study, group in by_study.items():
+        group = sorted(group, key=lambda a: place.get(a.treatment, len(place)))
+        for i, first in enumerate(group):
+            for later in group[i + 1:]:
+                if first.treatment == later.treatment:
+                    continue
+                points.append((study, (later.y - first.y) - n.league[later.treatment, first.treatment].value, math.sqrt(first.v + later.v)))
+    if len(points) < 10:
+        return points, None
+    from meta_engine.analysis.engine import t_sf_two_sided
+
+    se = np.array([p[2] for p in points])
+    z, precision = np.array([p[1] for p in points]) / se, 1 / se
+    design = np.column_stack([np.ones_like(precision), precision])
+    beta, *_ = np.linalg.lstsq(design, z, rcond=None)
+    resid = z - design @ beta
+    df = len(points) - 2
+    cov = float(np.sum(resid**2) / df) * np.linalg.inv(design.T @ design)
+    return points, t_sf_two_sided(float(beta[0] / math.sqrt(cov[0, 0])), df)
+
+
+def network_funnel_svg(title: str, points: Sequence[tuple[str, float, float]], p: float | None, ratio: bool) -> str:
+    width, height, left, top, plot_w, plot_h = 760.0, 480.0, 80.0, 80.0, 620.0, 330.0
+    about = "Each point: one comparison in a study, minus the network's estimate of it" + (" (on the log scale)" if ratio else "") + (f". Egger's test p = {p:.3f}" if p is not None else ". Egger's test needs at least 10 comparisons")
+    out = _open(width, height, title, about)
+    most_se = max(s for *_, s in points) * 1.08
+    reach = max(max(abs(d) for _, d, _ in points), 1.96 * most_se) * 1.05
+    x = lambda d: left + plot_w * (d + reach) / (2 * reach)  # noqa: E731
+    y = lambda s: top + plot_h * s / most_se  # noqa: E731
+    out.append(f'<polygon points="{x(0):.1f},{y(0):.1f} {x(-1.96 * most_se):.1f},{y(most_se):.1f} {x(1.96 * most_se):.1f},{y(most_se):.1f}" fill="#eff6ff" stroke="#93c5fd"/>')
+    out.append(f'<line x1="{x(0):.1f}" y1="{top:.1f}" x2="{x(0):.1f}" y2="{top + plot_h:.1f}" stroke="#1e40af" stroke-dasharray="4 3"/>')
+    out.append(f'<line x1="{left:.1f}" y1="{top + plot_h:.1f}" x2="{left + plot_w:.1f}" y2="{top + plot_h:.1f}" stroke="#6b7280"/>')
+    for tick in _ticks(-reach, reach, False):
+        out.append(f'<text x="{x(tick):.1f}" y="{top + plot_h + 18:.1f}" text-anchor="middle" font-size="11" fill="#374151">{tick:g}</text>')
+    for _, d, s in points:
+        out.append(f'<circle cx="{x(d):.1f}" cy="{y(s):.1f}" r="4.5" fill="#1e40af" fill-opacity="0.75"/>')
+    out.append(f'<text x="{left + plot_w / 2:.1f}" y="{top + plot_h + 40:.1f}" text-anchor="middle" font-size="12" fill="#111827">Difference from the network estimate</text>')
+    out.append(f'<text x="24" y="{top + plot_h / 2:.1f}" font-size="12" fill="#111827" transform="rotate(-90 24 {top + plot_h / 2:.1f})" text-anchor="middle">Standard error</text>')
     return "\n".join([*out, "</svg>"])

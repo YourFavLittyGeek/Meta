@@ -123,6 +123,51 @@ TOOLS = {
             kind=TRUST,
         ),
         Tool(
+            "rob2_cluster", "RoB 2 for cluster trials", "Cluster-randomised trials", (LOW, SOME, HIGH), (LOW, SOME, HIGH),
+            (
+                "Randomisation process", "Timing of identification or recruitment of participants", "Deviations from the intended interventions",
+                "Missing outcome data", "Measurement of the outcome", "Selection of the reported result",
+            ),
+            rule="the overall rule of RoB 2",
+        ),
+        Tool(
+            "rob2_crossover", "RoB 2 for crossover trials", "Randomised crossover trials", (LOW, SOME, HIGH), (LOW, SOME, HIGH),
+            (
+                "Randomisation process", "Period and carryover effects", "Deviations from the intended interventions",
+                "Missing outcome data", "Measurement of the outcome", "Selection of the reported result",
+            ),
+            rule="the overall rule of RoB 2",
+        ),
+        Tool(
+            "quips", "QUIPS", "Studies of a prognostic factor", ("low", "moderate", "high"), ("low", "moderate", "high"),
+            ("Study participation", "Study attrition", "Prognostic factor measurement", "Outcome measurement", "Study confounding", "Statistical analysis and reporting"),
+            rule="a common rule for QUIPS: high with any high part or 3 moderate ones, low with all parts low or one moderate",
+        ),
+        Tool(
+            "probast", "PROBAST", "Studies that make or test a prediction model", ("low", "high", "unclear"), ("low", "high", "unclear"),
+            (
+                "Risk of bias: participants", "Risk of bias: predictors", "Risk of bias: outcome", "Risk of bias: analysis",
+                "Applicability: participants", "Applicability: predictors", "Applicability: outcome",
+            ),
+        ),
+        Tool(
+            "jbi_case_series", "JBI checklist for case series", "Case series", ("yes", "no", "unclear", "not applicable"), ("low", "moderate", "high"),
+            (
+                "Clear criteria for inclusion", "The condition was measured in a standard, reliable way", "Valid methods were used to identify the condition",
+                "Participants were included one after another", "All eligible participants were included", "Demographics are clearly reported",
+                "Clinical information is clearly reported", "Outcomes or follow-up results are clearly reported", "The site or clinic and its demographics are reported",
+                "The statistical analysis was suitable",
+            ),
+        ),
+        Tool(
+            "jbi_cross_sectional", "JBI checklist for analytical cross-sectional studies", "Cross-sectional studies of an exposure", ("yes", "no", "unclear", "not applicable"), ("low", "moderate", "high"),
+            (
+                "Clear criteria for inclusion", "Subjects and setting are described in detail", "The exposure was measured in a valid, reliable way",
+                "Objective, standard criteria were used for the condition", "Confounding factors were identified", "Strategies to deal with confounding were stated",
+                "Outcomes were measured in a valid, reliable way", "The statistical analysis was suitable",
+            ),
+        ),
+        Tool(
             "quadas2", "QUADAS-2", "Studies of how accurate a test is", ("low", "high", "unclear"), ("low", "at risk"),
             (
                 "Risk of bias: patient selection", "Risk of bias: index test", "Risk of bias: reference standard", "Risk of bias: flow and timing",
@@ -146,7 +191,7 @@ class RiskOfBias(BaseModel):
 
 def suggest_overall(tool_id: str, answers: list[str]) -> str | None:
     """The overall judgement the tool's own rule leads to. JBI has no such rule."""
-    if tool_id == "rob2":
+    if tool_id in ("rob2", "rob2_cluster", "rob2_crossover"):
         if HIGH in answers:
             return HIGH
         return SOME if SOME in answers else LOW
@@ -167,6 +212,12 @@ def suggest_overall(tool_id: str, answers: list[str]) -> str | None:
         critical = sum(answers[i] == "no" for i in _AMSTAR_CRITICAL)
         other = answers.count("no") - critical
         return TOOLS[tool_id].overall[3 if critical > 1 else 2 if critical else 1 if other > 1 else 0]
+    if tool_id == "quips":  # Grooten 2019, as most reviews apply it
+        high, moderate = answers.count("high"), answers.count("moderate")
+        return "high" if high or moderate >= 3 else "low" if moderate <= 1 else "moderate"
+    if tool_id == "probast":  # Wolff 2019: low only if every part is low, high if any is high. The parts on applicability do not count as bias
+        bias = answers[:4]
+        return "high" if "high" in bias else "low" if set(bias) == {"low"} else "unclear"
     if tool_id == "quadas2":  # the parts on applicability do not count as bias
         return "low" if set(answers[:4]) == {"low"} else "at risk"
     return None

@@ -229,3 +229,34 @@ def per_thousand(result: Accuracy, prevalence: float) -> dict[str, Interval]:
         "true_positive": Interval(ill * se.value, ill * se.low, ill * se.high), "false_negative": Interval(ill * (1 - se.value), ill * (1 - se.high), ill * (1 - se.low)),
         "true_negative": Interval(well * sp.value, well * sp.low, well * sp.high), "false_positive": Interval(well * (1 - sp.value), well * (1 - sp.high), well * (1 - sp.low)),
     }
+
+
+@dataclass
+class Deeks:
+    slope: float
+    p: float  # below 0.10 is taken as a sign of missing small studies
+    k: int
+
+
+def deeks_test(studies: Sequence[StudyAccuracy]) -> Deeks:
+    """Deeks' funnel plot asymmetry test (Deeks, Macaskill and Irwig 2005), as in Stata's midas and R's mada:
+    the log diagnostic odds ratio regressed on 1 / sqrt(effective sample size), weighted by that size."""
+    if len(studies) < 5:
+        raise ValueError("Deeks' test needs at least 5 studies")
+    zero = [any(x == 0 for x in (s.tp, s.fp, s.fn, s.tn)) for s in studies]
+    tp, fp, fn, tn = (np.array([getattr(s, k) + (0.5 if z else 0.0) for s, z in zip(studies, zero)]) for k in ("tp", "fp", "fn", "tn"))
+    sick, well = tp + fn, fp + tn
+    ess = 4 * sick * well / (sick + well)
+    y, x = np.log(tp * tn / (fp * fn)), 1 / np.sqrt(ess)
+    design = np.column_stack([np.ones_like(x), x])
+    w = ess
+    xtw = design.T * w
+    beta = np.linalg.solve(xtw @ design, xtw @ y)
+    resid = y - design @ beta
+    k = len(y)
+    sigma2 = float(np.sum(w * resid**2) / (k - 2))
+    cov = sigma2 * np.linalg.inv(xtw @ design)
+    t = float(beta[1] / math.sqrt(cov[1, 1]))
+    from meta_engine.analysis.engine import t_sf_two_sided
+
+    return Deeks(float(beta[1]), t_sf_two_sided(t, k - 2), k)

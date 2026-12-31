@@ -7,6 +7,7 @@ from dataclasses import asdict
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -106,8 +107,16 @@ def get(db: Database, request: Request, body: Any) -> Any:
         "people": [sum(s.tp + s.fn for s in r.studies), sum(s.fp + s.tn for s in r.studies)],
         "sensitivity": share(r.sensitivity), "specificity": share(r.specificity), "positive_ratio": ratio(r.positive_ratio), "negative_ratio": ratio(r.negative_ratio),
         "odds_ratio": ratio(r.odds_ratio), "sd": r.sd, "correlation": r.correlation, "warnings": run["warnings"], "excluded": run["excluded"], "per_thousand": people,
-        "outdated": outdated(db, request.path_params["pid"], [run]).get(run["id"], []),
+        "outdated": outdated(db, request.path_params["pid"], [run]).get(run["id"], []), "deeks": _deeks(r),
     }
+
+
+def _deeks(r: Accuracy) -> dict[str, Any]:
+    try:
+        found = accuracy.deeks_test(r.studies)
+    except (ValueError, np.linalg.LinAlgError, ZeroDivisionError) as exc:
+        return {"note": f"Not shown: {exc}."}
+    return {"p": found.p, "slope": found.slope, "k": found.k}
 
 
 def get_file(db: Database, request: Request, body: Any) -> Response:

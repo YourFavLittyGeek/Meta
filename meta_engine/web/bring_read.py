@@ -42,6 +42,7 @@ _BIAS_PART = re.compile(
     r"^(?:d|domain)\s?\d{1,2}\b|\bbias\b|randomi[sz]|deviation|missing (?:outcome )?data|measurement of|selection of (?:the )?report|reported result|confounding|selection of participants"
     r"|classification of intervention|patient selection|index test|reference standard|flow and timing|applicability|post exposure|interventions after"
     r"|sequence generation|random sequence|allocation|blinding|incomplete outcome|selective (?:outcome )?reporting"
+    r"|participation|attrition|prognostic factor|study confounding|statistical analysis|predictors?\b|carry ?over|period effect|recruitment"
 )
 _BIAS_WORDS = {
     "low": "low", "l": "low", "+": "low", "green": "low", "high": "high", "h": "high", "x": "high", "red": "high",
@@ -70,6 +71,16 @@ def bias_tool(parts: int, words: set[str], names: list[str] | None = None) -> st
     names = names or []
     if sum(bool(_ROB1.search(n)) for n in names) >= 3:
         return ROB1
+    named = lambda pattern: sum(bool(re.search(pattern, n)) for n in names)  # noqa: E731
+    if parts == 6 and named(r"participation|attrition|prognostic factor|study confounding") >= 2:
+        return "quips"
+    if parts == 7 and named(r"predictors?\b|analysis") >= 2:
+        return "probast"
+    if parts == 6 and not words & {"moderate", "serious", "critical", "very high"}:
+        if named(r"carry ?over|period"):
+            return "rob2_crossover"
+        if named(r"identification|recruitment|timing"):
+            return "rob2_cluster"
     if parts == 5 and not words & {"moderate", "serious", "critical", "very high"}:
         return "rob2"
     if parts == 7:

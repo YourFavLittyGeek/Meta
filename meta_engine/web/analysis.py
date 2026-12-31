@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -307,6 +308,39 @@ def _begg(result: MetaAnalysisResult) -> dict[str, float | None]:
     return {"begg_tau": float(found.tau), "begg_p": found.p}
 
 
+def _evidence(result: MetaAnalysisResult) -> dict[str, Any]:
+    """p-curve, p-uniform and the Copas model, worked out from the studies when the result is opened: they change nothing in it."""
+    from meta_engine.analysis.small_study import copas, p_curve, p_uniform
+
+    if not has_funnel(result) or result.k_included < 3:
+        return {}
+    measure = result.config.effect_measure
+    y, v = np.array([e.estimate for e in result.included_studies]), np.array([e.variance for e in result.included_studies])
+    fixed = result.config.estimator == Estimator.FE
+    pooled = (result.pooled_fixed if fixed else result.pooled_random).estimate
+    show = lambda x: format_effect(measure, math.exp(x) if result.pooled_fixed.on_log_scale else math.tanh(x) if measure == EffectMeasure.ZCOR else x)  # noqa: E731
+    out: dict[str, Any] = {}
+    try:
+        c = p_curve(y, v, pooled)
+        out["p_curve"] = {"k": c.k, "p_skew": c.p_skew, "p_flat": c.p_flat, "p_skew_half": c.p_skew_half}
+    except ValueError as exc:
+        out["p_curve"] = {"note": f"Not shown: {exc}."}
+    try:
+        u = p_uniform(y, v, pooled)
+        interval = f" (95% CI {show(u.ci_lower)} to {show(u.ci_upper)})" if u.ci_lower is not None and u.ci_upper is not None else ""
+        out["p_uniform"] = {"k": u.k, "estimate": show(u.estimate) + interval, "p": u.p_effect}
+    except ValueError as exc:
+        out["p_uniform"] = {"note": f"Not shown: {exc}."}
+    try:
+        rows = copas(y, v)
+        out["copas"] = {"rows": [{"published": r.published, "estimate": f"{show(r.estimate)} (95% CI {show(r.estimate - 1.959964 * r.se)} to {show(r.estimate + 1.959964 * r.se)})",
+                                  "missing": round(r.missing, 1)} for r in rows],
+                          "against": rows[-1].rho < 0}  # the model fits better if the small studies with smaller effects were the missing ones
+    except ValueError as exc:
+        out["copas"] = {"note": f"Not shown: {exc}."}
+    return out
+
+
 def has_funnel(result: MetaAnalysisResult) -> bool:
     """One-group results have no value of no difference."""
     return result.config.effect_measure not in SINGLE_ARM_MEASURES
@@ -360,7 +394,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             "selection_note": bias.selection_note,
             "pet": f"{format_effect(measure, bias.pet_display)} (95% CI {format_effect(measure, bias.pet_display_ci_lower)} to {format_effect(measure, bias.pet_display_ci_upper)})",
             "peese": f"{format_effect(measure, bias.peese_display)} (95% CI {format_effect(measure, bias.peese_display_ci_lower)} to {format_effect(measure, bias.peese_display_ci_upper)})",
-            "use_peese": bias.use_peese, "pet_p": bias.pet_p, "fail_safe_n": bias.fail_safe_n, **_begg(result)},
+            "use_peese": bias.use_peese, "pet_p": bias.pet_p, "fail_safe_n": bias.fail_safe_n, **_begg(result), **_evidence(result)},
         "subgroups": [
             {"name": g.subgroup_name, "studies": g.k_studies, "estimate": _pooled_text(measure, g.pooled_fixed if fixed else g.pooled_random)}
             for g in result.subgroups.subgroups

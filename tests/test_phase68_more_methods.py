@@ -121,3 +121,108 @@ def test_bring_knows_the_new_databases_by_the_name_of_the_file():
     from meta_engine.web.bring import _source
 
     assert [_source(n) for n in ("cochrane library export", "cinahl results", "psycinfo", "lilacs bvs", "publish or perish")] == ["central", "cinahl", "psycinfo", "lilacs", "scholar"]
+
+
+# ---- Part 3: more risk of bias tools ----
+
+from meta_engine.analysis.appraisal import TOOLS, suggest_overall  # noqa: E402
+from meta_engine.web import bring_read as read  # noqa: E402
+
+
+def test_the_overall_rules_of_the_new_tools():
+    assert suggest_overall("quips", ["low"] * 5 + ["moderate"]) == "low"
+    assert suggest_overall("quips", ["low"] * 4 + ["moderate"] * 2) == "moderate"
+    assert suggest_overall("quips", ["low"] * 3 + ["moderate"] * 3) == "high" and suggest_overall("quips", ["high"] + ["low"] * 5) == "high"
+    assert suggest_overall("probast", ["low"] * 4 + ["high"] * 3) == "low"  # applicability does not count as bias
+    assert suggest_overall("probast", ["low", "unclear", "low", "low"] + ["low"] * 3) == "unclear" and suggest_overall("probast", ["high"] + ["low"] * 6) == "high"
+    assert suggest_overall("rob2_cluster", ["low", "some concerns"] + ["low"] * 4) == "some concerns" and suggest_overall("rob2_crossover", ["high"] + ["low"] * 5) == "high"
+    assert suggest_overall("jbi_case_series", ["yes"] * 10) is None  # JBI gives no rule
+    assert [len(TOOLS[t].items) for t in ("rob2_cluster", "rob2_crossover", "quips", "probast", "jbi_case_series", "jbi_cross_sectional")] == [6, 6, 6, 7, 10, 8]
+
+
+def test_each_new_tool_can_be_used_on_a_paper(web):  # noqa: F811
+    client, base, pid, path, study, me = web
+    tools = {t["id"] for t in client.get(f"{base}/risk-of-bias").json()["tools"]}
+    assert {"rob2_cluster", "rob2_crossover", "quips", "probast", "jbi_case_series", "jbi_cross_sectional"} <= tools
+    for tool, answers, overall in (("quips", ["low"] * 4 + ["moderate", "high"], "high"), ("probast", ["low"] * 7, "low"), ("rob2_cluster", ["low"] * 6, "low"),
+                                   ("jbi_cross_sectional", ["yes"] * 7 + ["unclear"], "moderate")):
+        made = client.post(f"{base}/risk-of-bias", json={"id": study, "tool": tool, "answers": answers, "overall": overall, "note": "", "reviewer_id": me})
+        assert made.status_code == 200, made.text
+        assert made.json()["papers"][0]["judgement"]["tool"] == tool
+        assert client.get(f"{base}/risk-of-bias/{tool}.svg").status_code == 200
+    wrong = client.post(f"{base}/risk-of-bias", json={"id": study, "tool": "quips", "answers": ["low"] * 6, "overall": "high", "note": "", "reviewer_id": me})
+    assert wrong.status_code == 400 and "QUIPS" in wrong.json()["error"]
+
+
+def test_tables_of_the_new_tools_are_known_by_the_names_of_their_parts():
+    quips = ["study participation", "study attrition", "prognostic factor measurement", "outcome measurement", "study confounding", "statistical analysis and reporting"]
+    assert read.bias_tool(6, {"low", "moderate"}, quips) == "quips"
+    assert read.bias_tool(7, {"low", "high"}, ["participants", "predictors", "outcome", "analysis", "applicability participants", "applicability predictors", "applicability outcome"]) == "probast"
+    assert read.bias_tool(6, {"low"}, ["d1 randomisation", "d1b timing of identification or recruitment", "d2", "d3", "d4", "d5"]) == "rob2_cluster"
+    assert read.bias_tool(6, {"low"}, ["d1", "ds period and carryover effects", "d2", "d3", "d4", "d5"]) == "rob2_crossover"
+
+
+# ---- Part 4: more checks for missing studies ----
+
+from meta_engine.analysis.accuracy import StudyAccuracy, deeks_test  # noqa: E402
+from meta_engine.analysis.small_study import _irwin_hall_cdf, copas, p_curve, p_uniform  # noqa: E402
+
+
+def _biased(seed=3):
+    rng = np.random.default_rng(seed)
+    se = rng.uniform(0.05, 0.6, 80)
+    y = rng.normal(0.1, np.sqrt(se**2 + 0.01))
+    keep = (y / se > 1.96) | (se < 0.2)
+    return y[keep], se[keep] ** 2
+
+
+def test_p_curve_by_hand():
+    y, v = np.array([0.5, 0.8, 0.3, -0.2]), np.array([0.04, 0.04, 0.04, 0.04])  # z = 2.5, 4, 1.5, -1
+    c = p_curve(y, v, 0.4)
+    from meta_engine.analysis.engine import norm_cdf, norm_ppf
+
+    pp = [2 * (1 - norm_cdf(z)) / 0.05 for z in (2.5, 4.0)]
+    assert c.k == 2 and math.isclose(c.z_skew, sum(norm_ppf(p) for p in pp) / math.sqrt(2), rel_tol=1e-9)
+    with pytest.raises(ValueError, match="at least 2 significant"):
+        p_curve(np.array([0.1, 0.2]), np.array([0.04, 0.04]), 0.15)
+
+
+def test_irwin_hall_and_p_uniform():
+    assert math.isclose(_irwin_hall_cdf(1.0, 2), 0.5) and math.isclose(_irwin_hall_cdf(0.5, 1), 0.5) and math.isclose(_irwin_hall_cdf(1.5, 3), 0.5)
+    y, v = _biased()
+    u = p_uniform(y, v, 0.3)
+    assert u.ci_lower < u.estimate < u.ci_upper and 0 <= u.p_effect <= 1
+    flipped = p_uniform(-y, v, -0.3)
+    assert math.isclose(flipped.estimate, -u.estimate, rel_tol=1e-6) and math.isclose(flipped.ci_lower, -u.ci_upper, rel_tol=1e-6)
+
+
+def test_copas_pulls_the_effect_down_as_fewer_small_studies_are_published():
+    y, v = _biased()
+    rows = copas(y, v)
+    assert len(rows) >= 4 and rows[0].published > rows[-1].published
+    assert rows[-1].estimate < rows[0].estimate and rows[-1].missing > rows[0].missing
+    with pytest.raises(ValueError, match="at least 5 studies"):
+        copas(y[:3], v[:3])
+
+
+def test_deeks_test_by_hand():
+    rows = [(20, 5, 4, 60), (35, 10, 6, 90), (12, 3, 5, 40), (50, 20, 8, 150), (8, 2, 2, 25), (25, 0, 3, 70)]
+    studies = [StudyAccuracy(f"S{i}", *r, None, None) for i, r in enumerate(rows)]  # type: ignore[arg-type]
+    d = deeks_test(studies)
+    tp, fp, fn, tn = (np.array([r[j] + (0.5 if 0 in r else 0) for r in rows], dtype=float) for j in range(4))
+    ess = 4 * (tp + fn) * (fp + tn) / (tp + fn + fp + tn)
+    x, y = 1 / np.sqrt(ess), np.log(tp * tn / (fp * fn))
+    w = ess
+    xm, ym = np.sum(w * x) / np.sum(w), np.sum(w * y) / np.sum(w)
+    slope = np.sum(w * (x - xm) * (y - ym)) / np.sum(w * (x - xm) ** 2)
+    assert math.isclose(d.slope, slope, rel_tol=1e-9) and 0 < d.p < 1 and d.k == 6
+
+
+def test_the_new_checks_reach_the_result(web):  # noqa: F811
+    client, base, *_ = web
+    y, v = _biased()
+    rows = [{"label": f"Made-up {i}", "estimate": f"{math.exp(a):.4f}", "se_estimate": f"{math.sqrt(b):.4f}"} for i, (a, b) in enumerate(zip(y, v))]
+    made = client.post(f"{base}/analysis", json={"outcome": "Made-up bias", "type": "adjusted", "measure": "OR", "rows": rows, "checked": True})
+    assert made.status_code == 200, made.text
+    b = client.get(f"{base}/analysis/{made.json()['id']}").json()["more_bias"]
+    assert b["p_curve"]["k"] >= 2 and "estimate" in b["p_uniform"] and len(b["copas"]["rows"]) >= 4

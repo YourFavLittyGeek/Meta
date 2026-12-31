@@ -409,6 +409,23 @@ function SmallStudies({ r }: { r: Result }) {
             The effect of a study with no sampling error. {b.use_peese ? `PET found an effect (${pText(b.pet_p)}), so PEESE is used.` : `PET found no effect (${pText(b.pet_p)}), so PET is used. PEESE: ${b.peese}.`}
           </Card>
         )}
+        {b?.p_curve && (
+          <Card title="p-curve" tone={b.p_curve.p_skew == null ? 'muted' : b.p_curve.p_skew < 0.05 ? 'good' : 'warn'}
+            verdict={b.p_curve.p_skew == null ? 'Not shown' : b.p_curve.p_skew < 0.05 ? 'Real effect likely' : b.p_curve.p_flat! < 0.05 ? 'Little evidence' : 'Unclear'} value={b.p_curve.p_skew != null ? pText(b.p_curve.p_skew) : undefined}>
+            {b.p_curve.note ?? `Of ${b.p_curve.k} significant results, are the p values bunched near 0, as with a real effect? Flatter than with 33% power: ${pText(b.p_curve.p_flat!)}.`}
+          </Card>
+        )}
+        {b?.p_uniform && (
+          <Card title="p-uniform" tone={b.p_uniform.estimate ? 'info' : 'muted'} verdict={b.p_uniform.estimate ? 'Adjusted effect' : 'Not shown'} value={b.p_uniform.estimate}>
+            {b.p_uniform.note ?? `From the ${b.p_uniform.k} significant results only, the effect that fits them if only significant ones were published. Test of no effect: ${pText(b.p_uniform.p!)}.`}
+          </Card>
+        )}
+        {b?.copas && (
+          <Card title="Copas selection model" tone="info" verdict={b.copas.rows ? 'If small studies went missing' : 'Not shown'} value={b.copas.rows?.length ? b.copas.rows[b.copas.rows.length - 1].estimate : undefined}>
+            {b.copas.note ?? <>The effect if the least precise study had each chance of being published, and the studies that would then be missing.{b.copas.against && ' The model fits best if small studies with smaller effects were published more often, which is unusual.'}
+              <table className="copas-table"><tbody>{b.copas.rows!.map((row) => <tr key={row.published}><td>{Math.round(row.published * 100)}%</td><td>{row.estimate}</td><td className="muted">{row.missing} missing</td></tr>)}</tbody></table></>}
+          </Card>
+        )}
         {b && (
           <Card title="Fail-safe N" tone="muted" verdict="Not relied on" value={<>{b.fail_safe_n} <small>studies</small></>}>With no effect, they would make the result not significant (Rosenthal). The Cochrane Handbook advises against relying on it.</Card>
         )}

@@ -26,6 +26,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
           <div><dt>Likelihood ratio, positive result</dt><dd>{r.positive_ratio}</dd></div>
           <div><dt>Likelihood ratio, negative result</dt><dd>{r.negative_ratio}</dd></div>
           <div><dt>Diagnostic odds ratio</dt><dd>{r.odds_ratio}</dd></div>
+          <div><dt>Deeks' test for missing small studies</dt><dd>{r.deeks?.p != null ? `${r.deeks.p < 0.1 ? 'Asymmetry' : 'No asymmetry'}, ${r.deeks.p < 0.001 ? 'p < 0.001' : `p = ${r.deeks.p.toFixed(3)}`}. Below 0.10 counts as a sign.` : r.deeks?.note ?? 'Not shown.'}</dd></div>
           <div><dt>Differences between studies</dt><dd>Standard deviation {r.sd[0].toFixed(2)} for sensitivity and {r.sd[1].toFixed(2)} for specificity, on the logit scale{r.correlation !== null && `. Correlation ${r.correlation.toFixed(2)}`}</dd></div>
         </dl>
       </section>

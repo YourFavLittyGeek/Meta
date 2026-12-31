@@ -209,7 +209,7 @@ function Judge({ data, paper, pid, outcome, reviewerId, ai, onSaved }: { ai: Ai 
         <p className="muted">{answers.filter((a) => a !== null).length} of {answers.length} judged</p>
         <div className="sheet">
         <Choices label={data.kind === 'trust' ? 'Can the trial be trusted?' : toolId === 'amstar2' ? 'Confidence in the review' : 'Overall risk of bias'} options={tool.overall} value={overall} onPick={setOverall} strong />
-        {suggested && <p className="muted">By the rule of {tool.rule}, these answers give “{suggested}”.{suggested !== overall && overall && ' Explain in the note why you judge it differently.'}{toolId === 'rob2' && answers.filter((a) => a === 'some concerns').length > 1 && suggested !== 'high' && ' With some concerns in several parts, “high” can be right too.'}</p>}
+        {suggested && <p className="muted">By the rule of {tool.rule}, these answers give “{suggested}”.{suggested !== overall && overall && ' Explain in the note why you judge it differently.'}{toolId.startsWith('rob2') && answers.filter((a) => a === 'some concerns').length > 1 && suggested !== 'high' && ' With some concerns in several parts, “high” can be right too.'}</p>}
         <label>Note<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {!reviewerId && <p className="muted">{data.double ? 'Choose your name in the panel first.' : 'Enter your name in the panel first, so the judgement is recorded under it.'}</p>}
         {error && <p className="error" role="alert">{error}</p>}

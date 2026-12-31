@@ -408,7 +408,10 @@ export interface Result {
   spread_ci?: { tau2: [number, number]; i2: [number, number]; h2: [number, number] } | null
   q_p: number
   egger_p: number | null
-  more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number; begg_tau: number | null; begg_p: number | null } | null
+  more_bias?: { selection: { estimate: string; delta: number; p: number } | null; selection_note: string; pet: string; peese: string; use_peese: boolean; pet_p: number; fail_safe_n: number; begg_tau: number | null; begg_p: number | null
+    p_curve?: { k?: number; p_skew?: number; p_flat?: number; p_skew_half?: number | null; note?: string }
+    p_uniform?: { k?: number; estimate?: string; p?: number; note?: string }
+    copas?: { rows?: { published: number; estimate: string; missing: number }[]; against?: boolean; note?: string } } | null
   hartung_knapp: boolean
   bias_valid: boolean
   style: string
@@ -732,6 +735,7 @@ export interface Amstar {
 export interface AccuracyResult {
   id: string; outcome: string; date: string; studies: number; people: [number, number]
   sensitivity: string; specificity: string; positive_ratio: string; negative_ratio: string; odds_ratio: string
+  deeks?: { p?: number; slope?: number; k?: number; note?: string }
   sd: [number, number]; correlation: number | null; warnings: string[]; excluded: { label: string; reason: string }[]; outdated: string[]
   per_thousand: Record<'true_positive' | 'false_negative' | 'true_negative' | 'false_positive', string> | null
 }
