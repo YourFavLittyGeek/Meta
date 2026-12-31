@@ -105,7 +105,7 @@ def test_every_look_of_a_forest_plot_draws_every_measure() -> None:
                 svg = render_forest_table_svg(r, style)
                 _numbers(svg)
                 assert all(f">{x.label}<" in svg or "very long" in x.label for x in r.included_studies) and "Weight" in svg
-    svg = render_forest_table_svg(results[0], "revman")
+    svg = render_forest_table_svg(results[0], "cochrane")
     assert "Old &lt;65&gt;" in svg and svg.count("Subtotal (95% CI)") == 2 and "Test for subgroup differences: Chi²" in svg and "IV, Random, 95% CI" in svg
     assert f">{sum(s['n1']):,}<" in svg and "No subgroup given" in svg
     assert "P &lt; .001" in render_forest_table_svg(results[-2], "jama") and "(95% CI)" in render_forest_table_svg(results[-2], "jama")
@@ -114,7 +114,7 @@ def test_every_look_of_a_forest_plot_draws_every_measure() -> None:
 def test_the_forest_plot_shows_the_model_of_the_analysis() -> None:
     s = REF[0]
     r = run(OutcomeType.BINARY, "OR", binary(s), "FE")
-    for draw in (render_forest_plot_svg, lambda x: render_forest_table_svg(x, "revman")):
+    for draw in (render_forest_plot_svg, lambda x: render_forest_table_svg(x, "cochrane")):
         assert f"{r.pooled_fixed.display_estimate:.2f} [{r.pooled_fixed.display_ci_lower:.2f}, {r.pooled_fixed.display_ci_upper:.2f}]" in draw(r)
 
 
@@ -143,13 +143,13 @@ def test_in_the_app(web, on, monkeypatch, tmp_path) -> None:  # noqa: F811
     assert made.status_code == 200, made.text
     a = f"{base}/analysis/{made.json()['id']}"
     view = client.get(a).json()
-    assert view["main"].startswith("0.") and view["style"] == "revman" and [s["id"] for s in view["styles"]] == list(STYLES)
+    assert view["main"].startswith("0.") and view["style"] == "cochrane" and [s["id"] for s in view["styles"]] == list(STYLES)
     assert 'measure = "ZCOR"' in client.get(f"{a}/analysis.R").text
     assert [p["id"] for p in client.get(f"{a}/further").json()["plots"]] == ["baujat", "galbraith"]
     assert client.get(f"{a}/baujat.svg").status_code == 200 and client.get(f"{a}/labbe.svg").status_code == 400
     assert {"baujat-sleep-and-mood.svg", "galbraith-sleep-and-mood.svg"} <= {f["file"] for f in client.get(f"{base}/files").json()}
     assert "correlation of 0" in client.get(f"{base}/draft").text and client.get(f"{a}/analysis.xlsx").status_code == 200
-    for style, mark in (("revman", "Study or Subgroup"), ("jama", "Source")):
+    for style, mark in (("cochrane", "Study or Subgroup"), ("jama", "Source")):
         assert client.post("/api/settings", json={"forest_style": style}).status_code == 200
         assert f">{mark}<" in client.get(f"{a}/forest.svg").text and client.get(a).json()["style"] == style
     assert client.post("/api/settings", json={"forest_style": "other"}).status_code == 400

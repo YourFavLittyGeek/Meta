@@ -120,7 +120,7 @@ def render_forest_plot_svg(
     elif measure == EffectMeasure.ZCOR:
         x_min, x_max = max(-1.0, x_min), min(1.0, x_max)
 
-    # Layout dimensions. Studies with a judgement of risk of bias get a coloured dot beside them, as in RevMan
+    # Layout dimensions. Studies with a judgement of risk of bias get a coloured dot beside them, as in Cochrane reviews
     has_rob = any(s.risk_of_bias for s in studies)
     width = 1010 if has_rob else 960
     weight_x = 880

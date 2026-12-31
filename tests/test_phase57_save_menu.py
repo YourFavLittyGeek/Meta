@@ -39,5 +39,14 @@ def test_cochrane_is_the_first_and_default_style() -> None:
     from meta_engine.analysis.forest_table import STYLES
     from meta_engine.core.config import Settings
 
-    assert list(STYLES)[0] == "revman" and STYLES["revman"].startswith("Cochrane")
-    assert Settings.model_fields["forest_style"].default == "revman"
+    assert list(STYLES)[0] == "cochrane" and STYLES["cochrane"] == "Cochrane"
+    assert Settings.model_fields["forest_style"].default == "cochrane"
+
+
+def test_old_style_name_still_loads():
+    """A setting saved under the old name opens as the Cochrane look."""
+    from meta_engine.analysis.forest_table import STYLES
+    from meta_engine.core.config import Settings
+
+    assert Settings(forest_style="revman").forest_style == "cochrane"
+    assert "revman" not in STYLES and all("RevMan" not in name for name in STYLES.values())

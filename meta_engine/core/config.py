@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -73,7 +73,14 @@ class Settings(BaseSettings):
     method_network_enabled: bool = Field(default=False)
     method_several_enabled: bool = Field(default=False)
     method_dose_enabled: bool = Field(default=False)
-    forest_style: Literal["dalil", "revman", "jama"] = Field(default="revman")  # Cochrane, as RevMan draws it
+    forest_style: Literal["dalil", "cochrane", "jama"] = Field(default="cochrane")  # Cochrane reviews, JAMA or Murph
+
+    @field_validator("forest_style", mode="before")
+    @classmethod
+    def _old_style(cls, value: object) -> object:
+        """Settings saved before Dec 30, 2026 call the Cochrane look by its old name."""
+        return "cochrane" if value == "revman" else value
+
     pubmed_enabled: bool = Field(default=True)
     pubmed_api_key: str | None = Field(default=None)
     pubmed_tool: str = Field(default="meta_engine")

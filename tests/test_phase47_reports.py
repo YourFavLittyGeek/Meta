@@ -89,7 +89,7 @@ def test_the_use_of_ai_comes_from_the_log(made) -> None:
     assert "some-model:7b" in text and "to suggest values from the papers" in text and "extraction 2 (ffffffffffff)" in text
 
 
-# metafor 4.4: predict(rma(yi, vi, test = "knha")), and rma(yi, vi) with b +- qt(.975, k - 1) * sqrt(tau2 + se^2), as RevMan does it
+# metafor 4.4: predict(rma(yi, vi, test = "knha")), and rma(yi, vi) with b +- qt(.975, k - 1) * sqrt(tau2 + se^2), as Cochrane does it
 @pytest.mark.parametrize(("method", "want"), [("normal", (-0.53035917, 1.02110689)), ("hksj", (-0.53335759, 1.02410531))])
 def test_prediction_interval_has_k_minus_1_degrees_of_freedom(method, want) -> None:
     y, v = [0.10, 0.35, -0.20, 0.60, 0.42], [0.02, 0.04, 0.03, 0.05, 0.01]

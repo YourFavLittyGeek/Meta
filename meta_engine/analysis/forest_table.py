@@ -1,6 +1,6 @@
-"""Forest plots in the look of Cochrane reviews (drawn by RevMan, Cochrane's own program) and of JAMA: the numbers of each group stand beside the plot, with the subgroups in blocks.
+"""Forest plots in the look of Cochrane reviews and of JAMA: the numbers of each group stand beside the plot, with the subgroups in blocks.
 
-Cochrane (RevMan 5): Arial, "Study or Subgroup", Experimental and Control with Events and Total, the weight before the result,
+Cochrane: Arial, "Study or Subgroup", Experimental and Control with Events and Total, the weight before the result,
 "Risk Ratio M-H, Random, 95% CI" over both the numbers and the plot, blue squares for counts and green for means, a black diamond,
 a "Total events" row, an axis even on both sides of no effect, "Favours [experimental]" and "Favours [control]" under it,
 and the heterogeneity and the test for the overall effect in the bottom left corner.
@@ -24,14 +24,14 @@ from meta_engine.analysis.models import (
 from meta_engine.analysis.plots import _esc, format_effect
 from meta_engine.analysis.single_arm import SINGLE_ARM_MEASURES
 
-STYLES = {"revman": "Cochrane (RevMan)", "jama": "JAMA", "dalil": "Murph"}
+STYLES = {"cochrane": "Cochrane", "jama": "JAMA", "dalil": "Murph"}
 M = EffectMeasure
 _NAMES = {
     M.OR: "Odds ratio", M.RR: "Risk ratio", M.RD: "Risk difference", M.MD: "Mean difference", M.SMD: "Std. mean difference", M.HEDGES_G: "Std. mean difference", M.HR: "Hazard ratio",
     M.PLOGIT: "Proportion", M.PFT: "Proportion", M.MEAN: "Mean", M.IR: "Rate per 1,000 person-years", M.IRR: "Rate ratio", M.ZCOR: "Correlation",
 }
-# RevMan writes every word of the measure with a capital
-_REVMAN = {M.OR: "Odds Ratio", M.RR: "Risk Ratio", M.RD: "Risk Difference", M.MD: "Mean Difference", M.SMD: "Std. Mean Difference", M.HEDGES_G: "Std. Mean Difference", M.HR: "Hazard Ratio", M.IRR: "Rate Ratio"}
+# Cochrane reviews write every word of the measure with a capital
+_COCHRANE = {M.OR: "Odds Ratio", M.RR: "Risk Ratio", M.RD: "Risk Difference", M.MD: "Mean Difference", M.SMD: "Std. Mean Difference", M.HEDGES_G: "Std. Mean Difference", M.HR: "Hazard Ratio", M.IRR: "Rate Ratio"}
 _ROW, _SIZE = 22, 12
 
 
@@ -42,8 +42,8 @@ class _Column(NamedTuple):
     total: bool  # whether a sum of it means something
 
 
-def _columns(measure: EffectMeasure, revman: bool = False) -> list[_Column]:
-    names = ("Experimental", "Control") if revman else ("Treatment", "Control")
+def _columns(measure: EffectMeasure, cochrane: bool = False) -> list[_Column]:
+    names = ("Experimental", "Control") if cochrane else ("Treatment", "Control")
     two = lambda parts: [_Column(name, head, key + end, total) for name, end in zip(names, ("_treat", "_ctrl")) for head, key, total in parts]  # noqa: E731
     if measure in (M.OR, M.RR, M.RD):
         return two((("Events", "events", True), ("Total", "total", True)))
@@ -103,13 +103,13 @@ def _limits(values: list[float], log: bool, null: float | None) -> tuple[float, 
 
 def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     c, jama = result.config, style == "jama"
-    revman = not jama
+    cochrane = not jama
     measure, fixed = c.effect_measure, c.estimator == Estimator.FE
     pooled = result.pooled_fixed if fixed else result.pooled_random
     log, null = pooled.on_log_scale, None if measure in SINGLE_ARM_MEASURES else 1.0 if pooled.on_log_scale else 0.0
     weight = lambda s: s.weight_fixed if fixed else s.weight_random  # noqa: E731
     show = lambda e, lo, hi: f"{format_effect(measure, e)} ({format_effect(measure, lo)} to {format_effect(measure, hi)})" if jama else f"{format_effect(measure, e)} [{format_effect(measure, lo)}, {format_effect(measure, hi)}]"  # noqa: E731
-    columns = _columns(measure, revman)
+    columns = _columns(measure, cochrane)
     # JAMA gives the events of a group as No./total in one column
     paired = jama and [k.head for k in columns][:2] == ["Events", "Total"]
 
@@ -120,7 +120,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
         return [f"{a}/{b}" if a and b else "" for a, b in zip(values[::2], values[1::2])] if paired else values
 
     def cells(studies: list[StudyEffect], events: bool = True) -> list[str]:
-        """The sums of a block. RevMan puts the events in a row of their own under the total."""
+        """The sums of a block. Cochrane reviews put the events in a row of their own under the total."""
         return pair([_number(sum(s.raw_inputs.get(k.key) or 0 for s in studies)) if k.total and (events or k.head != "Events") else "" for k in columns])
 
     def share(value: float) -> str:
@@ -142,7 +142,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
             add(part)
             sub = g.pooled_fixed if fixed else g.pooled_random
             rows.append(("sub", "Subtotal" if jama else "Subtotal (95% CI)", cells(part, jama), share(sum(map(weight, part))), sub))
-            if revman and has_events:
+            if cochrane and has_events:
                 rows.append(("events", "Total events", [v if k.head == "Events" else "" for v, k in zip(cells(part), columns)], "", None))
             rows.append(("note", _spread(sub, fixed, jama), [], "", None))
         if rest := [s for s in studies if s.study_id not in used]:
@@ -151,14 +151,14 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
     else:
         add(studies)
     rows.append(("total", "Overall" if jama else "Total (95% CI)", cells(studies, jama), "100" if jama else "100.0%", pooled))
-    if revman and has_events:
+    if cochrane and has_events:
         rows.append(("events", "Total events", [v if k.head == "Events" else "" for v, k in zip(cells(studies), columns)], "", None))
     shown = [(r[4].display_estimate, r[4].display_ci_lower, r[4].display_ci_upper) if r[4] else None for r in rows]
     prediction = None if pooled.display_pi_lower is None or pooled.display_pi_upper is None or fixed else (pooled.display_pi_lower, pooled.display_pi_upper)
 
     # Columns are as wide as what stands in them
     how = {Estimator.MH: "M-H", Estimator.PETO: "Peto", Estimator.GLMM: "GLMM"}.get(pooled.estimator, "IV")
-    head = [_NAMES[measure], "(95% CI)"] if jama else [_REVMAN.get(measure, _NAMES[measure]), f"{how}, {'Fixed' if fixed else 'Random'}, 95% CI"]
+    head = [_NAMES[measure], "(95% CI)"] if jama else [_COCHRANE.get(measure, _NAMES[measure]), f"{how}, {'Fixed' if fixed else 'Random'}, 95% CI"]
     if paired:
         columns = [_Column(k.group, "No./total", k.key, True) for k in columns[::2]]
     name_w = min(330.0, max(text_width(r[1]) + (10 if r[0] == "study" and result.subgroups else 0) for r in rows if r[0] != "note") + 22)
@@ -180,7 +180,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
 
     seen = [v for s, r in zip(shown, rows) if s for v in (s[1:] if r[0] == "study" else s)] + list(prediction or ())
     low, high = _limits(seen, log, null)
-    if revman and null is not None:  # RevMan draws the axis as far on both sides of no effect
+    if cochrane and null is not None:  # Cochrane reviews draw the axis as far on both sides of no effect
         if log:
             reach = max(high / null, null / low)
             low, high = null / reach, null * reach
@@ -239,7 +239,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
                 if cut:
                     out.append(f'<polygon points="{edge:.1f},{y:.1f} {edge + 7 * turn:.1f},{y - 4:.1f} {edge + 7 * turn:.1f},{y + 4:.1f}" fill="#000"/>')
             if low <= est <= high:
-                side = max(2.5, 13 * math.sqrt(weight(of) / heaviest))  # type: ignore[arg-type]  # the area follows the weight, as in RevMan
+                side = max(2.5, 13 * math.sqrt(weight(of) / heaviest))  # type: ignore[arg-type]  # the area follows the weight, as in Cochrane reviews
                 out.append(f'<rect x="{sx(est) - side / 2:.1f}" y="{y - side / 2:.1f}" width="{side:.1f}" height="{side:.1f}" fill="{colour}"/>')
         else:
             left, mid, right = (min(max(sx(v), at_plot), at_plot + plot_w) for v in (lo, est, hi))

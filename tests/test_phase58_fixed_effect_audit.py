@@ -50,7 +50,7 @@ def test_the_subgroup_test_of_a_fixed_effect_analysis_uses_the_fixed_subtotals()
     expected = _fixed(y, v)[1] - q_within  # Q between = Q total - the sum of Q within
     assert r.subgroups.q_between == pytest.approx(expected, rel=1e-6)
     assert r.subgroups.q_between == pytest.approx(19.87, abs=0.01) and r.subgroups.p_between < 0.001  # was 1.86, p = 0.39
-    assert "Chi² = 19.87, df = 2 (P &lt; 0.001)" in render_forest_table_svg(r, "revman")
+    assert "Chi² = 19.87, df = 2 (P &lt; 0.001)" in render_forest_table_svg(r, "cochrane")
 
 
 def test_random_effects_keeps_its_subgroup_test() -> None:
@@ -91,7 +91,7 @@ def test_a_risk_difference_with_an_empty_arm_gets_half_in_every_cell() -> None:
     assert e.variance == pytest.approx(p1 * (1 - p1) / 31 + p2 * (1 - p2) / 32, rel=1e-9)  # 0.00356, was 0.00282
 
 
-@pytest.mark.parametrize("style", ["revman", "jama"])
+@pytest.mark.parametrize("style", ["cochrane", "jama"])
 def test_the_area_of_a_square_follows_the_weight(style: str) -> None:
     r = _run()
     sides = [float(m) for m in re.findall(r'<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="#(?:2a5fa5|1f4e9c)"/>', render_forest_table_svg(r, style))]
