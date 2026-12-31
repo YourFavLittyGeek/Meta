@@ -51,7 +51,7 @@ export function Accuracy({ pid, id }: { pid: string; id: string }) {
         )}
       </section>
       <div className="row">
-        <RCode url={file('accuracy.R')} name={`the accuracy of ${r.outcome}`} label="Show R code" />
+        <RCode url={file('accuracy.R')} name={`the accuracy of ${r.outcome}`} label="Show R code" round />
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Amstar } from './api'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 /** AMSTAR 2 about this review itself. Murph answers what it can see in the project, and every answer can be changed. */
 export function AmstarPage({ project, panel, revision }: ViewProps) {
@@ -15,7 +16,7 @@ export function AmstarPage({ project, panel, revision }: ViewProps) {
         <div className="final amstar">
           <div className="files-top">
             <h2>AMSTAR 2 self-check</h2>
-            <a className="button" href={api.fileUrl(pid, 'amstar-2.docx')} download>Save as Word</a>
+            <SaveFiles what="the AMSTAR 2 check" files={[{ label: 'Word', url: api.fileUrl(pid, 'amstar-2.docx') }]} />
           </div>
           <p className="muted">How far a strict reader could trust your review. Murph answers what it can see in this project. Change any answer that does not fit, and answer the rest.</p>
           {error && <p className="error" role="alert">{error}</p>}

@@ -11,6 +11,7 @@ import { Status } from './Records'
 import { Words } from './Words'
 import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 type Step = AutoState['step']
 const STEPS: Step[] = ['search', 'screen', 'papers', 'values', 'table']
@@ -439,7 +440,7 @@ function TableStep({ project, state }: StepProps) {
           ))}
         </tbody>
       </table></div>
-      <div className="row"><a className="button" href={api.extractedFile(project.id, 'xlsx')} download>Download for Excel</a><a className="button" href={api.extractedFile(project.id, 'csv')} download>CSV for R, SPSS or Stata</a><a className="button" href={api.autoTableFile(project.id)} download>CSV with quotes</a>{!project.stages.find((s) => s.name === 'Risk of bias')?.locked && <a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a>}</div>
+      <div className="row"><SaveFiles what="the extracted values" files={[{ label: 'Excel', url: api.extractedFile(project.id, 'xlsx'), about: 'With the evidence for each value' }, { label: 'CSV', url: api.extractedFile(project.id, 'csv'), about: 'For R, SPSS or Stata' }, { label: 'CSV with quotes', url: api.autoTableFile(project.id), about: 'Each value with the words it came from' }]} />{!project.stages.find((s) => s.name === 'Risk of bias')?.locked && <a className="button primary" href={`#/p/${project.id}/rob`}>Next: judge the risk of bias</a>}</div>
       <section><h3>Send the studies to Zotero or EndNote</h3><ExportCitations pid={project.id} revision={state} /></section>
     </>
   )

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, message, type Protocol } from './api'
 import { SetupForm } from './SetupForm'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 export function ProtocolView({ project, reload, panel, revision, onUnsaved }: ViewProps) {
   const [saved, setSaved] = useState<Protocol | null>(null)
@@ -44,7 +45,7 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
       <aside aria-label="Project status">
         {saved && (
           <section>
-            <p><a className="button" href={`/api/projects/${project.id}/protocol.docx`} download>Save the protocol as Word</a></p>
+            <p><SaveFiles what="the protocol" files={[{ label: 'Word', url: `/api/projects/${project.id}/protocol.docx` }]} /></p>
             <p className="muted">In the order of PRISMA-P, with a plan for the analysis and texts for PROSPERO. What only you know is marked.</p>
             <h2>Versions</h2>
             <ul className="criteria">{saved.versions.map((v) => <li key={v.number}><b>{v.number}</b> {v.note} <span className="muted">{new Date(v.date).toLocaleDateString()}</span></li>)}</ul>

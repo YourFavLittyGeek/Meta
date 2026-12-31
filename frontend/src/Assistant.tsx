@@ -5,6 +5,7 @@ import { Composer } from './Composer'
 import { when } from './History'
 import { Murph } from './Murph'
 import { Thinking } from './Thinking'
+import { SaveFiles, SaveMenu } from './Picture'
 
 export interface Turn {
   role: 'user' | 'assistant' | 'event'
@@ -180,7 +181,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
                 <figure className="card plot" key={i}>
                   <figcaption><strong>{a.title}</strong></figcaption>
                   <img src={api.resultFile(pid, a.analysis!, a.file!)} alt={a.title} />
-                  <div className="row"><a className="button" href={api.resultFile(pid, a.analysis!, a.file!)} download>Save</a><a className="button" href={`#/p/${pid}/analysis`}>Open Analysis</a></div>
+                  <div className="row">{a.file!.endsWith('.svg') ? <SaveMenu url={api.resultFile(pid, a.analysis!, a.file!)} name={a.title} /> : <SaveFiles what={a.title} files={[{ label: 'a file', url: api.resultFile(pid, a.analysis!, a.file!) }]} />}<a className="button" href={`#/p/${pid}/analysis`}>Open Analysis</a></div>
                 </figure>
               ) : (
                 <div className="card" key={i}>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { pText } from './Analysis'
 import { api, message, type BayesData, type FurtherData, type GoshData, type RveData, type TsaData } from './api'
-import { Picture, RCode } from './Picture'
+import { Picture, RCode, SaveFiles } from './Picture'
 import { ChipPicker, Controls, Pills, Stepper, Verdict } from './Controls'
 
 function Sheet({ title, heads, rows, problem, children }: { title: string; heads: string[]; rows: (string | number)[][]; problem: string; children?: React.ReactNode }) {
@@ -228,7 +228,7 @@ export function Further({ pid, id, outcome, only }: { pid: string; id: string; o
           <p className="muted">{p.about}</p>
         </details>
       ))}
-      {!!something && <div><a className="button" href={file('further.xlsx')} download>Save these as Excel</a></div>}
+      {!!something && <div className="row save-row"><SaveFiles what="these results" files={[{ label: 'Excel', url: file('further.xlsx') }]} /></div>}
     </>
   )
 }

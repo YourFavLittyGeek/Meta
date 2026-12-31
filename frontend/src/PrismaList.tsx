@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, type PrismaRow } from './api'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 /** The PRISMA 2020 checklist: what the draft covers, and the author's own words for the rest. */
 export function PrismaList({ project, panel, revision }: ViewProps) {
@@ -14,7 +15,7 @@ export function PrismaList({ project, panel, revision }: ViewProps) {
     <div className="columns">
       <main>
         <div className="final prisma-list">
-          <div className="files-top"><h2>PRISMA 2020 checklist</h2><a className="button" href={api.fileUrl(pid, 'prisma-checklist.docx')} download>Save as Word</a></div>
+          <div className="files-top"><h2>PRISMA 2020 checklist</h2><SaveFiles what="the PRISMA checklist" files={[{ label: 'Word', url: api.fileUrl(pid, 'prisma-checklist.docx') }]} /></div>
           <p className="muted">Most journals ask for it. Murph offers a sentence where your project has the answer. What you keep goes into the Word file. Copy it into your paper too.</p>
           {error && <p className="error" role="alert">{error}</p>}
           {rows && <p className="tally"><strong>{done} of {rows.length} done</strong></p>}

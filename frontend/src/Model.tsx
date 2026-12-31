@@ -121,7 +121,7 @@ export function ModelView({ pid, id }: { pid: string; id: string }) {
       ))}
       <div className="row">
         {!r.pictures.length && <SaveMenu name={r.outcome} data={dataFiles(file, 'model')} />}
-        <RCode url={file('model.R')} name={`the model of ${r.outcome}`} label="Show R code" />
+        <RCode url={file('model.R')} name={`the model of ${r.outcome}`} label="Show R code" round />
         <a className="button" href={`#/p/${pid}/analysis/model~${id}`}>Change and run again</a>
       </div>
     </article>

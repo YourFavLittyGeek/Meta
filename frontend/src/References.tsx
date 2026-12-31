@@ -11,6 +11,7 @@ import { LibraryTree } from './LibraryTree'
 import { Reader } from './Reader'
 import { recall, remember } from './store'
 import { Upload } from './Upload'
+import { SaveFiles } from './Picture'
 
 const SAY = { include: 'Included', screened: 'Passed screening', added: 'Added by you', open: 'Not decided', exclude: 'Excluded' }
 type Verdict = keyof typeof SAY
@@ -406,7 +407,7 @@ function Picked({ papers, data, scope, tags, name, run, onFind, onClear }: { pap
         {error ? <p className="error" role="alert">{error}</p> : <textarea readOnly aria-label="References" rows={Math.min(8, papers.length * 2 + 1)} value={text} />}
       </>}
       {doing === 'export' && (papers.length > MOST_IN_LINK ? <p className="muted">Choose at most {MOST_IN_LINK} papers, or export the whole library with the button at the top.</p>
-        : <div className="export"><Files plain href={(f) => api.referencesFile(f, { ids: key })} />{papers.some((p) => p.pdf) && <a className="button" href={api.pdfsFile(ids)} download>Their PDFs, named by author, year and title (zip)</a>}</div>)}
+        : <div className="export"><Files plain href={(f) => api.referencesFile(f, { ids: key })} />{papers.some((p) => p.pdf) && <SaveFiles what="their PDFs" files={[{ label: 'a ZIP of PDFs, named by author, year and title', url: api.pdfsFile(ids) }]} />}</div>)}
       {doing === 'remove' && <Sure text={`Take ${count(papers.length)} out of “${name(from!)}”? They stay under All papers.`} label="Take out" onYes={() => run(async () => { await api.filePapers({ action: 'remove', ids, from }); onClear(); return `${count(ids.length)} taken out.` })} onNo={() => setDoing('')} />}
     </section>
   )

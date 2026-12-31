@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Judgement, type RobData, type RobKind, type RobPaper, type RobRules } from './api'
 import { Ask, Quote, type Ai } from './Draft'
-import { Picture } from './Picture'
+import { Picture, SaveFiles } from './Picture'
 import type { ViewProps } from './Workspace'
 
 const beadOf = (overall?: string) => (!overall ? undefined : /^(low(?! confidence)|high confidence|no concerns)/i.test(overall) ? 'include' : /^(high|very high|serious|critical|low confidence)/i.test(overall) ? 'exclude' : 'uncertain')
@@ -70,7 +70,7 @@ export function RiskOfBias({ project, itemKey, reviewerId, reload, open, panel, 
                 void reload()
               }}
             />
-            {data.papers.some((p) => p.judgement || p.disagreement) && <div><a className="button" href={api.fileUrl(project.id, 'risk-of-bias.xlsx')} download="risk-of-bias.xlsx">Save all judgements as Excel</a></div>}
+            {data.papers.some((p) => p.judgement || p.disagreement) && <div className="row save-row"><SaveFiles what="all judgements" files={[{ label: 'Excel', url: api.fileUrl(project.id, 'risk-of-bias.xlsx'), file: 'risk-of-bias.xlsx' }]} /></div>}
             {data.figures.map((id) => (
               <section key={id}>
                 <h3 aria-level={2}>All studies{outcome && `, ${outcome}`}: {data.tools.find((t) => t.id === id)!.name}</h3>

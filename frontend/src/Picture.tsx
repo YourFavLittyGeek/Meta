@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, message } from './api'
-import { IconMenu } from './IconMenu'
+import { IconMenu, ToolIcon } from './IconMenu'
 import { askAbout } from './History'
 
 const WIDTH = 3600 // enough for a full page at 500 dots per inch
@@ -46,7 +46,24 @@ export const dataFiles = (file: (name: string) => string, stem: string): DataFil
   { label: 'R script', url: file(`${stem}.R`), file: `${stem}.R`, about: 'R calculates it again' },
 ]
 
-const Item = ({ label, about }: { label: string; about: string }) => <><b>{label}</b><span className="muted">{about}</span></>
+const Item = ({ label, about }: { label: string; about?: string }) => <><b>{label}</b>{about && <span className="muted">{about}</span>}</>
+
+/** A file to save: what it is called in the menu, its address and its file name. */
+export type SaveFile = { label: string; url: string; file?: string; about?: string }
+
+/** The round Save icon for files that are not pictures: one file saves at once, more open a small menu. */
+export function SaveFiles({ what, files, onSave }: { what: string; files: SaveFile[]; onSave?: () => void }) {
+  if (files.length === 1) {
+    const f = files[0]
+    const label = `Save ${what} as ${f.label}`
+    return <a className="icon-button" href={f.url} download={f.file ?? true} aria-label={label} title={label} onClick={onSave}><ToolIcon name="export" /></a>
+  }
+  return (
+    <IconMenu label={`Save ${what}`} icon="export" round>
+      {files.map((f) => <a key={f.label} className="save-item" href={f.url} download={f.file ?? true} onClick={onSave}><Item label={f.label} about={f.about} /></a>)}
+    </IconMenu>
+  )
+}
 
 /** The R code behind a result or a picture, to read, copy, save or ask Murph about. */
 export function RCode({ url, name, label = 'R code', round }: { url: string; name: string; label?: string; round?: boolean }) {
@@ -69,7 +86,7 @@ export function RCode({ url, name, label = 'R code', round }: { url: string; nam
           <div className="row r-code-bar">
             <span className="muted grow">R with the package metafor. It repeats the calculation from the numbers of the studies.</span>
             <button type="button" disabled={!code} onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-            <a className="button" href={url} download={`${plain(name)}.R`}>Save .R</a>
+            <a className="icon-button" href={url} download={`${plain(name)}.R`} aria-label="Save as an R script" title="Save as an R script"><ToolIcon name="export" /></a>
             <button type="button" disabled={!code} onClick={() => askAbout(`explain the R code behind ${name}, line by line, and say which formula each part uses.`)}>Ask Murph about it</button>
           </div>
           {error ? <p className="error" role="alert">{error}</p> : <pre tabIndex={0}><code>{code ?? 'Writing the code…'}</code></pre>}

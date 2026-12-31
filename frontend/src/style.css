@@ -1779,3 +1779,12 @@ select:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .chip-picker { margin-bottom: 12px; }
 details > .controls { margin-top: 10px; }
 .figure + .muted, .figure + p { margin-top: 2px; }
+
+/* Save and R code icons: the same round button as a link, a menu or a button */
+a.icon-button { display: inline-grid; place-items: center; flex: none; text-decoration: none; }
+.icon-menu:has(> .icon-button) { flex: none; }
+.r-code-bar .icon-button { flex: none; }
+.files-top .icon-button, .options li .icon-button, .backup-row .icon-button { align-self: center; }
+.backup-row:has(> .icon-button) { flex-wrap: nowrap; }
+.backup-row:has(> .icon-button) .grow { min-width: 0; }
+.files section.backup-row:has(> .icon-button) { display: flex; }

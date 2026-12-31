@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, message, type DraftData, type DraftPart } from './api'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 const BLANK = '[to be filled in]'
 const TAGS = { Title: 'h2', Heading1: 'h3', Heading2: 'h4', Normal: 'p' } as const
@@ -25,7 +26,7 @@ export function DraftPage({ project, panel, revision }: ViewProps) {
         <article className="draft">
           <div className="files-top">
             <a href={`#/p/${pid}/files`}>All files</a>
-            <a className="button primary" href={api.fileUrl(pid, 'draft.docx')} download onClick={() => setTimeout(load, 1500)}>Save as Word</a>
+            <SaveFiles what="the draft" files={[{ label: 'Word', url: api.fileUrl(pid, 'draft.docx') }]} onSave={() => setTimeout(load, 1500)} />
           </div>
           {error && <p className="error" role="alert">{error}</p>}
           {data?.saved && (changed.length === 0

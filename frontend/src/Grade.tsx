@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { MEASURES } from './Analysis'
 import { api, message, type GradeData, type SummaryRow } from './api'
+import { SaveFiles } from './Picture'
 
 type Ratings = Record<string, { levels: number | null; reason: string }>
 
@@ -147,7 +148,7 @@ export function Summary({ pid, reviewerId }: { pid: string; reviewerId: string }
               ))}
             </tbody>
           </table></div>
-          <div className="row"><a className="button" href={api.summaryDocument(pid)} download="summary-of-findings.docx">Save as Word</a><a className="button" href={api.summaryFile(pid)} download="summary-of-findings.xlsx">Save as Excel</a></div>
+          <div className="row save-row"><SaveFiles what="the summary of findings" files={[{ label: 'Word', url: api.summaryDocument(pid), file: 'summary-of-findings.docx', about: 'The table for your paper' }, { label: 'Excel', url: api.summaryFile(pid), file: 'summary-of-findings.xlsx', about: 'Every number in the table' }]} /></div>
         </>
       )}
     </article>

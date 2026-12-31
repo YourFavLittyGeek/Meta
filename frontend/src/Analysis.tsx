@@ -544,7 +544,7 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
         </div>
       )}
       <div className="row">
-        <RCode url={file('analysis.R')} name={`the analysis of ${r.outcome}`} label="Show R code for all the math" />
+        <RCode url={file('analysis.R')} name={`the analysis of ${r.outcome}`} label="Show R code for all the math" round />
         <a href={`#/p/${pid}/files`}>All files of this project</a>
       </div>
     </article>

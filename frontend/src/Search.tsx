@@ -5,6 +5,7 @@ import { SourceTile } from './Tile'
 import { Words } from './Words'
 import { Zotero } from './Zotero'
 import type { ViewProps } from './Workspace'
+import { SaveFiles } from './Picture'
 
 export function Search({ project, reload, panel, revision }: ViewProps) {
   const [data, setData] = useState<SearchData | null>(null)
@@ -38,7 +39,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
               {data.runs.length > 0 && (
                 <section className="sheet">
                   <h3>Searches so far<small>{data.runs.length}</small></h3>
-                  <p><a className="button" href={`/api/projects/${project.id}/search-report.docx`} download>Download the search report</a></p>
+                  <p><SaveFiles what="the search report" files={[{ label: 'Word', url: `/api/projects/${project.id}/search-report.docx` }]} /></p>
                   <ul className="runs">
                     {data.runs.map((r) => (
                       <li key={r.id}>
