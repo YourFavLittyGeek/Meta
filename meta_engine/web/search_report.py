@@ -55,10 +55,13 @@ def _lines(db: Database, pid: str) -> list[tuple[str, str]]:
     files = [r for r in runs if r.method not in (SearchMethod.API, SearchMethod.CITATIONS)]
     for r in files:
         name = _NAMES.get(r.source_db, ("Reference library", ""))[0]
+        site = f"the website of {name}" if r.source_db != SourceDB.LIBRARY else "a reference manager"
+        searched = (r.started_at or "")[:10] if r.query_string or r.source_filename else ""
         out += [
-            ("Heading2", f"{name}, imported file"), ("Normal", f"File: {r.source_filename or 'not recorded'}. Imported: {str(r.executed_at)[:10]}. Records: {saved.get(r.run_id, 0):,}."),
-            ("Normal", f"Platform, date and full text of this search: {r.query_string or _BLANK}"),
+            ("Heading2", f"{name}, imported file"),
+            ("Normal", f"Platform: {site}. Date of the search: {searched or _BLANK}. File: {r.source_filename or 'not recorded'}, imported {str(r.executed_at)[:10]}. Records: {saved.get(r.run_id, 0):,}."),
         ]
+        out += [("Normal", "The search, exactly as it was run:"), ("Code", r.query_string)] if r.query_string else [("Normal", f"The search, exactly as it was run: {_BLANK}")]
     if not searches and not files:
         out.append(("Normal", "No database has been searched yet."))
     if cited := [r for r in runs if r.method == SearchMethod.CITATIONS]:

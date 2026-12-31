@@ -27,13 +27,61 @@ from meta_engine.core.normalize import normalize_doi
 MOST_ROWS = 20_000
 MOST_COLUMNS = 200
 REFERENCES = (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw")
-TABLES = (".xlsx", ".xlsm", ".csv", ".tsv")
+TABLES = (".xlsx", ".xlsm", ".xls", ".csv", ".tsv")
 
 # What a column can hold, beside a result, a variable of one's own, or nothing of use
 ROLES = {
     "study": "Name of the study", "title": "Title", "authors": "Authors", "year": "Year", "journal": "Journal", "doi": "DOI", "pmid": "PubMed number", "abstract": "Abstract",
     "decision_abstract": "Decision, title and abstract", "decision_fulltext": "Decision, full text", "reason": "Reason for exclusion", "arm": "Which group the row is about",
+    "bias_domain": "Risk of bias, one part", "bias_overall": "Risk of bias, overall",
 }
+MANY = {"bias_domain"}  # roles that more than one column can have, one for each part of the tool
+
+# The parts of the risk of bias tools as review tables and robvis name them
+_BIAS_PART = re.compile(
+    r"^(?:d|domain)\s?\d{1,2}\b|\bbias\b|randomi[sz]|deviation|missing (?:outcome )?data|measurement of|selection of (?:the )?report|reported result|confounding|selection of participants"
+    r"|classification of intervention|patient selection|index test|reference standard|flow and timing|applicability|post exposure|interventions after"
+)
+_BIAS_WORDS = {
+    "low": "low", "l": "low", "+": "low", "green": "low", "high": "high", "h": "high", "-": "high", "x": "high", "red": "high",
+    "some concerns": "some concerns", "some concern": "some concerns", "some": "some concerns", "yellow": "some concerns", "!": "some concerns",
+    "unclear": "unclear", "?": "unclear", "moderate": "moderate", "serious": "serious", "critical": "critical",
+    "no information": "no information", "no info": "no information", "ni": "no information", "very high": "very high",
+}
+
+
+def bias_word(text: str) -> str | None:
+    """A judgement of risk of bias in the words of Murph, from “Low risk”, “+” or “Some concerns”."""
+    w = " ".join(str(text).lower().replace("_", " ").split()).strip(" .")
+    w = re.sub(r"\s*\((?:low|high|some|unclear)[^)]*\)$", "", w)
+    w = re.sub(r"^(?:risk of bias:?\s*)|\s+(?:risk(?: of bias)?|concerns? about bias)$", "", w).strip()
+    return _BIAS_WORDS.get(w)
+
+
+def bias_tool(parts: int, words: set[str]) -> str:
+    """The tool that a table of judgements was made with, from how many parts it has and the words used. Empty: a person has to say."""
+    if parts == 5 and not words & {"moderate", "serious", "critical", "very high"}:
+        return "rob2"
+    if parts == 7:
+        if words & {"moderate", "serious", "critical", "no information"}:
+            return "robins_i"
+        if words & {"some concerns", "very high"}:
+            return "robins_e"
+        if "unclear" in words:
+            return "quadas2"
+    return ""
+
+
+def bias_answer(word: str, options: tuple[str, ...]) -> str | None:
+    """The answer of the tool that a word stands for."""
+    w = bias_word(word)
+    if w in options:
+        return w
+    if w == "low" and options[0].startswith("low"):
+        return options[0]  # ROBINS-E: low, except for uncontrolled confounding
+    if w == "high" and "at risk" in options:
+        return "at risk"
+    return None
 WHAT = {
     "events": "Events", "total": "Total", "mean": "Mean", "sd": "SD", "hr": "Hazard ratio", "low": "HR 95% CI lower", "high": "HR 95% CI upper", "r": "Correlation",
     "tp": "True positives", "fp": "False positives", "fn": "False negatives", "tn": "True negatives",
@@ -42,9 +90,9 @@ WHAT = {
 _NAMES = {
     "title": ("title", "article title", "paper title", "study title", "document title", "ti", "primary title"),
     "authors": ("author", "authors", "author s", "first author", "au", "author full names", "lead author"),
-    "year": ("year", "publication year", "year of publication", "pub year", "py", "date", "date of publication"),
+    "year": ("year", "publication year", "year of publication", "pub year", "py", "date", "date of publication", "published year"),
     "journal": ("journal", "source title", "publication title", "journal title", "jt", "so", "journal book", "journal/book"),
-    "doi": ("doi", "di", "doi number", "doi link"), "pmid": ("pmid", "pubmed id", "pubmed", "pubmed number", "pm id"),
+    "doi": ("doi", "di", "doi number", "doi link"), "pmid": ("pmid", "pubmed id", "pubmed", "pubmed number", "pm id", "pub med number", "pub med id", "pub med"),
     "abstract": ("abstract", "abstract note", "ab"),
     "study": ("study", "study id", "study name", "studies", "author year", "author year of publication", "authors year", "first author year", "reference", "paper", "citation", "study author", "study year"),
     "arm": ("arm", "group", "study arm", "study group", "treatment arm", "treatment group", "allocation"),
@@ -56,6 +104,15 @@ _BIBLIOGRAPHIC = {
     "publication stage", "open access", "language", "language of original document", "pmcid", "nihms id", "create date", "entry date", "first author", "key", "affiliations",
     "authors with affiliations", "correspondence address", "funding details", "funding texts", "references", "abbreviated source title", "conference name", "conference date",
     "conference location", "conference code", "coden", "editors", "sponsors", "chemicals cas", "tradenames", "manufacturers", "molecular sequence numbers", "label", "labels", "user notes",
+    # Web of Science
+    "ut unique wos id", "book authors", "book editors", "book group authors", "book author full names", "group authors", "book series title", "book series subtitle",
+    "conference title", "conference sponsor", "conference host", "keywords plus", "addresses", "reprint addresses", "email addresses", "researcher ids", "orcids",
+    "funding orgs", "funding name preferred", "funding text", "cited references", "cited reference count", "times cited wos core", "times cited all databases",
+    "180 day usage count", "since 2013 usage count", "publisher city", "publisher address", "journal abbreviation", "journal iso abbreviation", "publication date",
+    "part number", "supplement", "special issue", "meeting abstract", "start page", "end page", "book doi", "early access date", "number of pages", "wos categories",
+    "web of science index", "research areas", "ids number", "open access designations", "highly cited status", "hot paper status", "date of export", "web of science record",
+    # Covidence and ASReview
+    "covidence", "covidence #", "covidence id", "ref", "record id", "asreview ranking", "asreview prior", "asreview time", "exported notes", "tags", "published month",
 }
 _TREAT = re.compile(r"\b(?:treat(?:ment|ed)?|tx|trt|intervention|interv|int|exp|experimental|active|exposed|(?:group|arm) ?(?:1|a)|t|tg|ig|eg)\b")
 _CONTROL = re.compile(r"\b(?:controls?|ctrl|ctl|cont|con|placebo|comparator|comparison|sham|usual care|standard care|soc|unexposed|(?:group|arm) ?(?:2|b)|c|cg|pg)\b")
@@ -75,7 +132,7 @@ MISSING = {"", "-", "–", "—", "na", "n/a", "nr", "n.r.", "n.a.", "not report
 _YES = {"include", "included", "includes", "inc", "incl", "in", "yes", "y", "1", "true", "accept", "accepted", "eligible", "selected", "relevant", "✓", "✔", "x included", "keep"}
 _NO = {"exclude", "excluded", "excludes", "exc", "excl", "ex", "out", "no", "n", "0", "false", "reject", "rejected", "not eligible", "ineligible", "irrelevant", "not relevant", "✗", "✘", "x", "remove", "removed"}
 _LOST = {"not retrieved", "not found", "no full text", "full text not found", "full text not available", "no access", "unavailable", "not accessible"}
-_OPEN = {"?", "maybe", "unclear", "unsure", "undecided", "pending", "conflict", "to discuss", "discuss", "waiting", "awaiting", "check"}
+_OPEN = {"?", "-1", "not seen", "not_seen", "maybe", "unclear", "unsure", "undecided", "pending", "conflict", "to discuss", "discuss", "waiting", "awaiting", "check"}
 
 
 def plain(text: str) -> str:
@@ -215,11 +272,14 @@ def from_text(text: str, name: str = "", loose: bool = False) -> dict[str, Any] 
 
 _INCLUSION = re.compile(r"RAYYAN-INCLUSION:\s*\{([^}]*)\}")
 _REASONS = re.compile(r"RAYYAN-EXCLUSION-REASONS:\s*([^|\n]+)")
+_ASREVIEW = re.compile(r"\bASReview_(relevant|irrelevant|not_seen)\b", re.I)
 
 
 def _mark(payload: dict[str, Any]) -> tuple[str, str]:
     """The decision that Rayyan writes into the notes, or a label, tag or keyword such as “included”."""
     notes = " | ".join(str(v) for k in ("notes", "note", "N1", "research_notes", "custom1") if payload.get(k) for v in (payload[k] if isinstance(payload[k], list) else [payload[k]]))
+    if found := _ASREVIEW.search(notes):  # ASReview writes its label into the notes of its RIS file
+        return {"relevant": "included", "irrelevant": "excluded"}.get(found[1].lower(), ""), ""
     if found := _INCLUSION.search(notes):
         said = list(dict.fromkeys(re.findall(r"=>\s*\"([^\"]+)\"", found[1])))
         reason = _REASONS.search(notes)
@@ -240,6 +300,7 @@ def _rayyan(table: dict[str, Any]) -> dict[str, Any]:
         return table
     marks = [_mark({"notes": r[at]}) for r in rows]
     table["columns"] = [*columns, "Screening decision", "Reason"]
+    table["tool"] = "Rayyan"
     table["rows"] = [[*r, _cell(d), _cell(why)] for r, (d, why) in zip(rows, marks)]
     if table.get("letters"):
         table["letters"] = [*table["letters"], "", ""]
@@ -249,17 +310,16 @@ def _rayyan(table: dict[str, Any]) -> dict[str, Any]:
 def references(records: list[Any]) -> dict[str, Any]:
     columns = ["Title", "Authors", "Year", "Journal", "DOI", "PubMed number", "Abstract", "Decision", "Reason"]
     rows = [[r.title, "; ".join(r.authors), str(r.year or ""), r.journal or "", r.doi or "", r.pmid or "", r.abstract or "", *_mark(r.raw_payload)] for r in records]
-    if any("RAYYAN" in str(r.raw_payload) for r in records):
-        columns[7] = "Screening decision"  # Rayyan is used for titles and abstracts
+    tool = "Rayyan" if any("RAYYAN" in str(r.raw_payload) for r in records) else "ASReview" if any(_ASREVIEW.search(str(r.raw_payload)) for r in records) else ""
+    if tool:
+        columns[7] = "Screening decision"  # both are used for titles and abstracts
     used = [i for i in range(len(columns)) if i == 0 or any(r[i] for r in rows)]
-    return {"name": "", "columns": [columns[i] for i in used], "rows": [[_cell(r[i]) for i in used] for r in rows], "at": list(range(1, len(rows) + 1)), "letters": []}
+    return {"name": "", "columns": [columns[i] for i in used], "rows": [[_cell(r[i]) for i in used] for r in rows], "at": list(range(1, len(rows) + 1)), "letters": [], "tool": tool}
 
 
 def sheets(name: str, body: bytes) -> list[dict[str, Any]]:
     """The tables of a file."""
     kind = Path(name).suffix.lower()
-    if kind == ".xls":
-        raise ValueError("This is an old Excel file. Open it in Excel and save it as .xlsx.")
     if kind == ".enl":
         raise ValueError("Murph cannot read this EndNote library directly. In EndNote, choose File, Export, and save as XML or RIS.")
     if kind not in REFERENCES + TABLES:
@@ -267,6 +327,11 @@ def sheets(name: str, body: bytes) -> list[dict[str, Any]]:
     try:
         if kind in (".csv", ".tsv"):
             found = [from_text(_decode(body))]
+        elif kind == ".xls":  # the old Excel format, which Web of Science still exports
+            import pandas as pd
+
+            book = pd.read_excel(io.BytesIO(body), sheet_name=None, header=None, dtype=str, engine="xlrd")
+            found = [_table(str(name), [[_cell(None if pd.isna(c) else c) for c in r] for r in frame.itertuples(index=False)]) for name, frame in book.items()]
         elif kind in TABLES:
             book = load_workbook(io.BytesIO(body), data_only=True)
             found = []
@@ -356,6 +421,17 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
         elif found[i] and found[i]["role"] == "study" and n == "citation" and "title" in taken:
             found[i] = {"role": "skip"}  # PubMed's citation is the journal and pages, not the name of a study
             taken.discard("study")
+    # A table of risk of bias, as robvis and most reviews make it: one column for each part, and the overall judgement
+    judged = [i for i in range(len(columns)) if found[i] is None and words[i] and sum(bias_word(w) is not None for w in words[i]) >= 0.8 * len(words[i])]
+    bias_parts = [i for i in judged if _BIAS_PART.search(names[i]) and "overall" not in names[i]]
+    if len(bias_parts) >= 3:
+        for i in bias_parts:
+            found[i] = {"role": "bias_domain"}
+        if overall := [i for i in judged if "overall" in names[i]]:
+            found[overall[0]] = {"role": "bias_overall"}
+        for i, n in enumerate(names):
+            if found[i] is None and n in ("weight", "weights"):
+                found[i] = {"role": "skip"}  # robvis sizes the figure by it
     for i, n in enumerate(names):
         if found[i] is not None or not words[i]:
             continue
@@ -365,7 +441,7 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
             judged = [meaning_of(w) for w in words[i]]
             if len(set(words[i])) <= 12 and sum(m is not None for m in judged) >= 0.6 * len(judged):
                 # A long list with decisions comes from titles and abstracts, a short one from full texts
-                abstract = not re.search(r"full|final", n) and (re.search(r"abstract|title|\bta\b|tiab|screening|first|stage 1", n) or len(rows) > 150)
+                abstract = not re.search(r"full|final", n) and (re.search(r"abstract|title|\bta\b|tiab|screening|first|stage 1", n) or len(rows) > 150 or any(x.startswith("asreview") for x in names))
                 take(i, "decision_abstract" if abstract else "decision_fulltext")
     parts = {i: r for i, n in enumerate(columns) if found[i] is None and words[i] and (r := _result(re.sub(r" \(\d+\)$", "", n)))}
     for i in range(len(columns)):

@@ -24,6 +24,7 @@ from starlette.requests import Request
 
 from meta_engine.ai import loader as prompts
 from meta_engine.analysis import sense
+from meta_engine.analysis.appraisal import BIAS, TOOLS, RiskOfBias, save_risk_of_bias, suggest_overall
 from meta_engine.analysis.dataset import OUTCOME_ROLES, create_outcome_fields, field_name
 from meta_engine.analysis.engine import compute_study_effect, contradiction
 from meta_engine.analysis.models import EffectMeasure, OutcomeType, StudyInput
@@ -33,7 +34,7 @@ from meta_engine.core.models import (
     SOURCE_NAMES, PICO, ExtractionField, FieldDataType, RawRecord, Report, RetrievalStatus, Reviewer, ReviewerRole, ScreeningStage, ScreeningVerdict, SearchMethod, SearchRun, SearchRunStatus, SourceDB, new_id, utc_now_iso,
 )
 from meta_engine.core.normalize import extract_first_author_surname, normalize_doi, normalize_pmid, normalize_title
-from meta_engine.connectors.file_importer import _split_authors
+from meta_engine.connectors.file_importer import _split_authors, text_kind
 from meta_engine.core.services import create_project_with_protocol, update_project_protocol
 from meta_engine.pipeline.deduplicator import _ensure_report_for_record, deduplicate_project
 from meta_engine.pipeline.extractor import validate_extracted_cell
@@ -145,7 +146,7 @@ def _heard(db: Database, bid: str, state: dict[str, Any], name: str) -> dict[str
     s, read_ = view["summary"], []
     if view["files"]:
         read_ += [about_file(f) for f in view["files"]]
-        parts = [f"{s[k]:,} {label}" for k, label in (("included", "included"), ("excluded_fulltext", "excluded by full text"), ("excluded_abstract", "excluded by title and abstract"), ("not_retrieved", "not found"), ("to_read", "to read"), ("open", "to screen"), ("values", "values")) if s[k]]
+        parts = [f"{s[k]:,} {label}" for k, label in (("included", "included"), ("excluded_fulltext", "excluded by full text"), ("excluded_abstract", "excluded by title and abstract"), ("not_retrieved", "not found"), ("to_read", "to read"), ("open", "to screen"), ("values", "values"), ("judged", "risk of bias judgements")) if s[k]]
         read_.append(f"That makes {s['papers']:,} {'paper' if s['papers'] == 1 else 'papers'}{': ' + ', '.join(parts) if parts and view['stage'] != 'papers' else ' to screen'}.")
         if s["duplicates"]:
             read_.append(f"{s['duplicates']:,} {'row was' if s['duplicates'] == 1 else 'rows were'} the same paper again, so I kept {'it' if s['duplicates'] == 1 else 'them'} once.")
@@ -164,7 +165,8 @@ def _heard(db: Database, bid: str, state: dict[str, Any], name: str) -> dict[str
 
 # What a matched column is called in a sentence, in the order a person reads a table
 _MATCHED = {"study": "the study names", "title": "titles", "authors": "authors", "year": "years", "journal": "journals", "doi": "DOIs", "pmid": "PubMed numbers", "abstract": "abstracts",
-         "decision_abstract": "title and abstract decisions", "decision_fulltext": "full-text decisions", "reason": "reasons for exclusion", "arm": "groups"}
+         "decision_abstract": "title and abstract decisions", "decision_fulltext": "full-text decisions", "reason": "reasons for exclusion", "arm": "groups",
+         "bias_domain": "the parts of risk of bias", "bias_overall": "the overall judgements"}
 
 
 def _and(words: list[str]) -> str:
@@ -175,8 +177,14 @@ def about_file(f: dict[str, Any]) -> str:
     """What one file is, how many rows it has, and which columns Murph matched."""
     used = [t for t in f["sheets"] if t["used"]]
     rows, roles = sum(t["rows"] for t in used), {c["role"] for t in used for c in t["columns"]}
-    if any(c["name"] == "Screening decision" for t in used for c in t["columns"]):
+    if f.get("tool"):
+        kind = f"an export from {f['tool']}" if f["tool"] != "Rayyan" else "a Rayyan export"
+        if f["tool"] == "Covidence" and f["every"]:
+            kind += {("include", "fulltext"): " of included studies", ("exclude", "fulltext"): " of studies excluded by full text", ("exclude", "abstract"): " of studies excluded by title and abstract", ("include", "abstract"): " of studies waiting for full-text review"}.get((f["every"], f.get("level") or ""), "")
+    elif any(c["name"] == "Screening decision" for t in used for c in t["columns"]):
         kind = "a Rayyan export"
+    elif f.get("bias"):
+        kind = "a table of risk of bias"
     elif f["search"] and f["source"] != SourceDB.LIBRARY.value:
         kind = f"an export from {SOURCE_NAMES[SourceDB(f['source'])]}"
     elif f["references"]:
@@ -184,7 +192,9 @@ def about_file(f: dict[str, Any]) -> str:
     else:
         kind = "a spreadsheet"
     matched = [w for r, w in _MATCHED.items() if r in roles] + (["numbers for the analysis"] if "result" in roles else [])
-    return f"{f['name']} is {kind} with {rows:,} {'row' if rows == 1 else 'rows'}." + (f" I matched {_and(matched)}." if matched else " I could not match its columns yet.")
+    tool = TOOLS.get(f["bias"]["tool"]) if f.get("bias") else None
+    said = f" I read them as {tool.name}." if tool else f" Say which tool its {f['bias']['parts']} parts come from." if f.get("bias") else ""
+    return f"{f['name']} is {kind} with {rows:,} {'row' if rows == 1 else 'rows'}." + (f" I matched {_and(matched)}." if matched else " I could not match its columns yet.") + said
 
 
 def go_on(view: dict[str, Any]) -> str:
@@ -193,7 +203,7 @@ def go_on(view: dict[str, Any]) -> str:
     if view["stage"] == "papers":
         return "You go on with screening titles and abstracts."
     if view["stage"] == "final":
-        return "You go on with the risk of bias and the analysis."
+        return "You go on with the analysis." if s.get("judged") else "You go on with the risk of bias and the analysis."
     if s["to_read"]:
         return "You go on with the full texts of the papers that passed titles and abstracts."
     return "You go on with the data of the included papers." if s["included"] else "You go on with screening."
@@ -213,7 +223,7 @@ def add_file(db: Database, request: Request, body: bytes) -> Any:
     bid, name = request.path_params["bid"], Path(request.query_params.get("name", "").replace("\\", "/")).name[:200]
     if not body:
         raise ValueError(f"{name or 'This file'} is empty.")
-    if name.lower().endswith((".docx", ".md")) or (name.lower().endswith(".txt") and not re.search(rb"^\xef?\xbb?\xbf?TY  - ", body, re.M)):
+    if name.lower().endswith((".docx", ".md")) or (name.lower().endswith(".txt") and not text_kind(read._decode(body[:400_000]))):
         text = read.document(body) if name.lower().endswith(".docx") else read._decode(body)[:60_000]
         with _lock:
             state = _open(db, bid)
@@ -234,6 +244,10 @@ def add_file(db: Database, request: Request, body: bytes) -> Any:
     return view
 
 
+# The lists of Covidence: what every paper in each was decided, and at which stage. "Irrelevant" is its word for excluded by title and abstract
+_COVIDENCE = {"included": ("include", "fulltext"), "excluded": ("exclude", "fulltext"), "irrelevant": ("exclude", "abstract"), "select": ("include", "abstract"), "screen": ("", "")}
+
+
 def _add_tables(state: dict[str, Any], name: str, tables: list[dict[str, Any]], references: bool) -> dict[str, Any]:
     taken = {f["name"] for f in state["files"]}
     base, n = name, 2
@@ -246,10 +260,18 @@ def _add_tables(state: dict[str, Any], name: str, tables: list[dict[str, Any]], 
     low = read.plain(name)
     every = "exclude" if re.search(r"\bexclu", low) else "include" if re.search(r"\binclu", low) else ""
     has = {r["role"] for t in tables for r in t["roles"]}
+    names = {read.plain(c) for t in tables for c in t["columns"]}
+    tool = next((t["tool"] for t in tables if t.get("tool")), "") or ("ASReview" if any(n.startswith("asreview") for n in names) else "")
+    level = ""
+    # Covidence exports one list for each stage, and names the file after it
+    if (stage := re.search(r"\breview \d+ (included|excluded|irrelevant|select|screen)\b", low)) or "covidence" in names:
+        tool = "Covidence"
+        every, level = _COVIDENCE.get(stage[1] if stage else "", (every, ""))
     file = {
-        "id": new_id().replace("-", "")[:8], "name": name, "references": references, "every": "" if has & {"decision_abstract", "decision_fulltext"} else every, "sheets": tables,
+        "id": new_id().replace("-", "")[:8], "name": name, "references": references, "every": "" if has & {"decision_abstract", "decision_fulltext"} else every, "level": level, "tool": tool, "sheets": tables,
         # The results of a search are counted by PRISMA. A table of data only describes papers that were found before
-        "search": references and not every or not has & {"decision_abstract", "decision_fulltext", "result", "study"} and "title" in has, "source": _source(low), "date": "", "query": "", "found": None,
+        "search": tool != "Covidence" and (references and not every or not has & {"decision_abstract", "decision_fulltext", "result", "study"} and "title" in has) or tool == "Covidence" and not every,
+        "source": _source(low), "date": "", "query": "", "found": None,
     }
     state["files"].append(file)
     if not state.get("stage_set"):
@@ -287,7 +309,7 @@ def _source(name: str) -> str:
 
 def _stage(state: dict[str, Any]) -> str:
     roles = {r["role"] for f in state["files"] for t in f["sheets"] if t["used"] for r in t["roles"]}
-    if "result" in roles:
+    if roles & {"result", "bias_domain"}:  # studies with data or a risk of bias were included
         return "final"
     return "decisions" if roles & {"decision_abstract", "decision_fulltext"} or any(f["every"] for f in state["files"]) else "papers"
 
@@ -311,6 +333,7 @@ class _Paper:
         self.values: dict[str, list[tuple[str, str, str]]] = {}  # field -> value, row, and cell
         self.decision: dict[str, tuple[str, str]] = {}  # stage -> decision and reason
         self.study: str | None = None  # when the project has it already
+        self.bias: tuple[str, list[str], str, str] | None = None  # the tool, the judgement of each part, the overall one, and the file
 
     @property
     def label(self) -> str:
@@ -435,6 +458,10 @@ def _whole(db: Database, state: dict[str, Any]) -> _Whole:
                 paper.about[k] = v
         _keep(paper, index, by_label)
         paper.rows.append((key, f, t, i))
+        parts = [cells[c] for c, r in enumerate(t["roles"]) if r["role"] == "bias_domain"]
+        if any(parts) and paper.bias is None:
+            overall = next((cells[c] for c, r in enumerate(t["roles"]) if r["role"] == "bias_overall"), "")
+            paper.bias = (_bias_tool(f, t), parts, overall, f["name"])
         if stage == "papers":
             continue
         reason = cells[where["reason"]] if "reason" in where else ""
@@ -449,7 +476,7 @@ def _whole(db: Database, state: dict[str, Any]) -> _Whole:
                 if known["means"] in ("include", "exclude", "not_retrieved"):
                     paper.said.setdefault(level, {}).setdefault(known["means"], (key, reason if known["means"] != "include" else ""))
         if f["every"] and not any(f"decision_{lv}" in where for lv in ("abstract", "fulltext")):
-            paper.said.setdefault("fulltext" if stage == "final" or f["every"] == "exclude" and reason else "abstract", {}).setdefault(f["every"], (key, reason))
+            paper.said.setdefault(f.get("level") or ("fulltext" if stage == "final" or f["every"] == "exclude" and reason else "abstract"), {}).setdefault(f["every"], (key, reason))
         elif stage == "final" and not f["search"] and not any(f"decision_{lv}" in where for lv in ("abstract", "fulltext")):
             paper.said.setdefault("fulltext", {}).setdefault("include", (key, ""))
         arm = cells[where["arm"]] if "arm" in where else ""
@@ -483,6 +510,34 @@ def _whole(db: Database, state: dict[str, Any]) -> _Whole:
         _settle(state, w)
     _look(state, w, nameless, unknown, vague)
     return w
+
+
+def _bias_tool(f: dict[str, Any], t: dict[str, Any]) -> str:
+    """The tool of a table of judgements: the one the person chose, or the one its parts fit."""
+    at = [c for c, r in enumerate(t["roles"]) if r["role"] in ("bias_domain", "bias_overall")]
+    return f.get("bias") or read.bias_tool(sum(t["roles"][c]["role"] == "bias_domain" for c in at), {w for row in t["rows"] for c in at if (w := read.bias_word(row[c]))})
+
+
+def _bias_choices(parts: int) -> dict[str, str]:
+    return {t.id: t.name for t in TOOLS.values() if t.kind == BIAS and len(t.items) == parts}
+
+
+def judgement(bias: tuple[str, list[str], str, str]) -> tuple[RiskOfBias | None, str]:
+    """The judgement to save, or why it cannot be saved."""
+    tool_id, parts, overall, name = bias
+    tool = TOOLS.get(tool_id)
+    if tool is None:
+        return None, f"Say which tool its {len(parts)} parts of risk of bias come from"
+    if len(parts) != len(tool.items):
+        return None, f"{tool.name} has {len(tool.items)} parts, and the file has {len(parts)}"
+    answers = [read.bias_answer(w, tool.options(i)) for i, w in enumerate(parts)]
+    if (n := next((i for i, a in enumerate(answers) if a is None), None)) is not None:
+        return None, f"“{parts[n][:40] or 'an empty cell'}” is not an answer of {tool.name} ({tool.items[n]})"
+    done = [str(a) for a in answers]
+    final = read.bias_answer(overall, tool.overall) if overall else suggest_overall(tool.id, done)
+    if final is None:
+        return None, f"“{overall[:40] or 'nothing'}” is not an overall judgement of {tool.name}"
+    return RiskOfBias(tool=tool.id, answers=done, overall=final, note=f"Brought in from {name}"[:1000]), ""
 
 
 def _ids(about: dict[str, str]) -> list[Any]:
@@ -580,6 +635,9 @@ def _look(state: dict[str, Any], w: _Whole, nameless: Counter[str], unknown: lis
     if state["stage"] == "papers":
         w.issues = issues
         return
+    for p in w.papers:
+        if p.bias and (why := judgement(p.bias)[1]):
+            issues.append({"kind": "bias", "text": f"{p.label}: {why}", "why": "Its risk of bias is left out. Correct the file, or judge it in Murph.", "sure": False})
     for word in w.words.values():
         if word["means"] is None:
             issues.append({"kind": "word", "text": f"What does “{word['word'][:60]}” mean?", "why": f"It is the decision of {word['papers']:,} {'paper' if word['papers'] == 1 else 'papers'}. Until you say, they count as not decided.", "sure": False})
@@ -607,7 +665,7 @@ def _look(state: dict[str, Any], w: _Whole, nameless: Counter[str], unknown: lis
     open_ = [p for p in w.papers if not p.decision and not p.said and not p.study]
     if open_:
         issues.append({"kind": "rest", "text": f"{len(open_):,} {'paper has' if len(open_) == 1 else 'papers have'} no decision", "why": "Screen here, or say that the rest was excluded by title and abstract.", "sure": False})
-    order = ("conflict", "wrong", "word", "loose", "number", "rest", "unknown", "vague", "nameless", "reason", "odd", "note")
+    order = ("conflict", "wrong", "word", "loose", "number", "bias", "rest", "unknown", "vague", "nameless", "reason", "odd", "note")
     issues.sort(key=lambda i: (not i["sure"], order.index(i["kind"])))
     w.issues = issues
 
@@ -618,10 +676,19 @@ def _summary(w: _Whole) -> dict[str, int]:
         "papers": len(w.papers), "included": sum(f == "include" for _, f in last), "excluded_abstract": sum(a == "exclude" for a, _ in last), "excluded_fulltext": sum(f == "exclude" for _, f in last),
         "not_retrieved": sum(f == "not_retrieved" for _, f in last), "to_read": sum(a == "include" and not f for a, f in last), "open": sum(not a and not f for a, f in last),
         "values": sum(len(p.values) for p, (a, f) in zip(w.papers, last) if a != "exclude" and f not in ("exclude", "not_retrieved")), "known": sum(p.study is not None and bool(p.rows) for p in w.papers),
-        "rows": sum(len(p.rows) for p in w.papers),
+        "rows": sum(len(p.rows) for p in w.papers), "judged": sum(bool(p.bias and judgement(p.bias)[0]) for p in w.papers),
         # A paper that more than one search found, or one search twice. Rows of a table of data can describe a paper twice on purpose, one for each group
         "duplicates": sum(max(0, sum(bool(r[1]["search"]) for r in p.rows) - 1) for p in w.papers),
     }
+
+
+def _bias_of(f: dict[str, Any]) -> dict[str, Any] | None:
+    """The tool a file of judgements is read with, and the tools that fit it."""
+    t = next((t for t in f["sheets"] if t["used"] and any(r["role"] == "bias_domain" for r in t["roles"])), None)
+    if t is None:
+        return None
+    parts = sum(r["role"] == "bias_domain" for r in t["roles"])
+    return {"tool": _bias_tool(f, t), "parts": parts, "choices": _bias_choices(parts)}
 
 
 def get(db: Database, request: Request, body: Any) -> Any:
@@ -641,7 +708,7 @@ def _view(db: Database, bid: str, state: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": bid, "made": None, "project": project and {"id": project.project_id, "title": project.title}, "stage": state["stage"],
         "files": [{
-            **{k: f[k] for k in ("id", "name", "references", "every", "search", "source", "date", "query", "found")},
+            **{k: f[k] for k in ("id", "name", "references", "every", "search", "source", "date", "query", "found")}, "tool": f.get("tool", ""), "level": f.get("level", ""), "bias": _bias_of(f),
             "sheets": [{
                 "name": t["name"], "used": t["used"], "rows": len(t["rows"]),
                 "columns": [{"name": c, "example": next((r[i][:80] for r in t["rows"] if r[i]), ""), **t["roles"][i]} for i, c in enumerate(t["columns"])],
@@ -711,7 +778,7 @@ def apply(state: dict[str, Any], change: dict[str, Any]) -> str:
                 t = f["sheets"][int(change["sheet"])]
                 at = int(change["column"])
                 new = _role(change, t["columns"][at])
-                if new["role"] in read.ROLES:
+                if new["role"] in read.ROLES and new["role"] not in read.MANY:
                     for i, r in enumerate(t["roles"]):  # each of these can be one column only
                         if r["role"] == new["role"] and i != at:
                             t["roles"][i] = {"role": "variable", "unsure": True}
@@ -734,7 +801,11 @@ def apply(state: dict[str, Any], change: dict[str, Any]) -> str:
         if "every" in change:
             if change["every"] not in ("", "include", "exclude"):
                 raise ValueError("Request refused.")
-            f["every"] = change["every"]
+            f["every"], f["level"] = change["every"], ""
+        if "bias" in change:
+            if change["bias"] not in TOOLS or TOOLS[change["bias"]].kind != BIAS:
+                raise ValueError("Choose a tool for risk of bias.")
+            f["bias"] = change["bias"]
         if "source" in change:
             f["source"] = SourceDB(change["source"]).value
         if "date" in change:
@@ -1085,7 +1156,7 @@ def _next(view: dict[str, Any]) -> str:
         return "Now attach your files, or paste your table here."
     if first := next((i for i in view["issues"] if i["sure"]), None):
         return f"Next: {first['text']}. {first['why']}"
-    if first := next((i for i in view["issues"] if i["kind"] in ("word", "loose", "rest")), None):
+    if first := next((i for i in view["issues"] if i["kind"] in ("word", "loose", "bias", "rest")), None):
         return f"Look at this: {first['text']}. {first['why']}"
     return "I see nothing that stops you. Say “bring it in” when it looks right."
 
@@ -1096,7 +1167,8 @@ def _finish_reply(view: dict[str, Any]) -> str:
     s = view["summary"]
     if view["stage"] == "papers":
         return f"This brings in {s['papers']:,} papers to screen. Confirm it with the button."
-    return f"This brings in {s['papers']:,} papers, {s['included']:,} of them included, and {s['values']:,} values. Confirm it with the button."
+    parts = [f"{s['papers']:,} papers", f"{s['included']:,} of them included", f"{s['values']:,} values"] + ([f"{s['judged']:,} risk of bias {'judgement' if s['judged'] == 1 else 'judgements'}"] if s.get("judged") else [])
+    return f"This brings in {_and(parts)}. Confirm it with the button."
 
 
 # --- Bringing it in ------------------------------------------------------------------------------
@@ -1211,11 +1283,17 @@ def _bring(db: Database, state: dict[str, Any], w: _Whole) -> str:
             decided[("excluded_" if what == "exclude" else "included_") + level.value] += 1
 
     cells, left = _values(db, pid, me, w, report_of) if stage != "papers" else ({}, 0)
+    judged = 0
+    for p in w.papers:
+        if p.bias and p.study and (value := judgement(p.bias)[0]):
+            value.reviewer_id = me
+            save_risk_of_bias(db, pid, p.study, value)
+            judged += 1
     db.append_audit_event(project_id=pid, actor_reviewer_id=me, entity_type=LOG, entity_id=pid, action="brought", payload={
         "stage": stage, "new": not state["pid"], "files": [f["name"] for f in state["files"]], "design": d.get("file") or ("written" if d.get("text") else ""), "runs": runs, "papers": len(fresh),
         "decided": {"excluded_abstract": decided["excluded_abstract"], "not_retrieved": decided["not_retrieved"], "excluded_fulltext": decided["excluded_fulltext"], "included": decided["included_fulltext"]},
         "duplicates": sum(1 for r, m in ((e.raw_id, e.match_method) for e in db.list_dedup_log(pid)) if m != "primary" and r in {x for v in raw_of.values() for x in v}),
-        "values": cells, "kept": len(kept), "left": left,
+        "values": cells, "kept": len(kept), "left": left, "judged": judged,
     })
     if state["searches"] or state["counts"]:
         keep_numbers(db, pid, {"searches": state["searches"], "counts": state["counts"]})

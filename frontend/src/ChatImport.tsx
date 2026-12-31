@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, message, type Bringing, type BringChange } from './api'
-import { Column, Finish, IMPORT_AI, Issues, Stage, Words } from './Bring'
+import { BiasTool, Column, Finish, IMPORT_AI, Issues, Stage, Words } from './Bring'
 import { fresh, giveFiles, isPdf, savePdfs, waiting } from './attach'
 import { projectsChanged, recall, remember } from './store'
 
@@ -51,12 +51,12 @@ export function useImport(pid: string, id: string | null, ai: { ready: boolean; 
     if (!id) return
     setError('')
     if (files.length) {
-      await giveFiles(id, files, setBusy)
+      const got = await giveFiles(id, files, setBusy)
       const wrong = fresh.get(id) ?? ''
       fresh.delete(id)
       setData(await api.bring(id))
       if (wrong) setError(wrong)
-      if (files.some((f) => !isPdf(f)) && !text) setLook(true)
+      if (got.some((f) => !isPdf(f)) && !text) setLook(true)
     }
     if (text) await run('Reading what you wrote', () => api.sayBring(id, text, may))
     setBusy('')
@@ -93,18 +93,19 @@ export function ImportCard({ run, ai, onDone, onStop }: { run: ImportRun; ai: { 
   const s = data.summary, pdfs = waiting.get(data.id) ?? []
   const sentence = data.stage === 'papers' ? `${some(s.papers, 'paper')} to screen` : [
     s.included && `${s.included.toLocaleString()} included`, s.excluded_fulltext && `${s.excluded_fulltext.toLocaleString()} excluded by full text`, s.excluded_abstract && `${s.excluded_abstract.toLocaleString()} excluded by title and abstract`,
-    s.not_retrieved && `${s.not_retrieved.toLocaleString()} not found`, s.to_read && `${s.to_read.toLocaleString()} to read`, s.open && `${s.open.toLocaleString()} to screen`, s.values && some(s.values, 'value'),
+    s.not_retrieved && `${s.not_retrieved.toLocaleString()} not found`, s.to_read && `${s.to_read.toLocaleString()} to read`, s.open && `${s.open.toLocaleString()} to screen`, s.values && some(s.values, 'value'), s.judged && some(s.judged, 'risk of bias judgement'),
   ].filter(Boolean).join(', ')
   return (
     <div className="card chat-import" aria-busy={!!busy}>
       <div className="chat-import-head"><strong>Bringing in your work</strong><span className="muted">Nothing is saved yet</span></div>
       {data.files.length > 0 && <div className="import-counts">
-        {([[s.rows, 'row read', 'rows read'], [s.papers, 'paper'], [s.duplicates, 'duplicate'], [data.stage === 'papers' ? 0 : s.included + s.excluded_abstract + s.excluded_fulltext + s.not_retrieved + s.to_read, 'decision'], [s.known, 'already here', 'already here']] as [number, string, string?][])
+        {([[s.rows, 'row read', 'rows read'], [s.papers, 'paper'], [s.duplicates, 'duplicate'], [data.stage === 'papers' ? 0 : s.included + s.excluded_abstract + s.excluded_fulltext + s.not_retrieved + s.to_read, 'decision'], [s.judged ?? 0, 'risk of bias judgement'], [s.known, 'already here', 'already here']] as [number, string, string?][])
           .filter(([n], i) => n > 0 || i < 2).map(([n, one, many]) => <span key={one}><b>{n.toLocaleString()}</b> {n === 1 ? one : many ?? `${one}s`}</span>)}
       </div>}
       {data.files.map((f) => (
         <details key={f.id} className="import-file" open={f.sheets.some((t) => t.used && t.columns.some((c) => c.unsure))}>
           <summary><span className="grow">{f.name}</span><small className="muted">{some(f.sheets.reduce((n, t) => n + (t.used ? t.rows : 0), 0), 'row')} · {f.sheets.some((t) => t.used && t.columns.some((c) => c.unsure)) ? 'check the columns' : 'see the columns'}</small></summary>
+          <BiasTool file={f} onChange={change} />
           {f.sheets.filter((t) => t.used).map((t, n) => (
             <table className="means" key={n}><thead><tr><th>In your file</th><th>First value</th><th>In Murph</th></tr></thead><tbody>
               {t.columns.map((c, i) => <Column key={`${i}${JSON.stringify(c)}`} column={c} data={data} onRole={(role) => void change({ do: 'column', file: f.id, sheet: f.sheets.indexOf(t), column: i, ...role })} />)}

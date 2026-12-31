@@ -26,11 +26,11 @@ _COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
     "title": ("title", "ti", "article title", "document title", "primary_title"),
     "abstract": ("abstract", "ab", "summary", "abstract note"),
     "doi": ("doi", "di", "do"),
-    "pmid": ("pmid", "pubmed id", "pubmed_id", "accession number"),
+    "pmid": ("pmid", "pubmed id", "pubmed_id", "accession number", "pm"),
     "authors": ("authors", "author", "au", "author full names"),
     "year": ("year", "py", "publication year", "pub_year", "date"),
     "journal": ("journal", "so", "source title", "source", "secondary_title", "journal title", "jt", "publication title"),
-    "external_id": ("external_id", "id", "eid", "ut", "accession"),
+    "external_id": ("external_id", "id", "eid", "ut", "ut (unique wos id)", "accession"),
 }
 
 
@@ -424,6 +424,55 @@ def parse_enw(content: str, *, run_id: str, project_id: str, source_db: SourceDB
     return records
 
 
+def parse_wos(content: str, *, run_id: str, project_id: str, source_db: SourceDB) -> list[RawRecord]:
+    """Web of Science's plain text export: two letters, a space and the value; a value goes on in lines that start with three spaces."""
+    records: list[RawRecord] = []
+    fields: dict[str, list[str]] = {}
+    tag = ""
+    for line in content.splitlines():
+        if re.match(r"^ER\s*$", line):
+            if fields.get("TI") or fields.get("DI"):
+                records.append(_wos_record(fields, run_id, project_id, source_db))
+            fields, tag = {}, ""
+        elif m := re.match(r"^([A-Z][A-Z0-9]) (.*)$", line):
+            tag = m[1]
+            fields.setdefault(tag, []).append(m[2].strip())
+        elif tag and line.startswith("   "):
+            # Authors and similar lists have one value on each line; the title and abstract go on as one text
+            if tag in ("AU", "AF", "BA", "BF", "CA", "GP", "CR"):
+                fields[tag].append(line.strip())
+            else:
+                fields[tag][-1] += " " + line.strip()
+    return records
+
+
+def _wos_record(fields: dict[str, list[str]], run_id: str, project_id: str, source_db: SourceDB) -> RawRecord:
+    first = lambda tag: _clean_str((fields.get(tag) or [None])[0])  # noqa: E731
+    pmid = first("PM")
+    doi = _normalize_doi(first("DI"))
+    ut = first("UT")
+    return RawRecord(
+        run_id=run_id, project_id=project_id, source_db=source_db, external_id=ut or pmid or doi, doi=doi, pmid=pmid if pmid and pmid.isdigit() else None,
+        title=" ".join(fields.get("TI", [])).strip(), abstract=" ".join(fields.get("AB", [])).strip() or None,
+        authors=[a for a in (fields.get("AF") or fields.get("AU") or []) if a], year=_parse_year(first("PY")), journal=first("SO"), raw_payload=fields,
+    )
+
+
+def text_kind(text: str) -> str | None:
+    """Which reference format a text file holds: ris, medline (PubMed), wos (Web of Science plain text) or table (tab-delimited). None: none of them."""
+    head = text[:20_000]
+    if re.search(r"^TY  - ", head, re.M):
+        return "ris"
+    if re.search(r"^PMID- ?\d", head, re.M):
+        return "medline"
+    if re.search(r"^PT [A-Z]\s*$", head, re.M) and re.search(r"^ER\s*$", text, re.M):
+        return "wos"
+    first = head.lstrip("\ufeff").split("\n", 1)[0]
+    if first.count("\t") >= 3 and re.search(r"(?:^|\t)(?:TI|Title|Article Title)(?:\t|$)", first):
+        return "table"
+    return None
+
+
 def _read_text(path: Path) -> str:
     data = path.read_bytes()
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -450,7 +499,7 @@ def _detect_method(filename: str) -> SearchMethod:
         return SearchMethod.XLSX
     raise ValueError(
         f"Unsupported import format '{ext}' for '{filename}'. "
-        "Supported formats: .ris, .nbib, .bib, .xml, .enw, .csv, .xlsx"
+        "Supported formats: .ris, .txt, .nbib, .bib, .xml, .enw, .csv, .xlsx, .xls"
     )
 
 
@@ -459,6 +508,14 @@ def read_records(path: Path, method: SearchMethod, *, run_id: str, project_id: s
     ids: dict[str, Any] = {"run_id": run_id, "project_id": project_id, "source_db": source_db}
     if method == SearchMethod.RIS:
         text = _read_text(path)
+        kind = text_kind(text)
+        # A .txt can be PubMed's MEDLINE file, or the plain text or tab-delimited export of Web of Science
+        if kind == "medline":
+            return parse_nbib(text, **ids)
+        if kind == "wos":
+            return parse_wos(text, **ids)
+        if kind == "table":
+            return parse_dataframe(pd.read_csv(io.StringIO(text.lstrip("\ufeff")), sep="\t", dtype=str, quoting=3, index_col=False), **ids)
         # Some programs write a heading before the first record
         if not (m := re.search(r"^TY  - ", text, re.M)):
             raise ValueError("Unsupported import format: this file has no RIS records.")
@@ -471,7 +528,7 @@ def read_records(path: Path, method: SearchMethod, *, run_id: str, project_id: s
         return parse_ictrp(path.read_bytes(), **ids)
     if method == SearchMethod.ENDNOTE:
         return parse_endnote_xml(path.read_bytes(), **ids) if path.suffix.lower() == ".xml" else parse_enw(_read_text(path), **ids)
-    return parse_dataframe(pd.read_csv(path, dtype=str) if method == SearchMethod.CSV else pd.read_excel(path, dtype=str), **ids)
+    return parse_dataframe(pd.read_csv(path, dtype=str) if method == SearchMethod.CSV else pd.read_excel(path, dtype=str, engine="xlrd" if path.suffix.lower() == ".xls" else None), **ids)
 
 
 def import_records_from_path(

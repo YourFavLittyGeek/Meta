@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { FreePdfs } from './FreePdfs'
 import { api, message, type PdfMatch, type Project } from './api'
 import type { ViewProps } from './Workspace'
+import { expand, isZip } from './zip'
 
 const NEW = 'new'
 
@@ -37,12 +38,23 @@ export function DropBox({ project, onAdded }: { project: Project; onAdded: () =>
   const fresh = !project.has_records // without a search every file is a paper of its own
   const change = (id: number, next: Partial<Row>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...next } : r)))
 
-  const take = async (files: File[]) => {
-    if (busy || !files.length) return
+  const take = async (given: File[]) => {
+    if (busy || !given.length) return
     setResult('')
+    let files = given
+    if (given.some(isZip)) {
+      setBusy('Opening the ZIP file')
+      try {
+        files = await expand(given)
+      } catch (e) {
+        setBusy('')
+        setRefused(message(e))
+        return
+      }
+    }
     const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
     const others = files.length - pdfs.length
-    setRefused(others ? `${others} left out, because only PDF files can be added. To add a folder, open it and select the files inside.` : '')
+    setRefused(others ? `${others} left out, because only PDF files can be added here. To add a folder, zip it or select the files inside.` : '')
     const added: Row[] = pdfs.map((file) => ({ id: ++count.current, file, found: null, choice: '', error: '' }))
     setRows((all) => [...all, ...added])
     const taken = new Set(rows.map((r) => r.choice))
@@ -91,9 +103,9 @@ export function DropBox({ project, onAdded }: { project: Project; onAdded: () =>
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void take([...e.dataTransfer.files]) }}
       >
-        <strong>{busy || 'Drop PDFs here, or click to choose them'}</strong>
+        <strong>{busy || 'Drop PDFs or a ZIP of them here, or click to choose'}</strong>
         <span className="muted">{fresh ? 'Each file becomes a paper.' : 'Murph finds the paper each file belongs to. You check before anything is saved.'}</span>
-        <input type="file" accept="application/pdf,.pdf" multiple disabled={!!busy} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void take(files) }} />
+        <input type="file" accept="application/pdf,.pdf,.zip" multiple disabled={!!busy} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void take(files) }} />
       </label>
       {refused && <p className="warn" role="status">{refused}</p>}
       {result && <p role="status">{result}</p>}

@@ -47,7 +47,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
                         <div><strong>{r.citations ? 'Citations' : SOURCES[r.source]}</strong> {r.file ?? ''} <span className="muted">{new Date(r.date).toLocaleDateString()}</span>
                         <div>{r.file ? `${r.saved.toLocaleString()} records imported` : r.found === 0 ? 'Nothing found. Try fewer words, more synonyms or a wider range of years.' : r.known !== null ? `${r.found.toLocaleString()} found, ${r.saved.toLocaleString()} of them new` : `${r.saved.toLocaleString()} of ${r.found.toLocaleString()} records saved`}</div>
                         {r.partial && <div className="warn">This search is incomplete.{r.error ? ` ${r.error}` : ' Not every record was saved.'}</div>}
-                        {r.query && <details><summary>Search used</summary><code>{r.query}</code></details>}
+                        {r.file && !r.citations ? <RunText pid={project.id} run={r} onDone={update} /> : r.query && <details><summary>Search used</summary><code>{r.query}</code></details>}
                         </div>
                       </li>
                     ))}
@@ -207,45 +207,107 @@ function Source({ pid, source, last, onDone }: { pid: string; source: SearchData
   )
 }
 
+/** How to get the results out of each database's own site. Plain words, as the sites name their buttons */
+const EXPORT: Record<string, string[]> = {
+  pubmed: ['Run your search on PubMed.', 'Choose Send to, then Citation manager, with All results.', 'Choose Create file. You get a .nbib file.'],
+  scopus: ['Run your search on Scopus, then tick All.', 'Choose Export and pick RIS or CSV.', 'Tick Citation information, Bibliographical information and Abstract, then Export. If Scopus exports in parts, add each part here.'],
+  embase: ['Run your search on Embase, then select all results.', 'Choose Export and pick RIS or CSV, with the full record.', 'Download the file. If Embase exports in parts, add each part here.'],
+  wos: ['Run your search on Web of Science.', 'Choose Export and pick Plain text file, Tab delimited file, Excel or RIS.', 'Choose Full record. Web of Science exports in parts, so add each part here. Murph keeps one copy of each paper.'],
+  europepmc: ['Run your search on Europe PMC.', 'Choose Export and pick RIS or CSV.', 'Download the file.'],
+  openalex: ['Run your search on OpenAlex.', 'Choose Export and pick RIS or CSV.', 'Download the file.'],
+  clinicaltrials: ['Run your search on ClinicalTrials.gov.', 'Choose Download and pick CSV, with all studies and all fields.', 'Download the file.'],
+  ictrp: ['Run your search on the WHO ICTRP portal.', 'Choose Export results as XML.', 'Download the file.'],
+  library: ['In Zotero, right-click the collection and choose Export collection as RIS.', 'In EndNote, choose File, Export, and save as XML.', 'In Mendeley, select the papers and export them as RIS or BibTeX.'],
+}
+const TAKES_FILES = '.ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx,.xls'
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** One button for each database. Each opens its export steps, the search to run there, and the file from it. */
 function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
-  const [source, setSource] = useState(data.sources.find((s) => !s.online)?.id ?? 'library')
+  const [open, setOpen] = useState<string | null>(null)
+  const sources = [...data.sources.filter((s) => !s.online), ...data.sources.filter((s) => s.online), { id: 'library', online: false, query: '' }]
+  return (
+    <section className="sheet import-sources">
+      <h3>Import from a database</h3>
+      <p className="muted">For a database that Murph does not search itself, or a search you ran on its own site: search there, export the results, and add the file here.</p>
+      <div className="db-tiles" role="list">
+        {sources.map((s) => (
+          <button key={s.id} type="button" role="listitem" className="db-tile" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+            <SourceTile id={s.id} name={SOURCES[s.id]} /><span>{s.id === 'library' ? 'Zotero, EndNote or Mendeley' : SOURCES[s.id]}</span>
+          </button>
+        ))}
+      </div>
+      {open && <ImportFrom key={open} pid={pid} source={open} suggested={data.sources.find((s) => s.id === open)?.query ?? ''} onDone={onDone} />}
+    </section>
+  )
+}
+
+function ImportFrom({ pid, source, suggested, onDone }: { pid: string; source: string; suggested: string; onDone: (d: SearchData) => void }) {
+  const [query, setQuery] = useState(suggested)
+  const [date, setDate] = useState(today())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [done, setDone] = useState('')
   const [copied, setCopied] = useState(false)
-  const query = data.sources.find((s) => s.id === source)?.query
+  const name = source === 'library' ? 'your reference manager' : SOURCES[source]
+  const add = async (files: File[]) => {
+    setBusy(true)
+    setError('')
+    setDone('')
+    let n = 0
+    try {
+      for (const file of files) {
+        let d = await api.importFile(pid, source, file)
+        if (d.imported && (query.trim() || date)) d = await api.editRun(pid, d.imported, source === 'library' ? '' : query.trim(), date)
+        n += d.runs.find((r) => r.id === d.imported)?.saved ?? 0
+        onDone(d)
+      }
+      setDone(`${n.toLocaleString()} ${n === 1 ? 'record' : 'records'} imported from ${name}${files.length > 1 ? `, in ${files.length} files` : ''}.`)
+    } catch (x) {
+      setError(message(x))
+    }
+    setBusy(false)
+  }
   return (
-    <section className="sheet">
-      <h3>Import a file</h3>
-      <p className="muted">From another database: search on its own site and export the results. From EndNote, Mendeley or the Zotero of another computer: export your collection. RIS, BibTeX, EndNote XML, NBIB, ENW, CSV and Excel files all work, and the XML export of WHO ICTRP.</p>
-      <div className="row">
-        <select className="auto" aria-label="Where the file came from" value={source} onChange={(e) => { setSource(e.target.value); setCopied(false) }}>
-          {data.sources.map((s) => <option key={s.id} value={s.id}>{SOURCES[s.id]}</option>)}
-          <option value="library">Zotero, EndNote or Mendeley library</option>
-        </select>
-        <div className="upload">
-          <label className="button">{busy ? 'Importing…' : 'Import a file'}
-            <input
-              type="file" accept=".ris,.txt,.nbib,.bib,.xml,.enw,.csv,.xlsx" disabled={busy}
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (!file) return
-                setBusy(true)
-                setError('')
-                try {
-                  onDone(await api.importFile(pid, source, file))
-                } catch (x) {
-                  setError(message(x))
-                }
-                setBusy(false)
-              }}
-            />
-          </label>
+    <div className="import-from">
+      <ol className="export-steps">{(EXPORT[source] ?? EXPORT.library).map((s) => <li key={s}>{s}</li>)}</ol>
+      {source !== 'library' && <>
+        <label className="search-text">The search you run on {name}<span className="muted">Change it as you like. It is saved with the file, for PRISMA and your methods.</span>
+          <textarea rows={4} value={query} placeholder={`Type or paste your ${name} search`} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <div className="row import-tools">
+          {suggested && query !== suggested && <button type="button" className="link" onClick={() => setQuery(suggested)}>Use the suggested search</button>}
+          <button type="button" className="link" disabled={!query.trim()} onClick={() => void navigator.clipboard.writeText(query).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => setError('The search could not be copied.'))}>{copied ? 'Copied' : 'Copy the search'}</button>
+          <label className="inline-field"><span>Searched on</span><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
         </div>
-        {query && <button className="link" onClick={() => navigator.clipboard.writeText(query).then(() => setCopied(true), () => setError('The search could not be copied.'))}>{copied ? 'Copied' : `Copy the suggested ${SOURCES[source]} search`}</button>}
-      </div>
+      </>}
+      <label className={busy ? 'button' : 'button primary'}>{busy ? 'Importing…' : `Add the file from ${name}`}
+        <input type="file" hidden multiple accept={TAKES_FILES} disabled={busy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) void add(f) }} />
+      </label>
+      {done && <p className="done" role="status">{done}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-    </section>
+    </div>
+  )
+}
+
+/** The search behind an imported file, which can be added or corrected later. */
+function RunText({ pid, run, onDone }: { pid: string; run: SearchData['runs'][number]; onDone: (d: SearchData) => void }) {
+  const [edit, setEdit] = useState(false)
+  const [query, setQuery] = useState(run.query ?? '')
+  const [date, setDate] = useState(run.searched || '')
+  const [error, setError] = useState('')
+  if (!edit) return (
+    <div className="run-text">
+      {run.query ? <details><summary>Search used{run.searched ? `, on ${run.searched}` : ''}</summary><code>{run.query}</code></details> : <span className="muted">The search behind this file is not recorded yet.</span>}
+      <button type="button" className="link" onClick={() => setEdit(true)}>{run.query ? 'Change it' : 'Add the search'}</button>
+    </div>
+  )
+  return (
+    <form className="run-text editing" onSubmit={(e) => { e.preventDefault(); void api.editRun(pid, run.id, query, date).then((d) => { onDone(d); setEdit(false) }, (x) => setError(message(x))) }}>
+      <textarea rows={3} aria-label="The search, as you ran it" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="row"><label className="inline-field"><span>Searched on</span><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label><button className="primary">Save</button><button type="button" onClick={() => setEdit(false)}>Cancel</button></div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
   )
 }
 

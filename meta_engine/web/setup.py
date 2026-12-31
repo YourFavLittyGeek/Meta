@@ -204,7 +204,7 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
         "runs": [
             {
                 "id": r.run_id, "source": r.source_db.value, "date": r.executed_at, "query": r.query_string, "citations": r.method == SearchMethod.CITATIONS,
-                "file": r.source_filename, "found": r.raw_hit_count,
+                "file": r.source_filename, "found": r.raw_hit_count, "searched": (r.started_at or "")[:10] if r.source_filename else "",
                 "saved": saved[r.run_id], "known": had.get(r.run_id),
                 "partial": bool(r.is_partial) or saved[r.run_id] + had.get(r.run_id, 0) < r.raw_hit_count or r.status.value in ("failed", "partial", "running"), "error": r.error_details,
             }
@@ -253,8 +253,8 @@ def fetch(db: Database, pid: str, source: SourceDB, query: str, limit: int) -> S
 def read_upload(name: str, body: bytes, read: Callable[[Path], list[Any]]) -> list[Any]:
     """Read an uploaded reference file with `read`, and say in plain words what is wrong with it."""
     name = Path(name.replace("\\", "/")).name
-    if Path(name).suffix.lower() not in (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw", ".csv", ".xlsx"):
-        raise ValueError("Choose a RIS, BibTeX, EndNote, NBIB, CSV or Excel file.")
+    if Path(name).suffix.lower() not in (".ris", ".txt", ".nbib", ".bib", ".xml", ".enw", ".csv", ".xlsx", ".xls"):
+        raise ValueError("Choose a RIS, BibTeX, EndNote, NBIB, plain text, CSV or Excel file.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / name
         path.write_bytes(body)
@@ -271,9 +271,33 @@ def read_upload(name: str, body: bytes, read: Callable[[Path], list[Any]]) -> li
 def import_file(db: Database, request: Request, body: bytes) -> Any:
     project = require_project(db, request.path_params["pid"])
     source = SourceDB(request.query_params.get("source"))
+    made: list[str] = []
+
+    def read(path: Path) -> list[Any]:
+        run, records = import_records_from_path(db, project.project_id, path, source)
+        made.append(run.run_id)
+        return records
+
     with db.transaction():  # a file without records must not be logged as a search
-        read_upload(request.query_params.get("name", ""), body, lambda path: import_records_from_path(db, project.project_id, path, source)[1])
+        read_upload(request.query_params.get("name", ""), body, read)
     deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
+    return get_search(db, request, None) | {"imported": made[-1]}
+
+
+def edit_run(db: Database, request: Request, body: Any) -> Any:
+    """The search behind an imported file, as it was typed on the database's own site, and the day it was run there. PRISMA-S asks for both."""
+    project = require_project(db, request.path_params["pid"])
+    run = next((r for r in db.list_search_runs(project.project_id) if r.run_id == request.path_params["rid"]), None)
+    if run is None:
+        raise ValueError("This search is not in the project.")
+    if run.method in (SearchMethod.API, SearchMethod.CITATIONS):
+        raise ValueError("Murph ran this search itself, so its words cannot be changed.")
+    query = str(body.get("query") or "").strip()[:20_000] or None
+    day = str(body.get("date") or "").strip()[:10] or None
+    if day and not re.fullmatch(r"(?:19|20)\d\d-\d\d-\d\d", day):
+        raise ValueError("Give the date of the search as a day, such as 2026-12-30.")
+    with db.transaction():
+        db.update_search_run_text(run.run_id, query_string=query, searched_on=day)
     return get_search(db, request, None)
 
 

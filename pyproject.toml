@@ -21,6 +21,7 @@ dependencies = [
     "pillow>=10.0",
     "numpy>=1.26",
     "openpyxl",
+    "xlrd>=2.0.2",  # the old Excel files that Web of Science exports
     "pdfplumber",
     "pypdfium2>=5",
     "rapidocr>=3.10",

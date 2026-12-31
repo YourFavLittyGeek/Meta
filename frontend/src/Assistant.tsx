@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Conversation, type Project } from './api'
 import { giveFiles, isPdf, savePdfs } from './attach'
+import { expand } from './zip'
 import { ImportCard, importTurns, keepImport, openImport, useImport } from './ChatImport'
 import { Composer } from './Composer'
 import { when } from './History'
@@ -110,15 +111,16 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     setBusy(true)
     setError('')
     try {
-      if (files.some((f) => !isPdf(f))) {
+      const all = await expand(files) // what is in a ZIP is given one by one
+      if (all.some((f) => !isPdf(f))) {
         const { id } = await api.startBring({ pid, text: said, files: true })
-        await giveFiles(id, files, setStep)
+        await giveFiles(id, all, setStep)
         setFiles([])
         setText('')
         startImport(id)
         return
       }
-      const own = !project.has_records, left = await savePdfs(pid, files, own, setStep), n = files.length - left
+      const own = !project.has_records, left = await savePdfs(pid, all, own, setStep), n = all.length - left
       setFiles([])
       setTurns((all) => [...all, { role: 'event', text: `${n} ${n === 1 ? 'PDF' : 'PDFs'} added.${left ? ` ${left} fit no paper for sure. Add them on the page for PDFs and choose the paper.` : ''}` }])
       onChanged()

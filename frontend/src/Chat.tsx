@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, message, type ChatState, type Plan, type Project } from './api'
 import { isPdf, savePdfs, startWith } from './attach'
+import { expand } from './zip'
 import { Composer } from './Composer'
 import { framework } from './frameworks'
 import { ASK } from './History'
@@ -111,8 +112,9 @@ export function Chat({ project, reload }: { project: Project; reload: () => Prom
       setError('')
       try {
         await save()
-        if (files.some((f) => !isPdf(f))) return await startWith(said, files, pid, () => {}) // what was planned here goes along
-        const left = await savePdfs(pid, files, true, () => {})
+        const all = await expand(files)
+        if (all.some((f) => !isPdf(f))) return await startWith(said, all, pid, () => {}) // what was planned here goes along
+        const left = await savePdfs(pid, all, true, () => {})
         setFiles([])
         if (left) setError(`${left} ${left === 1 ? 'PDF' : 'PDFs'} could not be added.`)
         void reload()

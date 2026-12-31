@@ -279,14 +279,14 @@ export interface Bringing {
   made: { pid: string } | null
   project: { id: string; title: string } | null
   stage: string | null
-  files: { id: string; name: string; references: boolean; every: string; search: boolean; source: string; date: string; query: string; found: number | null; sheets: { name: string; used: boolean; rows: number; columns: BringColumn[] }[] }[]
+  files: { id: string; name: string; references: boolean; every: string; search: boolean; source: string; date: string; query: string; found: number | null; tool?: string; level?: string; bias?: { tool: string; parts: number; choices: Record<string, string> } | null; sheets: { name: string; used: boolean; rows: number; columns: BringColumn[] }[] }[]
   design: { title: string; question: string; framework: string; file: string; text: boolean; elements: { field: string; label: string; value: string }[]; inclusion: string[]; exclusion: string[]; start_year: number | null; end_year: number | null }
   outcomes: { name: string; type: string; whole: boolean }[]
   words: { word: string; papers: number; means: string | null }[]
   arms: { word: string; side: string }[]
   issues: { kind: string; id?: string; paper?: string; text: string; why: string; sure: boolean; done?: boolean; lookup?: boolean; options?: { row: string; text: string }[] }[]
   more: number
-  summary: Record<'papers' | 'included' | 'excluded_abstract' | 'excluded_fulltext' | 'not_retrieved' | 'to_read' | 'open' | 'values' | 'known' | 'rows' | 'duplicates', number>
+  summary: Record<'papers' | 'included' | 'excluded_abstract' | 'excluded_fulltext' | 'not_retrieved' | 'to_read' | 'open' | 'values' | 'known' | 'rows' | 'duplicates' | 'judged', number>
   rest: string
   searches: { source: string; date: string; query: string; found: number | null }[]
   counts: Record<string, number>
@@ -332,7 +332,8 @@ export interface SearchData {
   again: string[]
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
-  runs: { id: string; source: string; date: string; query: string | null; citations: boolean; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null }[]
+  runs: { id: string; source: string; date: string; query: string | null; citations: boolean; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null; searched?: string }[]
+  imported?: string
   records: number
   studies: number
   known: { text: string; missing: string[] }
@@ -917,6 +918,7 @@ export const api = {
   searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
   likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
+  editRun: (pid: string, rid: string, query: string, date: string) => post<SearchData>(`${project(pid)}/search/runs/${rid}`, { query, date }),
   importFile: (pid: string, source: string, file: File) =>
     request<SearchData>(`${project(pid)}/import?${new URLSearchParams({ source, name: file.name })}`, {
       method: 'POST',

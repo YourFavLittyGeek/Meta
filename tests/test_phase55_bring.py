@@ -106,7 +106,7 @@ def test_a_finished_table_becomes_a_project_that_can_be_analysed(work):
     work.start().add("library.ris", _ris(["Smith", "Lee", "Khan", "Rossi"]))
     view = work.add("review.xlsx", _excel(HEAD, *ROWS))
     assert view["stage"] == "final" and view["ready"]
-    assert view["summary"] == {"papers": 4, "included": 3, "excluded_abstract": 0, "excluded_fulltext": 1, "not_retrieved": 0, "to_read": 0, "open": 0, "values": 15, "known": 0, "rows": 8, "duplicates": 0}
+    assert view["summary"] == {"papers": 4, "included": 3, "excluded_abstract": 0, "excluded_fulltext": 1, "not_retrieved": 0, "to_read": 0, "open": 0, "values": 15, "known": 0, "rows": 8, "judged": 0, "duplicates": 0}
     assert view["outcomes"] == [{"name": "Death", "type": "binary", "whole": True}]
     assert work.get("/api/projects") == []  # nothing is saved before the person agrees
     pid = work.confirm()

@@ -570,6 +570,10 @@ class Database:
         self._maybe_commit()
         return run
 
+    def update_search_run_text(self, run_id: str, *, query_string: str | None, searched_on: str | None) -> None:
+        """The search that was typed on a database's own site, and the day it was run there, for an imported file."""
+        self.conn.execute("UPDATE search_runs SET query_string = ?, started_at = ? WHERE run_id = ?", (query_string, searched_on, run_id))
+
     def update_search_run_status(
         self,
         run_id: str,

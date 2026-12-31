@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, message, type Library, type Preferences } from './api'
 import { isPdf, savePdfs, startWith } from './attach'
+import { expand } from './zip'
 import { Composer } from './Composer'
 import { Logo } from './Logo'
 import { switchLibrary } from './Settings'
@@ -85,8 +86,9 @@ export function Home() {
     setBusy(true)
     setError('')
     try {
-      const pdfs = files.filter(isPdf)
-      if (files.length > pdfs.length) return await startWith(text.trim(), files, undefined, setStep) // read on this computer, no AI yet
+      const all = await expand(files)
+      const pdfs = all.filter(isPdf)
+      if (all.length > pdfs.length) return await startWith(text.trim(), all, undefined, setStep) // read on this computer, no AI yet
       if (pdfs.length && !text.trim()) throw new Error('Write what you want to know from these PDFs, then send.')
       if (consent) throw new Error('Agree first that your text goes to Google Gemini.')
       const made = await api.startChat(pdfs.length && !HAS_THEM.test(text) ? `${text.trim()}\nI already have the papers.` : text.trim(), agreed)

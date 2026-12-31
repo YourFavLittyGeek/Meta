@@ -1,7 +1,8 @@
 import { api, message } from './api'
+import { expand } from './zip'
 
 /** What the chat takes. PDFs belong to papers, the rest is read. */
-export const TAKES = '.xlsx,.xlsm,.csv,.tsv,.ris,.txt,.nbib,.bib,.xml,.enw,.docx,.md,.pdf'
+export const TAKES = '.xlsx,.xlsm,.xls,.csv,.tsv,.ris,.txt,.nbib,.bib,.xml,.enw,.docx,.md,.pdf,.zip'
 export const isPdf = (f: File) => /\.pdf$/i.test(f.name)
 
 /** PDFs wait here until their papers are in the project. They are never sent anywhere */
@@ -9,8 +10,10 @@ export const waiting = new Map<string, File[]>()
 /** Imports with files that the AI has not looked at yet, and what could not be read */
 export const fresh = new Map<string, string>()
 
-/** Puts files into an import. The answer is what could not be read. */
-export async function giveFiles(id: string, files: File[], onStep: (what: string) => void) {
+/** Puts files into an import, with what is in each ZIP. What could not be read is kept in `fresh`. The answer is the files that were given. */
+export async function giveFiles(id: string, given: File[], onStep: (what: string) => void) {
+  onStep(given.some((f) => /\.zip$/i.test(f.name)) ? 'Opening the ZIP file' : 'Reading')
+  const files = await expand(given)
   const pdfs = files.filter(isPdf), wrong: string[] = []
   if (pdfs.length) {
     const has = waiting.get(id) ?? []
@@ -25,10 +28,12 @@ export async function giveFiles(id: string, files: File[], onStep: (what: string
     }
   }
   fresh.set(id, wrong.join(' '))
+  return files
 }
 
 /** Starts an import from a message with files, and opens its conversation. */
-export async function startWith(text: string, files: File[], pid: string | undefined, onStep: (what: string) => void) {
+export async function startWith(text: string, given: File[], pid: string | undefined, onStep: (what: string) => void) {
+  const files = await expand(given)
   const { id } = await api.startBring({ pid, text, files: files.some((f) => !isPdf(f)) })
   await giveFiles(id, files, onStep)
   location.hash = `#/bring/${id}`

@@ -84,12 +84,12 @@ export function Bring({ id }: { id: string | null }) {
     setError('')
     try {
       if (given.length) {
-        await giveFiles(id!, given, setBusy)
+        const got = await giveFiles(id!, given, setBusy)
         const wrong = fresh.get(id!) ?? ''
         fresh.delete(id!)
         setData(await api.bring(id!))
         if (wrong) setError(wrong)
-        if (given.some((f) => !isPdf(f)) && !said) setLook(true)
+        if (got.some((f) => !isPdf(f)) && !said) setLook(true)
       }
       if (said) setData(await api.sayBring(id!, said, may))
     } catch (e) {
@@ -156,7 +156,7 @@ export function Bring({ id }: { id: string | null }) {
           {some_ && <Finish data={data} pdfs={pdfs.length} busy={busy} onFinish={finish} sentence={
             data.stage === 'papers' ? `${some(s.papers, 'paper')} to screen` : [
               s.included && `${s.included.toLocaleString()} included`, s.excluded_fulltext && `${s.excluded_fulltext.toLocaleString()} excluded by full text`, s.excluded_abstract && `${s.excluded_abstract.toLocaleString()} excluded by title and abstract`,
-              s.not_retrieved && `${s.not_retrieved.toLocaleString()} not found`, s.to_read && `${s.to_read.toLocaleString()} to read`, s.open && `${s.open.toLocaleString()} to screen`, s.values && some(s.values, 'value'),
+              s.not_retrieved && `${s.not_retrieved.toLocaleString()} not found`, s.to_read && `${s.to_read.toLocaleString()} to read`, s.open && `${s.open.toLocaleString()} to screen`, s.values && some(s.values, 'value'), s.judged && some(s.judged, 'risk of bias judgement'),
             ].filter(Boolean).join(', ')
           } />}
         </div></div>}
@@ -247,6 +247,7 @@ function File({ file: f, data, onChange }: { file: Bringing['files'][number]; da
             {f.search ? <label>Database<select value={f.source} onChange={(e) => void onChange({ do: 'file', file: f.id, source: e.target.value })}>{Object.entries(data.sources).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
               : <label>Every paper in it was<select value={f.every} onChange={(e) => void onChange({ do: 'file', file: f.id, every: e.target.value })}><option value="">Not the same for all</option><option value="include">Included</option><option value="exclude">Excluded</option></select></label>}
           </div>
+          <BiasTool file={f} onChange={onChange} />
           {f.search && <div className="pair">
             <label>Date of the search<input type="date" value={f.date} onChange={(e) => { if (!e.target.value || e.target.value > '1950') void onChange({ do: 'file', file: f.id, date: e.target.value }) }} /></label>
             <label>Search words<input value={query} placeholder="For your methods section" onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (query !== f.query) void onChange({ do: 'file', file: f.id, query }) }} /></label>
@@ -262,6 +263,21 @@ function File({ file: f, data, onChange }: { file: Bringing['files'][number]; da
         </div>
       </details>
     </li>
+  )
+}
+
+/** Which tool a table of risk of bias was made with. Murph guesses it from the parts and the words. */
+export function BiasTool({ file: f, onChange }: { file: Bringing['files'][number]; onChange: Change }) {
+  if (!f.bias) return null
+  const choices = Object.entries(f.bias.choices)
+  return (
+    <label className="bias-tool">Risk of bias judged with
+      <select value={f.bias.tool} onChange={(e) => void onChange({ do: 'file', file: f.id, bias: e.target.value })}>
+        {!f.bias.tool && <option value="">Choose the tool</option>}
+        {choices.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      </select>
+      {!choices.length && <small className="muted">No tool in Murph has {f.bias.parts} parts. Leave a column out, or judge these in Murph.</small>}
+    </label>
   )
 }
 

@@ -832,6 +832,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/search-report.docx", search_report.get_report),
             route(p + "/search-words", search_words.change, "POST"),
             route(p + "/import", setup.import_file, "POST", "application/octet-stream"),
+            route(p + "/search/runs/{rid}", setup.edit_run, "POST"),
             route("/api/zotero", from_zotero.get_collections),
             route(p + "/zotero", from_zotero.bring_papers, "POST"),
             route(p + "/zotero/pdf", from_zotero.bring_pdf, "POST"),
