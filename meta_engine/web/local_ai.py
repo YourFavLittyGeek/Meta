@@ -82,7 +82,7 @@ class _Job:
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.thread: threading.Thread | None = None
-        self.step, self.done, self.total, self.error = "", 0, 0, ""
+        self.step, self.done, self.total, self.error, self.model = "", 0, 0, "", ""
 
     @property
     def running(self) -> bool:
@@ -98,6 +98,28 @@ _process_lock = threading.Lock()
 def folder() -> Path:
     """Kept next to the settings, in the app's own folder."""
     return Path("local-ai").absolute()
+
+
+def _unfinished() -> str:
+    """The model whose download was stopped, or was cut off when Murph closed."""
+    try:
+        name = (folder() / "unfinished.txt").read_text("utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+    return name if _NAME.fullmatch(name) else ""
+
+
+def _remember(model: str) -> None:
+    """The model that is downloaded now, or nothing when it is complete."""
+    file = folder() / "unfinished.txt"
+    try:
+        if model:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(model, "utf-8")
+        else:
+            file.unlink(missing_ok=True)
+    except OSError:
+        pass  # only the offer to go on is lost
 
 
 def _file() -> tuple[str, int, str] | None:
@@ -224,6 +246,8 @@ def start_program(wait: float = 60.0) -> None:
             _process_proxy = network.proxy_in_use()
             # Without its cloud, Ollama cannot send a paper to a model on another computer
             env = {**os.environ, "OLLAMA_HOST": f"127.0.0.1:{address.port or 11434}", "OLLAMA_NO_CLOUD": "1"}
+            if _unfinished():
+                env["OLLAMA_NOPRUNE"] = "1"  # else it deletes the finished part of a download when it starts
             log = folder()
             log.mkdir(parents=True, exist_ok=True)
             with (log / "ollama.log").open("wb") as output:
@@ -301,6 +325,7 @@ def _pull(model: str) -> None:
 
 def _pull_problem(text: str) -> str:
     if "file does not exist" in text or "not found" in text:
+        _remember("")  # there is nothing to go on with
         return "Ollama has no model with this name. Look it up on ollama.com/library."
     low = text.lower()
     if any(sign in low for sign in ("dial tcp", "tls", "x509", "timeout", "proxy", "connection", "eof", "403", "407", "no such host")):
@@ -354,6 +379,7 @@ def _set_up(model: str) -> None:
         if model not in ready:
             _pull(model)
         _choose(model)
+        _remember("")
     except Cancelled:
         pass
     except httpx.HTTPError as exc:
@@ -399,7 +425,8 @@ def get_status(db: Database, request: Request, body: Any) -> Any:
         "device": found,
         "memory_gb": memory,
         "free_bytes": free,
-        "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error},
+        "job": {"running": _job.running, "step": _job.step, "done": _job.done, "total": _job.total, "error": _job.error, "model": _job.model},
+        "unfinished": _unfinished(),
     }
 
 
@@ -430,7 +457,9 @@ def change(db: Database, request: Request, body: Any) -> Any:
                 needed = (known[model]["bytes"] if model in known else 0) + 3 * (status["program_bytes"] or 0)
                 if status["free_bytes"] < needed:
                     raise ValueError(f"This needs {needed / 1e9:.0f} GB of free disk space, and {status['free_bytes'] / 1e9:.0f} GB is free.")
+                _remember(model)
             _job.stop.clear()
+            _job.model = model
             _job.step, _job.done, _job.total = "Starting", 0, 0
             _job.thread = threading.Thread(target=_set_up, args=(model,), daemon=True)
             _job.thread.start()

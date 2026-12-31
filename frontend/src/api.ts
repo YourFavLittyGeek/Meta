@@ -214,6 +214,8 @@ export interface Ready {
   lines: { id: string; name: string; state: 'working' | 'ok' | 'warn' | 'problem' | 'none'; text: string }[]
   running: boolean
   show: boolean
+  /** No AI was ever chosen, or the chosen one is not on this computer any more */
+  missing: '' | 'none' | 'gone'
   result: ReadyResult | null
   can_test: boolean
   local: boolean
@@ -619,7 +621,9 @@ export interface LocalAi {
   device: { chip: string; card: string; card_gb: number }
   memory_gb: number | null
   free_bytes: number
-  job: { running: boolean; step: string; done: number; total: number; error: string }
+  job: { running: boolean; step: string; done: number; total: number; error: string; model: string }
+  /** The model whose download was stopped or cut off */
+  unfinished: string
 }
 
 export interface LibraryPaper {
@@ -924,7 +928,7 @@ export const api = {
   ready: () => request<Ready>('/api/ready'),
   screeningTest: () => request<ScreeningTest>('/api/screening-test'),
   changeScreeningTest: (action: 'start' | 'stop', model: string, consent: boolean) => post<ScreeningTest>('/api/screening-test', { action, model, consent }),
-  changeReady: (action: 'test' | 'stop', consent = false) => post<Ready>('/api/ready', { action, consent }),
+  changeReady: (action: 'test' | 'stop' | 'begin', consent = false) => post<Ready>('/api/ready', { action, consent }),
   changeLocalAi: (action: 'set_up' | 'cancel' | 'start' | 'remove', model = '') => post<LocalAi>('/api/local-ai', { action, model }),
   protocol: (pid: string) => request<Protocol>(`${project(pid)}/protocol`),
   saveProtocol: (pid: string, body: object) => post<Protocol>(`${project(pid)}/protocol`, body),

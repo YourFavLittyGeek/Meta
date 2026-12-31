@@ -17,8 +17,10 @@ const check = (ok, text) => {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   try {
     await page.goto(base)
+    await page.getByRole('button', { name: 'Continue without AI for now' }).click()
+    await page.waitForSelector('.preparing', { state: 'detached' })
     await page.waitForSelector('main textarea')
-    check(!(await page.$('.preparing')), 'without an AI no start screen is in the way')
+    check(true, 'without an AI the start screen asks for one, and Murph opens without it too')
 
     for (const area of ['today', 'papers', 'chats', 'library', 'galaxy', 'plugins', 'settings']) {
       await page.goto(`${base}/#/${area}`)

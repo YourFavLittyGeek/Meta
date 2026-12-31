@@ -1,14 +1,13 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import { gb, Gemini, GROUPS, ModelRow, others, thisComputer } from './Models'
 import { ModelTest } from './Preparing'
 import { api, message, type Connection as Found, type LocalAi, type Preferences } from './api'
 import { flightOn, setFlight } from './flight'
-import { KeyForm } from './KeyForm'
 import { quotesShown, showQuotes } from './quotes'
 import { recall, remember } from './store'
 import { Restore } from './Restore'
 import { ScreeningTest } from './ScreeningTest'
 
-const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`
 const TABS = ['General', 'AI', 'Methods', 'Data and internet']
 const TAB = 'settings-tab' // kept while Murph is open
 
@@ -153,13 +152,6 @@ function Theme() {
   )
 }
 
-const GROUPS: Record<string, [string, string]> = {
-  ranked: ['Ranked for this computer', 'Best first, by score. Slow models are placed lower. Speed is our estimate. The two scores, out of 100, are for clinical texts without and with examples, not for research papers, and come from the'],
-  unranked: ['Should run here, but not ranked', 'No published medical score was found for these, so Murph gives them no place.'],
-  no: ['Not for this computer', 'They need more memory or disk space than it has.'],
-  own: ['Your other models', 'Already on this computer.'],
-}
-
 function Local({ provider, onChanged }: { provider: string; onChanged: () => unknown }) {
   const [ai, setAi] = useState<LocalAi | null>(null)
   const [error, setError] = useState('')
@@ -192,7 +184,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
   }
   if (!ai) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
   const { job } = ai
-  const own = ai.installed.filter((m) => !ai.models.some((x) => x.id === m)).map((id) => ({ id, name: 'Already on this computer', bytes: 0, memory: 0, note: undefined, terms: undefined, group: 'own', rank: null, score: null, speed: '', problem: null }))
+  const own = others(ai)
   return (
     <ul className="options">
       <li>
@@ -200,7 +192,7 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
           <div>
             <strong>Ollama, on this computer</strong>
             <p className="muted">Murph installs Ollama for you, or uses the one you have. Free and private: nothing is sent out. It is slower than an online AI and makes more mistakes.</p>
-            <p className="muted">This computer: {[ai.device.chip && `Apple ${ai.device.chip}`, ai.memory_gb && `${ai.memory_gb} GB of memory`, ai.device.card && `${ai.device.card} with ${ai.device.card_gb} GB`, `${gb(ai.free_bytes)} free on the disk`].filter(Boolean).join(', ')}. Murph suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
+            <p className="muted">This computer: {thisComputer(ai)}. Murph suggests {ai.models.find((m) => m.id === ai.recommended)?.name}.</p>
           </div>
         </div>
         {!ai.can_install && <p className="warn">Install Ollama from ollama.com and start it. The models then appear here.</p>}
@@ -223,19 +215,10 @@ function Local({ provider, onChanged }: { provider: string; onChanged: () => unk
         return (
           <Fragment key={m.id}>
           {m.group !== all[i - 1]?.group && <li className="group"><h3>{GROUPS[m.group][0]}</h3><p className="muted">{GROUPS[m.group][1]}{m.group === 'ranked' && <> <a href={ai.scores_from} target="_blank" rel="noreferrer">BRIDGE Medical Leaderboard</a>.</>}</p></li>}
-          <li>
-            <div className="option">
-              <div>
-                <strong>{m.rank && `${m.rank}. `}{m.name}</strong>{m.id === ai.recommended && <span className="muted"> · suggested for this computer</span>}
-                <p className="muted">{m.id}{here ? '' : `, ${gb(m.bytes + (ai.program_bytes ?? 0))} to download`}{m.memory ? `, needs ${m.memory} GB of memory` : ''}{m.speed && m.group !== 'no' ? `, ${m.speed} here` : ''}{m.score ? `, score ${m.score[0].toFixed(0)} and ${m.score[1].toFixed(0)}` : ''}</p>
-                {m.problem === 'disk' && <p className="warn">Not enough free space on the disk.</p>}
-                {!here && m.problem === 'memory' && <p className="warn">Too large for this computer, which has {ai.memory_gb} GB. It may be very slow or not start.</p>}
-                {m.terms && <p className="muted">{m.note} By downloading it you accept <a href={m.terms} target="_blank" rel="noreferrer">Google's terms</a>.</p>}
-              </div>
+          <ModelRow m={m} ai={ai}>
               {here && <button disabled={busy || working} aria-label={`Delete ${m.id}`} onClick={() => remove(m.id, m.bytes, using)}>Delete</button>}
               {using && here ? <span>In use</span> : <button className={m.id === ai.recommended ? 'primary' : undefined} disabled={busy || working} aria-label={`${here ? 'Use' : 'Download'} ${m.id}`} onClick={() => void run('set_up', m.id)}>{here ? 'Use' : 'Download'}</button>}
-            </div>
-          </li>
+          </ModelRow>
           </Fragment>
         )
       })}
@@ -294,26 +277,6 @@ function Connection({ data, onSaved }: { data: Preferences; onSaved: (p: Prefere
           <input className="grow" aria-label="Proxy address" placeholder="Proxy, only if your IT team gave you one" value={proxy} onChange={(e) => setProxy(e.target.value)} />
           <button disabled={busy || proxy.trim() === data.proxy.typed}>Save</button>
         </form>
-      </li>
-    </ul>
-  )
-}
-
-function Gemini({ data, onSaved }: { data: Preferences; onSaved: (p: Preferences) => void }) {
-  const [error, setError] = useState('')
-  const using = data.ai.provider === 'gemini' && data.ai.gemini_key
-  return (
-    <ul className="options">
-      <li>
-        <div className="option">
-          <div>
-            <strong>Google Gemini</strong>
-            <p className="muted">Faster and more accurate. What you ask is sent to Google, after you agree. Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com</a>.</p>
-          </div>
-          {using ? <span>In use</span> : data.ai.gemini_key && <button onClick={() => api.savePreferences({ llm_provider: 'gemini' }).then(onSaved, (e) => setError(message(e)))}>Use</button>}
-        </div>
-        <KeyForm name="Gemini" setting="gemini_api_key" has={data.ai.gemini_key} also={{ llm_provider: 'gemini' }} onSaved={onSaved} />
-        {error && <p className="error" role="alert">{error}</p>}
       </li>
     </ul>
   )

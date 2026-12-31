@@ -8,7 +8,7 @@ A free, local-first, PRISMA 2020-compliant systematic review and meta-analysis a
 
 Download the file for your computer from the [Releases page](https://github.com/YourFavLittyGeek/Meta/releases). Python and all libraries are inside. The release page explains the warning you see the first time, because the app is not signed.
 
-**Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
+When Murph finds no AI at the start, it shows a list to choose from and downloads the one you pick. **Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
 
 ### Build the Mac app yourself
 

@@ -43,6 +43,7 @@ class _State:
         self.lines: dict[str, dict[str, str]] = {}
         self.fresh = False  # the AI is tested now, so the screen has something to show
         self.known: dict[str, Any] | None = None
+        self.missing = ""  # "none" when no AI was ever chosen, "gone" when the chosen one is not on this computer any more
 
     @property
     def running(self) -> bool:
@@ -197,6 +198,12 @@ def _find_model(state: _State, settings: Any) -> bool:
     """True when a model on this computer can be tested now."""
     state.show("model", "working")
     if not settings.llm_ready:
+        if local_ai._is_local() and local_ai._binary():  # the list then shows the models that are already here
+            try:
+                local_ai.start_program(20)
+            except (RuntimeError, OSError):
+                pass
+        state.missing = "none"
         state.show("model", "none", "No AI is chosen. You can do everything by hand, or choose one in Settings.")
         return False
     if settings.llm_provider != "ollama":
@@ -207,9 +214,11 @@ def _find_model(state: _State, settings: Any) -> bool:
         time.sleep(0.5)
     model = settings.ollama_extraction_model
     if ready is None:
+        state.missing = "gone" if local_ai._is_local() and not local_ai._binary() else ""
         state.show("model", "problem", "The program that runs the AI (Ollama) does not answer. You can work without the AI, or start it in Settings.")
         return False
     if model not in ready and f"{model}:latest" not in ready:
+        state.missing = "gone"
         state.show("model", "problem", f"{model} is not on this computer. You can work without the AI, or download it in Settings.")
         return False
     state.show("model", "ok", model)
@@ -281,9 +290,17 @@ def _begin(state: _State, db: Database, again: bool = False, consent: bool = Fal
         if state.running:
             return
         state.stop.clear()
-        state.lines, state.fresh = {}, False
+        state.lines, state.fresh, state.missing = {}, False, ""
         state.thread = threading.Thread(target=_run, args=(state, None if db.is_memory else db.db_path, again, consent), daemon=True)
         state.thread.start()
+
+
+def _there(settings: Any) -> bool:
+    """An AI was set up since the start screen looked for one."""
+    if not settings.llm_ready or settings.llm_provider != "ollama":
+        return bool(settings.llm_ready)
+    ready = local_ai._models() or []
+    return settings.ollama_extraction_model in ready or f"{settings.ollama_extraction_model}:latest" in ready
 
 
 def get(db: Database, request: Request, body: Any) -> Any:
@@ -296,10 +313,11 @@ def get(db: Database, request: Request, body: Any) -> Any:
     broken = any(line["state"] == "problem" for line in lines)
     settings = get_settings()
     known = state.known
+    missing = "" if state.running or not state.missing or _there(settings) else state.missing
     if not state.running and known and known["model"] != prompts.made_by(settings)["model"]:  # another model was chosen since
         known = _saved().get(_key(settings)) if settings.llm_ready else None
     return {
-        "lines": lines, "running": state.running, "show": broken or state.running or state.fresh, "result": known,
+        "lines": lines, "running": state.running, "show": broken or state.running or state.fresh or bool(missing), "missing": missing, "result": known,
         "can_test": settings.llm_ready, "local": settings.llm_stays_local,
     }
 
@@ -310,6 +328,8 @@ def change(db: Database, request: Request, body: Any) -> Any:
         state.stop.set()
         if state.lines.get("test", {}).get("state") == "working":
             state.show("test", "working", "Stopping after this answer")
+    elif body.get("action") == "begin":  # an AI was set up on the start screen, which now goes on as usual
+        _begin(state, db)
     elif body.get("action") == "test":
         settings = get_settings()
         if not settings.llm_ready:

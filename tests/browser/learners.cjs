@@ -10,6 +10,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
   let page
   const learner = async (viewport = { width: 1280, height: 900 }, more = {}) => {
     const context = await browser.newContext({ viewport, ...more })
+    await context.addInitScript(() => { if (location.protocol !== 'about:') sessionStorage.setItem('start-screen-seen', '1') }) // the choice of an AI is tested in first_start.cjs
     page = await context.newPage()
     page.setDefaultTimeout(12000)
     page.on('pageerror', (e) => errors.push(e.message))

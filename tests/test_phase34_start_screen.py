@@ -104,9 +104,28 @@ def _state(found: dict) -> dict:
     return {line["id"]: line["state"] for line in found["lines"]}
 
 
-def test_without_an_ai_nothing_is_in_the_way(start) -> None:
+def test_without_an_ai_the_start_screen_offers_the_models(start) -> None:
     found = _done(start())
-    assert found["show"] is False and _state(found) == {"instructions": "ok", "projects": "ok", "model": "none"} and found["can_test"] is False
+    assert found["show"] is True and found["missing"] == "none" and _state(found) == {"instructions": "ok", "projects": "ok", "model": "none"} and found["can_test"] is False
+
+
+def test_after_the_choice_it_goes_on_as_usual(start, monkeypatch) -> None:
+    client = start(model=Model(), installed=[])
+    assert _done(client)["missing"] == "none"
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")  # what the end of a download does
+    monkeypatch.setattr(local_ai, "_models", lambda: ["tiny:1b"])
+    get_settings.cache_clear()
+    assert client.get("/api/ready").json()["missing"] == ""
+    client.post("/api/ready", json={"action": "begin"})
+    found = _done(client)
+    assert found["show"] and found["missing"] == "" and set(_state(found)) == set(readiness._LINES) and set(_state(found).values()) == {"ok"}
+
+
+def test_a_program_on_this_computer_is_started_so_that_its_models_can_be_listed(start, monkeypatch) -> None:
+    client, started = start(), []
+    monkeypatch.setattr(local_ai, "_binary", lambda: "ollama")
+    monkeypatch.setattr(local_ai, "start_program", lambda wait: started.append(wait))
+    assert _done(client)["missing"] == "none" and len(started) == 1
 
 
 def test_a_model_is_tested_once(start) -> None:
@@ -130,16 +149,17 @@ def test_a_broken_model_is_named_and_the_app_still_works(start) -> None:
 
 def test_a_model_that_is_gone_or_a_program_that_is_off(start) -> None:
     found = _done(start("ollama", installed=["other:1b"]))
-    assert _state(found)["model"] == "problem" and "not on this computer" in found["lines"][-1]["text"] and found["show"]
+    assert _state(found)["model"] == "problem" and "not on this computer" in found["lines"][-1]["text"] and found["show"] and found["missing"] == "gone"
     readiness._states.clear()
-    assert "does not answer" in _done(start("ollama", installed=None))["lines"][-1]["text"]
+    found = _done(start("ollama", installed=None))
+    assert "does not answer" in found["lines"][-1]["text"] and found["missing"] == "gone"
 
 
 def test_gemini_is_never_tested_without_consent(start) -> None:
     model = Model()
     client = start("gemini", key="abc", model=model)
     found = _done(client)
-    assert found["show"] is False and model.calls == 0 and _state(found)["model"] == "ok"
+    assert found["show"] is False and found["missing"] == "" and model.calls == 0 and _state(found)["model"] == "ok"
     assert client.post("/api/ready", json={"action": "test"}).status_code == 400 and model.calls == 0
     client.post("/api/ready", json={"action": "test", "consent": True})
     assert _done(client)["result"] and model.calls == 4

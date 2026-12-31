@@ -132,6 +132,38 @@ def finish(client):
     return client.get("/api/local-ai").json()
 
 
+def test_an_unfinished_download_is_remembered(client, ollama, monkeypatch, tmp_path):
+    ollama.fail = "dial tcp: timeout"
+    client.post("/api/local-ai", json={"action": "set_up", "model": "qwen3.5:4b"})
+    found = finish(client)
+    assert found["job"]["error"] and found["job"]["model"] == found["unfinished"] == "qwen3.5:4b"
+
+    seen: dict = {}
+
+    class Program:
+        def __init__(self, *a, env, **k):
+            seen.update(env)
+
+        def poll(self):
+            return 1
+
+    with monkeypatch.context() as patch:  # after a new start, Ollama must not delete the part that is here
+        patch.setattr(local_ai, "_models", lambda: None)
+        patch.setattr(local_ai, "_binary", lambda: tmp_path / "ollama")
+        patch.setattr(local_ai, "_process", None)
+        patch.setattr(local_ai.subprocess, "Popen", Program)
+        with pytest.raises(RuntimeError):
+            local_ai.start_program(0.1)
+    assert seen["OLLAMA_NOPRUNE"] == "1"
+
+    ollama.fail = ""
+    client.post("/api/local-ai", json={"action": "set_up", "model": "qwen3.5:4b"})
+    assert finish(client)["unfinished"] == "" and not (local_ai.folder() / "unfinished.txt").exists()
+    ollama.fail = "pull model manifest: file does not exist"
+    client.post("/api/local-ai", json={"action": "set_up", "model": "nosuch:1b"})
+    assert "no model with this name" in finish(client)["job"]["error"] and client.get("/api/local-ai").json()["unfinished"] == ""
+
+
 def test_download_and_use_a_model(client, ollama):
     assert client.get("/api/local-ai").json()["in_use"] is None
     assert client.post("/api/local-ai", json={"action": "set_up", "model": "qwen3.5:4b"}).status_code == 200
