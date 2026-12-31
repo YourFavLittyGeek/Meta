@@ -144,8 +144,14 @@ def _heard(db: Database, bid: str, state: dict[str, Any], name: str) -> dict[str
     view = _view(db, bid, state)
     s, read_ = view["summary"], []
     if view["files"]:
+        read_ += [about_file(f) for f in view["files"]]
         parts = [f"{s[k]:,} {label}" for k, label in (("included", "included"), ("excluded_fulltext", "excluded by full text"), ("excluded_abstract", "excluded by title and abstract"), ("not_retrieved", "not found"), ("to_read", "to read"), ("open", "to screen"), ("values", "values")) if s[k]]
-        read_.append(f"I read {s['papers']:,} {'paper' if s['papers'] == 1 else 'papers'}{': ' + ', '.join(parts) if parts and view['stage'] != 'papers' else ' to screen'}.")
+        read_.append(f"That makes {s['papers']:,} {'paper' if s['papers'] == 1 else 'papers'}{': ' + ', '.join(parts) if parts and view['stage'] != 'papers' else ' to screen'}.")
+        if s["duplicates"]:
+            read_.append(f"{s['duplicates']:,} {'row was' if s['duplicates'] == 1 else 'rows were'} the same paper again, so I kept {'it' if s['duplicates'] == 1 else 'them'} once.")
+        if s["known"]:
+            read_.append(f"{s['known']:,} {'is' if s['known'] == 1 else 'are'} already in this project.")
+        read_.append(go_on(view))
     if view["design"]["file"]:
         found = [e["label"].lower() for e in view["design"]["elements"] if e["value"]]
         read_.append(f"Your design is from {view['design']['file']}{': I found the ' + ', '.join(found) if found else ', but I found no headings in it. Tell me the question in your own words'}.")
@@ -154,6 +160,43 @@ def _heard(db: Database, bid: str, state: dict[str, Any], name: str) -> dict[str
         read_.append(f"I am not sure what {', '.join(f'“{v}”' for v in vague[:4])}{' and others' if len(vague) > 4 else ''} {'means' if len(vague) == 1 else 'mean'}.")
     talk.append({"role": "assistant", "text": " ".join([*read_, _next(view)]), "changes": state.get("noted") or [], "about_files": True})
     return _view(db, bid, state)
+
+
+# What a matched column is called in a sentence, in the order a person reads a table
+_MATCHED = {"study": "the study names", "title": "titles", "authors": "authors", "year": "years", "journal": "journals", "doi": "DOIs", "pmid": "PubMed numbers", "abstract": "abstracts",
+         "decision_abstract": "title and abstract decisions", "decision_fulltext": "full-text decisions", "reason": "reasons for exclusion", "arm": "groups"}
+
+
+def _and(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def about_file(f: dict[str, Any]) -> str:
+    """What one file is, how many rows it has, and which columns Murph matched."""
+    used = [t for t in f["sheets"] if t["used"]]
+    rows, roles = sum(t["rows"] for t in used), {c["role"] for t in used for c in t["columns"]}
+    if any(c["name"] == "Screening decision" for t in used for c in t["columns"]):
+        kind = "a Rayyan export"
+    elif f["search"] and f["source"] != SourceDB.LIBRARY.value:
+        kind = f"an export from {SOURCE_NAMES[SourceDB(f['source'])]}"
+    elif f["references"]:
+        kind = "a file from a reference manager"
+    else:
+        kind = "a spreadsheet"
+    matched = [w for r, w in _MATCHED.items() if r in roles] + (["numbers for the analysis"] if "result" in roles else [])
+    return f"{f['name']} is {kind} with {rows:,} {'row' if rows == 1 else 'rows'}." + (f" I matched {_and(matched)}." if matched else " I could not match its columns yet.")
+
+
+def go_on(view: dict[str, Any]) -> str:
+    """Where the project goes on once it is brought in."""
+    s = view["summary"]
+    if view["stage"] == "papers":
+        return "You go on with screening titles and abstracts."
+    if view["stage"] == "final":
+        return "You go on with the risk of bias and the analysis."
+    if s["to_read"]:
+        return "You go on with the full texts of the papers that passed titles and abstracts."
+    return "You go on with the data of the included papers." if s["included"] else "You go on with screening."
 
 
 def _take_design(state: dict[str, Any], text: str) -> list[str]:
@@ -574,7 +617,10 @@ def _summary(w: _Whole) -> dict[str, int]:
     return {
         "papers": len(w.papers), "included": sum(f == "include" for _, f in last), "excluded_abstract": sum(a == "exclude" for a, _ in last), "excluded_fulltext": sum(f == "exclude" for _, f in last),
         "not_retrieved": sum(f == "not_retrieved" for _, f in last), "to_read": sum(a == "include" and not f for a, f in last), "open": sum(not a and not f for a, f in last),
-        "values": sum(len(p.values) for p, (a, f) in zip(w.papers, last) if a != "exclude" and f not in ("exclude", "not_retrieved")), "known": sum(p.study is not None for p in w.papers),
+        "values": sum(len(p.values) for p, (a, f) in zip(w.papers, last) if a != "exclude" and f not in ("exclude", "not_retrieved")), "known": sum(p.study is not None and bool(p.rows) for p in w.papers),
+        "rows": sum(len(p.rows) for p in w.papers),
+        # A paper that more than one search found, or one search twice. Rows of a table of data can describe a paper twice on purpose, one for each group
+        "duplicates": sum(max(0, sum(bool(r[1]["search"]) for r in p.rows) - 1) for p in w.papers),
     }
 
 
@@ -860,6 +906,11 @@ _SEARCHED = re.compile(r"\bsearch(?:ed)?\s+(pubmed|medline|embase|scopus|web of 
 _NAME = re.compile(r"^\s*(?i:my name is|i am|i'm)\s+([A-Z][\w.'’\-]+(?:\s+[A-Z][\w.'’\-]+){0,3})\s*\.?\s*$")
 
 
+# What Murph asks about papers without a decision, answered in words
+_REST_OUT = re.compile(r"^\W*(?:the )?(?:rest|others|other papers|papers without a decision|undecided ones|remaining(?: papers)?)\b.{0,20}\b(?:was|were|are|got)?\s*excluded\b", re.I)
+_REST_HERE = re.compile(r"^\W*(?:i will |i'll |let me )?screen (?:them|the rest|those|the others) here\b", re.I)
+
+
 def _by_rules(state: dict[str, Any], text: str, papers: list[_Paper] | None = None) -> list[str] | None:
     """What can be understood without an AI. None: some of it was not understood."""
     if table := read.from_text(text, loose=True):
@@ -878,6 +929,10 @@ def _by_rules(state: dict[str, Any], text: str, papers: list[_Paper] | None = No
             meaning = read.meaning_of(m[2]) or "open"
             level = "fulltext" if state["stage"] == "final" or reason or meaning == "not_retrieved" else "abstract"
             said.append(apply(state, {"do": "decision", "paper": paper.key, "label": paper.label, "value": meaning, "level": level, "text": reason}))
+        elif _REST_OUT.search(line):
+            said.append(apply(state, {"do": "rest", "value": "exclude"}))
+        elif _REST_HERE.search(line):
+            said.append(apply(state, {"do": "rest", "value": "open"}))
         elif m := _NAME.match(line):
             said.append(apply(state, {"do": "reviewer", "value": m[1]}))
         else:

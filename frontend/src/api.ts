@@ -286,7 +286,7 @@ export interface Bringing {
   arms: { word: string; side: string }[]
   issues: { kind: string; id?: string; paper?: string; text: string; why: string; sure: boolean; done?: boolean; lookup?: boolean; options?: { row: string; text: string }[] }[]
   more: number
-  summary: Record<'papers' | 'included' | 'excluded_abstract' | 'excluded_fulltext' | 'not_retrieved' | 'to_read' | 'open' | 'values' | 'known', number>
+  summary: Record<'papers' | 'included' | 'excluded_abstract' | 'excluded_fulltext' | 'not_retrieved' | 'to_read' | 'open' | 'values' | 'known' | 'rows' | 'duplicates', number>
   rest: string
   searches: { source: string; date: string; query: string; found: number | null }[]
   counts: Record<string, number>

@@ -1824,3 +1824,26 @@ body[data-sheet] > #root { filter: blur(7px) saturate(.9); transition: filter .1
 .select-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .select-sheet { height: min(560px, 76vh); }
 .select-pop, .select-sheet { background: color-mix(in srgb, var(--panel) 93%, transparent); }
+
+/* Bringing in outside work, in the project chat */
+.talk .import-row { display: block; }
+.chat-import { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; }
+[data-glass] .chat-import { background: var(--menu, var(--panel)); box-shadow: inset 0 0 0 1px var(--shine), var(--lift, none); }
+.chat-import-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.chat-import-head strong { font-size: 14px; }
+.import-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-counts span { padding: 4px 10px; border-radius: 999px; background: var(--tint); color: var(--soft); }
+.import-counts b { color: var(--ink); font-weight: 600; }
+.import-file > summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; font-weight: 500; }
+.import-file[open] > summary { margin-bottom: 6px; }
+.chat-import .means { width: 100%; font-size: 12.5px; border-collapse: collapse; }
+.chat-import .means th { text-align: left; font-weight: 500; color: var(--soft); padding: 2px 6px 4px 0; }
+.chat-import .means td { padding: 3px 6px 3px 0; vertical-align: middle; }
+.chat-import .means td:nth-child(2) { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-import .means select { min-height: 30px; font-size: 12.5px; width: 100%; min-width: 150px; }
+.chat-import .means tr[data-unsure] td:first-child { color: var(--amber-ink, var(--amber)); }
+.chat-import .sheet { padding: 10px; margin: 0; }
+.chat-import .sheet h2 { font-size: 13px; }
+.import-more > summary { cursor: pointer; color: var(--soft); }
+.chat-import .save-bar { position: relative; inset: auto; margin: 0; padding: 10px; border-radius: 12px; background: var(--tint); box-shadow: none; }
+.chat-import-foot { justify-content: space-between; }

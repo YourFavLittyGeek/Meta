@@ -43,11 +43,19 @@ _NAMES = {
     "title": ("title", "article title", "paper title", "study title", "document title", "ti", "primary title"),
     "authors": ("author", "authors", "author s", "first author", "au", "author full names", "lead author"),
     "year": ("year", "publication year", "year of publication", "pub year", "py", "date", "date of publication"),
-    "journal": ("journal", "source title", "publication title", "journal title", "jt", "so"),
+    "journal": ("journal", "source title", "publication title", "journal title", "jt", "so", "journal book", "journal/book"),
     "doi": ("doi", "di", "doi number", "doi link"), "pmid": ("pmid", "pubmed id", "pubmed", "pubmed number", "pm id"),
     "abstract": ("abstract", "abstract note", "ab"),
     "study": ("study", "study id", "study name", "studies", "author year", "author year of publication", "authors year", "first author year", "reference", "paper", "citation", "study author", "study year"),
     "arm": ("arm", "group", "study arm", "study group", "treatment arm", "treatment group", "allocation"),
+}
+# Columns that databases and reference managers add to every export. Murph keeps none of them, and asks about none
+_BIBLIOGRAPHIC = {
+    "volume", "issue", "pages", "page start", "page end", "page count", "art no", "article number", "cited by", "times cited", "link", "url", "issn", "eissn", "isbn", "publisher",
+    "author keywords", "index keywords", "keywords", "mesh terms", "document type", "publication type", "source", "eid", "ut", "unique wos id", "accession number", "author s id", "author full names",
+    "publication stage", "open access", "language", "language of original document", "pmcid", "nihms id", "create date", "entry date", "first author", "key", "affiliations",
+    "authors with affiliations", "correspondence address", "funding details", "funding texts", "references", "abbreviated source title", "conference name", "conference date",
+    "conference location", "conference code", "coden", "editors", "sponsors", "chemicals cas", "tradenames", "manufacturers", "molecular sequence numbers", "label", "labels", "user notes",
 }
 _TREAT = re.compile(r"\b(?:treat(?:ment|ed)?|tx|trt|intervention|interv|int|exp|experimental|active|exposed|(?:group|arm) ?(?:1|a)|t|tg|ig|eg)\b")
 _CONTROL = re.compile(r"\b(?:controls?|ctrl|ctl|cont|con|placebo|comparator|comparison|sham|usual care|standard care|soc|unexposed|(?:group|arm) ?(?:2|b)|c|cg|pg)\b")
@@ -224,6 +232,20 @@ def _mark(payload: dict[str, Any]) -> tuple[str, str]:
     return "", ""
 
 
+def _rayyan(table: dict[str, Any]) -> dict[str, Any]:
+    """Rayyan's CSV keeps each decision in its notes column. It gets two columns of its own, as in its RIS file."""
+    rows, columns = table["rows"], table["columns"]
+    at = next((i for i in range(len(columns)) if any("RAYYAN-INCLUSION" in r[i] for r in rows[:2000])), None)
+    if at is None or "Screening decision" in columns:
+        return table
+    marks = [_mark({"notes": r[at]}) for r in rows]
+    table["columns"] = [*columns, "Screening decision", "Reason"]
+    table["rows"] = [[*r, _cell(d), _cell(why)] for r, (d, why) in zip(rows, marks)]
+    if table.get("letters"):
+        table["letters"] = [*table["letters"], "", ""]
+    return table
+
+
 def references(records: list[Any]) -> dict[str, Any]:
     columns = ["Title", "Authors", "Year", "Journal", "DOI", "PubMed number", "Abstract", "Decision", "Reason"]
     rows = [[r.title, "; ".join(r.authors), str(r.year or ""), r.journal or "", r.doi or "", r.pmid or "", r.abstract or "", *_mark(r.raw_payload)] for r in records]
@@ -266,6 +288,7 @@ def sheets(name: str, body: bytes) -> list[dict[str, Any]]:
                 path.write_bytes(body)
                 records = read_records(path, _detect_method(path.name), run_id="", project_id="", source_db=SourceDB.LIBRARY)
             found = [references(records)] if records else []
+        found = [_rayyan(t) if t else t for t in found]
     except ValueError:
         raise
     except Exception as exc:  # the readers raise many unrelated types on damaged files
@@ -327,6 +350,12 @@ def guess(table: dict[str, Any]) -> list[dict[str, Any]]:
                 if role == "arm" and len({w.lower() for w in words[i]}) > 4:
                     continue
                 take(i, role)
+    for i, n in enumerate(names):
+        if found[i] is None and (n in _BIBLIOGRAPHIC or (n == "notes" and "Screening decision" in columns)):
+            found[i] = {"role": "skip"}
+        elif found[i] and found[i]["role"] == "study" and n == "citation" and "title" in taken:
+            found[i] = {"role": "skip"}  # PubMed's citation is the journal and pages, not the name of a study
+            taken.discard("study")
     for i, n in enumerate(names):
         if found[i] is not None or not words[i]:
             continue

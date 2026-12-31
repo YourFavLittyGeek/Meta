@@ -15,7 +15,7 @@ const STAGES: [string, string, string][] = [
 const MEANS: [string, string][] = [['include', 'Included'], ['exclude', 'Excluded'], ['not_retrieved', 'Full text not found'], ['open', 'Not decided yet']]
 const COUNTS: [string, string][] = [['duplicates', 'Duplicates removed'], ['excluded_abstract', 'Excluded by title and abstract'], ['not_retrieved', 'Full texts not found'], ['excluded_fulltext', 'Excluded by full text']]
 /** Agreed for more than the home page asks: column names and first values too */
-const IMPORT_AI = 'import-gemini'
+export const IMPORT_AI = 'import-gemini'
 const some = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 /** Goes on with a review that was started outside Murph, as a conversation. Files, words and clicks all lead to the same import. */
@@ -169,7 +169,7 @@ export function Bring({ id }: { id: string | null }) {
   )
 }
 
-function Stage({ data, onChange }: { data: Bringing; onChange: Change }) {
+export function Stage({ data, onChange }: { data: Bringing; onChange: Change }) {
   return (
     <section>
       <h2>How far did you get?</h2>
@@ -182,7 +182,7 @@ function Stage({ data, onChange }: { data: Bringing; onChange: Change }) {
   )
 }
 
-function Words({ data, onChange }: { data: Bringing; onChange: Change }) {
+export function Words({ data, onChange }: { data: Bringing; onChange: Change }) {
   if (data.stage === 'papers') return null
   return (
     <>
@@ -218,7 +218,7 @@ function Zotero({ busy, onZotero }: { busy: boolean; onZotero: (c: ZoteroCollect
   )
 }
 
-type Change = (...changes: BringChange[]) => Promise<boolean>
+export type Change = (...changes: BringChange[]) => Promise<boolean>
 
 function Files({ data, pdfs, onChange, onDropPdfs }: { data: Bringing; pdfs: File[]; onChange: Change; onDropPdfs: () => void }) {
   return (
@@ -265,7 +265,7 @@ function File({ file: f, data, onChange }: { file: Bringing['files'][number]; da
   )
 }
 
-function Column({ column: c, data, onRole }: { column: BringColumn; data: Bringing; onRole: (role: BringChange) => void }) {
+export function Column({ column: c, data, onRole }: { column: BringColumn; data: Bringing; onRole: (role: BringChange) => void }) {
   const [outcome, setOutcome] = useState(c.outcome ?? '')
   const value = c.role === 'result' ? `result|${c.what}|${c.side}` : c.role
   const sided = Object.entries(data.whats).filter(([w]) => !['hr', 'low', 'high', 'r', 'tp', 'fp', 'fn', 'tn', 'hr_ci'].includes(w))
@@ -290,7 +290,7 @@ function Column({ column: c, data, onRole }: { column: BringColumn; data: Bringi
   )
 }
 
-function Issues({ data, onChange, onLookUp, busy }: { data: Bringing; onChange: Change; onLookUp: () => void; busy: boolean }) {
+export function Issues({ data, onChange, onLookUp, busy }: { data: Bringing; onChange: Change; onLookUp: () => void; busy: boolean }) {
   if (!data.issues.length) return null
   const must = data.issues.some((i) => i.sure)
   return (
@@ -377,7 +377,7 @@ export function Before({ searches, counts, onSave, open }: { searches: Searched[
   )
 }
 
-function Finish({ data, pdfs, sentence, busy, onFinish }: { data: Bringing; pdfs: number; sentence: string; busy: string; onFinish: (name: string) => Promise<void> }) {
+export function Finish({ data, pdfs, sentence, busy, onFinish }: { data: Bringing; pdfs: number; sentence: string; busy: string; onFinish: (name: string) => Promise<void> }) {
   const [name, setName] = useState(data.name)
   useEffect(() => { if (data.name) setName(data.name) }, [data.name])
   const must = data.issues.filter((i) => i.sure).length

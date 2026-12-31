@@ -106,7 +106,7 @@ def test_a_finished_table_becomes_a_project_that_can_be_analysed(work):
     work.start().add("library.ris", _ris(["Smith", "Lee", "Khan", "Rossi"]))
     view = work.add("review.xlsx", _excel(HEAD, *ROWS))
     assert view["stage"] == "final" and view["ready"]
-    assert view["summary"] == {"papers": 4, "included": 3, "excluded_abstract": 0, "excluded_fulltext": 1, "not_retrieved": 0, "to_read": 0, "open": 0, "values": 15, "known": 0}
+    assert view["summary"] == {"papers": 4, "included": 3, "excluded_abstract": 0, "excluded_fulltext": 1, "not_retrieved": 0, "to_read": 0, "open": 0, "values": 15, "known": 0, "rows": 8, "duplicates": 0}
     assert view["outcomes"] == [{"name": "Death", "type": "binary", "whole": True}]
     assert work.get("/api/projects") == []  # nothing is saved before the person agrees
     pid = work.confirm()
@@ -205,7 +205,7 @@ def test_files_are_messages_and_files_that_come_together_get_one_answer(work):
     work.add("library.ris", _ris(["Smith", "Lee", "Khan", "Rossi"]))
     talk = work.add("review.xlsx", _excel(HEAD, *ROWS))["messages"]
     assert [m["role"] for m in talk] == ["user", "assistant"] and talk[0]["files"] == ["library.ris", "review.xlsx"]
-    assert "I read 4 papers: 3 included, 1 excluded by full text, 15 values." in talk[1]["text"] and "“FU”" in talk[1]["text"] and "320" in talk[1]["changes"][0]
+    assert "That makes 4 papers: 3 included, 1 excluded by full text, 15 values." in talk[1]["text"] and "“FU”" in talk[1]["text"] and "320" in talk[1]["changes"][0]
     work.say("I am Kim Lee")
     assert [m["role"] for m in work.add("protocol.docx", _word("Population: Adults with stroke"))["messages"]] == ["user", "assistant"] * 3
 

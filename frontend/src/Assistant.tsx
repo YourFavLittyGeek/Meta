@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type Conversation, type Project } from './api'
-import { isPdf, savePdfs, startWith } from './attach'
+import { giveFiles, isPdf, savePdfs } from './attach'
+import { ImportCard, importTurns, keepImport, openImport, useImport } from './ChatImport'
 import { Composer } from './Composer'
 import { when } from './History'
 import { Murph } from './Murph'
@@ -77,12 +78,46 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
   }
   const [files, setFiles] = useState<File[]>([])
   const [step, setStep] = useState('')
+  // Work done outside Murph is brought in here, in the chat: Murph reads the file, you check, and nothing is saved before you confirm
+  const [importing, setImporting] = useState<string | null>(() => openImport(pid))
+  const imp = useImport(pid, importing, ai)
+  const startImport = (id: string) => { keepImport(pid, id); setImporting(id) }
+  const importSaid = imp.data?.messages.length ?? 0
+  useEffect(() => { // the import's newest message, and its card under it, come into view
+    const talk = list.current
+    if (!talk || !importing) return
+    const last = talk.querySelector<HTMLElement>('.import-row')
+    talk.scrollTop = last ? Math.max(0, last.offsetTop - talk.offsetTop - 220) : talk.scrollHeight
+  }, [importSaid, importing, imp.busy])
+  const stopImport = (said: string) => {
+    setTurns((all) => [...all, ...importTurns(imp.data).map(({ role, text: t }) => ({ role, text: t } as Turn)), { role: 'event', text: said }])
+    keepImport(pid, null)
+    setImporting(null)
+  }
+  const talkToImport = async () => {
+    const said = text.trim(), given = files
+    setText('')
+    setFiles([])
+    try {
+      await imp.say(said, given)
+    } catch (e) {
+      setText(said)
+      setError(message(e))
+    }
+  }
   const give = async () => {
     const said = text.trim()
     setBusy(true)
     setError('')
     try {
-      if (files.some((f) => !isPdf(f))) return await startWith(said, files, pid, setStep)
+      if (files.some((f) => !isPdf(f))) {
+        const { id } = await api.startBring({ pid, text: said, files: true })
+        await giveFiles(id, files, setStep)
+        setFiles([])
+        setText('')
+        startImport(id)
+        return
+      }
       const own = !project.has_records, left = await savePdfs(pid, files, own, setStep), n = files.length - left
       setFiles([])
       setTurns((all) => [...all, { role: 'event', text: `${n} ${n === 1 ? 'PDF' : 'PDFs'} added.${left ? ` ${left} fit no paper for sure. Add them on the page for PDFs and choose the paper.` : ''}` }])
@@ -140,7 +175,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         const done = await api.applySuggestion(pid, action, true)
         result = done.message
         const { searches } = done
-        if (done.import) location.hash = `#/bring/${done.import}`
+        if (done.import) startImport(done.import)
         if (done.analysis) location.hash = `#/p/${pid}/analysis/${done.analysis}`
         if (searches) {
           // Search cards that still wait must show, and run, the search from the changed protocol
@@ -201,6 +236,20 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
             </li>
           </Fragment>))}
           {(place === null || place >= turns.length) && tips}
+          {importing && importTurns(imp.data).map((t, n, all) => (
+            <li key={`import-${n}`} data-last={(n === all.length - 1 && !imp.busy) || undefined} className={t.role === 'user' ? 'user' : 'assistant-reply'}>
+              {t.role === 'assistant' && <Murph size={30} mood={n === all.length - 1 && imp.data?.issues.some((i) => i.sure) ? 'warning' : 'rest'} />}
+              <p>{t.text}</p>
+              {t.changes.length > 0 && <ul className="changes">{t.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
+            </li>
+          ))}
+          {importing && <li className="import-row"><ImportCard run={imp} ai={ai} onStop={() => stopImport('You stopped bringing in the file. Nothing was saved.')} onDone={({ pdfs, left }) => {
+            const d = imp.data!, s = d.summary
+            const next = d.stage === 'papers' ? 'Go on with screening titles and abstracts.' : d.stage === 'final' ? 'Go on with the risk of bias and the analysis.' : s.to_read ? 'Go on with the full texts.' : 'Go on with the data of the included papers.'
+            stopImport(`Brought in ${s.papers.toLocaleString()} ${s.papers === 1 ? 'paper' : 'papers'}${pdfs ? ` and ${pdfs} ${pdfs === 1 ? 'PDF' : 'PDFs'}` : ''}.${left ? ` ${left} ${left === 1 ? 'PDF fits' : 'PDFs fit'} no paper for sure. Add them on the page for PDFs.` : ''} ${next}`)
+            onChanged()
+          }} /></li>}
+          {importing && imp.busy && <li data-last><Thinking murph what={imp.busy} /></li>}
           {busy && <li data-last><Thinking murph what={step || undefined} /></li>}
         </ul>
       )}
@@ -214,9 +263,11 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         </div>
       ) : (
         <>
-          {!ai.ready && <p className="muted">Without an AI I can take your files and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
-          {ai.ready && !turns.length && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
-          <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “run the analysis of …”'} />
+          {!ai.ready && !importing && <p className="muted">Without an AI I can take your files and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
+          {ai.ready && !turns.length && !importing && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
+          {importing
+            ? <Composer box={box} text={text} onText={setText} files={files} onFiles={setFiles} onSend={() => void talkToImport()} disabled={!!imp.busy || !imp.data} label="Your message about the import" placeholder={imp.data?.files.length ? 'Tell me what to change, or “bring it in”' : 'Attach your file'} />
+            : <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “run the analysis of …”'} />}
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}
