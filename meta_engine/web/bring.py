@@ -81,9 +81,12 @@ def _path(db: Database, bid: str) -> Path:
 
 def _load(db: Database, bid: str) -> dict[str, Any]:
     try:
-        return dict(json.loads((_path(db, bid) / "import.json").read_text(encoding="utf-8")))
+        state = dict(json.loads((_path(db, bid) / "import.json").read_text(encoding="utf-8")))
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         raise NotFound("This import no longer exists.") from exc
+    if state.get("unread") and not state["made"]:
+        _take_plan(db, state)
+    return state
 
 
 def _save(db: Database, bid: str, state: dict[str, Any]) -> None:
@@ -106,7 +109,7 @@ def start(db: Database, request: Request, body: Any) -> Any:
     bid = new_id().replace("-", "")
     state = {"pid": pid, "files": [], "stage": None, "design": {}, "words": {}, "arms": {}, "picks": {}, "decisions": {}, "searches": [], "counts": {}, "rest": "open", "checked": [], "name": "", "messages": [], "made": None, "draft": draft}
     if draft:
-        state["design"] = _planned(db, draft)
+        _take_plan(db, state)
     text = str(body.get("text") or "").strip()[:planner.MAX_TEXT]
     if text:
         state["design"]["text"] = text
@@ -120,12 +123,22 @@ def start(db: Database, request: Request, body: Any) -> Any:
     return {"id": bid}
 
 
-def _planned(db: Database, pid: str) -> dict[str, Any]:
-    """What a plan in the making already holds, for the design of an import."""
-    chat = planner._Chat(db, pid)
+def _take_plan(db: Database, state: dict[str, Any]) -> None:
+    """Puts what a plan in the making already holds into the design of an import.
+
+    An AI may still be reading the question when the files come: then this is done again at the next look, and what the
+    person or a file has said in the meantime stays."""
+    if not (project := db.get_project(state["draft"])):
+        state["unread"] = False
+        return
+    chat = planner._Chat(db, state["draft"])
     parts = {k: v for k, v in (chat.info.get("parts") or {}).items() if v}
-    out = {"title": require_project(db, pid).title, "text": chat.words, "framework": chat.info.get("framework"), **parts}
-    return {k: v for k, v in out.items() if v}
+    state["unread"] = chat.waiting
+    # The name is taken last: the AI may still find a better one
+    out = {"text": chat.words, "framework": chat.info.get("framework"), **parts} | ({} if chat.waiting else {"title": project.title})
+    for k, v in out.items():
+        if v:
+            state["design"].setdefault(k, v)
 
 
 def _first_answer(state: dict[str, Any], text: str) -> tuple[str, list[str]]:

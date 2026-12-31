@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 from meta_engine.core.config import Settings
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts
-from meta_engine.web import assistant, autopilot, bring
+from meta_engine.web import assistant, autopilot, bring, planner
 from meta_engine.web.server import create_app
 from tests.test_phase11_fulltext_dataset import _build_text_pdf_bytes
 from tests.test_phase44_zotero import desk  # noqa: F401
@@ -85,7 +85,8 @@ class Work:
 
 @pytest.fixture
 def work(tmp_path, monkeypatch):
-    monkeypatch.setattr(assistant, "get_settings", lambda: Settings(_env_file=None, gemini_api_key="", llm_provider="gemini"))
+    for module in (assistant, planner):  # no AI, whatever is set up on this computer
+        monkeypatch.setattr(module, "get_settings", lambda: Settings(_env_file=None, gemini_api_key="", llm_provider="gemini"))
     return Work(tmp_path / "a.db", Model())
 
 
@@ -216,6 +217,20 @@ def test_a_plan_in_the_making_goes_into_the_import(work):
     assert view["project"] is None and any("stroke" in e["value"].lower() for e in view["design"]["elements"])
     made = work.confirm()
     assert [p["id"] for p in work.get("/api/projects")] == [made]  # the draft is in the trash
+
+
+def test_files_may_come_before_the_ai_has_read_the_question(work, monkeypatch):
+    answers = []
+    monkeypatch.setattr(planner, "_answer", lambda db, pid, consent, by_hand=False: answers.append(pid))  # it is still thinking
+    pid = work.post("/api/chats", {"text": "Does Drug A lower mortality in adults with stroke?"})["id"]
+    view = work.start(pid=pid, files=True, text="here is my data").add("review.xlsx", _excel(HEAD, *ROWS))
+    assert answers == [pid] and not any(e["value"] for e in view["design"]["elements"])
+    work.change({"do": "design", "name": "intervention", "value": "Drug A, 5 mg"})
+    with Database(work.path) as db:
+        planner._advance(db, pid, None, False)
+    design = work.get(work.at)["design"]
+    values = {e["field"]: e["value"] for e in design["elements"]}
+    assert "stroke" in values["population"].lower() and values["intervention"] == "Drug A, 5 mg" and design["title"]
 
 
 def test_having_the_papers_is_not_having_the_numbers():
