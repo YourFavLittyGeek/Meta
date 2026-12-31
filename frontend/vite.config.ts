@@ -16,10 +16,11 @@ const entry = (name: string, licence: string, found: string[]) => `${line}\n${na
 writeFileSync('public/licences-web.txt', [
   ...folders.map((k) => entry(`${k.replace('node_modules/', '')} ${lock[k].version}`, lock[k].license ?? 'see below', texts(k))),
   ...['wasm', 'cmaps', 'standard_fonts'].map((d) => entry(`pdf.js: ${d}`, 'see below', texts(`public/pdfjs/${d}`))),
+  readFileSync('src/galaxy/art/CREDITS.txt', 'utf8').replace(/^/, `${line}\n`),
 ].join('\n'))
 
 export default defineConfig({
   plugins: [react()],
   build: { outDir: '../meta_engine/web/static', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
-  server: { proxy: { '/api': 'http://127.0.0.1:8600' } },
+  server: { fs: { allow: ['..'] }, proxy: { '/api': 'http://127.0.0.1:8600' } },
 })

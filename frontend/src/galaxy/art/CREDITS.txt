@@ -1,0 +1,19 @@
+Pictures in Stats Galaxy
+
+The planets and landscapes were put together from the sources below: cut, mixed, relit and recoloured.
+The people in the landscapes come from pictures given by the owner of this project.
+
+Planet maps
+  Solar System Scope (solarsystemscope.com/textures), Creative Commons Attribution 4.0
+  (creativecommons.org/licenses/by/4.0): Earth, Mercury, Mars, Venus, Saturn, Jupiter,
+  Uranus, Neptune, Ceres, the Moon and the stars. Changed as described above.
+  NASA/JPL (public domain): Titan, Europa, Pluto, Callisto, Ganymede, Io.
+  NASA does not endorse this app.
+
+Landscapes from Unsplash (unsplash.com/license), photo numbers
+  1547234935-80c7145ec969, 1473580044384-7ba9967e16a0, 1439405326854-014607f694d7,
+  1518837695005-2083093ee35b, 1536514498073-50e69d39c6cf, 1513002749550-c59d786b8e6c,
+  1504608524841-42fe6f032b4b, 1605727216801-e27ce1d0cc28, 1483728642387-6c3bdd6c93e5
+
+Landscapes from Pexels (pexels.com/license), photo numbers
+  666737, 5688635, 6704251, 12279811, 14715128, 15173364, 19570265, 25652962, 27564078, 30929499

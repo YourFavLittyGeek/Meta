@@ -1,0 +1,46 @@
+"""Stats Galaxy: the lessons are Markdown files, and the app reads those same files."""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+LESSONS = Path(__file__).parent.parent / "lessons"
+spec = importlib.util.spec_from_file_location("lessons_build", LESSONS / "build.py")
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
+PLANETS = sorted(LESSONS.glob("[01][0-9]-*.md"))
+
+
+def lessons(path):
+    return re.split(r"^## (?=\d+\. )", path.read_text(encoding="utf-8"), flags=re.M)[1:]
+
+
+def test_every_planet_and_lesson_is_there():
+    assert len(PLANETS) == 16
+    assert sum(len(lessons(p)) for p in PLANETS) == 138
+
+
+@pytest.mark.parametrize("path", PLANETS, ids=lambda p: p.stem)
+def test_each_lesson_has_the_same_flow(path):
+    for text in lessons(path):
+        name = text.splitlines()[0]
+        parts = re.findall(r"^### (.+)$", text, flags=re.M)
+        starts = ["Example 1", "Example 2", "In short", "In medicine", "Check yourself"]
+        assert len(parts) == 5 and all(p.startswith(s) for p, s in zip(parts, starts)), (name, parts)
+        assert re.search(r"^\|.+\|$", text, flags=re.M), f"{name}: no table that says what the values mean"
+        for kind, data in re.findall(r"<!--board (\S+) (.*?)-->", text, flags=re.S):
+            assert isinstance(json.loads(data), dict), (name, kind)
+        groups = [g for g in re.split(r"\n(?!- \[)", text.split("### Check yourself")[1]) if "- [" in g]
+        assert groups, f"{name}: no questions"
+        for g in groups:
+            assert g.count("- [x]") == 1, f"{name}: a question needs exactly one right answer"
+
+
+def test_index_and_zip_match_the_lessons():
+    files = build.build()
+    for name, text in files.items():
+        assert (LESSONS / name).read_text(encoding="utf-8") == text, f"run python3 lessons/build.py ({name})"
+    assert (LESSONS / "stats-galaxy-lessons.zip").read_bytes() == build.pack(files), "run python3 lessons/build.py"

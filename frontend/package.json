@@ -9,6 +9,8 @@
   "dependencies": {
     "@fontsource/host-grotesk": "^6.0.0",
     "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/michroma": "^6.0.2",
+    "@fontsource/share-tech-mono": "^6.0.0",
     "graphology": "^0.26.0",
     "graphology-communities-louvain": "^2.0.2",
     "pdfjs-dist": "^6.5.438",

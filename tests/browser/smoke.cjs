@@ -20,11 +20,18 @@ const check = (ok, text) => {
     await page.waitForSelector('main textarea')
     check(!(await page.$('.preparing')), 'without an AI no start screen is in the way')
 
-    for (const area of ['today', 'papers', 'chats', 'library', 'lessons', 'plugins', 'settings']) {
+    for (const area of ['today', 'papers', 'chats', 'library', 'lessons', 'galaxy', 'plugins', 'settings']) {
       await page.goto(`${base}/#/${area}`)
       await page.waitForSelector('main h1, main h2')
     }
     check(!errors.length, `every page opens ${errors.join(' | ')}`)
+
+    await page.goto(`${base}/#/galaxy/earth/1`)
+    await page.waitForSelector('.g-talk .msg')
+    const steps = await page.locator('.g-talk .msg').count()
+    await page.click('.g-talk .do button >> nth=0')
+    await page.waitForFunction((n) => document.querySelectorAll('.g-talk .msg').length > n, steps)
+    check(await page.$('.board'), 'a lesson in Stats Galaxy talks, step by step, next to its board')
 
     // Two statements that cannot both be true are asked about before anything else.
     // The settings come late here: Enter must not be lost while the page still loads them
