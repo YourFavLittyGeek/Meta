@@ -8,6 +8,10 @@ Murph for Mac and Windows. Python and all libraries are inside, so there is noth
 
 **New in this version**
 
+- **Labs in Stats Galaxy.** 11 labs with 50 experiments. Move a slider and see at once what happens to an interval, a p-value, a forest plot, a network or a prediction model. 531 of the numbers were worked out a second time, most of them in R. No statistician has reviewed the texts yet.
+- **Pathways in Stats Galaxy.** Follow a made-up research project from the question to the last sentence: a systematic review, a prediction model, a diagnostic test, cause and effect without a trial, and AI in medical research.
+- **Your learning comes back.** Search all lessons and labs, see your progress, and meet the questions you got wrong again after 1, 3, 7, 21 and 60 days. Lessons you finished before still count.
+- **Better lessons.** Many explanations, examples and numbers in the 138 lessons were corrected.
 - **Stats Galaxy.** Learn the statistics of a meta-analysis on 16 planets with 138 short lessons: everyday examples, a board you can touch, what each value means, and questions.
 - **Your question is never lost.** When the AI is off or still busy, files you add keep your question, and plain rules read it.
 - **DALIL is now Murph.** The name, the icon and the logo are new. Your projects, settings and keys are found by themselves, and backups that end in .dalil still open. On a Mac, Murph stands beside the old app: delete DALIL when Murph has opened your projects.
