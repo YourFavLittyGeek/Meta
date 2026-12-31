@@ -6,7 +6,7 @@ import { area, compare, cutoff, egger, line, mean, pCount, pool, pZ, quantile, r
 const here = new URL('..', import.meta.url), out: { id: string; kind: string; board: any; got: Record<string, number | string> }[] = []
 for (const file of readdirSync(here).filter((f) => /^\d\d-.*\.md$/.test(f)).sort()) {
   let lesson = '', part = '', nth = 0
-  for (const row of readFileSync(new URL(file, here), 'utf8').split('\n')) {
+  for (const row of readFileSync(new URL(file, here), 'utf8').split(/\r?\n/)) {
     if (/^## \d/.test(row)) lesson = row.match(/\d+/)![0]
     if (/^### /.test(row)) { part = row.slice(4).split(':')[0]; nth = 0 }
     const found = row.match(/^<!--board (\w+) (.*)-->$/)

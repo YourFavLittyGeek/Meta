@@ -8,7 +8,7 @@ const get = (rows: [string, string, string][], k: string) => rows.find((r) => r[
 
 // Every place that every slider can reach
 const here = new URL('..', import.meta.url)
-for (const file of readdirSync(here).filter((f) => /^\d\d-.*\.md$/.test(f))) for (const [, data] of readFileSync(new URL(file, here), 'utf8').matchAll(/^<!--board calc (.*)-->$/gm)) {
+for (const file of readdirSync(here).filter((f) => /^\d\d-.*\.md$/.test(f))) for (const [, data] of readFileSync(new URL(file, here), 'utf8').replaceAll('\r', '').matchAll(/^<!--board calc (.*)-->$/gm)) {
   const b = JSON.parse(data), steps = b.slides.map(([, min, max]: any) => Array.from({ length: 21 }, (_, i) => min + ((max - min) * i) / 20))
   const all = steps.reduce((sets: number[][], s: number[]) => sets.flatMap((q) => s.map((v) => [...q, v])), [[]])
   for (const v of all) for (const [name, , text] of SUMS[b.sum](v)) must(!/NaN|Infinity|undefined/.test(text) && !(/%$/.test(text) && (parseFloat(text) > 100 || parseFloat(text) < 0)), `${file} ${b.sum} ${name} with ${v}: ${text}`)
