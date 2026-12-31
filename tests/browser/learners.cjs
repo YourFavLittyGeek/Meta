@@ -16,7 +16,8 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
     return context
   }
-  const go = async (hash, wait = 'h1') => { await page.goto(`${base}/#/galaxy${hash}`); await page.waitForSelector(wait) }
+  // A fresh page each time: otherwise the old one may still be there when we read it
+  const go = async (hash, wait = 'h1') => { await page.goto('about:blank'); await page.goto(`${base}/#/galaxy${hash}`); await page.waitForSelector(wait) }
   const says = () => page.locator('.lab-says').first().innerText()
   const slide = (name, v) => page.getByRole('slider', { name }).first().fill(String(v))
   const tile = (name) => page.locator('.lab-tiles > div', { has: page.locator('dt', { hasText: new RegExp(`^${name}$`) }) }).locator('dd').innerText()
@@ -53,7 +54,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
       await go('/neptune')
       await page.locator('.list a', { hasText: 'Build a meta-analysis' }).click()
       await page.locator('.lab-steps a', { hasText: 'The next hospital' }).click()
-      await page.waitForSelector('.lab-says')
+      await page.waitForSelector('.lab-guide h2:has-text("The next hospital")')
       const [, , low, high] = nums(await says())
       check(low < 0 && high > 0, `average clearly below 0, next hospital from ${low} to ${high}`)
       await page.getByRole('button', { name: 'It works on average, but in some places it may not work' }).click()
@@ -102,7 +103,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
     })
     await task('Progress from the last version is still there', async () => {
       await learner()
-      await page.addInitScript(() => { localStorage.setItem('galaxy-done', 'mars/1 mars/2'); localStorage.setItem('galaxy-last', 'mars/3') })
+      await page.addInitScript(() => { if (location.protocol === 'about:') return; localStorage.setItem('galaxy-done', 'mars/1 mars/2'); localStorage.setItem('galaxy-last', 'mars/3') })
       await go('/progress')
       check(/Mars\s+Describing data\s+2\/8/.test(await page.innerText('.g-in')) && /Mars, lesson 3/.test(await page.innerText('.g-in')), 'two lessons are done, and the third one is next')
     })
@@ -114,7 +115,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
       for (const l of labs) { await go(l, '.lab-says, .lab-abstract, .lab-made'); all.push(...await page.$$eval('.lab-steps a', (a) => a.map((x) => x.getAttribute('href').split('/galaxy')[1]))) }
       const bad = []
       for (const h of all) {
-        await go(h, /\/lab\//.test(h) ? '.lab-made' : '.g-in')
+        if (/\/lab\//.test(h)) { await page.goto(`${base}/#/galaxy${h}`); await page.waitForSelector(`.lab-steps a[aria-current][href$="${h}"]`); await page.waitForSelector('.lab-made') } else await go(h, '.g-in')
         await page.waitForTimeout(60)
         const w = await page.evaluate(() => { const s = document.querySelector('.g-scroll'); return s.scrollWidth - s.clientWidth })
         if (w > 1 || /NaN|undefined|Infinity/.test(await page.innerText('.g-in'))) bad.push(`${h} ${w}`)
