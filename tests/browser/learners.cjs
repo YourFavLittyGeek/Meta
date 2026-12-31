@@ -18,6 +18,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
   }
   // A fresh page each time: otherwise the old one may still be there when we read it
   const go = async (hash, wait = 'h1') => { await page.goto('about:blank'); await page.goto(`${base}/#/galaxy${hash}`); await page.waitForSelector(wait) }
+  const landed = () => page.waitForFunction(() => !document.querySelector('.g-ghost')) // the old page has left the screen
   const says = () => page.locator('.lab-says').first().innerText()
   const slide = (name, v) => page.getByRole('slider', { name }).first().fill(String(v))
   const tile = (name) => page.locator('.lab-tiles > div', { has: page.locator('dt', { hasText: new RegExp(`^${name}$`) }) }).locator('dd').innerText()
@@ -75,6 +76,7 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
       await go('/paths/review/1', '.path-page')
       for (let i = 1; i <= 7; i++) {
         await page.waitForSelector(`.path-page nav a[aria-current]:has-text("${i}. ")`)
+        await landed()
         for (const ask of await page.locator('article .lab-ask').all()) for (let k = 0; k < 3 && !(await ask.getAttribute('data-right')); k++) await ask.locator('button:not([disabled])').first().click()
         if (i < 7) await page.getByRole('link', { name: /^Next step/ }).click()
       }
@@ -121,6 +123,10 @@ const check = (ok, text) => { if (!ok) throw new Error(text); console.log('  ok:
       await page.waitForSelector('.world h2:has-text("Describing data")')
       await page.goBack()
       await page.waitForSelector('.g-sky .planet')
+      await landed()
+      check(await page.evaluate(() => document.querySelectorAll('.g-sky').length === 1 && document.querySelector('.g-sky header p').textContent.startsWith('16 planets') && !document.querySelector('.g-now').getAnimations().length), 'after the flight only one page is left, at the place where you were')
+      await page.goto(`${base}/#/lessons/forest`); await page.reload(); await page.waitForSelector('.g-sky .planet')
+      check(await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn' }).count() === 1, 'an old link to a lesson leads to Learn')
       const still = await learner(undefined, { reducedMotion: 'reduce' })
       await go('', '.planet')
       await page.waitForTimeout(400)

@@ -9,7 +9,6 @@ import { bendLight } from './glass'
 import { glassSelects } from './select'
 import { HistoryPage } from './History'
 import { Home } from './Home'
-import { LessonsPage } from './Lessons'
 import { Plugins } from './Plugins'
 import { Preparing } from './Preparing'
 import { ReferencesPage } from './References'
@@ -22,6 +21,9 @@ glassSelects()
 
 const GalaxyPage = lazy(() => import('./galaxy/Galaxy').then((m) => ({ default: m.GalaxyPage })))
 const LibraryPage = lazy(() => import('./Library').then((m) => ({ default: m.LibraryPage })))
+
+// Lessons were a page of their own before Learn
+if (location.hash.startsWith('#/lessons')) location.replace('#/galaxy')
 
 function App() {
   const [hash, setHash] = useState(location.hash)
@@ -39,7 +41,7 @@ function App() {
       <Sidebar area={area === 'p' ? pid : (area ?? '')} view={area === 'p' ? (view ?? '') : ''} item={item ?? null} inProject={(area === 'p' && !!view && view !== 'chat') || area === 'papers' || area === 'galaxy'} onNew={() => setFresh((n) => n + 1)} />
       <div className="stage">
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'bring' ? <Bring key={pid ?? ''} id={pid ?? null} /> : area === 'plugins' ? <Plugins /> : area === 'lessons' ? <LessonsPage item={pid ?? null} /> : area === 'galaxy' ? <Suspense fallback={<main />}><GalaxyPage planet={pid ?? null} lesson={view ?? null} more={item ?? null} /></Suspense> : area === 'today' ? <Today /> : area === 'chats' ? <HistoryPage /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'bring' ? <Bring key={pid ?? ''} id={pid ?? null} /> : area === 'plugins' ? <Plugins /> : area === 'galaxy' ? <Suspense fallback={<main />}><GalaxyPage planet={pid ?? null} lesson={view ?? null} more={item ?? null} /></Suspense> : area === 'today' ? <Today /> : area === 'chats' ? <HistoryPage /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
       </div>
     </div>
   )

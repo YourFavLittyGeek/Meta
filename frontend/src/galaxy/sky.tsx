@@ -1,4 +1,4 @@
-/** What moves in the sky: planets that turn, stars that glimmer, shooting stars, and the flight from one page to the next. */
+/** What moves: planets that turn, stars that glimmer, shooting stars, and the camera that goes from one page to the next. */
 import { useEffect, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -50,6 +50,8 @@ function ready() {
   return true
 }
 async function wrap(b: Ball) {
+  const there = textures.get(b.id)
+  if (there) { b.map = there.map; b.wide = there.wide; return }
   const img = new Image(); img.src = mapOf(b.id); await img.decode()
   if (!gl || !balls.has(b)) return
   let t = textures.get(b.id)
@@ -62,6 +64,19 @@ async function wrap(b: Ball) {
   b.map = t.map; b.wide = t.wide
 }
 const ROOM = 1.02 // the canvas is a little larger than the ball, for a soft edge
+function paint(b: Ball, size: number, now: number) {
+  if (!gl || !b.map) return
+  const look = LOOKS[b.id], big = gl.canvas
+  if (b.el.width !== size) b.el.width = b.el.height = size
+  if (big.width < size) big.width = big.height = size
+  gl.viewport(0, 0, size, size); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, b.map)
+  gl.uniform1f(place.turn, (look.from + now / 1000 / look.turn) % 1); gl.uniform1f(place.tilt, look.tilt); gl.uniform1f(place.gain, look.gain); gl.uniform1f(place.room, ROOM); gl.uniform1f(place.edge, 3 / size); gl.uniform3fv(place.air, look.air ?? [0, 0, 0])
+  gl.uniform1f(place.lod, Math.max(0, Math.log2(b.wide / (Math.PI * size))))
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+  const to = b.el.getContext('2d')!
+  to.clearRect(0, 0, size, size); to.drawImage(big, 0, big.height - size, size, size, 0, 0, size, size)
+  b.el.dataset.on = ''
+}
 function draw(now: number) {
   frame = balls.size ? requestAnimationFrame(draw) : 0
   if (now - last < 30 || document.hidden || !gl || gl.isContextLost()) return // 30 pictures a second are enough for a slow turn
@@ -69,17 +84,9 @@ function draw(now: number) {
   const sharp = Math.min(2, devicePixelRatio)
   for (const b of balls) {
     if (!b.seen || !b.map) continue
-    const size = Math.min(1100, Math.round(b.el.clientWidth * sharp)), look = LOOKS[b.id], big = gl.canvas
-    if (!size) continue
-    if (b.el.width !== size) b.el.width = b.el.height = size
-    if (big.width < size) big.width = big.height = size
-    gl.viewport(0, 0, size, size); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindTexture(gl.TEXTURE_2D, b.map)
-    gl.uniform1f(place.turn, (look.from + now / 1000 / look.turn) % 1); gl.uniform1f(place.tilt, look.tilt); gl.uniform1f(place.gain, look.gain); gl.uniform1f(place.room, ROOM); gl.uniform1f(place.edge, 3 / size); gl.uniform3fv(place.air, look.air ?? [0, 0, 0])
-    gl.uniform1f(place.lod, Math.max(0, Math.log2(b.wide / (Math.PI * size))))
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-    const to = b.el.getContext('2d')!
-    to.clearRect(0, 0, size, size); to.drawImage(big, 0, big.height - size, size, size, 0, 0, size, size)
-    b.el.dataset.on = ''
+    // As sharp as it is large on the screen, also while the camera comes closer. In steps, so that it doesn't start anew at every picture.
+    const size = Math.min(1100, Math.ceil((b.el.getBoundingClientRect().width * sharp) / 48) * 48)
+    if (size) paint(b, size, now)
   }
 }
 /** Lies exactly on the ball in the still picture */
@@ -118,7 +125,7 @@ export function Meteors({ box }: { box?: RefObject<HTMLElement | null> }) {
       const dt = Math.min(50, now - before); before = now
       if (document.hidden) return
       to.clearRect(0, 0, W, H)
-      const move = (box?.current?.scrollLeft ?? 0) * 0.35
+      const move = box?.current ? -new DOMMatrixReadOnly(getComputedStyle(box.current).transform).m41 : 0
       for (const s of stars) { const g = 0.5 + 0.5 * Math.sin(now / 1000 * s.speed + s.from); to.globalAlpha = 0.12 + 0.75 * g * g; to.fillStyle = s.warm ? '#ffdcb4' : '#dcebff'; to.beginPath(); to.arc((((s.x * W - move) % W) + W) % W, s.y * H, s.size, 0, 6.3); to.fill() }
       if ((next -= dt) < 0) { start(false); if (r() > 0.75) start(false); next = 1600 + r() * 3800 }
       if ((fire -= dt) < 0) { start(true); fire = 15000 + r() * 14000 }
@@ -144,18 +151,71 @@ export function Meteors({ box }: { box?: RefObject<HTMLElement | null> }) {
   return <canvas ref={el} className="meteors" aria-hidden="true" />
 }
 
-// ---- The flight ----
-type Flight = { ready: Promise<unknown>; finished: Promise<unknown>; updateCallbackDone: Promise<unknown> }
-let hit = { x: 0, y: 0, at: -1e9 }
+// ---- The camera ----
+export const EASE = 'cubic-bezier(.62, 0, .18, 1)'
+const now = () => document.querySelector<HTMLElement>('.g-now')
+/** The ball of a planet on the screen: its middle and its radius */
+function discOf(planet: string, box: DOMRect) {
+  const r = now()?.querySelector(`.planet[href$="/${planet}"] .globe`)?.getBoundingClientRect()
+  return r && r.width ? { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, r: r.width / 2 / ROOM } : null
+}
+/** A still copy of the page, so that the old one can leave while the new one comes */
+function copyOf(from: HTMLElement, sharp?: string) {
+  for (const b of balls) if (b.id === sharp && b.map) paint(b, 1100, performance.now())
+  const ghost = document.createElement('div'), old = from.firstElementChild
+  ghost.className = 'g-ghost'; ghost.inert = true; ghost.setAttribute('aria-hidden', 'true')
+  if (!old) return ghost
+  const copy = old.cloneNode(true) as HTMLElement, a = [old, ...old.querySelectorAll('*')], b = [copy, ...copy.querySelectorAll('*')]
+  ghost.append(copy); from.parentElement!.append(ghost)
+  a.forEach((el, i) => {
+    const to = b[i] as HTMLElement
+    if (el instanceof HTMLCanvasElement && el.width) (to as HTMLCanvasElement).getContext('2d')!.drawImage(el, 0, 0)
+    if (el.scrollTop || el.scrollLeft) { to.scrollTop = el.scrollTop; to.scrollLeft = el.scrollLeft }
+    if (el.matches('.stars, .land, .line-in, .planet, .g-back, .g-back > div')) to.style.transform = getComputedStyle(el).transform
+  })
+  return ghost
+}
+let hit = { x: 0, y: 0, at: -1e9 }, leaving: (() => void) | null = null
 if (typeof addEventListener === 'function') addEventListener('pointerdown', (e) => { hit = { x: e.clientX, y: e.clientY, at: performance.now() } }, true)
-/** Changes the page while the camera flies in, or back out. It flies to the place that was clicked, or to `to` (percent of the width and height). */
-export function fly(way: 'in' | 'out', change: () => void, to?: [number, number]) {
-  const doc = document as Document & { startViewTransition?: (f: () => void) => Flight }, box = document.querySelector('.galaxy')?.getBoundingClientRect()
-  if (calm() || document.hidden || !doc.startViewTransition || !box) return change()
-  const fresh = performance.now() - hit.at < 1500 && hit.x >= box.left, [x, y] = to ?? (way === 'in' && fresh ? [((hit.x - box.left) / box.width) * 100, ((hit.y - box.top) / box.height) * 100] : [50, 45])
-  const root = document.documentElement
-  root.style.setProperty('--fly-to', `${x}% ${y}%`); root.dataset.fly = way
-  const f = doc.startViewTransition(() => flushSync(change))
-  for (const p of [f.ready, f.updateCallbackDone]) p.catch(() => {}) // a newer flight may take over
-  f.finished.catch(() => {})
+export type Way = { go: 'in' | 'out' | 'left' | 'right'; planet?: string }
+/** Changes the page in one movement. Left and right pull the pages past like a tape. In and out fly through a planet, or just closer and further away. */
+export function travel(way: Way, change: () => void) {
+  const page = now()
+  leaving?.()
+  if (!page || calm() || document.hidden || !page.animate) return change()
+  const box = page.getBoundingClientRect(), before = way.planet && way.go === 'in' ? discOf(way.planet, box) : null, ghost = copyOf(page, way.planet)
+  flushSync(change)
+  const disc = before ?? (way.planet && way.go === 'out' ? discOf(way.planet, box) : null), moves: Animation[] = []
+  const run = (el: Element, frames: Keyframe[], duration: number, easing = EASE) => { const m = el.animate(frames, { duration, easing, fill: 'both' }); moves.push(m) }
+  const lands = [ghost, page].map((x) => x.querySelector<HTMLImageElement>('.galaxy > .land')), side = way.go === 'left' ? -1 : 1
+  if (way.go === 'left' || way.go === 'right') {
+    if (lands[0] && lands[1] && lands[0].src === lands[1].src) {
+      // The same sky or landscape stays, and only what stands in front of it moves
+      const t = lands[0].style.transform
+      if (t && t !== 'none') lands[1].animate([{ transform: t }, { transform: 'none', offset: 1 }], { duration: 9000, easing: 'ease-in-out' })
+      lands[0].remove(); ghost.classList.add('g-clear')
+      for (const [root, from, to] of [[ghost, 0, -side], [page, side, 0]] as [Element, number, number][]) for (const el of root.firstElementChild!.children) if (!el.matches('.land, .meteors')) run(el, [{ transform: `translateX(${from * box.width}px)` }, { transform: `translateX(${to * box.width}px)` }], 850)
+    } else {
+      run(ghost, [{ transform: 'none' }, { transform: `translateX(${-side * 100}%)` }], 950); run(page, [{ transform: `translateX(${side * 100}%)` }, { transform: 'none' }], 950)
+    }
+  } else if (disc) {
+    // The ball grows until it fills the screen, and its surface turns into the landscape
+    const cx = box.width / 2, cy = box.height / 2, k = (Math.hypot(cx, cy) * 1.06) / disc.r, big = `translate(${cx - disc.x}px, ${cy - disc.y}px) scale(${k})`, small = `circle(${disc.r}px at ${disc.x}px ${disc.y}px)`, full = `circle(${disc.r * k}px at ${cx}px ${cy}px)`
+    const sky = way.go === 'in' ? ghost : page, land = way.go === 'in' ? page : ghost, turn = (f: Keyframe[]) => (way.go === 'in' ? f : f.reverse())
+    sky.style.transformOrigin = `${disc.x}px ${disc.y}px`; sky.style.zIndex = '0'; land.style.zIndex = '1'
+    if (way.go === 'in') ghost.classList.add('g-bare')
+    // First only the pictures, then the words
+    for (const el of land.querySelectorAll('.world > :not(.land)')) run(el, way.go === 'in' ? [{ opacity: 0 }, { opacity: 0, offset: 0.62 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: 0.22 }, { opacity: 0 }], 1350, 'linear')
+    if (way.go === 'out') for (const el of page.querySelectorAll('.g-sky > :is(header, .sky-tools, .sky-next, .parts, .g-arrow), .planet span')) run(el, [{ opacity: 0 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], 1350, 'linear')
+    run(sky, turn([{ transform: 'none' }, { transform: big }]), 1350)
+    run(land, turn([{ clipPath: small }, { clipPath: full }]), 1350)
+    run(land, way.go === 'in' ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: 0.18 }, { opacity: 1, offset: 0.6 }, { opacity: 1, offset: 1 }] : [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0, offset: 0.85 }, { opacity: 0, offset: 1 }], 1350, 'linear')
+  } else {
+    const fresh = performance.now() - hit.at < 1500 && hit.x >= box.left, at = way.go === 'in' && fresh ? `${hit.x - box.left}px ${hit.y - box.top}px` : '50% 45%', near = way.go === 'in'
+    ghost.style.transformOrigin = page.style.transformOrigin = at; ghost.style.zIndex = '1'
+    run(ghost, [{ transform: 'none', opacity: 1 }, { opacity: 0, offset: 0.75 }, { transform: `scale(${near ? 1.45 : 0.78})`, opacity: 0 }], 850); run(page, [{ transform: `scale(${near ? 0.84 : 1.2})` }, { transform: 'none' }], 850)
+  }
+  const end = () => { if (leaving !== end) return; leaving = null; moves.forEach((m) => m.cancel()); ghost.remove(); page.style.transformOrigin = page.style.zIndex = '' }
+  leaving = end
+  Promise.all(moves.map((m) => m.finished)).then(end, () => {})
 }

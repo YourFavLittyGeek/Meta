@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react'
 import type { Project } from './api'
 import { Save } from './icons'
 import { Check } from './Panel'
-import { lessonOf } from './lessons'
 
 export type Stage = Project['stages'][number]
+/** What to read in Learn for each stage */
+const LESSON: Record<string, [string, string] | undefined> = {
+  Protocol: ['mercury/1', 'ask a good question (PICO)'], Search: ['titan/1', 'find the studies'], Screening: ['europa/2', 'titles and abstracts'], 'Full text': ['europa/3', 'full text and reasons'],
+  Extraction: ['europa/6', 'the extraction table'], 'Risk of bias': ['pluto/1', 'what bias is'], Analysis: ['jupiter/4', 'read a forest plot'], PRISMA: ['ceres/6', 'PRISMA 2020'],
+}
+
 const BY_HAND: Record<string, string> = { Protocol: 'protocol', Search: 'search', Screening: 'screen', 'Full text': 'fulltext', Extraction: 'extract', 'Risk of bias': 'rob', Analysis: 'analysis', PRISMA: 'prisma' }
 const WITH_MURPH: Record<string, string> = { Search: 'auto/search', Screening: 'auto/screen', 'Full text': 'auto/papers', Extraction: 'auto/values' }
 const AUTO_STEP: Record<string, string> = { search: 'Search', screen: 'Screening', papers: 'Full text', values: 'Extraction', table: 'Extraction' }
@@ -86,7 +91,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
   if (!stage) return null
   const auto = view === 'auto' || (project.automatic && !!WITH_MURPH[stage.name] && !Object.values(BY_HAND).includes(view))
   const at = project.stages.indexOf(stage)
-  const lesson = lessonOf(stage.name)
+  const lesson = LESSON[stage.name]
   const after = project.stages.slice(at + 1).find((s) => !s.unused)
   const rule = auto && stage.name === 'Full text' ? 'every paper has its PDF, or is marked as not available' : DONE_WHEN[stage.name]
   const both = !!WITH_MURPH[stage.name] && !stage.unused && !stage.locked && (project.automatic || project.ai.ready) && ['auto', 'search', 'screen', 'fulltext', 'extract'].includes(view)
@@ -105,7 +110,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
       )}
       {['analysis', 'prisma'].includes(view) && filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Last step: save the files</a>}
       <a className="next-link" href={`#/p/${project.id}/check`}>Final check</a>
-      {lesson && <a className="next-link" href={`#/lessons/${lesson.id}`}>Lesson: {lesson.title}</a>}
+      {lesson && <a className="next-link" href={`#/galaxy/${lesson[0]}`}>Learn: {lesson[1]}</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
     </section>
   )

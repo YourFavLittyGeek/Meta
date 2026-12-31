@@ -102,7 +102,7 @@ Both interfaces share the exact same underlying engines and `meta_engine/core/se
 
 ---
 
-Murph also has a place to learn statistics, **Stats Galaxy**: lessons, labs and pathways. Its guide is [docs/STATSGALAXY_GUIDE.md](docs/STATSGALAXY_GUIDE.md).
+Murph also has a place to learn statistics, **Learn** (the Stats Galaxy): lessons, labs and pathways. Its guide is [docs/STATSGALAXY_GUIDE.md](docs/STATSGALAXY_GUIDE.md).
 
 ## 3. Core Workflow Summary
 

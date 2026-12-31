@@ -45,7 +45,7 @@ export function useInView(on: unknown) {
   useEffect(() => { const el = box.current?.querySelector<HTMLElement>('[aria-current]'), row = el?.closest<HTMLElement>('ol, nav'); if (el && row) row.scrollLeft += el.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - el.offsetWidth) / 2 }, [on])
   return box
 }
-export const Tabs = ({ at }: { at: string }) => <nav className="g-tabs" aria-label="Stats Galaxy">{TABS.map(([id, name, href]) => <a key={id} href={href} aria-current={at === id ? 'page' : undefined}>{name}</a>)}</nav>
+export const Tabs = ({ at }: { at: string }) => <nav className="g-tabs" aria-label="Learn">{TABS.map(([id, name, href]) => <a key={id} href={href} aria-current={at === id ? 'page' : undefined}>{name}</a>)}</nav>
 
 /** A page that scrolls, with the sky or a planet behind it */
 export function Page({ at, title, sub, land, planet, children, crumbs }: { at: string; title: string; sub?: ReactNode; land?: string; planet?: Planet; children: ReactNode; crumbs?: [string, string][] }) {

@@ -1,4 +1,4 @@
-.stage:has(> .galaxy) { overflow: hidden; }
+.stage:has(> .g-stage) { overflow: hidden; }
 .galaxy { --t: #a5ecea; position: relative; height: var(--room); min-height: 420px; overflow: hidden; background: #000; color: #f4f7f6; color-scheme: dark; font: 300 17px/1.5 'Host Grotesk', sans-serif; }
 .galaxy h1, .galaxy .title h1 { font-family: Michroma, sans-serif; font-weight: 400; }
 .galaxy a { color: inherit; text-decoration: none; }
@@ -9,9 +9,9 @@
 .galaxy .pill.lead { background: var(--t); border-color: transparent; color: #0c1414; }
 .galaxy .pill.lead:hover { filter: brightness(1.1); }
 .galaxy .pill.g-plain { border-color: transparent; background: none; }
-.galaxy { view-transition-name: galaxy; }
-.galaxy .land { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: arrive 1.4s cubic-bezier(.2, .7, .2, 1); }
-@keyframes arrive { from { transform: scale(1.18); filter: brightness(.1); } }
+.galaxy .land { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.world .land { animation: settle 40s cubic-bezier(.05, .55, .3, 1); }
+@keyframes settle { from { transform: scale(1.22); } }
 
 /* The line of planets */
 .g-sky > header { background: none; border: 0; padding: 0; display: block; position: absolute; z-index: 3; left: 34px; top: 26px; pointer-events: none; }
@@ -20,16 +20,14 @@
 .sky-tools { position: absolute; z-index: 3; right: 30px; top: 24px; display: flex; gap: 10px; }
 .sky-next { position: absolute; z-index: 3; left: 32px; top: 94px; display: flex; gap: 10px; flex-wrap: wrap; }
 .line-view { position: absolute; inset: 0; overflow: auto hidden; scrollbar-width: none; container-type: size; }
-.line-in { position: relative; height: 100%; width: 100%; transition: transform .85s cubic-bezier(.7, 0, .9, .5), filter .85s ease-in; }
+.line-in { position: relative; height: 100%; width: 100%; }
 [data-near] > .line-in { width: 640cqh; }
-.g-sky[data-dive] .line-in { filter: brightness(.15); }
-.g-sky[data-dive] :is(header, .sky-tools, .sky-next, .parts, .g-arrow, .planet span) { opacity: 0; transition: opacity .3s; }
 .g-back, .g-back > div, .meteors { position: absolute; inset: 0; pointer-events: none; }
-.g-back { overflow: hidden; transition: transform .85s cubic-bezier(.7, 0, .9, .5); }
-.g-sky[data-dive] .g-back { transform: scale(1.7); }
+.g-back { overflow: hidden; transition: transform 1.5s cubic-bezier(.62, 0, .18, 1); }
+.g-back[data-near] { transform: scale(1.3); }
 .stars { position: absolute; top: 0; left: 0; height: 100%; width: auto; min-width: 100%; max-width: none; object-fit: cover; animation: drift 160s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translateX(-9%); } }
-.g-drift { width: 112% !important; animation: arrive 1.4s cubic-bezier(.2, .7, .2, 1), float 70s ease-in-out infinite alternate !important; }
+.g-drift { width: 112% !important; animation: float 70s ease-in-out infinite alternate !important; }
 @keyframes float { to { transform: translateX(-10%); } }
 .meteors { width: 100%; height: 100%; }
 .g-page > .meteors { opacity: .55; }
@@ -227,18 +225,14 @@ rect.g-box { fill: rgb(255 196 107 / .24); stroke: #ffc46b; stroke-width: 2; }
 }
 /* From here on, the menu is a bar on top */
 @media (max-width: 760px) { .galaxy { height: calc(100dvh - 45px); } }
+@media (max-width: 1100px) { .g-sky > header p span { display: none; } }
+@media (max-height: 720px) { .parts span { display: none; } .galaxy .parts button { min-height: 40px; } .parts { bottom: 10px; } }
 @media (prefers-reduced-motion: reduce) { .galaxy *, .galaxy *::after { animation: none !important; transition: none !important; } }
 
-/* The flight from page to page. Only the galaxy moves, the sidebar stays still. */
-::view-transition { pointer-events: none; }
-::view-transition-old(root) { display: none; } ::view-transition-new(root) { animation: none; }
-::view-transition-group(galaxy) { overflow: clip; background: #000; animation-duration: .75s; }
-::view-transition-old(galaxy), ::view-transition-new(galaxy) { transform-origin: var(--fly-to, 50% 45%); animation-duration: .75s; animation-fill-mode: both; mix-blend-mode: normal; }
-[data-fly=in]::view-transition-old(galaxy) { animation-name: past; animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
-[data-fly=in]::view-transition-new(galaxy) { animation-name: come; animation-timing-function: cubic-bezier(.1, .6, .2, 1); }
-[data-fly=out]::view-transition-old(galaxy) { animation-name: leave; animation-timing-function: cubic-bezier(.5, 0, .8, .5); }
-[data-fly=out]::view-transition-new(galaxy) { animation-name: back; animation-timing-function: cubic-bezier(.1, .6, .2, 1); }
-@keyframes past { 60% { opacity: .5; } to { transform: scale(3.2); opacity: 0; } }
-@keyframes come { from { transform: scale(.45); opacity: 0; } 35% { opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes leave { to { transform: scale(.4); opacity: 0; } }
-@keyframes back { from { transform: scale(2.6); opacity: 0; } 25% { opacity: 0; } to { transform: none; opacity: 1; } }
+/* The camera. .g-now holds the page, .g-ghost a still copy of the one that is leaving. */
+.g-stage { position: relative; overflow: hidden; background: #000; }
+.g-now { position: relative; }
+.g-ghost { position: absolute; inset: 0; pointer-events: none; }
+.g-ghost *, .g-ghost *::after { animation: none !important; transition: none !important; }
+.g-ghost.g-clear, .g-ghost.g-clear > .galaxy { background: none; }
+.g-ghost.g-bare :is(header, .sky-tools, .sky-next, .parts, .g-arrow, .planet span) { opacity: 0; }

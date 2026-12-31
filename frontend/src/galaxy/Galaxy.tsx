@@ -4,10 +4,10 @@ import '@fontsource/host-grotesk/latin-300.css'
 import '@fontsource/host-grotesk/latin-500.css'
 import './galaxy.css'
 import './labs/labs.css'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { BoardView } from './boards'
-import { labOf } from './labs'
+import { LABS, labOf } from './labs'
 import { LabPage, LabsPage } from './LabPage'
 import { PathPage, PathsPage, ProgressPage, ReviewPage, SearchPage } from './Learn'
 import { labsFor, MarkOf, nextUp, picture, Tabs, tint, useProgress } from './parts'
@@ -15,7 +15,7 @@ import { PATHS } from './paths'
 import { PARTS, PLANETS, type Planet } from './planets'
 import { answered, complete, due, lastPlace, practised, saw, share } from './progress'
 import { lessonsOf, type Beat, type Lesson } from './read'
-import { calm, fly, Globe, Meteors, ringInFront } from './sky'
+import { calm, EASE, Globe, Meteors, ringInFront, travel, type Way } from './sky'
 import stars from './art/stars.webp'
 
 const phone = () => matchMedia('(max-width: 860px)').matches
@@ -41,10 +41,15 @@ const FAR = (() => {
   return PLANETS.map((p, i) => { const at = x + wide(p) / 2; x += wide(p) + room; return [at / 16, 47 + 5 * Math.sin((i / 15) * 6.283), p.far / 16] })
 })()
 
+/** Where the learner was in the sky, for the way back from a planet */
+const was = { near: -1, scroll: 0 }
+
 function Sky() {
-  const [near, setNear] = useState(phone() ? 1 : 0), [dive, setDive] = useState<CSSProperties | null>(null)
-  const view = useRef<HTMLDivElement>(null), { done } = useProgress(), last = lastPlace(), next = nextUp(), again = due().length
-  useEffect(() => { document.title = 'Stats Galaxy · Murph' }, [])
+  const least = phone() ? 1 : 0, [near, setNear] = useState(Math.max(least, was.near))
+  const view = useRef<HTMLDivElement>(null), line = useRef<HTMLDivElement>(null), back = useRef<HTMLDivElement>(null), busy = useRef<Animation[]>([]), { done } = useProgress(), last = lastPlace(), next = nextUp(), again = due().length
+  useEffect(() => { document.title = 'Learn · Murph' }, [])
+  useLayoutEffect(() => { if (near) view.current!.scrollLeft = was.scroll; stars_() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { was.near = near }, [near])
   // A mouse wheel moves along the line of planets
   useEffect(() => {
     const el = view.current!
@@ -53,27 +58,41 @@ function Sky() {
     return () => el.removeEventListener('wheel', wheel)
   }, [])
   // The stars are far behind the planets, so they pass by more slowly
-  const back = useRef<HTMLDivElement>(null)
+  const stars_ = () => { back.current!.style.transform = `translateX(${-view.current!.scrollLeft * 0.35}px)` }
   const slide = () => {
     const el = view.current!
-    if (back.current) back.current.style.transform = `translateX(${-el.scrollLeft * 0.35}px)`
-    if (!near) return
+    stars_(); was.scroll = el.scrollLeft
+    if (!near || busy.current.length) return
     // The name of the part follows the planets that you see
     const x = ((el.scrollLeft + el.clientWidth * 0.35) / el.clientHeight) * 1000, here = PLANETS.reduce((a, p) => (Math.abs(p.near[0] - x) < Math.abs(a.near[0] - x) ? p : a)).part
     if (here !== near) setNear(here)
   }
-  // Fly into a part, or back out to see all
+  /** One camera for all parts. Between two parts the line of planets is pulled past. Between a part and all planets, each planet grows or shrinks into its new place. */
   const go = (part: number) => {
     if (part === near) return
-    const mine = PLANETS.map((p, i) => [p, FAR[i][0]] as const).filter(([p]) => p.part === (part || near)).map(([, x]) => x), mid = mine.reduce((s, x) => s + x, 0) / mine.length
-    fly(part > near ? 'in' : 'out', () => {
-      flushSync(() => setNear(part))
-      const el = view.current
-      if (el) { el.scrollLeft = part ? ((Math.min(...PLANETS.filter((p) => p.part === part).map((p) => p.near[0] - p.near[2] / 2)) - 60) / 1000) * el.clientHeight : 0 }
-    }, near && part ? [part > near ? 75 : 25, 47] : [mid, 47])
+    const el = view.current!, row = line.current!, sky = back.current!, x = (e: Element) => new DOMMatrixReadOnly(getComputedStyle(e).transform).m41
+    const planets = [...row.querySelectorAll<HTMLElement>('.planet')], rects = () => planets.map((p) => p.getBoundingClientRect()), from = rects(), at = el.scrollLeft - x(row), far = x(sky), pull = near > 0 && part > 0
+    busy.current.forEach((m) => m.cancel()); busy.current = []
+    flushSync(() => setNear(part))
+    el.scrollLeft = part ? ((Math.min(...PLANETS.filter((p) => p.part === part).map((p) => p.near[0] - p.near[2] / 2)) - 60) / 1000) * el.clientHeight : 0
+    stars_()
+    if (calm() || !row.animate) return
+    const long = pull ? Math.min(2100, 1050 + (Math.abs(el.scrollLeft - at) / el.clientWidth) * 320) : 1500, all: Animation[] = [], move = (e: Element, frames: Keyframe[], easing = EASE) => all.push(e.animate(frames, { duration: long, easing }))
+    move(sky, [{ transform: `translateX(${far}px)` }, { transform: sky.style.transform }])
+    if (pull) move(row, [{ transform: `translateX(${el.scrollLeft - at}px)` }, { transform: 'none' }])
+    else {
+      const to = rects()
+      planets.forEach((p, i) => {
+        const a = from[i], b = to[i]
+        move(p, [{ transform: `translate(-50%, -50%) translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})` }, { transform: 'translate(-50%, -50%)' }])
+        move(p.querySelector('span')!, [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], 'linear')
+      })
+    }
+    busy.current = all
+    all[0].finished.then(() => { if (busy.current === all) busy.current = [] }, () => {})
   }
   // One part back or on, with the arrows on the screen or on the keyboard. A phone doesn't show all planets at once.
-  const least = phone() ? 1 : 0, step = (by: number) => { const to = near + by; if (!dive && to >= least && to <= PARTS.length) go(to) }
+  const step = (by: number) => { const to = near + by; if (to >= least && to <= PARTS.length) go(to) }
   const keys = useRef(step); keys.current = step
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return; e.preventDefault(); keys.current(e.key === 'ArrowRight' ? 1 : -1) }
@@ -81,28 +100,20 @@ function Sky() {
     return () => removeEventListener('keydown', key)
   }, [])
   const nameOf = (part: number) => (part ? PARTS[part - 1][0] : 'All planets')
-  const enter = (e: MouseEvent, p: Planet) => {
-    if (calm() || e.metaKey || e.ctrlKey) return
-    e.preventDefault()
-    const box = view.current!.getBoundingClientRect(), it = (e.currentTarget as HTMLElement).querySelector('img')!.getBoundingClientRect(), x = it.left + it.width / 2 - box.left, y = it.top + it.height / 2 - box.top
-    const k = (1.7 * Math.max(box.width, box.height)) / it.height
-    setDive({ transformOrigin: `${x}px ${y}px`, transform: `translate(${box.width / 2 - x}px, ${box.height / 2 - y}px) scale(${k})` })
-    setTimeout(() => { location.hash = `#/galaxy/${p.id}` }, 850)
-  }
   return (
-    <main className="galaxy g-sky" data-dive={dive ? '' : undefined}>
-      <header><h1>Stats Galaxy</h1><p>{near ? <>{PARTS[near - 1][0]}<span>. {PARTS[near - 1][1]}</span></> : `16 planets, ${PLANETS.reduce((n, p) => n + p.lessons, 0)} lessons${done.size ? `, ${done.size} done` : ''}`}</p></header>
+    <main className="galaxy g-sky">
+      <header><h1>Learn</h1><p>{near ? <>{PARTS[near - 1][0]}<span>. {PARTS[near - 1][1]}</span></> : `16 planets, ${PLANETS.reduce((n, p) => n + p.lessons, 0)} lessons${done.size ? `, ${done.size} done` : ''}`}</p></header>
       <div className="sky-tools"><Tabs at="" /></div>
       <div className="sky-next">{again > 0 && <a className="pill" href="#/galaxy/review">Review {again} {again === 1 ? 'question' : 'questions'}</a>}<a className="pill lead" href={next.href}>{last ? 'Go on' : 'Start here'}: {next.name}</a></div>
-      <div className="g-back" aria-hidden="true"><div ref={back}><img className="stars" src={stars} alt="" /></div></div>
-      <Meteors box={view} />
+      <div className="g-back" aria-hidden="true" data-near={near ? '' : undefined}><div ref={back}><img className="stars" src={stars} alt="" /></div></div>
+      <Meteors box={back} />
       <div className="line-view" ref={view} data-near={near ? '' : undefined} onScroll={slide}>
-        <div className="line-in" style={dive ?? undefined}>
+        <div className="line-in" ref={line}>
           {PLANETS.map((p, i) => {
             const [x, y, s] = near ? [p.near[0] / 64, p.near[1] / 10, p.near[2] / 64] : FAR[i], grow = p.id === 'saturn' ? 2.5 : 1.2
             const here = [...done].filter((d) => d.startsWith(`${p.id}/`)).length
             return (
-              <a key={p.id} className="planet" href={`#/galaxy/${p.id}`} style={{ left: `${x}%`, top: `${y}%`, width: `${s}%`, ...tint(p) }} data-up={(!near && i % 2 === 1) || undefined} onClick={(e) => enter(e, p)}>
+              <a key={p.id} className="planet" href={`#/galaxy/${p.id}`} style={{ left: `${x}%`, top: `${y}%`, width: `${s}%`, ...tint(p) }} data-up={(!near && i % 2 === 1) || undefined}>
                 <i className="ball" style={{ width: `${grow * 100}%` }}><img src={picture(p.id)} alt="" /><Globe id={p.id} />{p.id === 'saturn' && <img src={ringInFront} alt="" />}</i>
                 <span><b>{p.name}</b><em>{p.topic}</em><small>{here ? `${here} of ${p.lessons} done` : `${p.lessons} lessons`}</small></span>
               </a>
@@ -120,9 +131,11 @@ function Sky() {
   )
 }
 
+const read = new Map<string, Lesson[]>()
+const fetchLessons = async (id: string) => { const l = await lessonsOf(id); read.set(id, l); return l }
 function useLessons(id: string) {
-  const [all, setAll] = useState<Lesson[] | null>(null)
-  useEffect(() => { let here = true; setAll(null); lessonsOf(id).then((l) => here && setAll(l), () => here && setAll([])); return () => { here = false } }, [id])
+  const [all, setAll] = useState<Lesson[] | null>(read.get(id) ?? null)
+  useEffect(() => { let here = true; if (read.has(id)) { setAll(read.get(id)!); return } setAll(null); fetchLessons(id).then((l) => here && setAll(l), () => here && setAll([])); return () => { here = false } }, [id])
   return all
 }
 
@@ -199,18 +212,43 @@ function LessonPage({ planet: p, n }: { planet: Planet; n: number }) {
 }
 
 type Route = { planet: string | null; lesson: string | null; more: string | null }
-/** How deep a page lies: all planets, one planet or a list, one lesson or lab */
-const deep = (r: Route) => (r.lesson ? 2 : r.planet ? 1 : 0)
+const LISTS = ['', 'labs', 'paths', 'progress', 'review', 'search']
+/** The kind of a page, how deep it lies, and its place in the row of pages of the same kind */
+function placeIn({ planet, lesson, more }: Route): [string, number, number] {
+  if (LISTS.includes(planet ?? '') && !lesson) return ['list', 0, LISTS.indexOf(planet ?? '')]
+  if (planet === 'lab') return ['lab', 2, LABS.findIndex((l) => l.id === lesson)]
+  if (planet === 'paths') return [`path ${lesson}`, 2, +(more ?? 0)]
+  const at = PLANETS.findIndex((p) => p.id === planet)
+  return lesson ? [`lesson ${planet}`, 2, +lesson] : ['planet', 1, at]
+}
+function wayTo(from: Route, to: Route): Way {
+  const [a, deepA, atA] = placeIn(from), [b, deepB, atB] = placeIn(to)
+  if (a === b) return { go: atB < atA ? 'left' : 'right' }
+  if (!from.planet && b === 'planet') return { go: 'in', planet: to.planet! }
+  if (!to.planet && a === 'planet') return { go: 'out', planet: from.planet! }
+  return { go: deepB < deepA ? 'out' : 'in' }
+}
+/** The text and the landscape of the next page, so that it is complete when the camera arrives */
+async function prepare({ planet, lesson }: Route) {
+  const p = PLANETS.find((q) => q.id === (planet === 'lab' ? labOf(lesson ?? '')?.planet : planet))
+  if (!p) return
+  const land = new Image(); land.src = picture(`world-${p.id}`)
+  await Promise.all([land.decode().catch(() => {}), planet === p.id && !read.has(p.id) ? fetchLessons(p.id).catch(() => {}) : null])
+}
 export function GalaxyPage({ planet: a, lesson: b, more: c }: Route) {
-  const [{ planet, lesson, more }, setShown] = useState<Route>({ planet: a, lesson: b, more: c })
+  const [shown, setShown] = useState<Route>({ planet: a, lesson: b, more: c }), { planet, lesson } = shown
   useEffect(() => { void share(true) }, [])
-  // The camera flies in to the next page, and out again on the way back
-  useLayoutEffect(() => {
-    if (a === planet && b === lesson && c === more) return
+  useEffect(() => {
+    if (a === planet && b === lesson && c === shown.more) return
+    let on = true
     const to = { planet: a, lesson: b, more: c }, change = () => setShown(to)
     if (a === 'lab' && planet === 'lab' && b === lesson) return change() // the next experiment on the same page
-    fly(deep(to) < deep({ planet, lesson, more }) ? 'out' : 'in', change)
+    void Promise.race([prepare(to), new Promise((r) => setTimeout(r, 450))]).then(() => { if (on) travel(wayTo(shown, to), change) })
+    return () => { on = false }
   }, [a, b, c]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <div className="g-stage"><div className="g-now"><Shown {...shown} /></div></div>
+}
+function Shown({ planet, lesson, more }: Route) {
   const p = PLANETS.find((q) => q.id === planet), lab = planet === 'lab' ? labOf(lesson ?? '') : undefined, path = planet === 'paths' ? PATHS.find((q) => q.id === lesson) : undefined
   if (planet === 'lab' && lab) return <LabPage key={lab.id} info={lab} exp={more} />
   if (path) return <PathPage key={path.id} path={path} step={+(more ?? 0)} />
