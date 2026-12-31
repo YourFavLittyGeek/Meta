@@ -17,7 +17,7 @@ var e=`# Saturn: Chance and certainty
 4. **[p-value](#lesson-4)**
    [Example 1: Is Tony’s coin fair?](#lesson-4-1) · [Example 2: The rainy island](#lesson-4-2) · [In short](#lesson-4-3) · [In medicine](#lesson-4-4) · [Check yourself](#lesson-4-5)
 5. **[Statistical or clinical importance](#lesson-5)**
-   [Example 1: Two minutes faster](#lesson-5-1) · [Example 2: The cheaper hotel](#lesson-5-2) · [In short](#lesson-5-3) · [In medicine](#lesson-5-4) · [Check yourself](#lesson-5-5)
+   [Example 1: One minute faster](#lesson-5-1) · [Example 2: The cheaper hotel](#lesson-5-2) · [In short](#lesson-5-3) · [In medicine](#lesson-5-4) · [Check yourself](#lesson-5-5)
 6. **[False alarms and power](#lesson-6)**
    [Example 1: The smoke alarm in the kitchen](#lesson-6-1) · [Example 2: Finding your friend at the beach](#lesson-6-2) · [In short](#lesson-6-3) · [In medicine](#lesson-6-4) · [Check yourself](#lesson-6-5)
 7. **[Testing too many things](#lesson-7)**
@@ -161,7 +161,7 @@ How much they jump: that’s the standard error. So it’s an SD, but of the ave
 
 | If | It means | So you |
 |---|---|---|
-| Small standard error | Your average is close to the truth | Can trust it more |
+| Small standard error | Luck alone won’t move your average much | Can trust it more, if you asked the right people |
 | Big standard error | It could be quite different | Need more people |
 | Somebody shows SE instead of SD | It looks smaller and nicer | Check which one it is |
 
@@ -251,7 +251,7 @@ Few people, long line. Many people, short line. That’s all you need to see.
 
 ### In short
 
-- **What it tells you:** the confidence interval shows the values that fit your data. The true one is probably in there.
+- **What it tells you:** the confidence interval shows the values that fit well with your data.
 
 | If | It means | So you |
 |---|---|---|
@@ -261,6 +261,7 @@ Few people, long line. Many people, short line. That’s all you need to see.
 | The whole interval is on one side | Probably a real difference | Ask if it’s big enough to matter |
 
 - **Why 95%?** If you did 100 such studies, about 95 of their intervals would hold the truth. It’s a habit, not a law.
+- **Careful:** the 95% belongs to the method, not to this one interval. So don’t say “the truth is in here with 95%”. And no interval knows about bias.
 
 <a id="lesson-3-4"></a>
 
@@ -282,7 +283,7 @@ Three drugs against pain. 0 means no difference.
 
 **Drug A** helps, and we’re quite sure. **Drug B** has the same best guess, but **0 is inside** its line. We don’t know yet. <!--r0 r1 null-->
 
-**Drug C** surely helps, but so little that nobody would feel it. So read both: where the line is, and how big the effect is. <!--r2-->
+**Drug C** very probably helps, but so little that nobody would feel it. So read both: where the line is, and how big the effect is. <!--r2-->
 
 <a id="lesson-3-5"></a>
 
@@ -309,7 +310,7 @@ Three drugs against pain. 0 means no difference.
 
 ### Example 1: Is Tony’s coin fair?
 
-<!--board bell {"curves":[{"name":"A fair coin, tossed 20 times","m":10,"sd":2.236}],"min":0,"max":20,"unit":"heads","line":12,"d":0,"step":1,"tail":"two","read":"p","name":"you got","slide":"How many heads?"}-->
+<!--board bell {"curves":[{"name":"A fair coin, tossed 20 times","m":10,"sd":2.236}],"min":0,"max":20,"unit":"heads","line":12,"d":0,"step":1,"tail":"two","read":"p","count":[20,0.5],"name":"you got","slide":"How many heads?"}-->
 
 > **On the board**
 >
@@ -317,23 +318,25 @@ Three drugs against pain. 0 means no difference.
 
 Tony says: “Heads, you pay. Tails, I pay.” You toss 20 times, and you get 12 heads. Is he cheating?
 
-Let’s say the coin is fair. Then you’d expect about 10 heads. But 12 happens easily, just by luck. Look at **the orange part**: that’s how often luck gives you something this strange, or stranger. <!--tail-->
+Let’s say the coin is fair. Then you’d expect about 10 heads. But 12 happens easily, just by luck. Look at **the orange part**: that’s how often a fair coin gives you something this strange, or stranger. <!--tail-->
 
 👉 Now **move it to 17 heads.** What happens to the orange part?
 
 It gets tiny. Now you’d say: “Tony, that’s hard to believe.”
 
-**This number** is the p-value. p stands for probability: how often would luck alone do this, if nothing special was going on? <!--p-->
+**This number** is the p-value. p stands for probability. It answers: **if** the coin is fair, how often would you get a result at least as strange as this one? <!--p-->
+
+So it starts with “if the coin is fair”. That’s why it can never tell you how likely it is that the coin is fair.
 
 <a id="lesson-4-2"></a>
 
 ### Example 2: The rainy island
 
-<!--board bell {"curves":[{"name":"What you’d expect if the forecast was right","m":3,"sd":1.4}],"min":-1,"max":12,"unit":"rainy days","line":4,"d":0,"step":1,"tail":"right","read":"p","name":"you got","slide":"How many rainy days?"}-->
+<!--board bell {"curves":[{"name":"What you’d expect if the forecast was right","m":3,"sd":1.54}],"min":-1,"max":12,"unit":"rainy days","line":4,"d":0,"step":1,"tail":"right","read":"p","count":[14,0.2142857],"name":"you got","slide":"How many rainy days?"}-->
 
 > **On the board**
 >
-> - **What you’d expect if the forecast was right:** mean 3, SD 1.4 rainy days
+> - **What you’d expect if the forecast was right:** mean 3, SD 1.54 rainy days
 
 The website promises: “About 3 rainy days in two weeks.” You get 4. Bad luck, that’s all.
 
@@ -345,29 +348,29 @@ With 8, you’d write an angry email. You just did a test in your head: how stra
 
 ### In short
 
-- **What it tells you:** the p-value says how surprising your result is, if there’s really no difference.
+- **What it tells you:** if there’s really no difference, and the study was done as planned, how often would you get a result at least this extreme?
 
 | If | It means | So you |
 |---|---|---|
-| Small, below 0.05 | Luck alone would rarely do this | Say there’s probably a difference |
-| Large, above 0.05 | Luck could easily do this | Say: we can’t show a difference |
+| Small, below 0.05 | The data don’t fit well with “no difference” | Look how big the difference is |
+| Large, above 0.05 | The data fit with “no difference”, but maybe with others, too | Say: we can’t show a difference |
 | 0.04 or 0.06 | Nearly the same thing | Don’t make a big story out of it |
 
-- **What it does NOT tell you:** how big the effect is, or how likely you are to be right. For the size, look at the confidence interval.
+- **What it does NOT tell you:** how big the effect is, how likely it is that it was “just luck”, how likely you are to be right, or if a new study would find it again. For the size, look at the confidence interval.
 - **Very common mistake:** a large p-value doesn’t mean “it’s the same”. It means “we don’t know”.
 
 <a id="lesson-4-4"></a>
 
 ### In medicine
 
-<!--board table {"head":["Trial","Pain, difference","p"],"rows":[["A, 5,000 people","0.1 points less","0.001"],["B, 30 people","2.5 points less","0.09"]]}-->
+<!--board table {"head":["Trial","Pain, difference","p"],"rows":[["A, 20,000 people","0.1 points less","<0.001"],["B, 30 people","1.6 points less","0.09"]]}-->
 
 > **On the board**
 >
 > | Trial | Pain, difference | p |
 > | --- | --- | --- |
-> | A, 5,000 people | 0.1 points less | 0.001 |
-> | B, 30 people | 2.5 points less | 0.09 |
+> | A, 20,000 people | 0.1 points less | <0.001 |
+> | B, 30 people | 1.6 points less | 0.09 |
 
 Which drug would you want? **Trial A** has the nicer p-value, but nobody can feel 0.1 points. <!--r0-->
 
@@ -379,7 +382,7 @@ Which drug would you want? **Trial A** has the nicer p-value, but nobody can fee
 
 **p = 0.03. What does it mean?**
 - [ ] There’s a 97% chance that the drug works — Many people think so, but no.
-- [x] Luck alone would give a result like this in about 3 of 100 studies — Right.
+- [x] If there was no difference, about 3 of 100 such studies would give a result at least this extreme — Right.
 - [ ] The effect is big — p says nothing about the size.
 
 **p = 0.40. What do you write?**
@@ -396,7 +399,7 @@ Which drug would you want? **Trial A** has the nicer p-value, but nobody can fee
 
 <a id="lesson-5-1"></a>
 
-### Example 1: Two minutes faster
+### Example 1: One minute faster
 
 <!--board scale {"name":"The new pizza place is faster by","unit":" min","d":0,"min":0,"max":30,"step":1,"v":1,"zones":[[4,"you won’t notice","It’s real, but who cares?"],[12,"nice","Some people would change."],[30,"wow","Now that’s a reason to change."]]}-->
 
@@ -434,7 +437,7 @@ You need both: it should be real, and it should be worth it.
 
 ### In short
 
-- **What it tells you:** “significant” only means that luck is a bad explanation. It doesn’t mean important.
+- **What it tells you:** “significant” only means that the data don’t fit well with “no difference”. It doesn’t mean important.
 
 | If | It means | So you |
 |---|---|---|
@@ -459,7 +462,7 @@ You need both: it should be real, and it should be worth it.
 >
 > Left: less pain. Right: more pain.
 
-Pain from 0 to 10. For many kinds of pain, people feel a change from about 1 point.
+Pain from 0 to 10. Say that people in this study feel a change from about 1 point. (In real life it depends on the illness and on how you ask, so look it up.)
 
 **Drug A** is significant, but it’s far from 1. Nobody will thank you for it. **Drug B** is beyond 1, with its whole line. That’s one to talk about. <!--r0 r1-->
 
@@ -533,9 +536,9 @@ Power is the chance to find something that’s really there. A big effect is a r
 
 | If | It means | So you |
 |---|---|---|
-| Power 80% or more | The study could see it, if it was there | Take a “no” seriously |
+| Power 80% or more | It would probably see an effect of the planned size | Take a “no” more seriously, and look at the interval |
 | Low power, and nothing found | It may have missed it | Don’t say “it doesn’t work” |
-| Low power, but a big effect found | Could be luck | Wait for a bigger study |
+| Low power, but a big effect found | Often too big to be true | Wait for a bigger study |
 
 - **What you give it:** the difference you want to find, how different people are, and how sure you want to be. The program tells you how many people you need.
 - **When to use it:** before a study starts. Not afterwards, as an excuse.
@@ -580,11 +583,11 @@ Ten small trials each say: “no significant difference”. So the drug doesn’
 
 You ask: does pizza make you win at cards? You test Margherita: no. Calzone: no. Funghi: no. You go on. At number 14, you shout: “Yes! Pizza with tuna!”
 
-But every test has a chance of 5 in 100 to be a false alarm. **Test more things**, and one will ring just by luck. <!--any-->
+But if nothing is going on, every test still has a chance of 5 in 100 to be a false alarm. **Test more things**, and one will ring just by luck. <!--any-->
 
 👉 **Move the slider to 20.** What’s the chance that at least one is a false alarm?
 
-About 64%! So the tuna is probably just luck.
+About 64%! So don’t believe the tuna yet. (The board assumes that the tests have nothing to do with each other.)
 
 <a id="lesson-7-2"></a>
 
@@ -625,7 +628,7 @@ They tried six days and told you about one. That’s called p-hacking (trying un
 
 ### In medicine
 
-“The drug didn’t work overall, but it worked in women over 60 born in spring!” They looked at 30 small groups. One had to look good. You’ll see this again on Neptune, with subgroups.
+“The drug didn’t work overall, but it worked in women over 60 born in spring!” They looked at 30 small groups. Even if nothing works anywhere, the chance that one looks good is about 79%. You’ll see this again on Neptune, with subgroups.
 
 <a id="lesson-7-5"></a>
 
@@ -687,7 +690,7 @@ This is about yes or no, sunny or not. So it’s a **chi² test** (you say “ka
 
 ### In short
 
-- **What they tell you:** every test asks the same thing. Could luck alone make this difference?
+- **What they tell you:** every test asks the same thing. If there was no difference, how strange would this result be?
 
 | If | It means | So you |
 |---|---|---|
@@ -696,6 +699,7 @@ This is about yes or no, sunny or not. So it’s a **chi² test** (you say “ka
 | You compare three or more averages | More than two groups | ANOVA |
 | The data are very skewed | Averages can fool you | Tests with ranks, like Mann-Whitney |
 
+- **They all expect something:** mostly that people don’t influence each other, and for the t-test that the averages behave like a bell. With few people and very skewed data, that can fail.
 - **The names:** z and t are only letters. Fisher, Mann and Whitney were scientists, and you don’t need to know more.
 - **In a meta-analysis:** the program tests the diamond with a z or t test. You only read the p-value and the interval.
 

@@ -119,7 +119,7 @@ A trial gives hand soap to 20 schools and nothing to 20 others. If one child get
 
 ### Example 1: Two new pizzas, one old one
 
-<!--board table {"head":["Group","People","Happy"],"rows":[["New pizza A","30","24"],["New pizza B","30","21"],["Old pizza","30","15"]]}-->
+<!--board table {"head":["Group","People","Happy"],"rows":[["New pizza A","30","24"],["New pizza B","30","21"],["Old pizza","30","16"]]}-->
 
 > **On the board**
 >
@@ -127,7 +127,7 @@ A trial gives hand soap to 20 schools and nothing to 20 others. If one child get
 > | --- | --- | --- |
 > | New pizza A | 30 | 24 |
 > | New pizza B | 30 | 21 |
-> | Old pizza | 30 | 15 |
+> | Old pizza | 30 | 16 |
 
 Tony tests two new pizzas against the old one. Three groups, 90 people.
 
@@ -139,12 +139,12 @@ But wait: **the 30 people with the old pizza** are in both rows. You’ve counte
 
 ### Example 2: Three ways out
 
-<!--board cards {"cards":[["Put the new ones together","A and B become one group: 45 of 60 happy. Then compare with 15 of 30."],["Share the old group","15 people for A, 15 people for B. Two rows, nobody counted twice."],["Take only one","You only care about A? Then leave out B, and say so."]]}-->
+<!--board cards {"cards":[["Put the new ones together","A and B become one group: 45 of 60 happy. Then compare with 16 of 30."],["Share the old group","8 of 15 for A, 8 of 15 for B. Two rows, nobody counted twice. But the two rows are still a bit alike."],["Take only one","You only care about A? Then leave out B, and say so."]]}-->
 
 > **On the board**
 >
-> - **Put the new ones together:** A and B become one group: 45 of 60 happy. Then compare with 15 of 30.
-> - **Share the old group:** 15 people for A, 15 people for B. Two rows, nobody counted twice.
+> - **Put the new ones together:** A and B become one group: 45 of 60 happy. Then compare with 16 of 30.
+> - **Share the old group:** 8 of 15 for A, 8 of 15 for B. Two rows, nobody counted twice. But the two rows are still a bit alike.
 > - **Take only one:** You only care about A? Then leave out B, and say so.
 
 👉 **Tap the three ways.**
@@ -283,12 +283,14 @@ A trial on depression reports three questionnaires, at two times. That’s six r
 > | Saturday | 1.4 | 0.5 | 2.3 |
 >
 > Left: worse. Right: better.
+>
+> The app shows each row together with all rows before it.
 
 Every day, one more friend tells you about the new pizzeria. After each day, you make up your mind again, with everything you’ve heard so far.
 
 So every row is an average of **all days until then**. On **Monday**, you’re not sure at all. On **Saturday**, your line is short, and it hardly moves any more. <!--r0 r5-->
 
-When did you know enough? Probably on **Friday**. The last friend changed nothing. <!--r4-->
+When did it get calm? From about **Thursday**, it hardly moves. That’s a good sign, but no proof: if all friends have the same blind spot, the answer is calm and wrong. <!--r3 r4 r5-->
 
 <a id="lesson-4-2"></a>
 
@@ -328,7 +330,7 @@ A famous example: a drug that dissolves blood clots after a heart attack. Later,
 - [x] The average of the first three studies — Right.
 
 **After 8 studies, the line doesn’t change any more. What does it mean?**
-- [x] More of the same trials won’t tell us much — Yes.
+- [x] More of the same trials will probably not change much — Yes. Other kinds of trials still could.
 - [ ] The computer has stopped — No.
 
 [↑ Back to the index](#index)
@@ -379,11 +381,11 @@ No, 40 of 200 is only 20%. You’d need a really huge result to stop this early.
 |---|---|---|
 | The line crosses the strict limit | Clear, even with all the looking | The evidence is probably enough |
 | It crosses only the normal limit | Could be a false alarm | Wait for more studies |
-| It reaches the needed number of people without crossing | Probably no important effect | More trials may not help |
+| It reaches the needed number of people without crossing | An effect as big as you hoped for is unlikely | More of the same trials may not help |
 | Neither | We don’t know yet | More research is needed |
 
 - **What you give it:** the smallest effect that matters, how sure you want to be, and how different the studies are.
-- **When to use it:** as an extra. Not everybody agrees that it’s needed, and the result depends on what you put in. So decide that before.
+- **When to use it:** as an extra, never as the main result. Experts disagree if it’s needed at all, and the result depends on what you put in. So decide that before.
 
 <a id="lesson-5-4"></a>
 
@@ -428,7 +430,7 @@ But how solid is that?
 
 👉 At Tony’s, **turn healthy guests into ill ones**, one by one. How many do you need until p goes above 0.05?
 
-Just **one or two**! That’s the fragility index: how many people would have to change until the result is no longer significant. <!--g0 p-->
+Just **two**! (With Fisher’s test, which most papers use, even one is enough.) That’s the fragility index: how many people would have to change until the result is no longer significant. <!--g0 p-->
 
 Fragile means easy to break, like a glass. That’s the name.
 
@@ -462,7 +464,7 @@ That takes more than 20 people. This result is a rock.
 | Smaller than the number of people who left the study | Those who left could change everything | Be very careful |
 
 - **What you give it:** events and total for both groups. So it only works for yes or no outcomes.
-- **Careful:** it says nothing about how big or important the effect is. And small trials are always fragile.
+- **Careful:** it says nothing about how big or important the effect is. And small trials are nearly always fragile. It’s mostly another way to say “p is close to 0.05”, so never judge a trial by it alone.
 
 <a id="lesson-6-4"></a>
 
@@ -512,15 +514,15 @@ First it gets better and better. Around 200 g it’s best. After that, it’s to
 
 ### Example 2: Sun and sleep
 
-<!--board plot {"x":[0,8],"y":[0,60],"xn":"hours at the beach per day","yn":"sunburns in 100 people","at":1,"step":1,"lines":[{"name":"sunburns","pts":[[0,0],[1,2],[2,6],[3,12],[4,20],[5,30],[6,40],[7,49],[8,56]]}],"d":0}-->
+<!--board plot {"x":[0,8],"y":[0,60],"xn":"hours at the beach per day","yn":"sunburns in 100 people","at":1,"step":1,"lines":[{"name":"sunburns","pts":[[0,0],[1,1],[2,3],[3,7],[4,13],[5,21],[6,31],[7,43],[8,57]]}],"d":0}-->
 
 > **On the board**
 >
 > A picture. Across: hours at the beach per day. Up: sunburns in 100 people.
 >
-> - **sunburns:** (0, 0), (1, 2), (2, 6), (3, 12), (4, 20), (5, 30), (6, 40), (7, 49), (8, 56)
+> - **sunburns:** (0, 0), (1, 1), (2, 3), (3, 7), (4, 13), (5, 21), (6, 31), (7, 43), (8, 57)
 
-One hour at the beach is harmless. Every further hour makes it worse, and faster and faster.
+One hour at the beach hardly matters. Every further hour makes it worse, and faster and faster.
 
 👉 Where would **you** stop?
 
@@ -627,7 +629,7 @@ Questions with “**who** gains more?” need single people. Remember the trap f
 | Only half of the teams shared their data | The others may be different | Check if they are |
 | The patients were thrown into one big pot | Wrong! | Patients must stay in their trial |
 
-- **Good and bad:** it’s the best kind, but it takes years. You must ask every team and protect the privacy of the patients.
+- **Good and bad:** done well, it can answer the most. But bad trials stay bad, and it takes years. You must ask every team and protect the privacy of the patients.
 
 <a id="lesson-8-4"></a>
 

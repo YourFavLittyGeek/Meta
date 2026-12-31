@@ -1,9 +1,12 @@
 """Stats Galaxy: the lessons are Markdown files, and the app reads those same files."""
 
+import csv
 import importlib.util
 import io
 import json
 import re
+import shutil
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -61,3 +64,37 @@ def test_finished_lessons_are_kept_with_the_library(tmp_path):
     assert web().get("/api/galaxy").json() == {"done": ["earth/1", "mars/5"], "last": "earth/2"}
     (tmp_path / "galaxy.json").write_text("{broken")
     assert web().post("/api/galaxy", json={"done": ["io/3"]}).json() == {"done": ["io/3"], "last": ""}
+
+
+def test_the_boards_still_calculate_what_was_checked_in_r():
+    """docs/STATSGALAXY_CALCULATION_AUDIT.csv holds every number, worked out a second time in R."""
+    node = shutil.which("node")
+    if not node or int(subprocess.run([node, "-v"], capture_output=True, text=True).stdout[1:].split(".")[0]) < 22:
+        pytest.skip("needs Node 22")
+    out = subprocess.run([node, "--experimental-strip-types", "check/dump.ts"], cwd=LESSONS, capture_output=True, encoding="utf-8")
+    assert out.returncode == 0, out.stderr
+    now = [(b["id"].split(", ")[0], f"{b['id'].split(', ', 1)[1]}, {b['kind']} board", k, v) for b in json.loads(out.stdout) for k, v in b["got"].items()]
+    with (LESSONS.parent / "docs/STATSGALAXY_CALCULATION_AUDIT.csv").open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert {r["test_status"] for r in rows} == {"pass"}
+    checked = {(r["lesson"], r["example"], r["quantity"]): r["recalculated_result"] for r in rows}
+    assert len(now) > 500
+    for lesson, example, name, value in now:
+        want = checked.get((lesson, example, name))
+        assert want is not None, f"not checked yet: {lesson} {example} {name} (see lessons/check/recalculate.R)"
+        same = value == want if isinstance(value, str) else value == pytest.approx(float(want), rel=2e-3, abs=2e-3)
+        assert same, f"{lesson} {example} {name}: the board says {value}, R says {want}"
+
+
+def test_hidden_answers_are_not_another_question_mark():
+    for path in PLANETS:
+        for data in re.findall(r"<!--board table (.*?)-->", path.read_text(encoding="utf-8")):
+            b = json.loads(data)
+            assert all(b["rows"][r][c] != "?" for r, c in b.get("hide", [])), path.stem
+
+
+def test_old_mistakes_do_not_come_back():
+    text = "\n".join(p.read_text(encoding="utf-8") for p in PLANETS)
+    for wrong in ["The true one is probably in there", "At any time, 30% less likely", "nearly surely the flu", "always moves to the one who’s surer",
+                  "how often would luck alone do this", "always, instead of the plain funnel plot"]:
+        assert wrong not in text, wrong

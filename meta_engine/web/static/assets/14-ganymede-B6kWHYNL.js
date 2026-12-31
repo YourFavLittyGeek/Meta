@@ -76,7 +76,7 @@ Tony’s was tested against Mario’s, and Luigi’s against Mario’s. Nobody e
 | Only direct studies | The plain way | A normal meta-analysis is enough |
 | Only indirect | Possible, but less sure | Say it clearly |
 | Both | They’re put together | You get a stronger answer, if they agree |
-| No common third one | No way to compare | You can’t |
+| No path from one to the other | No way to compare | You can’t |
 
 - **The name:** a network meta-analysis, NMA, puts many such comparisons in one net.
 - **When to use it:** when there are three or more treatments, and you want to know which is best.
@@ -319,7 +319,7 @@ Beach or city hotel? **Asked directly** and **worked out**: nearly the same. So 
 | If | It means | So you |
 |---|---|---|
 | They’re close, large p-value | No sign of a problem | Use the network result |
-| They’re far apart, small p-value | Something isn’t the same | Look for the reason, trust the direct one more |
+| They’re far apart, small p-value | Something isn’t the same | Look for the reason. Neither way is right just because of its name |
 | There’s no closed loop (no triangle) | You can’t check it | Say so |
 
 - **The tests you’ll meet:** node-splitting looks at one comparison at a time. The global test looks at the whole network at once.
@@ -462,7 +462,7 @@ But is **A better than B**? 0.85, from 0.70 to 1.03. The 1 is inside. So you can
 > | Luigi’s | 30 |
 > | Mario’s | 12 |
 
-Everybody loves a ranking. Here **Tony’s** has 82%, **Anna’s** 76%. This number is called SUCRA. 100% means: surely the best. 0% means: surely the worst. <!--b0 b1-->
+Everybody loves a ranking. Here **Tony’s** has 82%, **Anna’s** 76%. This number is called SUCRA. 100% means: the model puts it first every time. 0% means: last every time. <!--b0 b1-->
 
 So Tony’s wins? Look back at the league table: Tony’s against Anna’s was 0.6, and the 0 was inside. We don’t know who’s better!
 
@@ -577,7 +577,7 @@ In one network, some answers are solid and others are shaky. So you don’t give
 
 | If | It means | So you |
 |---|---|---|
-| High | More studies would hardly change it | Can build on it |
+| High | The truth is very probably close to this | Can build on it |
 | Moderate | Probably close to the truth | Can use it, with some care |
 | Low | The truth may be quite different | Say “may” |
 | Very low | We hardly know anything | Don’t decide with this alone |

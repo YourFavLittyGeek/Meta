@@ -35,6 +35,21 @@ export const area = (z: number) => (z < 0 ? pZ(z) / 2 : 1 - pZ(z) / 2)
 const solve = (f: (x: number) => number) => { let a = 0, b = 200; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (f(m) > 0) a = m; else b = m } return (a + b) / 2 }
 export const t95 = (df: number) => solve((t) => pT(t, df) - 0.05)
 
+/** Two-sided and one-sided p from counting, for things that happen or don't: k of n, when the chance is q */
+export function pCount(k: number, n: number, q: number, side: 'two' | 'right' | 'left') {
+  const each = Array.from({ length: n + 1 }, (_, i) => Math.exp(lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) + i * Math.log(q) + (n - i) * Math.log(1 - q)))
+  return Math.min(1, sum(each.filter((v, i) => (side === 'right' ? i >= k : side === 'left' ? i <= k : v <= each[k] * (1 + 1e-7)))))
+}
+/** p from chi² */
+export function pChi(x: number, df: number) {
+  if (x <= 0) return 1
+  const a = df / 2, h = x / 2, first = Math.exp(a * Math.log(h) - h - lgamma(a + 1))
+  if (h > 500) return 0
+  let term = first, total = first
+  for (let i = 1; i < 2000 && term > total * 1e-14; i++) { term *= h / (a + i); total += term }
+  return Math.max(0, 1 - total)
+}
+
 export type Study = { y: number; se: number }
 /** Pools the studies: common effect, or random effects with REML */
 export function pool(s: Study[], model: 'fixed' | 'random') {
@@ -48,16 +63,60 @@ export function pool(s: Study[], model: 'fixed' | 'random') {
     tau2 = next
   }
   const w = s.map((q) => 1 / (q.se ** 2 + (model === 'random' ? tau2 : 0))), W = sum(w), y = sum(s.map((q, i) => w[i] * q.y)) / W, se = Math.sqrt(1 / W)
-  const wide = k > 2 ? t95(k - 2) * Math.sqrt(tau2 + se * se) : NaN
-  return { y, se, low: y - 1.96 * se, high: y + 1.96 * se, weights: w.map((v) => v / W), Q, i2, tau2, pi: [y - wide, y + wide], p: pZ(y / se) }
+  // The formula of the Cochrane Handbook, 10.10.4.3 (t with k - 1 degrees of freedom)
+  const wide = k > 2 ? t95(k - 1) * Math.sqrt(tau2 + se * se) : NaN
+  return { y, se, low: y - 1.96 * se, high: y + 1.96 * se, weights: w.map((v) => v / W), Q, pQ: k > 1 ? pChi(Q, k - 1) : NaN, i2, tau2, pi: [y - wide, y + wide], p: pZ(y / se) }
 }
-/** A straight line through points */
-export function line(x: number[], y: number[]) {
-  const mx = mean(x), my = mean(y), sxx = sum(x.map((v) => (v - mx) ** 2)), b = sum(x.map((v, i) => (v - mx) * (y[i] - my))) / sxx, a = my - b * mx
+/** A straight line through points. With weights, heavy points pull more; p and r are for lines without weights. */
+export function line(x: number[], y: number[], w = x.map(() => 1)) {
+  const W = sum(w), mx = sum(x.map((v, i) => w[i] * v)) / W, my = sum(y.map((v, i) => w[i] * v)) / W, sxx = sum(x.map((v, i) => w[i] * (v - mx) ** 2)), b = sum(x.map((v, i) => w[i] * (v - mx) * (y[i] - my))) / sxx, a = my - b * mx
   const left = sum(x.map((v, i) => (y[i] - a - b * v) ** 2)), sse = Math.sqrt((left / (x.length - 2)) * (1 / x.length + (mx * mx) / sxx))
   const r = b * Math.sqrt(sxx / sum(y.map((v) => (v - my) ** 2)))
   return { a, b, r, p: pT(a / sse, x.length - 2) }
 }
 /** Egger's test: the effect over its standard error, against precision */
 export const egger = (s: Study[]) => line(s.map((q) => 1 / q.se), s.map((q) => q.y / q.se))
+/** Trim and fill (Duval and Tweedie, estimator L0): the made-up twins, and the pooled result with them */
+export function trimFill(s: Study[]) {
+  const flip = egger(s).a < 0 ? -1 : 1, all = s.map((q) => ({ y: flip * q.y, se: q.se })).sort((a, b) => a.y - b.y), n = all.length
+  let k = 0, mid = 0
+  for (let i = 0; i < 100; i++) {
+    mid = pool(all.slice(0, n - k), 'random').y
+    const far = all.map((q) => Math.abs(q.y - mid)), up = sum(all.map((q, j) => (q.y > mid ? 1 + far.filter((v) => v < far[j]).length + (far.filter((v) => v === far[j]).length - 1) / 2 : 0)))
+    const next = Math.max(0, Math.round((4 * up - n * (n + 1)) / (2 * n - 1)))
+    if (next === k) break
+    k = next
+  }
+  const made = k ? all.slice(n - k).map((q) => ({ y: flip * (2 * mid - q.y), se: q.se })) : []
+  return { made, mid: flip * mid, before: pool(s, 'random').y, after: pool([...s, ...made], 'random').y }
+}
 export const showP = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(p < 0.1 ? 3 : 2)}`)
+export const num = (v: number, d = 1) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('-', '−')
+
+/** Yes or no in two groups: a of n against b of m */
+export function compare(a: number, n: number, b: number, m = 0): [string, string, string][] {
+  if (!m) return []
+  const A = a / n, B = b / m, q = (a + b) / (n + m), se = Math.sqrt(q * (1 - q) * (1 / n + 1 / m))
+  return [
+    ['rr', 'Risk ratio', b ? num(A / B, 2) : 'not possible: nobody in the second group'],
+    ['or', 'Odds ratio', a < n && b ? num((a * (m - b)) / ((n - a) * b), 2) : 'not possible with a zero'],
+    ['rd', 'Risk difference', `${num((A - B) * 100, 0)} in 100`],
+    ['nnt', A > B ? 'Number needed to harm' : 'Number needed to treat', A === B ? 'no difference' : `${Math.ceil(Math.abs(1 / (A - B)) - 1e-9)}`],
+    ['p', 'Chi² test', se ? showP(pZ((A - B) / se)) : 'nothing to test'],
+  ]
+}
+/** Small sums with sliders */
+export const SUMS: Record<string, (v: number[]) => [string, string, string][]> = {
+  se: ([s, n]) => [['se', 'Standard error', num(s / Math.sqrt(n), 1)], ['ci', '95% confidence interval, about', `± ${num((1.96 * s) / Math.sqrt(n), 1)}`]],
+  smd: ([d, s]) => [['smd', 'SMD', num(d / s, 2)]],
+  nnt: ([a, b]) => [['rd', 'Difference', `${num(Math.abs(a - b), 0)} in 100`], ['nnt', a > b ? 'Number needed to harm' : 'Number needed to treat', a === b ? 'no difference' : `${Math.ceil(100 / Math.abs(a - b) - 1e-9)}`]],
+  ppv: ([prev, sens, spec]) => { const ill = prev * 10, tp = (ill * sens) / 100, fp = ((1000 - ill) * (100 - spec)) / 100; return [['tp', 'Ill, test positive', num(tp, 0)], ['fp', 'Healthy, test positive', num(fp, 0)], ['ppv', 'Positive test: really ill', `${num((100 * tp) / (tp + fp || 1), 0)}%`]] },
+  many: ([n]) => [['any', 'Chance of a false alarm somewhere', `${num((1 - 0.95 ** n) * 100, 0)}%`]],
+  power: ([n, d]) => { const q = d * Math.sqrt(n / 2); return [['power', 'Power: chance to see it', `${num((area(q - 1.96) + area(-q - 1.96)) * 100, 0)}%`]] },
+  thousand: ([base, rr]) => (base * rr > 1000
+    ? [['with', 'With the treatment', 'not possible'], ['diff', 'Why', 'this risk and this ratio would give more than 1,000 in 1,000']]
+    : [['with', 'With the treatment', `${num(base * rr, 0)} in 1,000`], ['diff', 'Difference', rr === 1 ? 'none' : `${num(Math.abs(base * rr - base), 0)} ${rr < 1 ? 'fewer' : 'more'} per 1,000`]]),
+  deff: ([m, icc, n]) => { const d = 1 + (m - 1) * icc; return [['deff', 'Design effect', num(d, 1)], ['n', 'People that really count', `${num(n / d, 0)} of ${n}`]] },
+  rate: ([e, t]) => [['rate', 'Rate', `${num(e / t, 2)} for each person-year`], ['per100', 'The same, for 100 person-years', num((e / t) * 100, 0)]],
+  kappa: ([agree, luck]) => [['kappa', 'Kappa', num((agree - luck) / (100 - luck), 2)]],
+}

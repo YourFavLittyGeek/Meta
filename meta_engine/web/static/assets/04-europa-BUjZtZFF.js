@@ -333,7 +333,7 @@ Nearly all hotels are clean. You and Sara both say “clean” to almost everyth
 
 But look, **kappa is low**. Luck alone would give 90%, because nearly everything is clean. <!--kappa-->
 
-So a high percentage can fool you. Kappa takes the luck out.
+So a high percentage can fool you. But a low kappa can fool you, too! When nearly everything gets the same answer, kappa is low even if you both work well. So look at both numbers.
 
 <a id="lesson-4-3"></a>
 
@@ -343,11 +343,12 @@ So a high percentage can fool you. Kappa takes the luck out.
 
 | If | It means | So you |
 |---|---|---|
-| About 0 | No better than luck | Your rules are unclear, talk and rewrite them |
+| About 0 | No better than luck | Rules may be unclear, or nearly everything got the same answer: look which |
 | 0.41 to 0.60 | Moderate | Discuss the cases where you differ |
 | 0.61 to 0.80 | Good | Go on, and solve the rest by talking |
 | Above 0.80 | Very good | The rules are clear |
 
+- **These limits** are a habit, not a law. Other books use other ones.
 - **What you give it:** the yes and no answers of both people for the same papers.
 - **When to use it:** try it on the first 50 papers. If it’s low, repair the rules before you read the other 2,000.
 
@@ -414,7 +415,7 @@ This way down is the PRISMA diagram. Boxes and arrows, and every number has a re
 
 ### Example 2: Check the sums
 
-<!--board table {"head":["Step","Hotels"],"rows":[["Found","240"],["Copies removed","40"],["Looked at","200"],["Not fitting","150"],["Read in detail","?"]],"hide":[[4,1]],"note":"Do the sum yourself first."}-->
+<!--board table {"head":["Step","Hotels"],"rows":[["Found","240"],["Copies removed","40"],["Looked at","200"],["Not fitting","150"],["Read in detail","50"]],"hide":[[4,1]],"note":"Do the sum yourself first."}-->
 
 > **On the board**
 >
@@ -424,7 +425,7 @@ This way down is the PRISMA diagram. Boxes and arrows, and every number has a re
 > | Copies removed | 40 |
 > | Looked at | 200 |
 > | Not fitting | 150 |
-> | Read in detail | ? |
+> | Read in detail | 50 |
 >
 > Do the sum yourself first.
 
@@ -465,7 +466,7 @@ Whoops, let me do it with you: 200 minus 150 is 50. In a good diagram, every ste
 
 Read it from the top. 1,297 minus 457 is **840**. 840 minus 768 is **72**. 72 minus 3 is **69**. 69 minus 51 is **18**. <!--s4-->
 
-It all adds up. Try this with the next paper you read. You’ll be surprised how often it doesn’t.
+It all adds up. (Here every study has just one paper. In real life, one study can have several, so PRISMA counts studies and reports separately.) Try this with the next paper you read. You’ll be surprised how often it doesn’t.
 
 <a id="lesson-5-5"></a>
 
@@ -492,7 +493,7 @@ It all adds up. Try this with the next paper you read. You’ll be surprised how
 
 ### Example 1: Comparing pizzas
 
-<!--board table {"head":["Pizza","Price","Size","Score"],"rows":[["Tony’s","9 €","30 cm","4.5"],["Mario’s","11 €","33 cm","4.2"],["Luigi’s","8 €","?","3.9"]],"hide":[[2,2]]}-->
+<!--board table {"head":["Pizza","Price","Size","Score"],"rows":[["Tony’s","9 €","30 cm","4.5"],["Mario’s","11 €","33 cm","4.2"],["Luigi’s","8 €","not reported","3.9"]],"hide":[[2,2]]}-->
 
 > **On the board**
 >
@@ -500,7 +501,7 @@ It all adds up. Try this with the next paper you read. You’ll be surprised how
 > | --- | --- | --- | --- |
 > | Tony’s | 9 € | 30 cm | 4.5 |
 > | Mario’s | 11 € | 33 cm | 4.2 |
-> | Luigi’s | 8 € | ? | 3.9 |
+> | Luigi’s | 8 € | not reported | 3.9 |
 
 You compare three pizzas. If you write notes on napkins, you’ll never manage. So you make one table with the same columns for all.
 
@@ -706,6 +707,7 @@ You can do that with figures in papers, too. There are tools for it. Let two peo
 | There’s only a median and a range | It can be estimated | Do it, say so, and check later without it |
 | There’s really nothing | You can’t invent it | Write to the authors |
 
+- **Not the same thing:** “not measured”, “measured but not reported” and “we couldn’t get it” are three different gaps. Write down which one it is.
 - **Careful:** an estimate isn’t a reported number. Always mark it, so that you can test your result without it.
 
 <a id="lesson-8-4"></a>

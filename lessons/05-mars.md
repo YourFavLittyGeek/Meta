@@ -107,7 +107,7 @@ The same kinds have real names. They sound harder than they are.
 
 ### Check yourself
 
-**Blood group (A, B, AB, 0) is what?**
+**Blood group (A, B, AB, O) is what?**
 - [ ] A number — You can’t add A and B.
 - [ ] An order — A isn’t better than B.
 - [x] A name — Right, categorical.
@@ -256,7 +256,9 @@ Nine people wait at the airport. Eight wait about 5 to 11 minutes. **One waits 5
 
 ### In medicine
 
-A paper says: “Hospital stay, median 4 days.” Most patients went home after a few days, and a few stayed for months. If they had written the mean, maybe 9 days, you’d plan too many beds for a normal patient.
+A paper says: “Hospital stay, median 4 days.” Most patients went home after a few days, and a few stayed for months. The mean is maybe 9 days, and one normal patient doesn’t stay that long.
+
+But the mean isn’t useless here! If you plan the beds for the whole ward, you need it: all days together are the mean times the number of patients.
 
 <a id="lesson-3-5"></a>
 
@@ -334,7 +336,7 @@ So the middle alone isn’t enough. You also need to know how spread out the val
 
 ### In medicine
 
-“Age: median 64 (IQR 58 to 71).” You read it like this: half of the patients are between 58 and 71. A quarter is younger, and a quarter is older. So your patient of 35 isn’t really in this study.
+“Age: median 64 (IQR 58 to 71).” You read it like this: half of the patients are between 58 and 71. A quarter is younger, and a quarter is older. So people as young as your patient of 35 are probably rare in this study. Look at the range to be sure.
 
 <a id="lesson-4-5"></a>
 
@@ -416,11 +418,12 @@ So a small SD means: you know what you’ll get.
 |---|---|---|
 | Small SD | People are similar, close to the mean | The mean fits most of them |
 | Big SD | People are very different | Don’t expect the mean for one person |
-| SD bigger than the mean, and values can’t be below 0 | The data are lopsided | Look at the median |
+| SD bigger than the mean, and values can’t be below 0 | The data are lopsided. (A smaller SD doesn’t prove the opposite) | Look at the median and a picture |
 
 - **What you give it:** the values of all people. In a meta-analysis, you take the SD from the paper.
 - **The name:** “deviation” means how far away from the road. “Standard” means the usual one. So: the usual distance.
-- **The formula:** you never need it. The program does it.
+- **Not exactly the average distance:** far away people count extra, because the distances are squared first.
+- **The formula:** the program does it for you.
 
 <a id="lesson-5-4"></a>
 
@@ -435,7 +438,7 @@ So a small SD means: you know what you’ll get.
 > | Drug | 60 | 3.0 | 1.5 |
 > | Placebo | 60 | 4.0 | 1.6 |
 
-This is how you meet it in papers: “pain 3.0 (SD 1.5)”. So most patients on the drug had pain **between about 1.5 and 4.5**. <!--r0c3-->
+This is how you meet it in papers: “pain 3.0 (SD 1.5)”. If the values look like a bell (next lesson), about two of three patients on the drug had pain **between 1.5 and 4.5**. If they don’t, that can be quite wrong. <!--r0c3-->
 
 In a meta-analysis, you’ll need the SD of **both groups**. Without it, the program doesn’t know how much to trust the means. <!--c3-->
 
@@ -508,7 +511,7 @@ So the z-score lets you compare things that you can’t compare directly.
 | If | It means | So you |
 |---|---|---|
 | z around 0 | Very normal | Nothing to worry about |
-| z beyond 2 or −2 | Unusual, about 5 in 100 people | Look closer |
+| z beyond 2 or −2 | Unusual: about 5 in 100 people, if it’s a bell | Look closer |
 | z beyond 3 or −3 | Very rare | Check for a mistake, or something real |
 
 - **When it works:** when the data really look like a bell.
@@ -518,7 +521,7 @@ So the z-score lets you compare things that you can’t compare directly.
 
 ### In medicine
 
-A bone test gives you a T-score of −2.6. It’s the same idea: how many SDs your bones are below those of a healthy young adult. Below −2.5 is called osteoporosis (weak bones).
+A bone test gives you a T-score of −2.6. It’s the same idea: how many SDs your bones are below those of a healthy young adult. −2.5 or lower is called osteoporosis (weak bones).
 
 Growth charts for children work like this, too.
 
@@ -530,7 +533,7 @@ Growth charts for children work like this, too.
 - [x] You’re very close to the average — Right.
 - [ ] Something is wrong with you — No, it’s perfectly normal.
 
-**About how many people are within 2 SDs of the mean?**
+**The data look like a bell. About how many people are within 2 SDs of the mean?**
 - [ ] 50 of 100 — That’s fewer than one SD on each side.
 - [x] 95 of 100 — Yes.
 
@@ -572,7 +575,7 @@ Waiting can’t be shorter than 0, but it can be very long. So the tail is on th
 
 👉 **Pull the last dots** back to the left, until **the mean and the median** meet.
 
-When they meet, the data are balanced. When they’re far apart, the data are skewed. That’s an easy test you can do in your head.
+When they’re far apart, the data are probably skewed. When they meet, that’s a good sign, but no proof. So always look at the picture, too.
 
 <a id="lesson-7-3"></a>
 
@@ -582,9 +585,10 @@ When they meet, the data are balanced. When they’re far apart, the data are sk
 
 | If | It means | So you |
 |---|---|---|
-| Mean and median are close | Balanced | Use mean and SD |
+| Mean and median are close | Often balanced | Look at the picture, then use mean and SD |
 | Mean much higher than median | Tail on the right | Use median and IQR |
-| SD bigger than the mean, and no value can be below 0 | Almost surely skewed | Don’t trust mean and SD alone |
+| SD bigger than the mean, and no value can be below 0 | Skewed | Don’t trust mean and SD alone |
+| SD smaller than the mean | This tells you nothing about the shape | Look at a picture |
 
 - **In a meta-analysis:** programs work best with balanced data. With skewed data, one way out is the log scale. You’ll see it on Venus.
 
@@ -663,8 +667,9 @@ One look, and you know: B is usually more expensive, and you never know how much
 | The box is short | People are similar | The median says a lot |
 | The line isn’t in the middle of the box | The data are skewed | Use the median, not the mean |
 | Single dots outside the whiskers | Unusual values | Check them |
-| Two boxes hardly overlap | The groups are really different | Expect a clear result |
+| Two boxes hardly overlap | The people in the two groups look different | Check how many people there are before you believe it |
 
+- **What a box plot hides:** two hills. If half of the guests pay 10 and half pay 50, the box looks normal. Only the histogram shows it.
 - **When to use it:** histogram for one group, box plots to compare groups.
 - **Read the note:** whiskers aren’t the same in every paper. Often they stop at 1.5 times the box, and what’s beyond is a dot.
 
@@ -679,7 +684,7 @@ One look, and you know: B is usually more expensive, and you never know how much
 > - **Drug:** 2, 3, 3, 4, 4, 5, 5, 6, 8 pain
 > - **Placebo:** 3, 5, 6, 6, 7, 7, 8, 8, 9 pain
 
-Pain after 8 weeks, in two groups. Read it with me: **the line** is lower with the drug. **The boxes** overlap a bit, so not everybody gained. <!--median iqr-->
+Pain after 8 weeks, in two groups. Read it with me: **the line** is lower with the drug. **The boxes** don’t overlap, but the whiskers do. So the groups differ, but some people on the drug still had more pain than some on placebo. <!--median iqr-->
 
 <a id="lesson-8-5"></a>
 

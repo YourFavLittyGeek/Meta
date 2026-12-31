@@ -84,6 +84,7 @@ That’s GRADE. You end on one of four levels: high, moderate, low, very low.
 - **The five reasons to go down:** risk of bias, inconsistency (they disagree), indirectness (other people or outcomes), imprecision (too wide), publication bias.
 - **For each outcome:** pain can be high, while deaths are very low, in the same review.
 - **One step or two:** a serious problem costs one step, a very serious one costs two.
+- **It’s not a calculator:** you decide with your head, and you write down why. Two small worries can be one step together.
 
 <a id="lesson-1-4"></a>
 
@@ -249,7 +250,7 @@ No! At one end you’d stay, at the other you’d go. So you don’t know enough
 | Both ends of the interval lead to the same decision | Precise enough | No step down |
 | One end says “great”, the other “useless” | Imprecise | One step down |
 | One end says “great”, the other “harmful” | Very imprecise | Two steps down |
-| Fewer people than one good trial would need | Too few (optimal information size) | One step down, even if it’s significant |
+| Fewer people (and events!) than one good trial would need | Too few (optimal information size) | Usually one step down, even if it’s significant |
 
 - **What you need:** the smallest effect that matters to people. Decide it before you look.
 
@@ -257,7 +258,7 @@ No! At one end you’d stay, at the other you’d go. So you don’t know enough
 
 ### In medicine
 
-“Deaths: RR 0.80 (0.45 to 1.42), 38 deaths in all.” One end: 55% fewer deaths, fantastic. The other: 42% more, terrible. So two steps down. And you write: “We don’t know if the drug changes the risk of dying.” Not: “no effect on deaths”!
+“Deaths: RR 0.80 (0.45 to 1.42), 48 deaths in all.” One end: 55% fewer deaths, fantastic. The other: 42% more, terrible. So two steps down. And you write: “We don’t know if the drug changes the risk of dying.” Not: “no effect on deaths”!
 
 <a id="lesson-3-5"></a>
 
@@ -347,9 +348,9 @@ The one with the higher risk. So always show it for low and for high risk.
 > - Heart attacks without the drug, in 1,000: 40
 > - Risk ratio with the drug: 0.75
 
-The drug has RR 0.75. For **a healthy person**, the risk is maybe 40 in 1,000. So 10 fewer.
+The drug has RR 0.75. For **a healthy person**, the risk is maybe 40 in 1,000 within 10 years. So 10 fewer.
 
-👉 For somebody who already had a heart attack, it’s maybe 200 in 1,000. **Set it** and compare.
+👉 For somebody who already had a heart attack, it’s maybe 200 in 1,000 in the same time. **Set it** and compare.
 
 50 fewer. Same drug, five times as useful.
 
@@ -442,7 +443,7 @@ Which row speaks for the beach, and which ones against it? Look at the board fir
 > | Days in hospital | 9 | 8 | – | 3,100 | moderate |
 > | Serious bleeding | 10 in 1,000 | 18 in 1,000 | 1.80 (1.10–2.95) | 8,100 | moderate |
 
-Read it like a doctor. **20 fewer deaths** in 1,000, sure. But **8 more bleedings** in 1,000, probably. <!--r0 r2-->
+Read it like a doctor. **20 fewer deaths** in 1,000, with high certainty. But **8 more bleedings** in 1,000, probably. <!--r0 r2-->
 
 For most patients, that’s worth it. For somebody who bleeds easily, maybe not. That’s what this table is for.
 

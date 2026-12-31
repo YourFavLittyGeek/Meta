@@ -252,7 +252,7 @@ In studies, a sign that stands for something else is called a surrogate outcome 
 | It’s a stand-in, like blood pressure | It may not change what people feel | Look for the real outcome, too |
 | Only benefits are listed | Harms are forgotten | Add at least one harm |
 
-- **How many:** one main outcome, and a few others. If you look at 20 things, something always looks good by luck.
+- **How many:** one main outcome, and a few others. If you look at 20 things and nothing really works, the chance is about 64% that at least one looks good by luck.
 
 <a id="lesson-3-4"></a>
 
@@ -419,7 +419,7 @@ You plan a trip with six friends. You write everything down and put it on the fr
 
 **The last step** is important. If the plan is in your drawer, nobody knows it existed. <!--s5-->
 
-For health reviews, the fridge is called PROSPERO. It’s a free website where you register the plan of your systematic review.
+For health reviews, the fridge is called PROSPERO. It’s a free website where you register the plan of your systematic review. It doesn’t take every kind of review. For the others, there’s OSF (Open Science Framework).
 
 <a id="lesson-5-3"></a>
 
@@ -524,6 +524,7 @@ It’s like a travel club that has everything.
 | It’s old | New studies may be missing | Look at the date of its search |
 | There’s none | Maybe nobody has done it | Good news: your review may be needed |
 
+- **Good, but not magic:** a Cochrane review can be old, or its studies can be weak. You still read how sure they are.
 - **The name:** it’s named after a doctor. You don’t need to remember more than that.
 - **Careful:** Cochrane isn’t Cochran. Cochran’s Q is a test, and you’ll meet it on Neptune. Different people!
 

@@ -103,7 +103,7 @@ Then come **four more studies**. They’re much less excited. <!--r1 r2 r3 r4-->
 
 Put together, **all five** say: maybe a little better, but we can’t be sure. You’ll learn to read this picture on Jupiter. <!--diamond-->
 
-If you had believed only the first study, thousands of people would take a drug that hardly helps.
+If you had believed only the first study, you’d have promised far too much. (The trials here are made up.)
 
 <a id="lesson-1-5"></a>
 
@@ -149,7 +149,7 @@ In the first four, you only **watch**. These are observational studies (you look
 
 In **the last one**, you decide who gets what, by chance. That’s an experiment. <!--c4-->
 
-Why is that better? If guests choose themselves, maybe the pizza lovers all go to the new oven. A coin makes the two groups similar.
+Why is that better? If guests choose themselves, maybe the pizza lovers all go to the new oven. A coin makes the two groups similar on average, also in things you never thought of. In a small test they can still differ by luck.
 
 <a id="lesson-2-2"></a>
 
@@ -176,7 +176,7 @@ People with umbrellas may be careful in other ways, too. They sleep more, they w
 
 | If | It means | So you |
 |---|---|---|
-| Chance decides who gets what (randomised trial) | The groups are similar at the start | Can say more about cause |
+| Chance decides who gets what (randomised trial) | The groups are similar at the start, apart from luck | Can say more about cause |
 | People choose, you follow them (cohort) | Other things may differ, too | Ask what else was different |
 | You look back from the illness (case-control) | Good for rare illnesses, but memory plays tricks | Check how they remembered |
 | One story (case report) | It can give an idea, but proves nothing | Look for real studies |
@@ -335,6 +335,8 @@ See **the first one**? It doesn’t ask what’s best. It asks what is there. <!
 
 And **the second** sits above other reviews, like an umbrella over them. That’s where the name comes from. <!--c1-->
 
+**The last one** is a bit different: it isn’t a kind of review, but a kind of calculation. You use it inside a systematic review. <!--c4-->
+
 <a id="lesson-4-2"></a>
 
 ### Example 2: Which one do you need?
@@ -418,7 +420,7 @@ Not all answers are equally strong. Look at this ladder.
 
 **At the top**, all the fair tests are put together. <!--s0-->
 
-In science, this ladder is called the levels of evidence. It’s often drawn as a pyramid.
+In science, this ladder is called the levels of evidence. It’s often drawn as a pyramid. But this ladder is for one question: “does it work?” For “how common is it?” or “how good is this test?”, other kinds of studies stand at the top.
 
 <a id="lesson-5-2"></a>
 

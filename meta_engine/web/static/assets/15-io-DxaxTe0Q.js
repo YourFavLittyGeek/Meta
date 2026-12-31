@@ -83,7 +83,7 @@ Every new fact moves your belief a bit. And today’s new belief is tomorrow’s
 |---|---|---|
 | Lots of new data | They decide nearly everything | What you believed before hardly matters |
 | Little new data | The old belief still counts a lot | Say where it came from |
-| Old belief and data disagree | The answer is in between, and less comfortable | Ask why they disagree |
+| Old belief and data disagree | With these simple hills, the answer is in between. With other shapes, it can be different | Ask why they disagree |
 
 - **The difference from p-values:** p asks “how strange are the data if there’s no effect?”. Bayes asks “how likely is it that there’s an effect?”. That’s what you really want to know.
 
@@ -275,7 +275,9 @@ Put **the prior** and **the data** together, and you get **the posterior**: what
 
 👉 Make the data very sure (**last slider to the left**). Then make them very unsure. Who wins?
 
-**The posterior** always moves to the one who’s surer. And it’s thinner than both, because two voices know more than one. <!--post-->
+**The posterior** moves to the one who’s surer. And here it’s thinner than both, because two voices know more than one. <!--post-->
+
+This is so with hills like these (bells). With other shapes, the answer isn’t always in between. The rule behind it is always the same: before times data, and then make the hill add up to 100%.
 
 <a id="lesson-4-2"></a>
 
@@ -306,6 +308,7 @@ A p-value could never tell you that. And it’s the question you really have!
 | The hill is on both sides | We don’t know | Say that |
 | 95% chance that it helps, but only a little | Real, but small | Ask for the chance of an effect that matters |
 
+- **Always remember:** the chance is only as good as the prior and the model. Bias in the studies is still in there.
 - **The best thing about it:** you can ask your own question. How likely is it that the drug helps **by at least 1 point**?
 
 <a id="lesson-4-4"></a>
@@ -364,7 +367,7 @@ Nearly everybody reads a confidence interval as if it was the second one. With *
 
 ### Example 2: Fishing with a net
 
-A confidence interval is about the net: “My net catches the fish in 95 of 100 throws.” About this one throw, you can’t say anything. It’s in there, or it isn’t.
+A confidence interval is about the net: “My net catches the fish in 95 of 100 throws.” About this one throw, you can’t give a chance. The fish is in there, or it isn’t. But the net is still useful: it shows you which places fit with what you saw.
 
 A credible interval is about the fish: “The fish is in this part of the lake with 95%.” For that, you must say first where you thought it was. That’s the prior.
 
@@ -471,7 +474,7 @@ So a Bayesian meta-analysis is the same thing you know, **plus** what you knew b
 
 ### In medicine
 
-Four trials of a drug for a rare illness. The normal way says: RR 0.75 (0.45 to 1.25), so nobody knows. With a prior from 300 other meta-analyses about how much such trials differ, you get 0.75 (0.55 to 1.02), and a 96% chance that it helps. You still need more trials, but now you know where you stand.
+Four trials of a drug for a rare illness. The normal way says: RR 0.75 (0.45 to 1.25), so nobody knows. With a prior from 300 other meta-analyses about how much such trials differ, you get 0.75 (0.55 to 1.02), and a 97% chance that it helps. You still need more trials, but now you know where you stand.
 
 <a id="lesson-6-5"></a>
 
@@ -497,7 +500,7 @@ Four trials of a drug for a rare illness. The normal way says: RR 0.75 (0.45 to 
 
 ### Example 1: The hill of beliefs
 
-<!--board bell {"curves":[{"name":"How much better is the new oven?","m":1.3,"sd":0.7}],"min":-2,"max":5,"unit":"points","line":0,"tail":"right","read":"p","slide":"Better by at least","name":"at least","step":0.1}-->
+<!--board bell {"curves":[{"name":"How much better is the new oven?","m":1.3,"sd":0.7}],"min":-2,"max":5,"unit":"points","line":0,"tail":"right","read":"chance","slide":"Better by at least","name":"at least","step":0.1}-->
 
 > **On the board**
 >
@@ -505,7 +508,7 @@ Four trials of a drug for a rare illness. The normal way says: RR 0.75 (0.45 to 
 
 In Bayesian papers, you see hills instead of diamonds. **The top** is the best guess. **A wide hill** means unsure. That’s all! <!--c0-->
 
-👉 **Move the line** and ask: how likely is it that the oven is at least 1 point better? The orange part is your answer (p stands for this chance here).
+👉 **Move the line** and ask: how likely is it that the oven is at least 1 point better? The orange part is your answer. This is a real chance, not a p-value.
 
 <a id="lesson-7-2"></a>
 
@@ -614,7 +617,8 @@ Then you let them walk longer, or you look for a mistake in the model.
 | The lines are apart or drifting | It didn’t work | Don’t use the result, run it longer |
 | R-hat close to 1 (below 1.01) | The walkers agree | Good |
 | R-hat above 1.05 | They don’t agree | Not finished |
-| ESS (effective sample size) under a few hundred | Too few useful steps | Run it longer |
+| ESS (effective sample size) under about 400 | Too few useful steps | Run it longer |
+| “Divergent transitions” in the output | The walkers fell off a cliff | Change the model or its settings. Longer isn’t enough |
 
 - **The first steps** are thrown away, because the walkers are still looking for the hill. That’s called burn-in or warm-up.
 

@@ -50,7 +50,8 @@ def drawing(kind, b):
     if kind == "forest":
         head = ["", "Best guess", "From", "To"]
         sides = [f"Left: {b['left']}. " if b.get("left") else "", f"Right: {b['right']}." if b.get("right") else ""]
-        return [*grid(head, b["rows"]), "", "".join(sides)]
+        cum = ["", "The app shows each row together with all rows before it."] if b.get("cum") else []
+        return [*grid(head, b["rows"]), "", "".join(sides), *cum]
     if kind == "faces":
         out = []
         for g in b["groups"]:

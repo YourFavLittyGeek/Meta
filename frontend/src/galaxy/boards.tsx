@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Board } from './read'
-import { area, egger, line, mean, pool, pZ, quantile, sd, showP } from './sums'
+import { area, compare, egger, line, mean, num, pCount, pool, pZ, quantile, sd, showP, SUMS, trimFill } from './sums'
 
 /** What the talk points at: these parts shine, the rest goes dark */
 const Light = createContext('')
@@ -9,7 +9,6 @@ const useK = () => {
   return (keys: string) => (!light.length ? 'k' : keys.split(' ').some((x) => light.includes(x)) ? 'k on' : 'k off')
 }
 type P = { b: Board; done: () => void }
-const num = (v: number, d = 1) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('-', '−')
 const press = (f: () => void) => ({ role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f() } } })
 
 function Slide({ name, min, max, step, v, unit = '', set }: { name: string; min: number; max: number; step: number; v: number; unit?: string; set: (v: number) => void }) {
@@ -104,13 +103,8 @@ function Flow({ b, done }: P) {
 /** Groups of people. Tapping one changes what happened to them, and the numbers follow. */
 function People({ b, done }: P) {
   const K = useK(), [n, setN] = useState((b.groups as any[]).map((g) => g.on as number)), G = b.groups as { name: string; n: number }[]
-  const share = G.map((g, i) => n[i] / g.n), show = (b.show ?? ['share']) as string[], [A, B] = [n[0], n[1]], a0 = G[0].n - A, b0 = G[1] ? G[1].n - B : 0
-  const out: [string, string, string][] = []
-  if (show.includes('rr')) out.push(['rr', 'Risk ratio', B ? num(share[0] / share[1], 2) : 'not possible: nobody in the second group'])
-  if (show.includes('or')) out.push(['or', 'Odds ratio', a0 && B ? num((A * b0) / (a0 * B), 2) : 'not possible with a zero'])
-  if (show.includes('rd')) out.push(['rd', 'Risk difference', `${num((share[0] - share[1]) * 100, 0)} in 100`])
-  if (show.includes('nnt')) out.push(['nnt', 'Number needed to treat', share[0] === share[1] ? 'no difference' : `${Math.ceil(Math.abs(1 / (share[0] - share[1])) - 1e-9)}`])
-  if (show.includes('p')) { const q = (A + B) / (G[0].n + G[1].n), se = Math.sqrt(q * (1 - q) * (1 / G[0].n + 1 / G[1].n)); out.push(['p', 'Chi² test', se ? showP(pZ((share[0] - share[1]) / se)) : 'nothing to test']) }
+  const share = G.map((g, i) => n[i] / g.n), show = (b.show ?? ['share']) as string[], [A, B] = [n[0], n[1]]
+  const out = compare(A, G[0].n, B, G[1]?.n).filter(([k]) => show.includes(k))
   return (
     <div className="people">
       <div className="b-cols">{G.map((g, j) => (
@@ -193,7 +187,8 @@ function Bell({ b, done }: P) {
       {b.mean && <Slide name="Mean" min={b.min} max={b.max} step={b.step ?? st} v={c.m} unit={u} set={(v) => move((q, i) => (i ? q : { ...q, m: v }))} />}
       {b.spread && <Slide name={b.spreadName ?? 'SD'} min={b.spread[0]} max={b.spread[1]} step={b.spread[2]} v={c.sd} set={(v) => move((q, i) => (i && !b.both ? q : { ...q, sd: v }))} />}
       {b.read === 'z' && <Say k="line">z = {num(z, 1)}. {num(area(z) * 100, 0)} of 100 people are below this.</Say>}
-      {b.read === 'p' && <Say k="tail p">{showP(b.tail === 'two' ? pZ(z) : b.tail === 'left' ? area(z) : 1 - area(z))}</Say>}
+      {b.read === 'chance' && <Say k="tail p">Chance of {num(at!, b.d ?? 1)}{u} or more: {num((1 - area(z)) * 100, 0)}%</Say>}
+      {b.read === 'p' && <Say k="tail p">{showP(b.count ? pCount(Math.round(at!), b.count[0], b.count[1], b.tail) : b.tail === 'two' ? pZ(z) : b.tail === 'left' ? area(z) : 1 - area(z))}</Say>}
     </div>
   </>
 }
@@ -238,7 +233,7 @@ function Forest({ b, done }: P) {
     </svg>
     <div className="under">
       {b.models && <div className="toggle">{(['fixed', 'random'] as const).map((m) => <button key={m} type="button" className={K(m)} aria-pressed={model === m} onClick={() => { setModel(m); done() }}>{m === 'fixed' ? 'Fixed effect' : 'Random effects'}</button>)}</div>}
-      <div className="outs">{([['q', 'Q', `${num(r.Q)} (expected about ${used.length - 1})`], ['i2', 'I²', `${num(r.i2 * 100, 0)}%`], ['tau', 'tau²', num(r.tau2, 2)], ['pi', 'Prediction interval', `${num(g(r.pi[0]), d)} to ${num(g(r.pi[1]), d)}`], ['p', 'p-value', showP(r.p)]] as const).filter(([k]) => show.includes(k)).map(([k, n, v]) => <div key={k} className={K(k)}><small>{n}</small><b>{v}</b></div>)}</div>
+      <div className="outs">{([['q', 'Q', `${num(r.Q)} (expected about ${used.length - 1})`], ['q', 'p-value for Q', showP(r.pQ)], ['i2', 'I²', `${num(r.i2 * 100, 0)}%`], ['tau', 'tau²', num(r.tau2, 2)], ['pi', 'Prediction interval', `${num(g(r.pi[0]), d)} to ${num(g(r.pi[1]), d)}`], ['p', 'p-value', showP(r.p)]] as const).filter(([k]) => show.includes(k)).map(([k, n, v]) => <div key={n} className={K(k)}><small>{n}</small><b>{v}</b></div>)}</div>
     </div>
   </>
 }
@@ -248,7 +243,7 @@ function Funnel({ b, done }: P) {
   const K = useK(), [pts, setPts] = useState(b.pts as [number, number][]), show = (b.show ?? []) as string[], [found, setFound] = useState(false), lit = useContext(Light).split(' ').includes('gap'), [quiet, setQuiet] = useState(!!b.open), top = b.top ?? Math.max(...[...pts, ...(b.quiet ?? [])].map((p: number[]) => p[1])) * 1.12
   const x = (v: number) => 40 + ((v - b.min) / (b.max - b.min)) * 820, y = (s: number) => 70 + (s / top) * 420, all = quiet ? [...pts, ...b.quiet as [number, number][]] : pts, m = mean(all.map((p) => p[0])), e = egger(all.map(([v, se]) => ({ y: v, se }))), c = b.mid ?? 0
   const drag = useDrag((i, px, py) => { setPts((o) => o.map((p, j) => (j === i ? [Math.max(b.min, Math.min(b.max, b.min + ((px - 40) / 820) * (b.max - b.min))), Math.max(top * 0.08, Math.min(top * 0.98, ((py - 70) / 420) * top))] : p))); done() })
-  const gapX = x(c - 1.25 * top * 0.72), fill = show.includes('fill') ? pts.filter(([v, s]) => v - c > 0.9 * s && s > top * 0.45).map(([v, s]) => [2 * c - v, s]) : []
+  const gapX = x(c - 1.25 * top * 0.72), tf = show.includes('fill') ? trimFill(pts.map(([v, se]) => ({ y: v, se }))) : null, fill = (tf?.made ?? []).map((q) => [q.y, q.se])
   const cone = (q: number) => `M${x(c)} 70L${x(c - q * top)} 490H${x(c + q * top)}Z`
   return <>
     <svg viewBox="0 0 900 590" {...drag.field} data-drag={b.drag || undefined} onPointerDown={b.ask === 'gap' ? (ev) => { const q = drag.at(ev); if (q.x < x(c) - 30 && q.y > 230) { setFound(true); done() } } : undefined}>
@@ -258,7 +253,7 @@ function Funnel({ b, done }: P) {
       <Axis x={x} y={490} ticks={b.ticks ? named(b.ticks) : marks(b.min, b.max)} />
       <text className={K('big')} x="50" y="52">{b.big ?? 'Big studies'} ↑</text><text className={K('small')} x="50" y="478">{b.small ?? 'Small studies'} ↓</text>
       <text className={K('left')} x="40" y="572">← {b.left}</text><text className={K('right')} x="860" y="572" textAnchor="end">{b.right} →</text><text className={K('what')} x="860" y="52" textAnchor="end">one dot = {b.dot ?? 'one study'}</text>
-      {show.includes('mean') && <g className={K('mean')}><path className="mean" d={`M${x(m)} 90V490`} /><text x={x(m) + 12} y="106">average {num(m, b.d ?? 1)}</text></g>}
+      {show.includes('mean') && <g className={K('mean')}><path className="mean" d={`M${x(m)} 90V490`} /><text x={x(m) + 12} y="106">plain average {num(m, b.d ?? 1)}</text></g>}
       {show.includes('test') && <path className={`lean ${K('line')}`} clipPath="url(#field)" d={`M${x(e.b)} 70L${x(e.b + e.a * top)} 490`} />}
       {(found || b.gap || lit) && <ellipse className={`gap ${K('gap')}`} cx={gapX} cy="370" rx="100" ry="92" />}
       {fill.map(([v, s], i) => <circle key={i} className={`g-dot made ${K('fill')}`} cx={x(v)} cy={y(s)} r="11" />)}
@@ -267,6 +262,7 @@ function Funnel({ b, done }: P) {
     </svg>
     <div className="under">
       {b.quiet && !b.open && <button type="button" className="do" disabled={quiet} onClick={() => { setQuiet(true); done() }}>{b.call ?? 'Ask the quiet ones'}</button>}
+      {tf && <Say k="fill">Weighted average before: <b>{num(tf.before, 2)}</b>. With {tf.made.length} made-up twins: <b>{num(tf.after, 2)}</b>.</Say>}
       {show.includes('test') && <Say k="p">Egger’s test: <b>{showP(e.p)}</b>. {e.p < 0.05 ? 'The funnel is lopsided.' : 'No clear sign.'}</Say>}
     </div>
   </>
@@ -290,7 +286,7 @@ function Cutoff({ b, done }: P) {
 /** Lines, points and a slider that reads them */
 function Plot({ b, done }: P) {
   const K = useK(), [pts, setPts] = useState((b.pts ?? []) as [number, number, number?][]), [at, setAt] = useState(b.at as number | undefined), L = (b.lines ?? []) as { name: string; pts: [number, number][]; step?: boolean; dash?: boolean }[], [x0, x1] = b.x, [y0, y1] = b.y
-  const x = (v: number) => 90 + ((v - x0) / (x1 - x0)) * 770, y = (v: number) => 460 - ((v - y0) / (y1 - y0)) * 400, fit = b.fit && pts.length > 2 ? line(pts.map((p) => p[0]), pts.map((p) => p[1])) : null, d = b.d ?? 0
+  const x = (v: number) => 90 + ((v - x0) / (x1 - x0)) * 770, y = (v: number) => 460 - ((v - y0) / (y1 - y0)) * 400, fit = b.fit && pts.length > 2 ? line(pts.map((p) => p[0]), pts.map((p) => p[1]), b.weighted ? pts.map((p) => (p[2] ?? 11) ** 2) : undefined) : null, d = b.d ?? 0
   const drag = useDrag((i, px, py) => { setPts((o) => o.map((p, j) => (j === i ? [Math.max(x0, Math.min(x1, x0 + ((px - 90) / 770) * (x1 - x0))), Math.max(y0, Math.min(y1, y0 + ((460 - py) / 400) * (y1 - y0))), p[2]] : p))); done() })
   const read = (l: (typeof L)[0], v: number) => { const i = l.pts.filter((p) => p[0] <= v).length - 1, a = l.pts[Math.max(0, i)], z = l.pts[i + 1]; return l.step || !z ? a[1] : a[1] + ((v - a[0]) / (z[0] - a[0])) * (z[1] - a[1]) }
   const id = useId()
@@ -345,19 +341,6 @@ function Net({ b, done }: P) {
   </svg><div className="under"><Say k="edges">{on === null ? 'Tap a line.' : `${nodes[edges[on][0]][0]} against ${nodes[edges[on][1]][0]}: ${edges[on][3] ?? `${edges[on][2]} ${edges[on][2] === 1 ? 'study' : 'studies'}`}`}</Say></div></>
 }
 
-/** Small sums with sliders */
-const SUMS: Record<string, (v: number[]) => [string, string, string][]> = {
-  se: ([s, n]) => [['se', 'Standard error', num(s / Math.sqrt(n), 1)], ['ci', '95% confidence interval', `± ${num((1.96 * s) / Math.sqrt(n), 1)}`]],
-  smd: ([d, s]) => [['smd', 'SMD', num(d / s, 2)]],
-  nnt: ([a, b]) => [['rd', 'Difference', `${num(Math.abs(a - b), 0)} in 100`], ['nnt', 'Number needed to treat', a === b ? 'no difference' : `${Math.ceil(100 / Math.abs(a - b) - 1e-9)}`]],
-  ppv: ([prev, sens, spec]) => { const ill = prev * 10, tp = (ill * sens) / 100, fp = ((1000 - ill) * (100 - spec)) / 100; return [['tp', 'Ill, test positive', num(tp, 0)], ['fp', 'Healthy, test positive', num(fp, 0)], ['ppv', 'Positive test: really ill', `${num((100 * tp) / (tp + fp || 1), 0)}%`]] },
-  many: ([n]) => [['any', 'Chance of a false alarm somewhere', `${num((1 - 0.95 ** n) * 100, 0)}%`]],
-  power: ([n, d]) => { const q = d * Math.sqrt(n / 2); return [['power', 'Power: chance to see it', `${num((area(q - 1.96) + area(-q - 1.96)) * 100, 0)}%`]] },
-  thousand: ([base, rr]) => [['with', 'With the treatment', `${num(base * rr, 0)} in 1,000`], ['diff', 'Difference', `${num(Math.abs(base * rr - base), 0)} ${rr < 1 ? 'fewer' : 'more'} per 1,000`]],
-  deff: ([m, icc, n]) => { const d = 1 + (m - 1) * icc; return [['deff', 'Design effect', num(d, 1)], ['n', 'People that really count', `${num(n / d, 0)} of ${n}`]] },
-  rate: ([e, t]) => [['rate', 'Rate', `${num((e / t) * 100, 1)} per 100 person-years`]],
-  kappa: ([agree, luck]) => [['kappa', 'Kappa', num((agree - luck) / (100 - luck), 2)]],
-}
 function Calc({ b, done }: P) {
   const K = useK(), S = b.slides as [string, number, number, number, number, string?][], [v, setV] = useState(S.map((s) => s[4]))
   return <div className="calc">{S.map(([name, min, max, step, , unit], i) => <div key={name} className={K(`s${i}`)}><Slide name={name} min={min} max={max} step={step} v={v[i]} unit={unit} set={(q) => { setV(v.map((o, j) => (j === i ? q : o))); done() }} /></div>)}<div className="outs">{SUMS[b.sum](v).map(([k, n, t]) => <div key={k} className={K(k)}><small>{n}</small><b>{t}</b></div>)}</div></div>

@@ -199,9 +199,9 @@ Right! **Short trips with rain.** Those people came home and didn’t want to ta
 
 | If | It means | So you |
 |---|---|---|
-| Dots on both sides, like an upside-down funnel | No sign of missing studies | Fine, go on |
+| Dots on both sides, like an upside-down funnel | No sign of a problem. That’s no proof | Go on, and still compare with the registries |
 | A gap at the bottom on one side | Small studies may be missing there | Be careful, and run a test |
-| Fewer than 10 dots | You can’t see any shape | Don’t judge it |
+| Fewer than about 10 dots | Hard to see any shape | Be very careful with it |
 
 - **What you give it:** for each study, the effect and its standard error (how much it could jump by luck).
 - **How to read it:** left and right is the result. High is a precise study, low is a shaky one.
@@ -217,11 +217,13 @@ Right! **Short trips with rain.** Those people came home and didn’t want to ta
 >
 > A funnel plot with 14 dots. Left: Placebo better. Right: Drug better.
 
-14 trials of a painkiller. **To the right**, the drug worked better. On average, it takes away 0.7 points more pain than placebo. <!--right mean-->
+14 trials of a painkiller. **To the right**, the drug worked better. The plain average (every trial counts the same) says: 0.7 points less pain than with placebo. <!--right mean-->
 
 👉 Do you believe it? **Tap the place that worries you.**
 
-**Small trials where the drug didn’t help** are missing. So the real effect is maybe smaller than 0.7 points. <!--gap-->
+**Small trials where the drug didn’t help** may be missing. So the real effect is maybe much smaller. <!--gap-->
+
+A real meta-analysis gives the big trials more weight. Then the answer is only about 0.25 points. See how much the small trials pushed the plain average?
 
 <a id="lesson-2-5"></a>
 
@@ -255,7 +257,7 @@ Right! **Short trips with rain.** Those people came home and didn’t want to ta
 
 Pizzerias tried a new oven. Is the pizza better? You see a gap again. But this time, there are **coloured zones** behind the dots. <!--contour-->
 
-**In the middle zone**, results aren’t significant: luck could explain them. Further out, they are. <!--contour null-->
+**In the middle zone**, results aren’t significant: they still fit with “no difference”. Further out, they are. <!--contour null-->
 
 So where’s the gap? In the middle zone, where the **boring** results should be! Boring results stay in the drawer. That fits publication bias. <!--gap contour-->
 
@@ -263,15 +265,15 @@ So where’s the gap? In the middle zone, where the **boring** results should be
 
 ### Example 2: A gap in the wrong place
 
-<!--board funnel {"pts": [[1.2, 0.12], [1.15, 0.18], [1.3, 0.2], [1.05, 0.25], [1.35, 0.33], [1.0, 0.45], [0.95, 0.52], [1.1, 0.6], [1.5, 0.58], [1.2, 0.68], [1.65, 0.72], [1.0, 0.75]], "min": -1.6, "max": 3, "mid": 1.2, "top": 0.85, "ticks": [-1, 0, 1, 2, 3],"show":["contour"],"left":"worse","right":"better","dot":"one hotel"}-->
+<!--board funnel {"pts": [[2.45, 0.1], [2.36, 0.14], [2.52, 0.18], [2.3, 0.22], [2.6, 0.27], [2.2, 0.31], [2.75, 0.36], [2.95, 0.42], [2.7, 0.46], [3.1, 0.5], [2.9, 0.55], [3.25, 0.58]], "min": -1.6, "max": 4, "mid": 2.4, "top": 0.65, "ticks": [-1, 0, 1, 2, 3, 4], "gap": true,"show":["contour"],"left":"worse","right":"better","dot":"one hotel"}-->
 
 > **On the board**
 >
 > A funnel plot with 12 dots. Left: worse. Right: better.
 
-Now hotels that tried music at breakfast. There’s a gap on the left, too. But look: **the boring zone** is full of dots. <!--contour smalls-->
+Now hotels that tried music at breakfast. There’s **a gap** at the bottom left, too. But look where it is: outside the middle zone, where results are clear. <!--contour gap-->
 
-So boring results **were** published. Why would only the others be missing? Then there’s probably another reason, for example that small hotels are just different.
+Clear results usually do get published. So why would they be missing? Then think of another reason first, for example that small hotels are just different.
 
 <a id="lesson-3-3"></a>
 
@@ -281,12 +283,12 @@ So boring results **were** published. Why would only the others be missing? Then
 
 | If | It means | So you |
 |---|---|---|
-| The gap is where results aren’t significant | Boring studies are missing | Publication bias is likely |
+| The gap is where results aren’t significant | It fits with boring studies that stay in the drawer | Publication bias is possible: search again |
 | The gap is where results are clear | Those are usually published | Think of another reason |
 | No gap | No sign of a problem | Go on |
 
 - **The name:** contours are lines on a map that show where a zone ends. These zones end at p = 0.10, 0.05 and 0.01.
-- **When to use it:** always, instead of the plain funnel plot. It costs nothing extra.
+- **When to use it:** when your funnel looks lopsided and you want a hint why. It’s only a hint.
 
 <a id="lesson-3-4"></a>
 
@@ -298,8 +300,8 @@ Look at a funnel plot of a new drug, and the gap at the bottom lies exactly in t
 
 ### Check yourself
 
-**The gap is in the zone of p above 0.10. What’s likely?**
-- [x] Boring results weren’t published — Right.
+**The gap is in the zone of p above 0.10. What does that fit with?**
+- [x] Boring results that weren’t published — Right. It’s a hint, not proof.
 - [ ] The best results are missing — They’re further out.
 
 **What do the zones show?**
@@ -324,7 +326,7 @@ Look at a funnel plot of a new drug, and the gap at the bottom lies exactly in t
 >
 > A funnel plot with 13 dots. Left: Bad pizza. Right: Great pizza.
 
-You know this picture: 13 tables at Tony’s, average 3.6 stars, and **a gap** at the bottom left, where the unhappy small tables should be. <!--gap dots-->
+You know this picture: 13 tables at Tony’s, plain average 3.6 stars, and **a gap** at the bottom left, where the unhappy small tables should be. <!--gap dots-->
 
 You say “gap”, I say “no gap”. Who’s right? So we let a test decide: **Egger’s test**. It’s named after a scientist, it doesn’t matter who. It asks one thing: is **the funnel** lopsided (fuller on one side than on the other)? <!--funnel-->
 
@@ -354,7 +356,7 @@ Second, **the standard error** (how much the score could jump by luck). Small ta
 
 Now run it. See **the orange line**? If nobody is missing, it stands almost straight. Here it leans to the right, away from the gap. <!--line-->
 
-And **the p-value** (how often luck alone would make a funnel this crooked) is below 0.001. That’s very rare! So it’s probably not luck, and Tony’s average looks too good. <!--p-->
+And **the p-value** is below 0.001. If big and small tables really gave the same scores, you’d hardly ever see a funnel this crooked. So Tony’s average may look too good. <!--p-->
 
 👉 Try it. **Drag three low dots to the left**, into the gap. The line stands up, and p grows.
 
@@ -393,7 +395,8 @@ Seven rainy trips join. **The line** stands nearly straight, and **p** is large:
 - **What you give it:** the effect and the standard error of each study.
 - **When to use it:** with 10 studies or more, after you’ve looked at the funnel plot.
 - **Missing means whole studies** (usually unpublished), not missing patients or empty cells.
-- **The other names:** Begg, Peters and Harbord are scientists, too, and their tests ask the same question. Begg’s is weaker, so it’s used less. If your results are odds ratios, use Peters’ or Harbord’s.
+- **The other names:** Begg, Peters and Harbord are scientists, too. Their tests look for the same thing in other ways. Begg’s is weaker, so it’s used less. For odds ratios, Egger’s test can give false alarms, so people use Harbord’s or Peters’.
+- **Don’t use it** if all studies are about the same size, and be careful if they differ a lot.
 - **Careful:** lopsided doesn’t always mean missing. Small studies can also differ for other reasons, like sicker patients.
 
 <a id="lesson-4-4"></a>
@@ -406,13 +409,13 @@ Seven rainy trips join. **The line** stands nearly straight, and **p** is large:
 >
 > A funnel plot with 14 dots. Left: Placebo better. Right: Drug better. 6 more were quiet.
 
-Now you’re the doctor. 14 trials of a painkiller, and on average it takes away 0.7 points more pain than placebo. You give the program the effect and the standard error of each trial, and run Egger’s test: **p < 0.001**. <!--p-->
+Now you’re the doctor. 14 trials of a painkiller. The plain average is 0.7 points less pain than with placebo, but with weights it’s only 0.25. You give the program the effect and the standard error of each trial, and run Egger’s test: **p < 0.001**. <!--p-->
 
 What do you tell your team? Not “the drug doesn’t work”, the test can’t know that. And not “trials are missing, that’s proven”. You say: **the funnel is lopsided, so the real effect may be smaller.** <!--line-->
 
 👉 Imagine somebody finds the old trials. **Open the drawer.**
 
-Now it takes away only 0.2 points. Almost nothing! Without the check, your patients would take a drug that hardly helps. <!--quiet-->
+Now even the plain average is only 0.2 points, close to the 0.25 with weights. The weights had already helped a lot, but you only knew that something was wrong because you checked. <!--quiet-->
 
 <a id="lesson-4-5"></a>
 
@@ -468,19 +471,25 @@ First it takes the lonely dots away to find the middle (trim). Then it puts them
 
 ### Example 2: The twins aren’t real
 
-You do the same with the island. The average falls from 6.4 hours of sun to about 5. Good to know!
+<!--board funnel {"pts": [[5.13, 0.42], [5.59, 0.48], [5.19, 0.57], [5.85, 0.69], [4.73, 0.81], [5.79, 0.99], [6.98, 1.2], [6.57, 1.41], [8.0, 1.59], [7.28, 1.8], [8.52, 2.01], [7.55, 2.25]], "min": -0.2, "max": 10.6, "mid": 5.3, "top": 2.6, "ticks": [0, 2, 4, 6, 8, 10], "left": "Little sun", "right": "Lots of sun", "big": "Long trips", "small": "Short trips", "dot": "one traveller", "show": ["fill"]}-->
 
-But remember: you made up these travellers. Nobody ever met them. So don’t say “the island has 5 hours of sun”. Say “if rainy trips are missing, it could be more like 5”.
+> **On the board**
+>
+> A funnel plot with 12 dots. Left: Little sun. Right: Lots of sun.
+
+You do the same with the island. With weights, the average was 5.6 hours of sun. With five made-up twins, it’s 5.4. Not a big change!
+
+But remember: you made up these travellers. Nobody ever met them. So don’t say “the island has 5.4 hours of sun”. Say “if rainy trips are missing in just this way, it could be more like 5.4”.
 
 <a id="lesson-5-3"></a>
 
 ### In short
 
-- **What it tells you:** how the result could look if the missing studies were there.
+- **What it tells you:** how the result could look, **if** the funnel is lopsided only because studies are missing. Often that isn’t true.
 
 | If | It means | So you |
 |---|---|---|
-| The new result is nearly the same | Missing studies wouldn’t change much | Good sign, say it |
+| The new result is nearly the same | This way of guessing changes little | Good sign, no proof |
 | It gets much smaller | Your result may be too good | Be careful in your conclusion |
 | It adds 0 studies | It sees no gap | It’s not proof that none are missing |
 
@@ -552,7 +561,7 @@ In studies, the door is p = 0.05. If a real effect is there, many p-values are t
 
 Now the good picture. **Most p-values are very small**, and only a few are close to the door. That’s what a real effect looks like. <!--b0-->
 
-So you read the shape: high on the left is good. High on the right is suspicious. Flat means: probably nothing there.
+So you read the shape: high on the left is good. High on the right is suspicious. Flat means: these results give no evidence of a real effect.
 
 <a id="lesson-6-3"></a>
 
@@ -563,9 +572,10 @@ So you read the shape: high on the left is good. High on the right is suspicious
 | If | It means | So you |
 |---|---|---|
 | Many very small ones (falls to the right) | A real effect is likely | Good sign |
-| Flat | Probably no effect at all | Don’t trust the results |
+| Flat | No evidence of a real effect in these results | Don’t build on them |
 | Many just below 0.05 (rises) | Maybe p-hacking | Be very careful |
 
+- **What it isn’t:** a test for missing studies. It only asks if there’s something real behind the significant ones.
 - **What you give it:** the exact p-value of the main result of each study. Only those below 0.05.
 - **When to use it:** as an extra check, with enough studies. It works badly when the studies are very different.
 
@@ -599,14 +609,14 @@ You find 20 studies about a new vitamin, all significant. Wonderful? You draw th
 
 ### Example 1: The strict door
 
-<!--board flow {"steps":[["100 pizzas are baked","good ones and bad ones"],["The waiter looks at each one","Pretty ones always get out. Ugly ones only one time in four."],["You see 60 pizzas","and you think Tony is a genius"],["You know the waiter","so you can work out how many ugly ones stayed inside"]]}-->
+<!--board flow {"steps":[["100 pizzas are baked","good ones and bad ones"],["The waiter looks at each one","Pretty ones always get out. Ugly ones only one time in four."],["You see 55 pizzas","40 pretty ones and 15 ugly ones"],["You know the waiter","15 ugly ones got out, one in four. So 60 were baked, and 45 stayed inside"]]}-->
 
 > **On the board**
 >
 > - **100 pizzas are baked** good ones and bad ones
 > - **The waiter looks at each one** Pretty ones always get out. Ugly ones only one time in four.
-> - **You see 60 pizzas** and you think Tony is a genius
-> - **You know the waiter** so you can work out how many ugly ones stayed inside
+> - **You see 55 pizzas** 40 pretty ones and 15 ugly ones
+> - **You know the waiter** 15 ugly ones got out, one in four. So 60 were baked, and 45 stayed inside
 
 Tony’s waiter doesn’t bring you the ugly pizzas. He says: “Sorry, that one fell down.”
 
@@ -636,7 +646,7 @@ The program looks at your studies, guesses how strict the door was, and tells yo
 
 ### In short
 
-- **What it tells you:** the result you’d probably get if boring studies were published as often as exciting ones.
+- **What it tells you:** the result you’d get if boring studies were published as often as exciting ones, **if** the model’s idea of the door is right. Try more than one.
 
 | If | It means | So you |
 |---|---|---|

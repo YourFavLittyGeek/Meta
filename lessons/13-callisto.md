@@ -76,9 +76,9 @@ And **30 people** have to open their bag for nothing. <!--r0c2-->
 
 | If | It means | So you |
 |---|---|---|
-| High sensitivity | It misses hardly anybody | A **negative** test makes the illness unlikely |
+| High sensitivity | It misses hardly anybody | A **negative** test makes the illness less likely |
 | Low sensitivity | It misses many | Don’t relax after a negative test |
-| High specificity | Hardly any false alarms | A **positive** test makes the illness likely |
+| High specificity | Few false alarms among the healthy | A **positive** test makes the illness more likely. How likely? Next lesson |
 | Low specificity | Many false alarms | Check again with another test |
 
 - **What you give it:** four numbers: ill and positive, ill and negative, healthy and positive, healthy and negative.
@@ -88,7 +88,9 @@ And **30 people** have to open their bag for nothing. <!--r0c2-->
 
 ### In medicine
 
-A quick flu test: sensitivity 60%, specificity 98%. Your test is positive? Then it’s nearly surely the flu. Your test is negative? That doesn’t mean much, because it misses 4 of 10 people with the flu.
+A quick flu test: sensitivity 60%, specificity 98%. In the flu season, 30 of 100 coughing patients may have it. Then a positive test is right in about 93 of 100. In summer, only 1 of 100 has it. Then the same positive test is right in only about 23 of 100!
+
+And a negative test? It misses 4 of 10 people with the flu. So in the flu season, it doesn’t calm you much.
 
 <a id="lesson-1-5"></a>
 
@@ -249,7 +251,7 @@ There’s no perfect place. It depends on what’s worse for you.
 >
 > Two hills, **No diabetes** and **Diabetes**, with a line between them that you can move.
 
-Blood sugar in the morning. From **126 mg/dl** on, doctors call it diabetes. <!--cut-->
+Blood sugar in the morning. From **126 mg/dl** on, doctors think of diabetes, and usually test a second time. (The two hills here are made up.) <!--cut-->
 
 👉 **Move it to 110.** More people with diabetes are found, but some healthy people get a scary call.
 
@@ -325,10 +327,10 @@ AUC 0.80 means: take one fake and one real photo. In 80 of 100 cases, the app is
 |---|---|---|
 | The dots are close to the top left | A good test | It finds the ill, with few false alarms |
 | The dots are on the diagonal | Like a coin | Don’t use it |
-| The dots lie along a curve | The studies used different cut-offs | Use the summary curve (HSROC), not one average |
+| The dots lie along a curve | The studies may have used different cut-offs | Use the summary curve (HSROC), not one average |
 | A small ring around the summary dot | We’re quite sure | Trust it more |
 
-- **How it’s pooled:** sensitivity and specificity are pooled **together** (bivariate model), because when one goes up, the other goes down.
+- **How it’s pooled:** sensitivity and specificity are pooled **together** (bivariate model), because they belong together: with another cut-off, one goes up and the other goes down.
 
 <a id="lesson-4-4"></a>
 
@@ -345,7 +347,7 @@ AUC 0.80 means: take one fake and one real photo. In 80 of 100 cases, the app is
 
 Seven studies of a blood test. Every dot is one study. They lie along **a curve**, close to the top left. <!--l0 pts-->
 
-So the test is good. And the dots differ mostly because the labs used other cut-offs, not because the test behaves strangely.
+So the test looks good. The dots may differ because the labs used other cut-offs. But other patients or weaker studies can do that, too, so look it up in the papers.
 
 <a id="lesson-4-5"></a>
 
@@ -409,7 +411,7 @@ The first is prognostic, the second is predictive (some say effect modifier). Do
 
 | If | It means | So you |
 |---|---|---|
-| HR 2 for smokers | Things go wrong twice as fast for them | Watch them more closely |
+| HR 2 for smokers | Their hazard is twice as high | Watch them more closely, and ask how big the risk really is |
 | The result isn’t adjusted | It could just be another name for age | Look for the adjusted one |
 | Only significant factors are reported | The others are hidden | The pooled result is too good |
 
