@@ -1,3 +1,4 @@
+import { analyse, USUAL } from './engine/meta.ts'
 /** The sums behind the boards. They are real, so a dragged dot changes the true answer. */
 export const sum = (a: number[]) => a.reduce((s, v) => s + v, 0)
 export const mean = (a: number[]) => sum(a) / a.length
@@ -7,7 +8,7 @@ export const quantile = (a: number[], q: number) => {
 }
 export const sd = (a: number[]) => { const m = mean(a); return Math.sqrt(sum(a.map((v) => (v - m) ** 2)) / (a.length - 1)) }
 
-const lgamma = (x: number) => {
+export const lgamma = (x: number) => {
   let y = x, s = 1.000000000190015
   const t = x + 5.5 - (x + 0.5) * Math.log(x + 5.5)
   for (const c of [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953]) s += c / ++y
@@ -32,8 +33,10 @@ export const pT = (t: number, df: number) => beta(df / 2, 0.5, df / (df + t * t)
 export const pZ = (z: number) => pT(z, 1e7)
 /** Area of the bell to the left of z */
 export const area = (z: number) => (z < 0 ? pZ(z) / 2 : 1 - pZ(z) / 2)
-const solve = (f: (x: number) => number) => { let a = 0, b = 200; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (f(m) > 0) a = m; else b = m } return (a + b) / 2 }
-export const t95 = (df: number) => solve((t) => pT(t, df) - 0.05)
+/** The limit of t that leaves `alpha` outside, both sides together */
+export const tAt = (alpha: number, df: number) => { let a = 0, b = 2; while (pT(b, df) > alpha && b < 1e9) b *= 2; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (pT(m, df) > alpha) a = m; else b = m } return (a + b) / 2 }
+export const t95 = (df: number) => tAt(0.05, df)
+export const Z95 = 1.959963984540054
 
 /** Two-sided and one-sided p from counting, for things that happen or don't: k of n, when the chance is q */
 export function pCount(k: number, n: number, q: number, side: 'two' | 'right' | 'left') {
@@ -74,19 +77,8 @@ export const below = (z: number) => { const q = area(z) * 100; return q < 1 ? 'F
 export type Study = { y: number; se: number }
 /** Pools the studies: common effect, or random effects with REML */
 export function pool(s: Study[], model: 'fixed' | 'random') {
-  const w0 = s.map((q) => 1 / q.se ** 2), m0 = sum(s.map((q, i) => w0[i] * q.y)) / sum(w0), k = s.length
-  const Q = sum(s.map((q, i) => w0[i] * (q.y - m0) ** 2)), i2 = k > 1 && Q > 0 ? Math.max(0, (Q - (k - 1)) / Q) : 0
-  let tau2 = 0
-  if (k > 1) for (let i = 0; i < 300; i++) {
-    const w = s.map((q) => 1 / (q.se ** 2 + tau2)), W = sum(w), m = sum(s.map((q, j) => w[j] * q.y)) / W
-    const next = Math.max(0, sum(s.map((q, j) => w[j] ** 2 * ((q.y - m) ** 2 - q.se ** 2))) / sum(w.map((v) => v * v)) + 1 / W)
-    if (Math.abs(next - tau2) < 1e-10) break
-    tau2 = next
-  }
-  const w = s.map((q) => 1 / (q.se ** 2 + (model === 'random' ? tau2 : 0))), W = sum(w), y = sum(s.map((q, i) => w[i] * q.y)) / W, se = Math.sqrt(1 / W)
-  // The formula of the Cochrane Handbook, 10.10.4.3 (t with k - 1 degrees of freedom)
-  const wide = k > 2 ? t95(k - 1) * Math.sqrt(tau2 + se * se) : NaN
-  return { y, se, low: y - 1.96 * se, high: y + 1.96 * se, weights: w.map((v) => v / W), Q, pQ: k > 1 ? pChi(Q, k - 1) : NaN, i2, tau2, pi: [y - wide, y + wide], p: pZ(y / se) }
+  const r = analyse(s.map((q) => ({ y: q.y, v: q.se ** 2 })), { ...USUAL, model: model === 'fixed' ? 'common' : 'random' })!
+  return { ...r, pi: r.pi ?? [NaN, NaN] }
 }
 /** A straight line through points. With weights, heavy points pull more; p and r are for lines without weights. */
 export function line(x: number[], y: number[], w = x.map(() => 1)) {
