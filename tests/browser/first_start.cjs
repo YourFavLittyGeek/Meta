@@ -55,8 +55,9 @@ const ollama = http.createServer(async (req, res) => {
     await page.getByRole('searchbox').fill('mistral:7b')
     check(await list().getByRole('button', { name: 'Download mistral:7b' }).isEnabled(), 'a name that is not in the list can be typed')
 
-    await page.getByRole('searchbox').fill('llama3.1:8b')
-    await list().getByRole('button', { name: 'Download llama3.1:8b' }).click()
+    // The smallest one, because the others cannot be chosen on a computer with less than 16 GB of memory
+    await page.getByRole('searchbox').fill('qwen3.5:4b')
+    await list().getByRole('button', { name: 'Download qwen3.5:4b' }).click()
     await bar().waitFor()
     check(!(await list().count()), 'the download is on the start screen')
     await page.waitForFunction(() => Number(document.querySelector('.steps progress')?.value) > 0)
@@ -94,7 +95,7 @@ const ollama = http.createServer(async (req, res) => {
     await page.request.post(`${base}/api/ready`, { data: { action: 'begin' }, headers: { Origin: base } })
     await page.context().close()
     page = await start()
-    await list().getByText('llama3.1:8b is not on this computer any more').waitFor()
+    await list().getByText('qwen3.5:4b is not on this computer any more').waitFor()
     check(true, 'an AI that was deleted is asked for again')
     await list().getByRole('button', { name: 'Continue without AI for now' }).click()
     await page.locator('main textarea').click()
