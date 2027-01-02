@@ -36,9 +36,12 @@ class FakeAI:
         self.says, self.gate, self.prompts, self.model, self.full = says, gate, [], "fake", []
 
     def generate_json(self, prompt, schema):
+        if "TABLES AND FIGURES OF ONE PAPER" in prompt:
+            self.full.append(prompt)
+            return json.dumps({"answers": []})
         if "FULL-TEXT DOCUMENT" in prompt:  # the invented papers: this AI goes by one word in each
             self.full.append(prompt)
-            bad = re.search(r"enrolled 88 children|cohort study we|Wistar|Fish oil|narrative review", prompt)
+            bad = re.search(r"enrolled 88 children|cohort study we|Wistar|Fish oil|narrative review|9 \(6 to 12\)", prompt)
             if schema.__name__ == "_Second":
                 return json.dumps({"reason": "", "verdict": "exclude"})
             if schema.__name__ == "_Answers":
@@ -120,7 +123,7 @@ def test_a_perfect_ai_and_one_that_excludes_everything(bench):
     row = bench.go()["results"][0]
     assert (row["found"], row["right"], row["set_aside"], row["wrong"], row["none"], row["lost"]) == (60, 60, 60, 60, 0, [])
     f = row["fulltext"]
-    assert (f["good"], f["kept"], f["included"], f["bad"], f["set_aside"], f["wrongly_included"]) == (5, 5, 5, 5, 5, 0)
+    assert (f["good"], f["kept"], f["included"], f["bad"], f["set_aside"], f["wrongly_included"]) == (7, 7, 7, 6, 6, 0)
     assert not any(p["name"] in text for p in screening_test.full()["papers"] for text in bench.ai.full)  # the trap is not given away
     assert row["interval"][0] == pytest.approx(0.9398, abs=1e-3) and row["interval"][1] == 1
     assert [n for n in _files(bench)] == ["screening-test.json"]  # the file it worked in is gone

@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -137,8 +138,28 @@ def _apple(image: Any) -> list[tuple[float, float, float, float, str]]:
     return lines
 
 
-def _read(pdf: Path, page_number: int) -> str:
+def _rapid(image: Any) -> list[tuple[float, float, float, float, str]]:
+    """Lines with their places. Only with the lock."""
     global _engine
+    if _engine is None:
+        from rapidocr import RapidOCR
+
+        _engine = RapidOCR(params={
+            "Global.log_level": "error",
+            # Half of the processor: with all of it the whole computer stops responding for minutes
+            "EngineConfig.onnxruntime.intra_op_num_threads": max(1, (os.cpu_count() or 2) // 2),
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+        })
+    found = _engine(image)
+    if found.boxes is None or not found.txts:
+        return []
+    return [
+        (float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 0].max()), float(b[:, 1].max()), t.strip())
+        for b, t in zip(found.boxes, found.txts) if t.strip()
+    ]
+
+
+def _read(pdf: Path, page_number: int) -> str:
     import numpy as np
     import pypdfium2
 
@@ -153,29 +174,14 @@ def _read(pdf: Path, page_number: int) -> str:
                 return _in_order(_apple(picture), picture.width)
             except Exception as exc:  # an old macOS, for example: the other reader works everywhere
                 logger.warning("The text reader of macOS failed: %s", exc)
-        if _engine is None:
-            from rapidocr import RapidOCR
-
-            _engine = RapidOCR(params={
-                "Global.log_level": "error",
-                # Half of the processor: with all of it the whole computer stops responding for minutes
-                "EngineConfig.onnxruntime.intra_op_num_threads": max(1, (os.cpu_count() or 2) // 2),
-                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-            })
         document = pypdfium2.PdfDocument(str(pdf))
         try:
             image = document[page_number - 1].render(scale=_DOTS_PER_INCH / 72).to_numpy()
         finally:
             document.close()
         image = np.asarray(image)[:, :, :3]
-        found = _engine(image)
-    if found.boxes is None or not found.txts:
-        return ""
-    lines = [
-        (float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 0].max()), float(b[:, 1].max()), t.strip())
-        for b, t in zip(found.boxes, found.txts) if t.strip()
-    ]
-    return _in_order(lines, image.shape[1])
+        lines = _rapid(image)
+    return _in_order(lines, image.shape[1]) if lines else ""
 
 
 def read_scans(pdf: str | Path, pages: list[int], show: Callable[[int, int], None] = lambda done, total: None) -> None:
@@ -189,3 +195,105 @@ def read_scans(pdf: str | Path, pages: list[int], show: Callable[[int, int], Non
         new = saved_file(path).with_suffix(".tmp")
         new.write_text(json.dumps(have, ensure_ascii=False), "utf-8")
         new.replace(saved_file(path))
+
+
+# --- Words inside the pictures of a page that is no scan, such as a flow diagram ---------------------
+
+MOST_PICTURES, MOST_LETTERS = 12, 1500  # of one paper, and of one picture
+
+
+def figures_file(pdf: str | Path) -> Path:
+    pdf = Path(pdf)
+    return pdf.with_name(pdf.name + ".figures.json")
+
+
+def saved_figures(pdf: str | Path) -> dict[int, list[str]] | None:
+    """By page. None when the pictures of this PDF were not read yet."""
+    try:
+        return {int(k): [str(t) for t in v] for k, v in json.loads(figures_file(pdf).read_text("utf-8")).items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+
+
+def _together(boxes: list[tuple[float, float, float, float]], gap: float) -> list[tuple[float, float, float, float]]:
+    """Many figures are made of strips or small parts. Those that touch are one picture."""
+    boxes = list(boxes)
+    joined = True
+    while joined:
+        joined = False
+        for i, a in enumerate(boxes):
+            for j in range(i + 1, len(boxes)):
+                b = boxes[j]
+                if a[0] - gap < b[2] and b[0] - gap < a[2] and a[1] - gap < b[3] and b[1] - gap < a[3]:
+                    boxes[i] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                    del boxes[j]
+                    joined = True
+                    break
+            if joined:
+                break
+    return boxes
+
+
+def _pictures(page: Any) -> list[tuple[float, float, float, float]]:
+    """Places (left, bottom, right, top) of the pictures that are large enough to hold words. A logo is not."""
+    import pypdfium2.raw as raw
+
+    width, height = page.get_size()
+    if page.get_rotation():  # its places are counted in another direction, so it is read as a whole
+        return [(0, 0, width, height)] if any(True for _ in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=6)) else []
+    boxes = []
+    for item in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=6):
+        left, bottom, right, top = item.get_bounds()
+        left, bottom, right, top = max(left, 0), max(bottom, 0), min(right, width), min(top, height)
+        if right - left > 2 and top - bottom > 2:
+            boxes.append((left, bottom, right, top))
+    if len(boxes) > 400:  # a drawing made of dots
+        return []
+    return [b for b in _together(boxes, 3) if b[2] - b[0] > 0.2 * width and b[3] - b[1] > 0.08 * height]
+
+
+def _words_of(image: Any) -> str:
+    """The text of one picture, or nothing when it has only a few letters, as a photograph has."""
+    import numpy as np
+
+    lines: list[Any] = []
+    if sys.platform == "darwin":
+        try:
+            lines = _apple(image)
+        except Exception as exc:
+            logger.warning("The text reader of macOS failed: %s", exc)
+    lines = lines or _rapid(np.asarray(image.convert("RGB"))[:, :, ::-1])
+    text = _in_order(lines, image.width) if lines else ""
+    text = "\n".join(line for line in text.split("\n") if re.search(r"[^\W\d_]{2}", line))  # the numbers along an axis say nothing
+    return text[:MOST_LETTERS] if sum(c.isalpha() for c in text) >= 20 else ""
+
+
+def read_figures(pdf: str | Path, skip: list[int], show: Callable[[int, int], None] = lambda done, total: None) -> None:
+    """Read the words in the pictures of a PDF once and keep them beside it. `skip`: scanned pages, which are read as a whole."""
+    import pypdfium2
+
+    path = Path(pdf)
+    if saved_figures(path) is not None:
+        return
+    with _lock:
+        document = pypdfium2.PdfDocument(str(path))
+        try:
+            places = [(n, box) for n in range(1, len(document) + 1) if n not in skip for box in _pictures(document[n - 1])][:MOST_PICTURES]
+        finally:
+            document.close()
+    have: dict[int, list[str]] = {}
+    for done, (number, box) in enumerate(places):
+        show(done, len(places))
+        with _lock:
+            document = pypdfium2.PdfDocument(str(path))
+            try:
+                page = document[number - 1]
+                width, height = page.get_size()
+                image = page.render(scale=_DOTS_PER_INCH / 72, crop=(box[0], box[1], width - box[2], height - box[3])).to_pil()
+            finally:
+                document.close()
+            if text := _words_of(image):
+                have.setdefault(number, []).append(text)
+    new = figures_file(path).with_suffix(".tmp")
+    new.write_text(json.dumps(have, ensure_ascii=False), "utf-8")
+    new.replace(figures_file(path))

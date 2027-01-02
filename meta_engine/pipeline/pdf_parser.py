@@ -59,6 +59,7 @@ class ParsedPage(BaseModel):
     page_number: int = Field(..., ge=1)
     markdown: str = ""
     tables: list[str] = Field(default_factory=list)
+    figures: list[str] = Field(default_factory=list)  # words read from pictures. Filled only where they are asked for: letters can be wrong
     char_count: int = Field(default=0, ge=0)
     has_images: bool = False
     ocr_needed: bool = False
@@ -85,7 +86,7 @@ class ParsedDocument(BaseModel):
         for page in self.pages:
             if page.page_number == page_number:
                 parts = [page.markdown.strip()] if page.markdown.strip() else []
-                parts.extend(tbl.strip() for tbl in page.tables if tbl.strip())
+                parts.extend(tbl.strip() for tbl in [*page.tables, *page.figures] if tbl.strip())
                 return "\n".join(parts)
         return None
 
@@ -99,6 +100,8 @@ class ParsedDocument(BaseModel):
             if page.tables:
                 for idx, tbl in enumerate(page.tables, start=1):
                     section.append(f"\n[TABLE {idx} on PAGE {page.page_number}]\n{tbl.strip()}")
+            for idx, words in enumerate(page.figures, start=1):
+                section.append(f"\n[PICTURE {idx} on PAGE {page.page_number}, its words read by the computer, so letters can be wrong]\n{words.strip()}")
             blocks.append("\n".join(section))
         return "\n\n".join(blocks)
 

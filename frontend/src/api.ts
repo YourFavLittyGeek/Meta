@@ -108,7 +108,7 @@ export interface FullText extends StudyRecord {
   to_settle: string
   /** What the full text says about each criterion. `old`: the rules or the PDF changed since */
   checked: {
-    points: { kind: 'part' | 'include' | 'exclude'; name: string; text: string; answer: string; quote: string | null; page: number | null; level: Level; holds?: 'clear' | 'hint' | 'wrong'; /** What a rejected sentence really says */ doubt?: string }[]
+    points: { kind: 'part' | 'include' | 'exclude'; name: string; text: string; answer: string; quote: string | null; page: number | null; level: Level; holds?: 'clear' | 'hint' | 'wrong'; /** Where the passage stands, when it is no sentence */ place?: 'table' | 'picture' | null; table?: string; /** What a rejected sentence really says */ doubt?: string }[]
     /** What the AI thinks of the whole paper */
     opinion: { verdict: 'include' | 'unsure' | 'exclude'; study: string; reason: string; for: string[]; against: string[] } | null
     /** Why the reviewer has to look */
@@ -119,6 +119,8 @@ export interface FullText extends StudyRecord {
     old: boolean
     /** The reviewer corrected several papers since */
     again: boolean
+    /** Checked before Murph read tables and pictures on their own */
+    more: boolean
     /** What a second reading said about excluding it */
     second: { agrees: boolean; reason: string } | null
   } | null

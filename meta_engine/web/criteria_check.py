@@ -7,6 +7,8 @@ the level that the reviewer gave them (see `pipeline/judge.py`). Where they disa
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -15,8 +17,8 @@ from starlette.requests import Request
 from meta_engine.ai import loader as prompts
 from meta_engine.core.db import Database
 from meta_engine.core.models import Project, ScreeningEventSource, ScreeningStage, ScreeningVerdict
-from meta_engine.pipeline import judge
-from meta_engine.pipeline.extractor import _without_references
+from meta_engine.pipeline import judge, ocr
+from meta_engine.pipeline.extractor import _table_row, _without_references, find_exact_quote
 from meta_engine.pipeline.fulltext import list_fulltext_items, resolve_pdf_path
 from meta_engine.pipeline.pdf_parser import ParsedDocument
 from meta_engine.pipeline.planted import planted_orders
@@ -28,6 +30,7 @@ from meta_engine.web.drafts import _Answers, _find
 LOG = "criteria_check"
 FITS, NOT, APPLIES, OPEN = "fits", "does not fit", "applies", "not reported"
 CLEAR = "does not apply"
+_MOST_SHOWN = 24_000  # letters of tables and figures in one question
 SHOWN, WORTH = 3, 3  # examples of each kind, and how many new corrections make another look worth it
 
 
@@ -64,7 +67,7 @@ def _points(project: Project) -> list[dict[str, str]]:
 
 
 def look(doc: ParsedDocument, project: Project, ask: Any, *, twice: bool = False, examples: str = "", levels: dict[str, str] | None = None) -> dict[str, Any]:
-    """Four short questions about one paper: the opinion, the points, whether each sentence proves its point, and a second reading of an exclusion."""
+    """Short questions about one paper: the opinion, the points, what stayed open once more in its tables and figures, whether each sentence proves its point, and a second reading of an exclusion."""
     levels = levels or judge.usual_levels(project)
     points = _points(project)
     if not points:
@@ -73,7 +76,8 @@ def look(doc: ParsedDocument, project: Project, ask: Any, *, twice: bool = False
     for n, p in enumerate(points, 1):
         asked = {"part": f"The review is about this {p['name'].lower()}: {p['text']}", "include": f"Needed for inclusion: {p['text']}", "exclude": f"Reason to exclude: {p['text']}"}[p["kind"]]
         lines.append(f"{n}. {asked} [{' / '.join((APPLIES, CLEAR, OPEN) if p['kind'] == 'exclude' else (FITS, NOT, OPEN))}]")
-    text = _without_references(doc).full_markdown()
+    own = _without_references(doc)
+    text = own.full_markdown()
 
     def extra(name: str, schema: Any, **parts: Any) -> Any:
         """An answer that could not be read is no answer. A broken connection still stops the work."""
@@ -91,31 +95,42 @@ def look(doc: ParsedDocument, project: Project, ask: Any, *, twice: bool = False
     by_number: dict[str, Any] = {}
     for a in answers:
         by_number.setdefault(a.question.strip().rstrip("."), a)
-    found = []
-    for n, p in enumerate(points, 1):
-        a = by_number.get(str(n))
+
+    def settled(p: dict[str, str], a: Any) -> dict[str, Any]:
         said = a.answer.strip().lower() if a else OPEN
-        proof = (_find(doc, a) or _near(doc, a)) if a else None
+        proof = _proof(doc, a) if a else None
         if said not in ((APPLIES, CLEAR) if p["kind"] == "exclude" else (FITS, NOT)) or not proof:
-            said = OPEN  # also for a reason that is said not to apply: without a sentence nobody can check it
-        found.append({**p, "answer": said, **(proof if proof and said != OPEN else {"quote": None, "page": None})})
+            return {**p, "answer": OPEN, "quote": None, "page": None}  # also for a reason that is said not to apply: without a sentence nobody can check it
+        return {**p, "answer": said, **proof}
+
+    found = [settled(p, by_number.get(str(n))) for n, p in enumerate(points, 1)]
+    # An AI passes over tables and figures in a long paper, so what stayed open is asked again with nothing but those
+    open_ = [n for n, p in enumerate(found, 1) if p["answer"] == OPEN]
+    if open_ and (shown := tables_and_figures(own)):
+        told = extra("criteria_tables", _Answers, tables=shown, points="\n".join(lines[n - 1] for n in open_))
+        for a in told.answers if told else []:
+            n = int(x) if (x := a.question.strip().rstrip(".")).isdigit() else 0
+            if n in open_ and found[n - 1]["answer"] == OPEN:
+                found[n - 1] = settled(points[n - 1], a)
     if quoted := [(n, p) for n, p in enumerate(found, 1) if p["quote"]]:
-        told = extra("criteria_proof", _Proofs, answers="\n".join(f"{n}. {p['name']}: {p['text']} -> {p['answer']}. Proof on page {p['page']}: “{p['quote']}”" for n, p in quoted))
+        told = extra("criteria_proof", _Proofs, answers="\n".join(f"{n}. {p['name']}: {p['text']} -> {p['answer']}. Proof on page {p['page']}{_where(p)}: “{p['quote']}”" for n, p in quoted))
         held = {x.number: x for x in told.proofs} if told else {}
         for n, p in quoted:
             x = held.get(n)
             p["holds"] = x.holds if x else "hint"  # nobody confirmed it
+            if p.get("place") == "picture" and p["holds"] == "clear":
+                p["holds"] = "hint"  # a letter or number can be misread, so a person has to look
             if x and x.holds == "wrong":  # a sentence that proves something else is no proof
-                p |= {"answer": OPEN, "quote": None, "page": None, "doubt": " ".join(x.shows.split())[:300] or "It does not show this."}
+                p |= {"answer": OPEN, "quote": None, "page": None, "place": None, "doubt": " ".join(x.shows.split())[:300] or "It does not show this."}
     result: dict[str, Any] = {
-        "points": found, "orders": bool(planted_orders(doc.full_markdown())), "weights": levels,
+        "points": found, "tables": True, "orders": bool(planted_orders(doc.full_markdown())), "weights": levels,
         "opinion": None if opinion is None else {
             "verdict": opinion.verdict, "study": " ".join(opinion.study.split())[:500], "reason": " ".join(opinion.reason.split())[:500],
             "for": [" ".join(x.split())[:300] for x in opinion.speaks_for if x.strip()][:5], "against": [" ".join(x.split())[:300] for x in opinion.speaks_against if x.strip()][:5],
         },
     }
     if twice and suggestion(result)[0] == "exclude":
-        against = "\n".join(f"- {p['name']}: {p['text']} [{p['answer']}] “{p['quote']}” (page {p['page']})" for p in found if _against(p) and levels.get(_key(p), judge.MUST) == judge.MUST)
+        against = "\n".join(f"- {p['name']}: {p['text']} [{p['answer']}] “{p['quote']}” (page {p['page']}{_where(p)})" for p in found if _against(p) and levels.get(_key(p), judge.MUST) == judge.MUST)
         second = extra("criteria_second", _Second, against=against)
         if second:
             result["second"] = {"agrees": second.verdict == "exclude", "reason": " ".join(second.reason.split())[:400]}
@@ -132,9 +147,73 @@ def _against(point: dict[str, Any]) -> bool:
     return point["answer"] in (APPLIES, NOT)
 
 
+def _proof(doc: ParsedDocument, a: Any) -> dict[str, Any] | None:
+    """The passage in the paper, its page, and whether it stands in a table or a picture."""
+    page = next((p for p in doc.pages if p.page_number == a.page), None)
+    row = _table_row(a.quote, page.tables) if page else None
+    found = _find(doc, a) or ({"quote": " ".join(row.split()), "page": a.page} if row else None) or _near(doc, a)
+    if not found:
+        return None
+    page = next(p for p in doc.pages if p.page_number == found["page"])
+    if "|" not in found["quote"] and find_exact_quote(page.markdown, found["quote"]):
+        return found
+    for table in page.tables:
+        if find_exact_quote(table, found["quote"]):
+            return {**found, "place": "table", "table": _head(table)}
+    return {**found, "place": "picture"} if any(find_exact_quote(f, found["quote"]) for f in page.figures) else found
+
+
+def _head(table: str) -> str:
+    """Its title and the names of its columns, without which a row says little."""
+    lines = [" ".join(x.split()) for x in table.strip().split("\n") if x.strip()]
+    return ": ".join(x.strip("| ") for x in lines[: 2 if "|" not in lines[0] else 1])[:300] if lines else ""
+
+
+def _where(p: dict[str, Any]) -> str:
+    return f", a row of the table “{p['table']}”" if p.get("place") == "table" else ", words in a picture" if p.get("place") == "picture" else ""
+
+
+_LEGEND = re.compile(r"^[ \t]*(?:fig(?:ure|\.)?|table)\s*\d+", re.I | re.M)
+
+
+def tables_and_figures(doc: ParsedDocument) -> str:
+    """Only the tables, the words in pictures, and what is written under a figure."""
+    blocks = []
+    for p in doc.pages:
+        legends = [" ".join(p.markdown[m.start() : m.start() + 700].split()) for m in _LEGEND.finditer(p.markdown) if p.markdown[m.start() : m.end()].strip()[0] in "Ff"]
+        parts = [*(t.strip() for t in p.tables), *(f"Words in a picture:\n{f.strip()}" for f in p.figures), *(f"Under a figure: {x}" for x in legends)]
+        if parts:
+            blocks.append(f"[[PAGE {p.page_number}]]\n" + "\n\n".join(parts))
+    return "\n\n".join(blocks)[:_MOST_SHOWN]
+
+
+def with_pictures(doc: ParsedDocument, path: str, job: Any = None) -> ParsedDocument:
+    """The paper with the words of its pictures, such as a flow diagram. They are read on this computer, once for each PDF."""
+    if not ocr.installed():
+        return doc
+    try:
+        if ocr.saved_figures(path) is None:
+            def read() -> None:
+                ocr.read_figures(path, doc.ocr_needed_pages)
+
+            job.during(read) if job else read()
+    except Exception as exc:  # the text of the paper still counts
+        from meta_engine.web.autopilot import Stopped
+
+        if isinstance(exc, Stopped):
+            raise
+        logging.getLogger(__name__).warning("The pictures of a paper could not be read: %s", exc)
+    words = ocr.saved_figures(path) or {}
+    return doc.model_copy(update={"pages": [p.model_copy(update={"figures": words[p.page_number]}) if p.page_number in words else p for p in doc.pages]})
+
+
 def _near(doc: ParsedDocument, a: Any) -> dict[str, Any] | None:
     """The paper's own sentence for a quote with a small mistake, on the page that was named."""
-    found = judge.near_quote(doc.page_text(a.page) or "", a.quote) if a.page else None
+    page = next((p for p in doc.pages if p.page_number == a.page), None)
+    if page is None:
+        return None
+    rows = [line for block in [*page.tables, *page.figures] for line in block.split("\n")]
+    found = judge.near_quote("\n\n".join([page.markdown, *rows]), a.quote)
     return {"quote": " ".join(found.split()), "page": a.page} if found else None
 
 
@@ -159,6 +238,9 @@ def weigh(found: dict[str, Any], levels: dict[str, str]) -> tuple[str, str | Non
     knock = against_must(found, levels)
     if opinion == "exclude":
         if not knock:
+            seen = [p for p in points if _against(p) and p.get("place") == "picture" and level(p) == judge.MUST]
+            if seen:
+                return "uncertain", None, f"Murph's opinion is to exclude it, but what speaks against a must was read from a picture on page {seen[0]['page']}: {name(seen[0])}."
             return "uncertain", None, "Murph's opinion is to exclude it, but no clear sentence speaks against one of your musts."
         # Leaving out a paper by mistake cannot be seen later, so a second reading has to agree as well
         if not found.get("second", {}).get("agrees", True):
@@ -213,6 +295,7 @@ def saved(db: Database, pid: str) -> dict[str, dict[str, Any]]:
         out[e.entity_id] = {
             "points": [{**p, "level": levels.get(_key(p), judge.MUST)} for p in e.payload["points"]], "opinion": e.payload.get("opinion"), "why": why, "orders": e.payload["orders"], "decision": decision, "reason": reason, "file": e.payload["file"],
             "old": bool(protocol.since(e.created_at)) or "opinion" not in e.payload, "second": e.payload.get("second"),
+            "more": "tables" not in e.payload and decision == "uncertain",  # from before the tables and pictures were read on their own
             "again": len([c for c in newest if c["when"] > e.created_at]) >= WORTH,
         }
     return out
@@ -265,7 +348,7 @@ def _waiting(db: Database, pid: str) -> list[Any]:
     return [
         i for i in list_fulltext_items(db, pid)
         if i.report and resolve_pdf_path(db, i.report) and i.state.effective_decision is None and not i.state.has_disagreement
-        and (not (d := done.get(i.study.study_id)) or d["old"] or d["again"] or d["file"] != i.report.pdf_path)
+        and (not (d := done.get(i.study.study_id)) or d["old"] or d["again"] or d["more"] or d["file"] != i.report.pdf_path)
     ]
 
 
@@ -303,10 +386,12 @@ def start(db: Database, request: Request, body: Any) -> Any:
                 doc = autopilot.read_with_scans(str(path), job)
                 if not any(p.markdown.strip() for p in doc.pages):
                     raise ValueError("This PDF is a scan and no text could be read from it.")
+                job.show("Reading the pictures of the paper", n, len(papers))
+                doc = with_pictures(doc, str(path), job)
                 job.show("Checking your criteria in the full text", n, len(papers))
                 found = look(doc, require_project(own, pid), lambda prompt, schema: autopilot._ai_call(settings, consent, prompt, schema, job), twice=settings.screen_twice, examples=examples(own, pid), levels=judge.levels(own, require_project(own, pid)))
                 own.append_audit_event(
-                    project_id=pid, entity_type=LOG, entity_id=study_id, action="checked", payload={**found, "file": report.pdf_path, "made_by": prompts.made_by(settings, "criteria_opinion", "criteria_check", "criteria_proof", *(["criteria_second"] if "second" in found else []))},
+                    project_id=pid, entity_type=LOG, entity_id=study_id, action="checked", payload={**found, "file": report.pdf_path, "made_by": prompts.made_by(settings, "criteria_opinion", "criteria_check", "criteria_tables", "criteria_proof", *(["criteria_second"] if "second" in found else []))},
                 )
                 wrong = 0
             except ValueError as exc:  # one odd paper must not stop the others, but a broken connection does

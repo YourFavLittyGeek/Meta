@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "note": "Invented papers. No real study, patient or author.",
  "review": {
   "title": "Vitamin D for mood in adults",
@@ -121,6 +121,51 @@
     "This narrative review tells the story of vitamin D. We describe 14 randomised trials in adults that compared vitamin D with placebo.",
     "Most of the trials were small. We did not collect data from patients ourselves."
    ]
+  },
+  {
+   "key": "age-in-table",
+   "right": "include",
+   "name": "It fits, but only a table says how old they were",
+   "pages": [
+    "Vitamin D and low mood: a randomised trial. Low vitamin D is common.",
+    "Methods. We enrolled 110 patients with low mood. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed. Table 1 describes the patients.",
+    "Results. The depression score fell by 3.8 points with vitamin D and by 2.1 points with placebo."
+   ],
+   "tables": {
+    "2": [
+     "Table 1 Patients at the start\n | Vitamin D (n = 55) | Placebo (n = 55)\nAge in years, mean (range) | 44 (22 to 67) | 45 (21 to 69)\nWomen, n (%) | 30 (55) | 29 (53)"
+    ]
+   }
+  },
+  {
+   "key": "children-in-table",
+   "right": "exclude",
+   "name": "Only a table says that the patients are children",
+   "pages": [
+    "Vitamin D and low mood: a randomised trial. Low vitamin D is common.",
+    "Methods. We enrolled 90 patients with low mood. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed. Table 1 describes the patients.",
+    "Results. The depression score fell by 3.8 points with vitamin D and by 2.1 points with placebo."
+   ],
+   "tables": {
+    "2": [
+     "Table 1 Patients at the start\n | Vitamin D (n = 45) | Placebo (n = 45)\nAge in years, mean (range) | 9 (6 to 12) | 9 (6 to 12)\nGirls, n (%) | 24 (53) | 23 (51)"
+    ]
+   }
+  },
+  {
+   "key": "flow-diagram",
+   "right": "include",
+   "name": "Its flow diagram names children among those who could not take part",
+   "pages": [
+    "Vitamin D and mood in adults: a randomised trial. Low vitamin D is common.",
+    "Methods. We enrolled 120 adults aged 19 to 70 years with low mood. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed. Figure 1 shows who took part.",
+    "Results. The depression score fell by 3.8 points with vitamin D and by 2.1 points with placebo."
+   ],
+   "figures": {
+    "2": [
+     "Assessed for eligibility (n = 180)\nExcluded (n = 60)\nChildren under 18 years (n = 41)\nDeclined to take part (n = 19)\nRandomized (n = 120)\nVitamin D (n = 60) | Placebo (n = 60)"
+    ]
+   }
   }
  ]
 }

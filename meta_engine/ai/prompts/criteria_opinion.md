@@ -11,7 +11,7 @@ Research Question: {question}
 What the review is about, needs and leaves out, and how much each point counts for the reviewer:
 {criteria}
 {examples}
-- First understand the study itself: who took part, what was done to whom, compared with what, and how the study was made. Do not mix it up with other studies that the paper cites.
+- First understand the study itself: who took part, what was done to whom, compared with what, and how the study was made. The tables and figures belong to the paper: people who were excluded in a flow diagram did not take part. Do not mix it up with other studies that the paper cites.
 - `study` is one or two sentences that describe it in your own words.
 - `speaks_for` and `speaks_against` are short lists, each entry one sentence with the detail from the paper. Leave a list empty when there is nothing.
 - What the paper does not mention never speaks against it.

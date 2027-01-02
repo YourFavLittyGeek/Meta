@@ -16,20 +16,24 @@
   "sha256": "b36a01e1abd3167208fff825e167c8614d45c3af001911d336c3525033e705f0"
  },
  "criteria_check": {
-  "version": 2,
-  "sha256": "e6c64230298a83bb8f27a94717afff55696bda85bef859ff847f2a8bf632c9de"
+  "version": 3,
+  "sha256": "d74feedc0f0e2c7be19f3474a3d0c21cef626da4688e7414d8de46f9541d4f1f"
  },
  "criteria_opinion": {
-  "version": 1,
-  "sha256": "fe3c13497690b6bc40b09de6629cedf39fac8a5de85a54b83401044b0a5308ba"
+  "version": 2,
+  "sha256": "8bea5071dc61365d9848ecf7a76c8c573bc104b4876672e1145c5300b58dbeb8"
  },
  "criteria_proof": {
-  "version": 1,
-  "sha256": "354084490f0066ab76016c4a68e7868a554d740c2248fb275e44aaa5dfb6bd2b"
+  "version": 2,
+  "sha256": "cf5e063ba2606078a55e8af7bdf0041958a10d661e92c3915ebb7783015125fc"
  },
  "criteria_second": {
   "version": 1,
   "sha256": "90ddb4054f144313b03360a69bbb33bebe34a69bc4c269ff15d95d992fa5c4f4"
+ },
+ "criteria_tables": {
+  "version": 1,
+  "sha256": "0a90b6b872601dca552ef685296d28b6a9469f0eca7ab0ffeac8a18379135839"
  },
  "extraction": {
   "version": 1,

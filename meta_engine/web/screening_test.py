@@ -93,7 +93,7 @@ def _save(folder: Path, model: str, **changes: Any) -> None:
 
 def _rules() -> str:
     """Changes with the instructions for screening and with the papers. Results before and after cannot be compared."""
-    used = prompts.prompts_used("screening", "criteria_opinion", "criteria_check", "criteria_proof", *(["second_reading", "criteria_second"] if get_settings().screen_twice else []))
+    used = prompts.prompts_used("screening", "criteria_opinion", "criteria_check", "criteria_tables", "criteria_proof", *(["second_reading", "criteria_second"] if get_settings().screen_twice else []))
     return "|".join([str(data()["version"]), str(full()["version"]), *(p["sha256"] for p in used)])
 
 
@@ -185,7 +185,7 @@ def _full_texts(work: Database, backend: Any, settings: Settings, job: Any) -> N
         job.show("Checking the invented full texts", n, len(papers))
         if p["key"] in done:
             continue
-        doc = ParsedDocument(source_path=p["key"], parser_name="test", total_pages=len(p["pages"]), pages=[ParsedPage(page_number=i, markdown=t) for i, t in enumerate(p["pages"], 1)])
+        doc = ParsedDocument(source_path=p["key"], parser_name="test", total_pages=len(p["pages"]), pages=[ParsedPage(page_number=i, markdown=t, tables=p.get("tables", {}).get(str(i), []), figures=p.get("figures", {}).get(str(i), [])) for i, t in enumerate(p["pages"], 1)])
         try:
             found = criteria_check.look(doc, _project("full", review["title"], review["question"], review), ask, twice=settings.screen_twice)
             payload = {"said": criteria_check.suggestion(found)[0], "opinion": (found["opinion"] or {}).get("verdict", "none")}
