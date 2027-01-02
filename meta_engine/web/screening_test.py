@@ -69,21 +69,26 @@ def _folder(db: Database) -> Path:
     return Path() if db.is_memory else Path(db.db_path).parent
 
 
+_file = threading.RLock()  # Windows refuses to replace a file while the page reads it, and to read it meanwhile
+
+
 def _saved(folder: Path) -> dict[str, Any]:
     """The last result of each model, and how far a stopped test came."""
     try:
-        found = json.loads((folder / _SAVED).read_text("utf-8"))
+        with _file:
+            found = json.loads((folder / _SAVED).read_text("utf-8"))
         return found if isinstance(found, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def _save(folder: Path, model: str, **changes: Any) -> None:
-    kept = _saved(folder)
-    kept[model] = {**kept.get(model, {}), **changes}
-    new = folder / f"{_SAVED}.new"
-    new.write_text(json.dumps(kept, indent=1, ensure_ascii=False), "utf-8")
-    new.replace(folder / _SAVED)  # never half a file
+    with _file:
+        kept = _saved(folder)
+        kept[model] = {**kept.get(model, {}), **changes}
+        new = folder / f"{_SAVED}.new"
+        new.write_text(json.dumps(kept, indent=1, ensure_ascii=False), "utf-8")
+        new.replace(folder / _SAVED)  # never half a file
 
 
 def _rules() -> str:
