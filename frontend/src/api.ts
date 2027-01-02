@@ -537,8 +537,15 @@ export type AutoWork = 'search' | 'screen' | 'screen_again' | 'practice' | 'pdfs
 export interface Review { date: string; changed: boolean; remarks: { text: string; advice: string; facts: string[] }[] }
 export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; draft: string; own: string }
 
+export interface FieldList {
+  fields: { id: string; name: string; type: string; unit: string; own: boolean }[]
+  removed: FieldList['fields']
+}
+
 export interface AssistantAction {
   type: string
+  rows?: AutoVariable[]
+  lines?: string[]
   title: string
   detail: string
   button: string
@@ -910,7 +917,7 @@ export const api = {
   citationsFile: (pid: string, format: string, set: string) => `${project(pid)}/citations/${format}?set=${set}`,
   ask: (pid: string, body: object) => post<{ reply: string; actions: AssistantAction[]; chat: string }>(`${project(pid)}/assistant`, body),
   applySuggestion: (pid: string, action: AssistantAction, consent: boolean) =>
-    post<{ message: string; searches?: Record<string, string>; import?: string; analysis?: string }>(`${project(pid)}/assistant/apply`, { action, consent }),
+    post<{ message: string; searches?: Record<string, string>; import?: string; analysis?: string; next?: AssistantAction }>(`${project(pid)}/assistant/apply`, { action, consent }),
   showExample: (on: boolean, again = false) => post<{ on: boolean }>('/api/example', { on, again }),
   checkConnection: () => post<Connection>('/api/connection', {}),
   auto: (pid: string) => request<AutoState>(`${project(pid)}/auto`),
@@ -980,6 +987,8 @@ export const api = {
   extractedFile: (pid: string, kind: 'xlsx' | 'csv') => `${project(pid)}/extracted.${kind}`,
   autoTableFile: (pid: string) => `${project(pid)}/auto/table.csv`,
   addVariables: (pid: string, variables: AutoVariable[]) => post<{ created: number }>(`${project(pid)}/fields`, { variables }),
+  fields: (pid: string) => request<FieldList>(`${project(pid)}/fields`),
+  changeField: (pid: string, id: string, body: { name: string } | { remove: true } | { back: true }) => post<FieldList>(`${project(pid)}/fields/${id}`, body),
   preferences: () => request<Preferences>('/api/settings'),
   savePreferences: (body: object) => post<Preferences>('/api/settings', body),
   localAi: () => request<LocalAi>('/api/local-ai'),

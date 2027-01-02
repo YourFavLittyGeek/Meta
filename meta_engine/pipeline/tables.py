@@ -62,6 +62,11 @@ def _running(row: list[dict[str, Any]]) -> bool:
     return all(len(p) >= 5 and sum(any(c.isdigit() for c in w["text"]) for w in p) < 0.4 * len(p) for p in _pieces(row)) and len(row) >= 7
 
 
+def _numbers(row: list[dict[str, Any]]) -> int:
+    """How many parts of a line hold a number."""
+    return sum(any(c.isdigit() for w in p for c in w["text"]) for p in _pieces(row))
+
+
 def _is_prose(rows: list[list[dict[str, Any]]]) -> bool:
     """Running text: lines of many words, without wide spaces."""
     full = [r for r in rows if len(r) >= 6 and len(_pieces(r)) == 1]
@@ -102,7 +107,17 @@ def _table(rows: list[list[dict[str, Any]]]) -> str | None:
     if len(columned) < 2:
         return None
     # The caption goes across the columns, so it would hide the space between them
-    edges = _gutters([r for r in columned if not _CAPTION.match(_text(r))] or columned)
+    inside = [r for r in columned if not _CAPTION.match(_text(r))] or columned
+    edges = _gutters(inside)
+    # A heading over two columns hides the space between them as well. The lines with the numbers show it
+    numbers: list[list[dict[str, Any]]] = []
+    for row in body:
+        if len(numbers) >= 3 and _running(row):
+            break  # the notes, and after them the text of the paper
+        if _numbers(row) >= 2 and not _running(row) and not _CAPTION.match(_text(row)):
+            numbers.append(row)
+    if len(numbers) >= 3 and len(more := _gutters(numbers)) > len(edges):
+        edges = more
     if not edges:
         return None
     lines = []
@@ -117,29 +132,71 @@ def _table(rows: list[list[dict[str, Any]]]) -> str | None:
     return "\n".join(lines)
 
 
-def page_tables(page: Any) -> list[str]:
-    """The tables of a pdfplumber page, each with its caption."""
-    words = _level([w for w in page.extract_words(x_tolerance=1.5, y_tolerance=2) if w.get("upright", True)])
-    if not words:
-        return []
-    middle = page.width / 2
+def _above(rows: list[list[dict[str, Any]]], caption: list[dict[str, Any]]) -> str | None:
+    """A table with its caption under it: the lines above, up to where running text or another caption stands."""
+    body: list[list[dict[str, Any]]] = []
+    for row in reversed(rows[-_MOST_ROWS:]):
+        if _running(row) or _CAPTION.match(_text(row)):
+            break
+        body.insert(0, row)
+    if sum(_numbers(r) >= 2 for r in body) < 3:
+        return None
+    return text if (text := _table(body)) is None else f"{_text(caption)}\n{text}"
+
+
+def _tables_of(words: list[dict[str, Any]], width: float) -> list[str]:
+    words = _level(words)
+    middle = width / 2
     found = []
+    captions = []
     for start in words:
         if start["text"].lower().rstrip(".:") not in ("table",) and not _CAPTION.match(start["text"]):
             continue
-        line = [w for w in words if abs(w["top"] - start["top"]) < 3 and w["x0"] >= start["x0"]]
+        line = sorted((w for w in words if abs(w["top"] - start["top"]) < 3 and w["x0"] >= start["x0"]), key=lambda w: w["x0"])
         before = [w for w in words if abs(w["top"] - start["top"]) < 3 and w["x1"] <= start["x0"] and start["x0"] - w["x1"] < 12]
-        if before or not _CAPTION.match(_text(sorted(line, key=lambda w: w["x0"]))):
+        # Two columns of text can stand close together, but many lines start where the second one does
+        if before and (start["x0"] - max(w["x1"] for w in before) < 6 or sum(abs(w["x0"] - start["x0"]) < 1 for w in words) < 12) or not _CAPTION.match(_text(line)):
             continue  # the word stands inside a sentence
+        captions.append((start, line))
+    for start, line in captions:
         below = [w for w in words if w["top"] >= start["top"] - 1]
         left, right = [w for w in below if w["x1"] < middle + 5], [w for w in below if w["x0"] > middle - 5]
         near = lambda side: _rows([w for w in side if w["top"] < start["top"] + 220])  # noqa: E731
+        side = None
         if start["x0"] > middle - 5:
-            below = right
-        elif left and right and _is_prose(near(right)):
-            below = left  # the other column is running text
-        if text := _table(_rows(below)):
+            below, side = right, "right"
+        elif left and right and _pieces(line)[0][-1]["x1"] < middle + 5 and (_is_prose(near(right)) or any(c["x0"] > middle - 5 and abs(c["top"] - start["top"]) < 220 for c, _ in captions)):
+            below, side = left, "left"  # the other column is running text, or a table of its own
+        text = _table(_rows(below))
+        if not text or not any(re.search(r"\d", x) and " | " in x for x in text.split("\n")[1:]):
+            over = [w for w in words if w["bottom"] <= start["top"] + 1 and (side is None or (w["x0"] > middle - 5 if side == "right" else w["x1"] < middle + 5))]
+            text = _above(_rows(over), line) or text
+        if text:
             found.append(text)
+    return found
+
+
+def _turned(characters: list[dict[str, Any]], width: float, height: float, up: bool) -> list[dict[str, Any]]:
+    """Characters of a table that is printed sideways, as if the page were turned. `up`: its lines run from the bottom to the top."""
+    return [
+        {**c, "upright": True, "x0": height - c["bottom"] if up else c["top"], "x1": height - c["top"] if up else c["bottom"],
+         "top": c["x0"] if up else width - c["x1"], "bottom": c["x1"] if up else width - c["x0"],
+         "doctop": c["x0"] if up else width - c["x1"], "width": c["bottom"] - c["top"], "height": c["x1"] - c["x0"]}
+        for c in characters
+    ]
+
+
+def page_tables(page: Any) -> list[str]:
+    """The tables of a pdfplumber page, each with its caption."""
+    from pdfplumber.utils import extract_words
+
+    words = [w for w in page.extract_words(x_tolerance=1.5, y_tolerance=2) if w.get("upright", True)]
+    found = _tables_of(words, page.width) if words else []
+    sideways = [c for c in getattr(page, "chars", []) if not c.get("upright", True) and c.get("matrix")]
+    for up in (True, False):
+        mine = [c for c in sideways if (c["matrix"][1] > 0) == up]
+        if len(mine) > 200:  # less is a note in the margin
+            found += _tables_of(extract_words(_turned(mine, page.width, page.height, up), x_tolerance=1.5, y_tolerance=2), page.height)
     return found
 
 

@@ -1,7 +1,7 @@
 {
  "assistant": {
-  "version": 9,
-  "sha256": "9b84f60831c44cc994b7812c67e39edced8de4f662583a7547fd43e5e5218e54"
+  "version": 10,
+  "sha256": "51c3364f0561ba105f63278257f7fd18a5ec0e6614c0e764500a698ce86f6f48"
  },
  "criteria_check": {
   "version": 2,
@@ -28,8 +28,8 @@
   "sha256": "f33a5848cd1c240932176cf6a49a2eae45b3258914accbe3368ddfb37918b630"
  },
  "plan_change": {
-  "version": 1,
-  "sha256": "14cecfef414e4309c9a90e53d9535b1befb10335fe8fce08147228ec69b06006"
+  "version": 2,
+  "sha256": "116aa16b8bd92b1188a031272f6bd164bfa86329c40b32433be53aa020ac2a46"
  },
  "plan_results": {
   "version": 1,

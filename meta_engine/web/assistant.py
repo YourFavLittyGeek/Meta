@@ -32,7 +32,7 @@ from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.extractor import build_extraction_backend
 from meta_engine.pipeline.screener import _call_with_retries, screen_abstracts
-from meta_engine.web import analysis, conversations, search_words, setup
+from meta_engine.web import analysis, conversations, search_words, setup, variables
 from meta_engine.web.common import require_project
 
 MAX_TURNS = 12
@@ -57,7 +57,7 @@ PREPARE = {
 class Action(BaseModel):
     """Flat on purpose: small local models and the Gemini schema format handle it best."""
 
-    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "search", "read_paper", "suggest_screening", "find_pdfs", "fill_papers", "draft_bias", "bring_in", "compare", "run_analysis"]
+    type: Literal["open", "set_terms", "set_years", "add_rule", "add_outcome", "add_variable", "remove_variable", "rename_variable", "search", "read_paper", "suggest_screening", "find_pdfs", "fill_papers", "draft_bias", "bring_in", "compare", "run_analysis"]
     view: str | None = None
     element: str | None = None
     terms: list[str] | None = None
@@ -72,6 +72,39 @@ class Action(BaseModel):
     paper: int | None = None
     measure: str | None = None
     model: str | None = None
+    name: str | None = None
+    to: str | None = None
+    kind: str | None = None
+    unit: str | None = None
+    who: str | None = None
+    when: str | None = None
+    options: str | None = None
+
+
+OF_VARIABLES = ("add_variables", "remove_variables", "rename_variable")
+
+
+def _gathered(suggested: Any) -> list[dict[str, Any]]:
+    """What the AI suggested, with all new variables on one card."""
+    found: list[dict[str, Any]] = []
+    for item in suggested if isinstance(suggested, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type")
+        if kind == "add_variable":
+            row = {"name": item.get("name") or item.get("text"), "type": item.get("kind"), "description": item.get("text") if item.get("name") else "", **{k: item.get(k) for k in ("unit", "who", "when", "options")}}
+            if same := next((f for f in found if f["type"] == "add_variables"), None):
+                same["rows"].append(row)
+            else:
+                found.append({"type": "add_variables", "rows": [row]})
+        elif kind == "remove_variable":
+            if same := next((f for f in found if f["type"] == "remove_variables"), None):
+                same["names"].append(item.get("name"))
+            else:
+                found.append({"type": "remove_variables", "names": [item.get("name")]})
+        else:
+            found.append(item)
+    return found[:6]
 
 
 class Reply(BaseModel):
@@ -101,6 +134,7 @@ def _facts(db: Database, request: Request, project: Project, info: dict[str, Any
         *(f"Stage {s['name']}: {s['info']}" for s in info["stages"]),
         *(f"Search in {r.source_db.value}: {r.raw_hit_count} found, query {r.query_string or 'from a file'}" for r in db.list_search_runs(pid)),
         *(f"Outcome to extract: {o['name']} ({o['type']})" for o in numbers["outcomes"]),
+        *(f"Variable to extract: {f.name} ({f.data_type.value}{', ' + f.unit if f.unit else ''})" for f in db.list_extraction_fields(pid) if ": " not in f.name),
         *(f"Saved analysis: {h['outcome']}, {h['studies']} studies, {h['estimate']}" for h in numbers["history"]),
     ]
     latest = {r.config.outcome_name: r for r in list_analysis_history(db, pid)}
@@ -141,6 +175,8 @@ def _join(terms: list[str]) -> str:
 
 def _card(db: Database, project: Project, papers: list[dict[str, Any]], n_fields: int, raw: dict[str, Any]) -> dict[str, Any]:
     """Check one suggestion and describe exactly what approving it does. Raises ValueError if it cannot be done."""
+    if raw.get("type") in OF_VARIABLES:
+        return variables.card(db, project.project_id, raw)
     a = Action.model_validate(raw)
     pico = project.pico
     provider = provider_name()
@@ -247,15 +283,18 @@ _BRING_IN = re.compile(r"^\s*(?:please\s+|i want to\s+|can you\s+|can i\s+)*(?:s
 
 
 def _order(db: Database, project: Project, text: str) -> tuple[str, list[dict[str, Any]]] | None:
-    """A plain order that needs no AI: start the import, or run an analysis."""
+    """A plain order that needs no AI: start the import, run an analysis, or change what is collected."""
     if len(text) < 200 and _BRING_IN.match(text):
-        action = Action(type="bring_in")
+        action = Action(type="bring_in").model_dump()
     elif len(text) < 200 and (m := _RUN.match(text)):
-        action = Action(type="run_analysis", outcome=m[1])
+        action = Action(type="run_analysis", outcome=m[1]).model_dump()
+    elif of_variables := variables.order(db, project.project_id, text):
+        action = of_variables
     else:
         return None
     try:
-        return "Look at this first. Nothing happens before you press the button.", [_card(db, project, [], 0, action.model_dump())]
+        said = "This is how I understood it. Change what is wrong, then add it." if action["type"] == "add_variables" else "Look at this first. Nothing happens before you press the button."
+        return said, [_card(db, project, [], 0, action)]
     except ValueError as exc:
         return str(exc), []
 
@@ -392,8 +431,7 @@ def ask(db: Database, request: Request, body: Any) -> Any:
     except Exception as exc:  # provider libraries raise many unrelated types
         raise ValueError(explain(exc) if not isinstance(exc, TypeError) else "The AI gave an answer that could not be read. Ask again.") from exc
     cards, refused = [], []
-    suggested = answer.get("actions")
-    for item in suggested[:6] if isinstance(suggested, list) else []:
+    for item in _gathered(answer.get("actions")):
         try:
             card = _card(db, project, info["papers"], info["field_count"], item)
         except ValueError as exc:  # includes pydantic's errors, which are of no use to the reader
@@ -421,6 +459,8 @@ def apply(db: Database, request: Request, body: Any) -> Any:
     except ValueError as exc:
         raise (exc if type(exc) is ValueError else ValueError("This suggestion cannot be used.")) from exc
     kind = card["type"]
+    if kind in OF_VARIABLES:
+        return variables.apply(db, project.project_id, card)
     if kind == "search" and action.get("from_protocol") and card["query"] != search_words.suggested(db, project, SourceDB(card["source"])):
         raise ValueError("The protocol has changed since this was suggested. Ask again.")
     if kind in ("set_terms", "set_years", "add_rule"):

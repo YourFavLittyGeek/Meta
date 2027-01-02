@@ -74,6 +74,7 @@ from meta_engine.pipeline.pdf_parser import (
     parse_pdf,
 )
 from meta_engine.pipeline.planted import planted_orders
+from meta_engine.pipeline.quote_checks import check_quotes, units_elsewhere
 from meta_engine.pipeline.results import (
     Result,
     add_result,
@@ -143,6 +144,7 @@ from meta_engine.web import (
     study_table,
     summary,
     today,
+    variables,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -363,6 +365,7 @@ def _views(
         {f: v for (owner, f), v in others.items() if owner == r.id} for r in list_results(db, pid).get(rid, []) if r.separate
     ]
     sums = check_numbers(fields, mine, result=result, parts=parts)
+    fits = check_quotes(fields, mine, doc, units_elsewhere(fields, values, rid))
     second = second_readings(db, pid).get(result.id if result else rid)
     calculated, stood = conversions.saved(db, pid), bring.cells(db, pid)
     two = double_values.active(db, pid)
@@ -372,7 +375,7 @@ def _views(
         history = db.list_extraction_value_history(pid, f.field_id, report_id=rid, research_study_id=result.id if result else None)
         view = _field_view(f, history, doc)
         agrees, difference = compare_readings(mine.get(f.field_id), (second or {}).get(f.field_id))
-        view["checks"] = [*([difference] if difference else []), *sums.get(f.field_id, [])]
+        view["checks"] = [*([difference] if difference else []), *sums.get(f.field_id, []), *fits.get(f.field_id, [])]
         group = conversions.group_of(f, fields)
         people = mine.get(group["N"].field_id) if group else None
         view["convertible"] = {"n": people.raw_value if people and people.normalized_value is not None else ""} if group else None
@@ -380,7 +383,7 @@ def _views(
         view["figure"] = "group" if group else "curves" if figures.hazard_group(f, fields) else None
         if (now := mine.get(f.field_id)) and (made := calculated.get(now.version_id)):
             view["note"] = conversions.sentence(made)
-            view["checks"] = [c for c in view["checks"] if "gives a median" not in c]
+            view["checks"] = [c for c in view["checks"] if "gives a median" not in c and c not in fits.get(f.field_id, [])]  # its quote holds what it was calculated from
             if people and people.normalized_value is not None and float(people.normalized_value) != made["n"]:
                 view["checks"].append(f"This was calculated for {made['n']} people, but N is {people.raw_value} now. Calculate it again.")
         if view["status"] == "check" and view["page"] in doc.ocr_needed_pages and classify_value_state(view["value"]) == ValueState.PRESENT:
@@ -909,7 +912,9 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/analysis/{aid}", analysis.get_result),
             route(p + "/analysis/{aid}/{name}", analysis.get_result_file),
             route(p + "/prisma.svg", analysis.get_prisma),
+            route(p + "/fields", variables.get_list),
             route(p + "/fields", add_fields, "POST"),
+            route(p + "/fields/{fid}", variables.change, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/protocol.docx", protocol_report.get_report),
             route(p + "/included-studies.docx", study_table.get_table),

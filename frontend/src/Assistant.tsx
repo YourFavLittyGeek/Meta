@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { api, message, type AssistantAction, type Conversation, type Project } from './api'
+import { api, message, type AssistantAction, type AutoVariable, type Conversation, type Project } from './api'
 import { giveFiles, isPdf, savePdfs } from './attach'
 import { expand } from './zip'
 import { ImportCard, importTurns, keepImport, openImport, useImport } from './ChatImport'
 import { Composer } from './Composer'
 import { when } from './History'
 import { Murph } from './Murph'
+import { Variables } from './Plan'
 import { Thinking } from './Thinking'
 import { SaveFiles, SaveMenu } from './Picture'
 
@@ -37,6 +38,22 @@ interface Props {
 }
 
 const CONSENT = 'assistant-consent'
+
+const GROUP: Record<string, string> = { 'each group': 'treatment and control separately', 'treatment group': 'treatment group only', 'control group': 'control group only' }
+
+/** What will be collected, in short. Everything can be changed before it is added. */
+function NewRows({ rows, open, onChange }: { rows: AutoVariable[]; open: boolean; onChange: (rows: AutoVariable[]) => void }) {
+  const [editing, setEditing] = useState(false)
+  if (editing && open) return <div className="own"><Variables rows={rows} onChange={onChange} /></div>
+  return (
+    <>
+      <ul className="new-rows">{rows.filter((r) => r.name.trim()).map((r, n) => (
+        <li key={n}><b>{r.name}</b> <span className="muted">{[r.type === 'choice' ? `one of: ${r.options}` : r.type + (r.unit ? ` in ${r.unit}` : ''), GROUP[r.who ?? ''], r.when && `at: ${r.when}`].filter(Boolean).join(', ')}</span></li>
+      ))}</ul>
+      {open && <button type="button" className="link same" onClick={() => setEditing(true)}>Change type, unit, group or time</button>}
+    </>
+  )
+}
 
 /** Answers and suggests. Every change waits for a click on its card. */
 export function Assistant({ project, view, item, turns, setTurns, chat, setChat, unsaved, question, onAsked, onChanged, notice, noticed }: Props) {
@@ -77,6 +94,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     }
     setBusy(false)
   }
+  const [follow, setFollow] = useState<(AssistantAction & { state?: 'busy' | 'done'; error?: string }) | null>(null) // what makes sense right after an approved change
   const [files, setFiles] = useState<File[]>([])
   const [step, setStep] = useState('')
   // Work done outside Murph is brought in here, in the chat: Murph reads the file, you check, and nothing is saved before you confirm
@@ -154,7 +172,18 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
     if (c.kind === 'planning') { location.hash = `#/p/${pid}/chat`; return }
     void api.conversation(pid, c.id).then((r) => { setTurns(r.turns); setChat(r.id); setPlace(null); setEarlier(null); setError('') }, (e) => setError(message(e)))
   }
-  const fresh = () => { setTurns([]); setChat(''); setPlace(null); setEarlier(null); setError('') }
+  const goOn = async () => {
+    if (!follow?.what) return
+    setFollow({ ...follow, state: 'busy', error: '' })
+    try {
+      await api.autoRun(pid, follow.what, { consent: true })
+      setFollow({ ...follow, state: 'done' })
+      onChanged()
+    } catch (e) {
+      setFollow({ ...follow, error: message(e) })
+    }
+  }
+  const fresh = () => { setFollow(null); setTurns([]); setChat(''); setPlace(null); setEarlier(null); setError('') }
   const approve = async (turn: number, index: number, action: AssistantAction) => {
     if (action.type === 'open' || action.type === 'compare') {
       location.hash = `#/p/${pid}/${action.view}`
@@ -178,6 +207,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         result = done.message
         const { searches } = done
         if (done.import) startImport(done.import)
+        setFollow(done.next ?? null)
         if (done.analysis) location.hash = `#/p/${pid}/analysis/${done.analysis}`
         if (searches) {
           // Search cards that still wait must show, and run, the search from the changed protocol
@@ -224,9 +254,10 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
                 <div className="card" key={i}>
                   <strong>{a.title}</strong>
                   {a.detail && <p>{a.detail}</p>}
+                  {a.rows && <NewRows rows={a.rows} open={!a.state} onChange={(rows) => mark(n, i, { rows })} />}
                   {a.state === 'done' ? <span className="muted">Done</span> : a.state === 'dismissed' ? <span className="muted">Not used</span> : (
                     <div className="row">
-                      <button className="primary" disabled={a.state === 'busy'} onClick={() => void approve(n, i, a)}>{a.state === 'busy' ? 'Working…' : a.button}</button>
+                      <button className="primary" disabled={a.state === 'busy' || (a.rows && !a.rows.some((r) => r.name.trim()))} onClick={() => void approve(n, i, a)}>{a.state === 'busy' ? 'Working…' : a.button}</button>
                       {a.type !== 'open' && a.state !== 'busy' && (
                         <button onClick={() => settle(n, i, 'dismissed', `Not used: ${a.title}`)}>No</button>
                       )}
@@ -237,6 +268,14 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
               ))}
             </li>
           </Fragment>))}
+          {follow && <li><div className="card">
+            <strong>{follow.title}</strong>
+            <p>{follow.detail}</p>
+            {follow.state === 'done' ? <span className="muted">Murph is working on it. The panel shows how far it is.</span> : (
+              <div className="row"><button className="primary" disabled={follow.state === 'busy'} onClick={() => void goOn()}>{follow.button}</button><button onClick={() => setFollow(null)}>Later</button></div>
+            )}
+            {follow.error && <p className="error" role="alert">{follow.error}</p>}
+          </div></li>}
           {(place === null || place >= turns.length) && tips}
           {importing && importTurns(imp.data).map((t, n, all) => (
             <li key={`import-${n}`} data-last={(n === all.length - 1 && !imp.busy) || undefined} className={t.role === 'user' ? 'user' : 'assistant-reply'}>
@@ -265,11 +304,11 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
         </div>
       ) : (
         <>
-          {!ai.ready && !importing && <p className="muted">Without an AI I can take your files and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
+          {!ai.ready && !importing && <p className="muted">Without an AI I can take your files, add variables and run an analysis. For questions, <a href="#/settings" onClick={() => sessionStorage.setItem('settings-tab', 'AI')}>set up the AI</a>: one on this computer, or Google Gemini with a free key.</p>}
           {ai.ready && !turns.length && !importing && <><p className="muted">It knows your question, rules, searches, papers, judgements, results and open points. It suggests, and nothing changes until you approve.</p><div className="prompts">{prompts.map((p) => <button key={p} disabled={busy} onClick={() => start(p)}>{p}</button>)}</div></>}
           {importing
             ? <Composer box={box} text={text} onText={setText} files={files} onFiles={setFiles} onSend={() => void talkToImport()} disabled={!!imp.busy || !imp.data} label="Your message about the import" placeholder={imp.data?.files.length ? 'Tell me what to change, or “bring it in”' : 'Attach your file'} />
-            : <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “run the analysis of …”'} />}
+            : <Composer box={box} text={text} onText={setText} files={files} onFiles={project.draft ? undefined : setFiles} onSend={() => (files.length ? void give() : start(text))} disabled={busy} label="Ask the assistant" placeholder={ai.ready ? 'Ask, or attach files' : 'Attach files, or “collect age, dose, country”'} />}
         </>
       )}
       {error && <p className="error" role="alert">{error}</p>}

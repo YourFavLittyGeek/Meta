@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AllValues, OPEN_VALUE } from './AllValues'
-import { api, message, TYPES, type Field, type Paper, type PaperData, type Project } from './api'
+import { api, message, TYPES, type Field, type FieldList, type Paper, type PaperData, type Project } from './api'
 import type { Calculated, Converting } from './Convert'
 import { Thinking } from './Thinking'
 import { click, marksIn, nudge, type FigureAnswer, type ReadFigure, type Reading, type Spot } from './Figure'
@@ -46,6 +46,7 @@ export function Extract(props: ViewProps) {
         {props.panel}
         <AddFields project={project} reload={props.reload} />
         <AddVariables project={project} reload={props.reload} />
+        <YourVariables project={project} reload={props.reload} />
         {project.field_count > 0 && <p className="muted">All values as a file: <a href={api.extractedFile(project.id, 'xlsx')} download>Excel with evidence</a>, <a href={api.extractedFile(project.id, 'csv')} download>CSV for R</a></p>}
       </aside>
     </div>
@@ -263,6 +264,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
         {panel}
         <AddFields project={project} reload={reload} />
         <AddVariables project={project} reload={reload} />
+        <YourVariables project={project} reload={reload} />
         {project.field_count > 0 && <p className="muted">All values as a file: <a href={api.extractedFile(pid, 'xlsx')} download>Excel with evidence</a>, <a href={api.extractedFile(pid, 'csv')} download>CSV for R</a></p>}
       </aside>
     </div>
@@ -398,6 +400,49 @@ function AddVariables({ project, reload }: { project: Project; reload: () => Pro
         {error && <p className="error" role="alert">{error}</p>}
         <button disabled={!rows.some((r) => r.name.trim())}>Add to every paper</button>
       </form>
+    </details>
+  )
+}
+
+/** Every variable of the project. What is removed is kept with its values, so that it can come back. */
+function YourVariables({ project, reload }: { project: Project; reload: () => Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const [list, setList] = useState<FieldList | null>(null)
+  const [naming, setNaming] = useState<{ id: string; name: string } | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => { if (open) api.fields(project.id).then(setList, (e) => setError(message(e))) }, [open, project.id, project.field_count])
+  const change = async (id: string, body: Parameters<typeof api.changeField>[2]) => {
+    setError('')
+    try {
+      setList(await api.changeField(project.id, id, body))
+      setNaming(null)
+      await reload()
+    } catch (e) {
+      setError(message(e))
+    }
+  }
+  return (
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Rename or remove variables</summary>
+      <ul className="your-variables">
+        {list?.fields.map((f) => (
+          <li key={f.id}>
+            {naming?.id === f.id ? (
+              <form className="row nowrap" onSubmit={(e) => { e.preventDefault(); void change(f.id, { name: naming.name }) }}>
+                <input autoFocus aria-label={`New name of ${f.name}`} value={naming.name} onChange={(e) => setNaming({ id: f.id, name: e.target.value })} />
+                <button disabled={!naming.name.trim() || naming.name.trim() === f.name}>Save</button>
+                <button type="button" onClick={() => setNaming(null)}>Cancel</button>
+              </form>
+            ) : (
+              <><span>{f.name}{f.unit && <small className="muted"> {f.unit}</small>}</span>
+                {f.own && <button className="link" aria-label={`Rename ${f.name}`} onClick={() => setNaming({ id: f.id, name: f.name })}>Rename</button>}
+                <button className="link" aria-label={`Remove ${f.name}`} onClick={() => void change(f.id, { remove: true })}>Remove</button></>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!!list?.removed.length && <><p className="muted">Removed. Their values are kept.</p><ul className="your-variables">{list.removed.map((f) => <li key={f.id}><span>{f.name}</span><button className="link" aria-label={`Put back ${f.name}`} onClick={() => void change(f.id, { back: true })}>Put back</button></li>)}</ul></>}
+      {error && <p className="error" role="alert">{error}</p>}
     </details>
   )
 }

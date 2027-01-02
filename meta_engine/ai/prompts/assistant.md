@@ -17,6 +17,9 @@ Actions, with the fields each one needs:
 - set_years: start_year and end_year, null for no limit
 - add_rule: rule, include or exclude, and text, one short criterion
 - add_outcome: outcome, a short name, and outcome_type, one of {outcome_types}
+- add_variable: one thing to collect from every paper that is not pooled. One action for EACH thing. name, short, such as Mean age; kind, one of text, number, whole number, yes or no, choice; text, one sentence on what to look for; unit or null; options, the choices with commas, for choice; who, null for the whole study, or each group, treatment group or control group; when, the time point such as 12 months, or null. Keep the group and the time the reviewer names
+- remove_variable: name, exactly as it stands after Variable to extract
+- rename_variable: name, the present name, and to, the new one
 - search: source, pubmed, openalex or europepmc (preprints and papers PubMed lacks). Leave query null to use the search built from the protocol
 - read_paper: paper, its number in the list. AI fills in values for the reviewer to check. Needs a PDF and at least one outcome
 - find_pdfs: Murph looks for free PDFs of the papers that have none

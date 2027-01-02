@@ -45,7 +45,7 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline import ocr
-from meta_engine.pipeline.checks import NUMERIC, read_again
+from meta_engine.pipeline.checks import read_again
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import (
     ONE_GROUP,
@@ -402,7 +402,7 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
         done = False
         fields = [f for f in db.list_extraction_fields(pid) if wanted is None or f.field_id in wanted]
         # A long paper is asked about twice: as a whole, then more closely for what was not found
-        job.open_paper(item.study.study_id, 2 * len(_in_groups(fields)) + (len(_in_groups([f for f in fields if f.data_type in NUMERIC])) if twice else 0))
+        job.open_paper(item.study.study_id, 2 * len(_in_groups(fields)) + (len(_in_groups(fields)) if twice else 0))
         for attempt in range(4):
             try:
                 doc = read_with_scans(str(resolve_pdf_path(db, report)), job)
@@ -418,7 +418,7 @@ def _read_papers(db: Database, job: Job, pid: str, consent: bool, twice: bool = 
                         backend.close()
                     done = True
                 if twice:
-                    job.show("Checking the numbers a second time", n, len(todo))
+                    job.show("Checking the values a second time", n, len(todo))
                     second_reading(db, pid, report.report_id, doc, settings, consent, only=wanted, job=job)
                 if then:
                     then(report.report_id, doc, n, len(todo))
@@ -502,6 +502,12 @@ def _unanswered(db: Database, pid: str) -> Any:
     """For a paper, the variables that nobody has looked for in it, such as ones added after it was read."""
     fields, values = db.list_extraction_fields(pid), db.map_effective_extraction_values(pid)
     return lambda rid: {f.field_id for f in fields if (rid, f.field_id) not in values}
+
+
+def read_without_new(db: Database, pid: str) -> int:
+    """How many papers were read before the newest variables were there."""
+    read, open_fields = _read(db, pid), _unanswered(db, pid)
+    return sum(1 for i in _chosen(db, pid) if i.report and i.report.report_id in read and _has_pdf(db, i) and open_fields(i.report.report_id))
 
 
 def _events(db: Database, pid: str) -> dict[str, list[ScreeningEvent]]:

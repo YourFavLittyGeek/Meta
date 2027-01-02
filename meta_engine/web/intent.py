@@ -250,10 +250,10 @@ def find_years(text: str) -> tuple[int | None, int | None]:
 
 def find_wanted(text: str) -> list[str]:
     """What to collect, from "I need age, BMI and dose from each paper"."""
-    m = re.search(r"\b(?:need|collect|extract|want|get|record)\s+(?:the\s+)?([^.?!\n]+?)(?:\s+(?:from|of|in) (?:each|every|the|all|these|my)\b[^.?!\n]*)?(?:[.?!\n]|$)", text, re.I)
+    m = re.search(r"\b(?:need|collect|extract|want|get|record)\s+(?:the\s+)?([^.?!\n]+?)(?:\s+(?:from|of|in) (?:each|every|the|all|these|my)\b(?!\s+(?:\w+\s+){0,2}(?:groups?|arms?)\b)(?!\s+(?:baseline|end|control|placebo))[^.?!\n]*)?(?:[.?!\n]|$)", text, re.I)
     if not m or re.match(r"(?:to|a|an|you)\b", m[1], re.I):
         return []
-    return [p for p in (_clean(p) for p in re.split(r",|;|\s+and\s+", m[1])) if p and len(p.split()) <= 6][:60]
+    return [p for p in (_clean(p) for p in re.split(r",|;|\s+and\s+", m[1])) if p and len(p.split()) <= 9][:60]
 
 
 def is_open(answer: str) -> bool:

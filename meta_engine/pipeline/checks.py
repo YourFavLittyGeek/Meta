@@ -15,8 +15,10 @@ from meta_engine.pipeline.extractor import (
     ValueState,
     ask_for_fields,
     classify_value_state,
+    tidy_number,
 )
 from meta_engine.pipeline.pdf_parser import ParsedDocument
+from meta_engine.pipeline.quote_checks import same_text
 from meta_engine.pipeline.results import Result
 from meta_engine.pipeline.screener import ScreeningBackend
 
@@ -35,9 +37,9 @@ def _entity(report_id: str, result: Result | None) -> str:
 
 
 def read_again(db: Database, project_id: str, report_id: str, doc: ParsedDocument, backend: ScreeningBackend, result: Result | None = None, only: set[str] | None = None) -> None:
-    """Ask for the numbers once more, in another order and without showing the first answers."""
+    """Ask for the values once more, in another order and without showing the first answers."""
     project = db.get_project(project_id)
-    fields = [f for f in reversed(db.list_extraction_fields(project_id)) if f.data_type in NUMERIC and (only is None or f.field_id in only)]
+    fields = [f for f in reversed(db.list_extraction_fields(project_id)) if only is None or f.field_id in only]
     if not fields or project is None:
         return
     answers = ask_for_fields(backend, project, doc, fields, focus=result.name if result else None)
@@ -45,7 +47,7 @@ def read_again(db: Database, project_id: str, report_id: str, doc: ParsedDocumen
     for field in fields:
         cell = answers.get(field.field_id)
         found = cell is not None and classify_value_state(cell.raw_value) == ValueState.PRESENT
-        values[field.field_id] = {"value": cell.raw_value if cell and found else None, "page": cell.page_number if cell else None}
+        values[field.field_id] = {"value": tidy_number(field, cell.raw_value, cell.source_quote) if cell and found else None, "page": cell.page_number if cell else None}
     db.append_audit_event(project_id=project_id, entity_type="second_reading", entity_id=_entity(report_id, result), action="read", payload={"values": values})
 
 
@@ -74,12 +76,14 @@ def compare_readings(value: ExtractionValueVersion | None, second: dict[str, Any
     again = second.get("value")
     if first is None and again is None:
         return "same", ""
-    if first is not None and again is not None and (first.strip() == str(again).strip() or (_float(first) is not None and _float(first) == _float(str(again)))):
-        return "same", ""
+    if first is not None and again is not None:
+        numbers = _float(first), _float(str(again))
+        if numbers[0] == numbers[1] if None not in numbers else same_text(first, str(again)):
+            return "same", ""
     if again is None:
         return "once", ""
     page = f" (page {second['page']})" if second.get("page") else ""
-    return "different", f"The second reading gave {again}{page}."
+    return "different", f"The second reading gave {str(again)[:200]}{page}."
 
 
 # --- Arithmetic ------------------------------------------------------------------------------------

@@ -29,6 +29,7 @@ from meta_engine.web.common import require_project
 from meta_engine.web.intent import (
     content_words, find_design, find_diagnosis, find_framework, find_time, find_wanted, find_years, is_open, plain_terms, quick_name, read_test, suggest_setup, wants_plan,
 )
+from meta_engine.web.variables import clean, told, understand
 
 LOG = "plan_chat"
 GOALS = ("review", "extraction", "analysis")
@@ -295,6 +296,8 @@ class PlanVariable(BaseModel):
     description: str = Field(description="One sentence on what to look for, so that two people would extract the same value.")
     unit: str | None = None
     options: list[str] | None = None
+    who: str | None = Field(default=None, description="each group, treatment group or control group, if the item says so. Otherwise empty")
+    when: str | None = Field(default=None, description="The time point, if the item names one, for example: 12 months")
 
 
 class PlanOutcome(BaseModel):
@@ -483,8 +486,15 @@ def _by_rules(info: dict[str, Any], words: str) -> dict[str, Any]:
     main = parts.get("condition") or parts.get("outcome") or ""
     measured = plain_terms(main)
     outcomes = [{"name": autopilot._name(measured[0]), "type": "proportion" if about["single"] else "binary"}] if measured and about["pools"] else []
-    variables = [{"name": autopilot._name(w), "type": "text", "description": "", "unit": "", "options": ""} for w in (info["wanted"] or [*measured[1:6], "Country", "Study design"])]
+    variables = understand(", ".join(info["wanted"] or [*measured[1:6], "Country", "Study design"]))
     return _finish(info, words, elements, include, exclude, outcomes, [] if info["goal"] == "analysis" else variables)
+
+
+def _where(v: PlanVariable) -> dict[str, str]:
+    """The group and the time point. What the person wrote counts when the AI left it out."""
+    own = (understand(v.asked) or [{}])[0]
+    given = clean([{"name": v.name, "type": v.type, "options": "a, b", "who": v.who, "when": v.when}])
+    return {k: (given[0][k] if given else "") or own.get(k, "") for k in ("who", "when")}
 
 
 def _by_ai(info: dict[str, Any], words: str, settings: Any, consent: bool) -> dict[str, Any]:
@@ -505,14 +515,14 @@ def _by_ai(info: dict[str, Any], words: str, settings: Any, consent: bool) -> di
         for o in getattr(rest, "outcomes", []) if o.name.strip()
     ]
     variables = [
-        {"name": autopilot._name(v.name), "type": "number" if v.unit == "%" else v.type, "description": v.description.strip(), "unit": v.unit or "", "options": ", ".join(v.options or [])}
+        {"name": autopilot._name(v.name), "type": "number" if v.unit == "%" else v.type, "description": v.description.strip(), "unit": v.unit or "", "options": ", ".join(v.options or []), **_where(v)}
         for v in rest.variables if v.name.strip()
     ]
     # Nothing the person asked for may get lost, whatever the AI did with it
     covered = " | ".join([*(f"{' | '.join(o.asked)} | {o.name}" for o in getattr(rest, "outcomes", [])), *(f"{v.asked} | {v.name}" for v in rest.variables)]).lower()
     for item in wanted:
         if item.lower() not in covered:
-            variables.append({"name": item, "type": "text", "description": "", "unit": "", "options": ""})
+            variables += understand(item) or [{"name": item, "type": "text", "description": "", "unit": "", "options": ""}]
     # A part the person left open stays open: the AI may not narrow the question by itself
     elements = {
         e["field"]: parts.get(e["field"], "") if e["field"] in PLAIN else _terms(getattr(draft, e["field"]), parts[e["field"]], framework) if parts.get(e["field"]) else ""
@@ -678,7 +688,13 @@ def apply_edit(plan: dict[str, Any], e: _Edit) -> str:
             return ""
         plan[name].append({"name": autopilot._name(text), "type": e.type if e.type in RESULTS else "proportion" if about["single"] else "binary"})
     elif name == "variables":
-        plan[name].append({"name": autopilot._name(text), "type": e.type if e.type in autopilot.TYPES and e.type != "choice" else "text", "description": "", "unit": "", "options": ""})
+        rows = [r for r in understand(text) if r["name"].lower() not in {v["name"].lower() for v in plan[name]}]
+        if not rows:
+            return ""
+        if len(rows) == 1 and e.type in autopilot.TYPES and e.type not in ("choice", "text"):
+            rows[0]["type"] = e.type
+        plan[name] += rows
+        text = ", ".join(told(r) for r in rows)
     else:
         plan[name].append({"text": text})
     return f"{label}: added {text}"

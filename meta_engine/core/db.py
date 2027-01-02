@@ -1308,7 +1308,8 @@ class Database:
             (project_id,),
         ).fetchall()
         # Verified rows sort last, so they win, as in get_effective_extraction_value
-        return {(r["report_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows}
+        gone = self._removed_fields(project_id)
+        return {(r["report_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows if r["field_id"] not in gone}
 
     def map_result_values(self, project_id: str) -> dict[tuple[str, str], ExtractionValueVersion]:
         """Effective values of the further results of papers, keyed by (result id, field_id)."""
@@ -1320,7 +1321,8 @@ class Database:
             """,
             (project_id,),
         ).fetchall()
-        return {(r["research_study_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows}
+        gone = self._removed_fields(project_id)
+        return {(r["research_study_id"], r["field_id"]): self._row_to_extraction_value_version(r) for r in rows if r["field_id"] not in gone}
 
     def get_effective_extraction_value(
         self,
@@ -1637,7 +1639,37 @@ class Database:
                 payload={"before": row["description"], "after": description}, _commit=False,
             )
 
-    def list_extraction_fields(self, project_id: str) -> list[ExtractionField]:
+    def _removed_fields(self, project_id: str) -> set[str]:
+        """Variables that somebody took out. They and their values stay in the file, so that they can come back."""
+        rows = self.conn.execute(
+            "SELECT entity_id, action FROM audit_events WHERE project_id = ? AND entity_type = 'extraction_field' AND action IN ('removed', 'put_back') ORDER BY created_at, rowid", (project_id,)
+        ).fetchall()
+        return {i for i, action in {r["entity_id"]: r["action"] for r in rows}.items() if action == "removed"}
+
+    def show_extraction_fields(self, project_id: str, field_ids: list[str], shown: bool) -> None:
+        """Take variables out of the project, or put them back. Nothing is deleted."""
+        with self.transaction():
+            names = {r["field_id"]: r["name"] for r in self.conn.execute("SELECT field_id, name FROM extraction_fields WHERE project_id = ?", (project_id,))}
+            for fid in field_ids:
+                if fid not in names:
+                    raise ValueError("This variable is not in the project.")
+                self.append_audit_event(
+                    project_id=project_id, entity_type="extraction_field", entity_id=fid, action="put_back" if shown else "removed", payload={"name": names[fid]}, _commit=False,
+                )
+
+    def rename_extraction_field(self, project_id: str, field_id: str, name: str) -> None:
+        with self.transaction():
+            row = self.conn.execute("SELECT name FROM extraction_fields WHERE project_id = ? AND field_id = ?", (project_id, field_id)).fetchone()
+            if row is None:
+                raise ValueError("This variable is not in the project.")
+            self.conn.execute("UPDATE extraction_fields SET name = ? WHERE field_id = ?", (name, field_id))
+            self.append_audit_event(
+                project_id=project_id, entity_type="extraction_field", entity_id=field_id, action="renamed", payload={"before": row["name"], "after": name}, _commit=False,
+            )
+
+    def list_extraction_fields(self, project_id: str, removed: bool = False) -> list[ExtractionField]:
+        """The variables of a project, or with `removed` only those that were taken out."""
+        gone = self._removed_fields(project_id)
         rows = self.conn.execute(
             "SELECT * FROM extraction_fields WHERE project_id = ? ORDER BY rowid ASC",
             (project_id,),
@@ -1656,7 +1688,7 @@ class Database:
                     else None
                 ),
             )
-            for r in rows
+            for r in rows if (r["field_id"] in gone) == removed
         ]
 
     def upsert_extracted_value(self, value: ExtractedValue) -> ExtractedValue:

@@ -111,8 +111,9 @@ def test_a_second_reading_that_differs_has_to_be_looked_at(auto, monkeypatch) ->
 
     def answer(self, prompt, schema):
         text = first(self, prompt, schema)
-        if "hypertension_total" in schema.model_fields and "country" not in schema.model_fields:  # numbers only: the second reading
-            return json.dumps({"hypertension_events": {"raw_value": "21", "page_number": 3}, "hypertension_total": {"raw_value": "999"}})
+        asked = list(schema.model_fields)
+        if "hypertension_total" in asked and asked.index("hypertension_total") < asked.index("hypertension_events"):  # the other way round: the second reading
+            return json.dumps(json.loads(text) | {"hypertension_events": {"raw_value": "21", "page_number": 3}, "hypertension_total": {"raw_value": "999"}})
         return text
 
     monkeypatch.setattr(FakeAi, "generate_json", answer)

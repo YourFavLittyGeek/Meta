@@ -54,6 +54,11 @@ from meta_engine.pipeline.screener import (
 FIELDS_AT_ONCE = 10  # with the quotes, the answer for many more is cut off
 
 _NOT_REPORTED_TOKENS = {"nr", "n.r.", "not reported", "not stated", "unreported", "unknown"}
+# What an AI writes when it found nothing. "None" alone is left out: it can be the answer, as for funding
+_SAYS_NOTHING = re.compile(
+    r"(?:-|\u2013|\u2014|null|nr \(not reported\)|(?:it (?:is|was) |is |was )?not (?:explicitly |clearly )?(?:mentioned|specified|provided|available|given|described|found|reported|stated|indicated)"
+    r"(?: (?:in|by) (?:the|this) (?:paper|text|study|article|document|abstract|authors))?|no (?:data|information)(?: (?:available|provided|reported|given))?)\.?"
+)
 _NOT_APPLICABLE_TOKENS = {"na", "n/a", "n.a.", "not applicable"}
 _TRUE_TOKENS = {"true", "yes", "1", "y"}
 _FALSE_TOKENS = {"false", "no", "0", "n"}
@@ -156,7 +161,7 @@ def classify_value_state(raw_value: str | None) -> ValueState:
     if not cleaned:
         return ValueState.MISSING
     low = cleaned.lower()
-    if low in _NOT_REPORTED_TOKENS:
+    if low in _NOT_REPORTED_TOKENS or _SAYS_NOTHING.fullmatch(low):
         return ValueState.NOT_REPORTED
     if low in _NOT_APPLICABLE_TOKENS:
         return ValueState.NOT_APPLICABLE
@@ -233,6 +238,49 @@ def numbers_in(text: str) -> set[float]:
     return found | {-n for n in found}
 
 
+_ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def _numbers_as_words(text: str) -> set[float]:
+    """Forty-five patients: 45."""
+    found: set[float] = set()
+    for m in re.finditer(rf"\b(?:({'|'.join(_TENS)})(?:[- ]({'|'.join(_ONES[1:10])}))?|({'|'.join(_ONES)}))\b", text.lower()):
+        found.add(float(_ONES.index(m[3]) if m[3] else 20 + 10 * _TENS.index(m[1]) + (_ONES.index(m[2]) if m[2] else 0)))
+    return found
+
+
+def tidy_number(field: ExtractionField, raw: str | None, quote: str | None = None) -> str | None:
+    """The plain number in an answer such as "\u22127.9", "58.3 years", "n = 45" or "1 234". Anything that could mean something else stays as it is.
+
+    So "58.3 \u00b1 9.1", "<0.001" and "about 58" are still a problem for the reviewer, and a percentage never becomes a count.
+    """
+    if raw is None or field.data_type not in (FieldDataType.INTEGER, FieldDataType.FLOAT):
+        return raw
+    from meta_engine.pipeline.quote_checks import unit_of
+
+    text = unicodedata.normalize("NFKC", raw).strip()
+    text = re.sub(r"^[\u2212\u2013]\s*(?=[\d.])", "-", text).replace("\u00b7", ".")
+    text = re.sub(r"^n\s*=\s*", "", text, flags=re.IGNORECASE)
+    m = re.fullmatch(r"([+-]?\s?(?:\d{1,3}(?:[ \u2009\u202f]\d{3})+|[\d,]*\.?\d+))\s*(%|[^\W\d_/][^\d]{0,40})?", text)
+    if not m:
+        return raw
+    number, rest = re.sub(r"[ \u2009\u202f]", "", m[1]), (m[2] or "").strip()
+    if field.data_type == FieldDataType.INTEGER:
+        if rest.startswith("%") or re.match(r"percent|per cent", rest, re.IGNORECASE):
+            return raw
+        number = re.sub(r"\.0+$", "", number)
+    if rest and rest != "%":
+        given, own = unit_of(rest), unit_of(field.unit or "")
+        if re.search(r"\b(?:to|or|and|versus|vs)\b|[<>\u00b1()]", rest) or len(rest.split()) > 4 or (given and own and given[0] == own[0] and given[1] != own[1]):
+            return raw
+    if re.fullmatch(r"[+-]?\d+,\d{1,2}", number):  # 7,9 as many countries write it, only when the paper does
+        if field.data_type == FieldDataType.INTEGER or number.lstrip("+-") not in (quote or ""):
+            return raw
+        number = number.replace(",", ".")
+    return number
+
+
 def validate_extracted_cell(
     field_def: ExtractionField,
     *,
@@ -274,6 +322,8 @@ def validate_extracted_cell(
 
     assert raw_value is not None
     cleaned = raw_value.strip()
+    if field_def.data_type in (FieldDataType.INTEGER, FieldDataType.FLOAT):
+        cleaned = re.sub(r"^\u2212(?=[\d.])", "-", cleaned).replace("\u00b7", ".")  # as copied from a PDF
 
     # --- Type & range validation ---
     _INT_RE = re.compile(r"^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)$")
@@ -406,7 +456,9 @@ def validate_extracted_cell(
     # A warning and not an error: the paper can write a number as a word, and a person may confirm it
     value_in_quote: bool | None = None
     if dtype in (FieldDataType.INTEGER, FieldDataType.FLOAT) and normalized is not None and source_quote and source_quote.strip():
-        value_in_quote = float(normalized) in numbers_in(source_quote)
+        number = float(normalized)
+        spaced = re.sub(",", r"[ \\u00a0\\u2009\\u202f]", f"{abs(number):,g}")  # 1 234, where a space may also stand between two numbers
+        value_in_quote = number in numbers_in(source_quote) | _numbers_as_words(source_quote) or bool("[" in spaced and re.search(rf"(?<!\d){spaced}(?!\d)", source_quote))
         if not value_in_quote:
             warnings.append(f"Field '{field_def.name}' value {cleaned} does not appear in the quote.")
 
@@ -744,6 +796,7 @@ def extract_report_data(
                     continue
 
                 cell = _locate_quote(answers[field_def.field_id], parsed_doc)
+                cell = cell.model_copy(update={"raw_value": tidy_number(field_def, cell.raw_value, cell.source_quote)})
                 val_res = validate_extracted_cell(
                     field_def,
                     raw_value=cell.raw_value,
