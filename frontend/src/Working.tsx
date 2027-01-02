@@ -7,7 +7,7 @@ const time = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60
 /** What Murph is doing now. The bar also moves inside a paper, so that one long paper does not look stuck. */
 export function Working({ job, paper, onStop }: { job: Job; paper?: string; onStop: () => Promise<unknown> }) {
   const [stopping, setStopping] = useState(false)
-  const reading = /read|fill|bias|prepare|criteria/.test(job.kind)
+  const reading = /read|fill|bias|prepare|criteria|ask/.test(job.kind)
   const at = job.total ? Math.min(job.total, job.done + (reading ? job.share : 0)) : 0
   return (
     <section className="working" aria-label="Progress">

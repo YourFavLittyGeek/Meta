@@ -1918,3 +1918,29 @@ table.figures-table th { color: var(--soft); font-size: 12.5px; font-weight: 500
 .your-variables form { flex: 1; }
 .own .variable .pair select { width: 100%; min-width: 0; }
 .new-rows { list-style: none; display: grid; gap: 4px; font-size: 14px; }
+
+/* Ask all your papers */
+.ask-papers { display: grid; grid-template-columns: minmax(0, 860px); gap: 16px; align-items: start; }
+.ask-papers.with-pdf { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.25fr); }
+.asked-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.asked-pdf { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+/* Everything else on the page scrolls past the paper */
+.asked-pdf .pdf { position: relative; top: 0; height: calc(var(--room) - 210px); min-height: 380px; }
+.ask-papers textarea { width: 100%; }
+.ask-papers .ideas { flex-wrap: wrap; }
+.ask-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow: auto; }
+.ask-list label { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }
+.answer > summary { cursor: pointer; }
+.answer > summary small { display: block; color: var(--soft); margin-top: 3px; }
+.answer[open] > summary { margin-bottom: 11px; }
+.answer > :not(summary) { margin: 0 0 11px; }
+.answer h4 { margin: 0 0 6px; }
+.answer .together p { margin: 0 0 6px; line-height: 1.6; }
+.ref { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; font-size: 11px; line-height: 1; }
+button.ref { cursor: pointer; min-height: 0; vertical-align: 1px; }
+.points { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.points li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; padding: 6px 8px 6px 0; }
+.points li[data-here] { background: var(--tint); border-radius: 8px; }
+.points p { margin: 0 0 4px; }
+.new-papers { margin: 0; padding-left: 18px; }
+@media (max-width: 1150px) { .ask-papers.with-pdf { grid-template-columns: minmax(0, 1fr); } .asked-pdf { position: static; order: -1; } }

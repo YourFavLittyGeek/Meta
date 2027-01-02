@@ -114,6 +114,7 @@ class Settings(BaseSettings):
     wiley_api_key: str | None = Field(default=None)
     fulltext_auto: bool = Field(default=True)  # look for free PDFs without being asked, once screening is done
     screen_twice: bool = Field(default=True)  # read what the AI would exclude a second time
+    search_monthly: bool = Field(default=True)  # when Murph opens, look once a month for new papers with the saved searches
     library_link: str | None = Field(default=None)  # the user's university, with {doi} in it
 
     # --- Gated Institutional API Connectors (OFF by default) ---

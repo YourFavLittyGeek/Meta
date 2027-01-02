@@ -192,6 +192,7 @@ def get_search(db: Database, request: Request, body: Any) -> Any:
         deduplicate_project(db, project.project_id, auto_merge_fuzzy=False)
     return {
         "words": search_words.view(db, project),
+        "look": search_again.last_look(db, project.project_id),
         "place": project.pico.context if "context" in fields_of(project.pico.framework) else "",
         "sources": [
             {

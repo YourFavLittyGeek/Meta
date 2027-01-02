@@ -28,7 +28,7 @@ FULLTEXT: dict[str, tuple[str, bool]] = {
 }
 _KEYS |= {f"{n}_api_key" for n, (what, _) in FULLTEXT.items() if what == "key"}
 _PROXY = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+(?::\d{1,5})?/?")
-_SWITCHES = {f"{p}_enabled" for p in (*_PLUGINS, *FULLTEXT)} | {setting(m) for m in METHODS} | {"fulltext_auto", "screen_twice"}
+_SWITCHES = {f"{p}_enabled" for p in (*_PLUGINS, *FULLTEXT)} | {setting(m) for m in METHODS} | {"fulltext_auto", "screen_twice", "search_monthly"}
 _NEEDS_KEY = {"scopus", "wos", "embase"}
 
 
@@ -82,6 +82,7 @@ def get_preferences(db: Database, request: Request, body: Any) -> Any:
         "library_link": s.library_link or "",
         "fulltext_auto": s.fulltext_auto,
         "screen_twice": s.screen_twice,
+        "search_monthly": s.search_monthly,
         "example": is_example(db),
     }
 

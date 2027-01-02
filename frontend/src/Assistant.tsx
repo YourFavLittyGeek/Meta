@@ -1,3 +1,4 @@
+import { QUESTION } from './AskPapers'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, message, type AssistantAction, type AutoVariable, type Conversation, type Project } from './api'
 import { giveFiles, isPdf, savePdfs } from './attach'
@@ -186,6 +187,7 @@ export function Assistant({ project, view, item, turns, setTurns, chat, setChat,
   const fresh = () => { setFollow(null); setTurns([]); setChat(''); setPlace(null); setEarlier(null); setError('') }
   const approve = async (turn: number, index: number, action: AssistantAction) => {
     if (action.type === 'open' || action.type === 'compare') {
+      if (action.question) sessionStorage.setItem(QUESTION, action.question)
       location.hash = `#/p/${pid}/${action.view}`
       return
     }

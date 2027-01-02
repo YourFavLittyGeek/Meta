@@ -32,7 +32,7 @@ from meta_engine.core.models import Project, SourceDB
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.extractor import build_extraction_backend
 from meta_engine.pipeline.screener import _call_with_retries, screen_abstracts
-from meta_engine.web import analysis, conversations, search_words, setup, variables
+from meta_engine.web import analysis, ask_papers, conversations, search_words, setup, variables
 from meta_engine.web.common import require_project
 
 MAX_TURNS = 12
@@ -42,6 +42,7 @@ SCREEN_AT_ONCE = 48
 VIEWS = {
     "protocol": "Protocol", "search": "Search", "screen": "Screening", "fulltext": "Full text",
     "extract": "Extraction", "rob": "Risk of bias", "analysis": "Analysis", "prisma": "PRISMA",
+    "ask": "Ask your papers",
 }
 SOURCES = {"pubmed": "PubMed", "openalex": "OpenAlex", "europepmc": "Europe PMC"}
 
@@ -411,7 +412,7 @@ def ask(db: Database, request: Request, body: Any) -> Any:
         raise ValueError("Type a question first.")
     if known := abilities.answer(turns[-1][1]):  # a fact about Murph, so no AI is asked
         return {"reply": known, "actions": [], "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], known, [], {"provider": "rules"})}
-    if shown := _plot(db, project.project_id, turns[-1][1]) or _order(db, project, turns[-1][1]):
+    if shown := _plot(db, project.project_id, turns[-1][1]) or _order(db, project, turns[-1][1]) or ask_papers.meant(db, project.project_id, turns[-1][1]):
         reply, cards = shown
         return {"reply": reply, "actions": cards, "chat": conversations.keep(db, project.project_id, body.get("chat"), turns[-1][1], reply, cards, {"provider": "rules"})}
     if not settings.llm_stays_local and body.get("consent") is not True:

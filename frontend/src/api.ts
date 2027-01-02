@@ -355,11 +355,35 @@ export interface ZoteroCollection {
   path: string
 }
 
+interface AskedPaper { key: string; title: string; year: number | null }
+export interface PaperPoint extends AskedPaper { quote: string; page: number; says: string }
+export interface PaperQuestion {
+  id: string
+  date: string
+  question: string
+  /** Sentences over all papers, with the places of their points */
+  answer: { text: string; points: number[] }[]
+  points: PaperPoint[]
+  silent: AskedPaper[]
+  failed: (AskedPaper & { why: string })[]
+  /** Papers of which only the best fitting parts were read */
+  parts: string[]
+  orders: AskedPaper[]
+  left_out: number
+  asked: number
+  read: number
+  stopped: boolean
+  model: string
+}
+export interface PaperQuestions { blocked: string; papers: AskedPaper[]; without_pdf: number; questions: PaperQuestion[] }
+
 export interface SearchData {
   /** How the suggested search is built. The numbers are from PubMed */
   words: SearchWords
   /** The databases that were searched before and can be searched again */
   again: string[]
+  /** What the monthly look found. Nothing of it is in the project yet */
+  look: { id: string; date: string; count: number; titles: string[]; failed: { source: string; why: string }[] } | null
   sources: { id: string; online: boolean; cap: number | null; query: string; in_place: string | null; last_query: string | null }[]
   place: string
   runs: { id: string; source: string; date: string; query: string | null; citations: boolean; file: string | null; found: number; saved: number; known: number | null; partial: boolean; error: string | null; searched?: string }[]
@@ -555,6 +579,8 @@ export interface AssistantAction {
   source?: string
   query?: string
   from_protocol?: boolean
+  /** For the page that asks all papers */
+  question?: string
   analysis?: string
   file?: string
 }
@@ -594,6 +620,7 @@ export interface Preferences {
   fulltext_auto: boolean
   /** What the AI would exclude is read a second time */
   screen_twice: boolean
+  search_monthly: boolean
   /** The made-up example library is shown, and the user's own projects are out of sight */
   example: boolean
 }
@@ -1003,6 +1030,12 @@ export const api = {
   searchWords: (pid: string, change: { narrow?: boolean; skip?: string[] } = {}) => post<SearchData>(`${project(pid)}/search-words`, change),
   followCitations: (pid: string) => request<CitationLook>(`${project(pid)}/search/citations`),
   addCitations: (pid: string, ways: { back: boolean; forward: boolean }) => post<SearchData>(`${project(pid)}/search/citations`, ways),
+  askPapers: (pid: string) => request<PaperQuestions>(`${project(pid)}/ask-papers`),
+  askAllPapers: (pid: string, question: string, papers: string[] | null, consent: boolean) => post<PaperQuestions>(`${project(pid)}/ask-papers`, { question, papers, consent }),
+  removeQuestion: (pid: string, id: string) => post<PaperQuestions>(`${project(pid)}/ask-papers/${id}/remove`, {}),
+  startLooks: () => post<{ running: boolean }>('/api/search-looks', {}),
+  looks: () => request<{ running: boolean }>('/api/search-looks'),
+  putLookAside: (pid: string) => post<SearchData>(`${project(pid)}/search/look/aside`, {}),
   searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
   likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
   searchStep: (pid: string, body: { source: string; query?: string; tried: { query: string; count: number }[]; consent: boolean }) => post<SearchStep>(`${project(pid)}/search/step`, body),

@@ -80,6 +80,15 @@ export function Plugins() {
         </ul>
       )}
       {data && <>
+        <h2>New papers</h2>
+        <ul className="options plugins">
+          <li>
+            <label className="option">
+              <div className="grow"><strong>Look for new papers every month</strong><p className="muted">When you open Murph and your last search is more than 30 days old, it repeats your saved searches in the same databases. It only tells you what is new. Nothing is added until you press “Search again” in the project.</p></div>
+              <input type="checkbox" role="switch" className="switch" aria-label="Look for new papers every month" checked={data.search_monthly} onChange={(e) => api.savePreferences({ search_monthly: e.target.checked }).then(setData, (x) => setError(message(x)))} />
+            </label>
+          </li>
+        </ul>
         <h2>Full text</h2>
         <p className="muted">Where Murph looks for the PDF of a paper, in My papers and in your projects. It always starts with PubMed Central and OpenAlex, which are free. Only the DOI or PubMed number of the paper is sent.</p>
         <ul className="options plugins">

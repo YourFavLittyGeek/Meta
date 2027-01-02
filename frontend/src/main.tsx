@@ -11,6 +11,7 @@ import { HistoryPage } from './History'
 import { CheckReferences } from './CheckReferences'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
+import { api } from './api'
 import { Preparing } from './Preparing'
 import { ReferencesPage } from './References'
 import { Settings } from './Settings'
@@ -32,6 +33,16 @@ function App() {
     const update = () => setHash(location.hash)
     addEventListener('hashchange', update)
     return () => removeEventListener('hashchange', update)
+  }, [])
+  // Once after the start: look for papers that came out since the last search, if a month has passed
+  useEffect(() => {
+    let timer = 0
+    const wait = ({ running }: { running: boolean }, began = false) => {
+      if (running) timer = window.setTimeout(() => void api.looks().then((now) => wait(now, true), () => {}), 4000)
+      else if (began) dispatchEvent(new Event('projects-changed'))
+    }
+    timer = window.setTimeout(() => void api.startLooks().then((now) => wait(now, now.running), () => {}), 3000)
+    return () => clearTimeout(timer)
   }, [])
   const [, area, pid, view, item] = hash.split('/')
   // Choosing New while already on the start page clears what is there

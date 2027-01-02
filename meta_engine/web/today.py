@@ -9,7 +9,7 @@ from starlette.requests import Request
 from meta_engine.analysis.appraisal import list_risk_of_bias
 from meta_engine.analysis.engine import list_analysis_history
 from meta_engine.core.db import Database
-from meta_engine.web import accuracy, autopilot, dependencies, models, paper_check, planner
+from meta_engine.web import accuracy, autopilot, dependencies, models, paper_check, planner, search_again
 from meta_engine.web.common import require_project
 
 
@@ -98,12 +98,15 @@ def get_today(db: Database, request: Request, body: Any) -> Any:
     extra = [p | {"verified": checked.get(p["key"], 0)} for p in all_papers(db, pid) if not p["from_search"] and p["has_pdf"]]
 
     again = dependencies.stages_to_check(db, pid)
+    look = search_again.last_look(db, pid)
     if job["running"]:
         items = []  # what is left changes until the AI is done
     else:
-        items = [(job["error"], "chat" if job["kind"] == "chat" else f"auto/{state['step']}", True)] if job["error"] else []
+        items = [(job["error"], "chat" if job["kind"] == "chat" else "ask" if job["kind"] == "ask" else f"auto/{state['step']}", True)] if job["error"] else []
         if state["duplicates"]:
             items.append((f"Check {_n(state['duplicates'], 'pair')} that may be the same study", "search", False))
+        if look and look["count"]:
+            items.append((f"{_n(look['count'], 'new paper')} found with your saved search", "search", False))
         rows = _screening(state, auto)
         rows += _papers(state, auto, extra, not rows)
         analyses = list_analysis_history(db, pid) or accuracy.runs(db, pid) or models.runs(db, pid)

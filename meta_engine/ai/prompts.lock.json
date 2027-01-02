@@ -1,7 +1,19 @@
 {
+ "ask_paper": {
+  "version": 1,
+  "sha256": "a1328cc76c57240570ebb7e5f818dd2a966078e9a51353935a89493c2dbc489a"
+ },
+ "ask_together": {
+  "version": 1,
+  "sha256": "b52dad957db438fe7904a6d1de1353d29fa5792df38bfc4e18755c39ad90bb8a"
+ },
+ "ask_words": {
+  "version": 1,
+  "sha256": "4acff29cce637bf4f7b08055f3a3b5dd30f7d4863a7a19e924b8aa2591582b3c"
+ },
  "assistant": {
-  "version": 10,
-  "sha256": "51c3364f0561ba105f63278257f7fd18a5ec0e6614c0e764500a698ce86f6f48"
+  "version": 12,
+  "sha256": "b36a01e1abd3167208fff825e167c8614d45c3af001911d336c3525033e705f0"
  },
  "criteria_check": {
   "version": 2,

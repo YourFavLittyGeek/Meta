@@ -31,6 +31,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
             <>
               {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
               <Words pid={project.id} data={data} onChange={setData} />
+              {!!data.look?.count && <NewPapers pid={project.id} look={data.look} onDone={update} />}
               {data.again.length > 0 && <Again pid={project.id} data={data} onDone={update} />}
               {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} project={project} source={s} last={data.runs.find((r) => r.source === s.id && !r.file && !r.citations)} onDone={update} />)}
               {data.cite && <Citations pid={project.id} onDone={update} />}
@@ -87,6 +88,22 @@ function Known({ pid, data }: { pid: string; data: SearchData }) {
 }
 
 /** The same searches once more, to bring the review up to date */
+/** Found by the monthly look. They come in with “Search again”, and only when the reviewer wants them. */
+function NewPapers({ pid, look, onDone }: { pid: string; look: NonNullable<SearchData['look']>; onDone: (d: SearchData) => void }) {
+  const [error, setError] = useState('')
+  const more = look.count - look.titles.length
+  return (
+    <section className="sheet" aria-label="New papers">
+      <h3>{look.count.toLocaleString()} new {look.count === 1 ? 'paper' : 'papers'}<small>looked on {new Date(look.date).toLocaleDateString()}</small></h3>
+      <p>Murph repeated your saved search and compared it with what you have. Nothing was added, so your review and its PRISMA numbers are as they were.</p>
+      <ul className="new-papers">{look.titles.map((t) => <li key={t}>{t}</li>)}{more > 0 && <li className="muted">and {more.toLocaleString()} more</li>}</ul>
+      <div className="row"><button type="button" onClick={() => void api.putLookAside(pid).then(onDone, (e) => setError(message(e)))}>Do not show these again</button><span className="muted">To add them, use “Search again” below. Then screen them like the others.</span></div>
+      {look.failed.length > 0 && <p className="warn">Could not look everywhere: {look.failed.map((f) => SOURCES[f.source] ?? f.source).join(', ')}.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 function Again({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
   const [busy, setBusy] = useState('')
   const [said, setSaid] = useState('')

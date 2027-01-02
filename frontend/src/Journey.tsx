@@ -111,6 +111,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
       {['analysis', 'prisma'].includes(view) && filesOpen(project) && <a className="button" href={`#/p/${project.id}/files`}>Last step: save the files</a>}
       <a className="next-link" href={`#/p/${project.id}/check`}>Final check</a>
       {lesson && <a className="next-link" href={`#/galaxy/${lesson[0]}`}>Learn: {lesson[1]}</a>}
+      {view !== 'ask' && project.papers.some((p) => p.has_pdf) && <a className="next-link" href={`#/p/${project.id}/ask`}>Ask all your papers</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
       {view !== 'numbers' && project.has_records && <a className="next-link" href={`#/p/${project.id}/numbers`}>Numbers about your papers</a>}
     </section>

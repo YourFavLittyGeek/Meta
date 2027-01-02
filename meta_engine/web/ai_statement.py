@@ -28,6 +28,7 @@ _CHECKED = {
     "Drafting the risk of bias": "to draft answers about the risk of bias, each with a quote and its page. The software checked that the quote stands on that page. No draft counted: a reviewer judged and saved every study",
     "Improving the search": "to suggest changes to the words of a database search. A reviewer chose which search was run, and the search report has it word for word",
     "Reading through the review": "to point out weak spots of the review from the facts in the project. It could change nothing by itself",
+    "Answering questions about the papers": "to look in the papers for answers to questions of the reviewers. The software showed only points with a quote that stands on the named page. It could change nothing by itself",
     "Answering in the side panel": "to answer questions about the project. It could change nothing by itself",
 }
 

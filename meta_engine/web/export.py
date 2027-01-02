@@ -113,7 +113,8 @@ def column_names(fields: list[ExtractionField]) -> list[str]:
 
 
 _AI_TASKS = {"screening": "Suggesting include or exclude", "extraction": "Reading values from papers", "subgroups": "Finding subgroups in papers", "plan_chat": "Planning the review", "assistant_chat": "Answering in the side panel",
-              "rob_draft": "Drafting the risk of bias", "ai_review": "Reading through the review", "search_rounds": "Improving the search", "criteria_check": "Checking the criteria in full texts"}
+              "rob_draft": "Drafting the risk of bias", "ai_review": "Reading through the review", "search_rounds": "Improving the search", "criteria_check": "Checking the criteria in full texts",
+              "paper_question": "Answering questions about the papers"}
 
 
 def ai_use(db: Database, pid: str) -> list[list[Any]]:
