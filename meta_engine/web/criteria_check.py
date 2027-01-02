@@ -141,7 +141,7 @@ def examples(db: Database, pid: str) -> str:
         seen = [f"{p['name']} ({p['text']}): {p['answer']}, “{p['quote']}”" for p in c["points"] if p["quote"]]
         if len(lines) == SHOWN or planted_orders(f"{titles.get(c['study'], '')}\n" + "\n".join(seen)):
             continue
-        why = ". ".join(x.rstrip(".") for x in (rules.get(human.rule_code or "", ""), " ".join((human.rationale or "").split())[:200]) if x)
+        why = ". ".join(x.rstrip(".") for x in (rules.get(human.rule_code or "", ""), "" if human.rationale == "Second look" else " ".join((human.rationale or "").split())[:200]) if x)
         lines.append(_no_headings(f"- {titles.get(c['study'], '')}\n  The AI had found: {'; '.join(seen)[:600] or 'no sentence'}\n  The reviewer's decision: {human.decision.value}{f'. {why}' if why else ''}"))
     both = [*taken["include"], *taken["exclude"]]
     if not both:

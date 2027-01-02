@@ -4,6 +4,7 @@ import { Marked, Why } from './Evidence'
 import { CriteriaCheck } from './CriteriaCheck'
 import { LookAgain, SuggestionScores } from './LookAgain'
 import { FreePdfs } from './FreePdfs'
+import { OwnCheck, OwnCheckPaper, useOwnCheck } from './OwnCheck'
 import { Expand } from './icons'
 import { Reader } from './Reader'
 import { Citation, Decide, decisionText, isSettled, nextOpen, Status } from './Records'
@@ -52,6 +53,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
   }, [current, itemKey, open])
 
   const after = useCallback(async () => { await Promise.all([load(), reload(), onChanged?.()]) }, [load, reload, onChanged])
+  const own = useOwnCheck(project.id, 'fulltext', reviewerId, records, current, (id) => { open(id); setSide('pdf') }, () => void after())
   const total = records?.length ?? 0
   const left = records?.filter((r) => todo(r) || (r.mine && r.decision === null)).length ?? 0
   const url = record?.has_pdf && record.report ? `${api.pdfUrl(project.id, record.report)}${version ? `?v=${version}` : ''}` : null
@@ -60,11 +62,13 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
       {records && total > 0 && <PaperList records={records} current={current ?? null} job={job} onOpen={open} />}
       <main>
         {top ?? <FreePdfs pid={project.id} onFound={after} revision={revision} />}
-        <LookAgain pid={project.id} stage="fulltext" when={records} onOpen={(id) => open(id)} />
+        {!own.paper && <LookAgain pid={project.id} stage="fulltext" when={records} onOpen={(id) => open(id)} />}
+        <OwnCheck own={own} stage="fulltext" offer={total > 0 && !left} onOpen={(id) => open(id)} />
         {error && <p className="error" role="alert">{error}</p>}
         {!records && !error && <p className="muted">Loading…</p>}
         {records && !total && <div className="blank"><h2>No papers to review yet</h2><p>Papers appear here when you include them in screening.</p></div>}
-        {record && (
+        {record && own.paper && <OwnCheckPaper own={own} record={record} words={project.keywords} fulltext />}
+        {record && !own.paper && (
           <article className="paper-review" key={record.id}>
             <div>
               <h2>{record.title || 'Untitled'}</h2>

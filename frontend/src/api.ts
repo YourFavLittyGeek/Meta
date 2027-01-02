@@ -120,6 +120,8 @@ export interface FullText extends StudyRecord {
 
 /** A decision that Murph found strong evidence against */
 export interface Doubt { id: string; stage: 'abstract' | 'fulltext'; title: string; decision: Verdict; why: string; event: string }
+/** A second judgement of some of the reviewer's own exclusions */
+export interface OwnCheckState { status: '' | 'offer' | 'open' | 'settle' | 'done'; total: number; done: number; left: string[]; differ: { id: string; title: string; now: Verdict; reason: string | null }[]; back: number; others: number; most: number | null }
 export interface SuggestionScore { papers: number; kept: number; found: number; interval: [number, number] | null; out: number; set_aside: number; same: number; kappa: number | null }
 
 export interface Job {
@@ -920,6 +922,8 @@ export const api = {
   excludeCheck: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/check`, body),
   doubts: (pid: string) => request<Doubt[]>(`${project(pid)}/doubts`),
   sureAbout: (pid: string, event: string) => post<Doubt[]>(`${project(pid)}/doubts`, { event }),
+  ownCheck: (pid: string, stage: string, reviewer: string) => request<OwnCheckState>(`${project(pid)}/own-check?stage=${stage}&reviewer=${encodeURIComponent(reviewer)}`),
+  changeOwnCheck: (pid: string, body: object) => post<OwnCheckState>(`${project(pid)}/own-check`, body),
   screeningScore: (pid: string) => request<Record<'abstracts' | 'blind' | 'fulltext', SuggestionScore>>(`${project(pid)}/screening-score`),
   checkCriteria: (pid: string, id: string | null, consent: boolean) => post<object>(`${project(pid)}/fulltext/criteria`, { id, consent }),
   practice: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice`, body),

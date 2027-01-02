@@ -23,7 +23,7 @@ CHECK = "exclude_check"
 SAMPLE, FEWEST = 20, 10
 SHOWN = 3  # examples of each kind. More make the question long, and an AI on this computer slow
 WORTH = 3  # new corrections before reading the rest again is offered
-_BY_MURPH = re.compile(r"Confirmed Murph's suggestion|Changed from Murph's suggestion|Practice round \d+|Random check")
+_BY_MURPH = re.compile(r"Confirmed Murph's suggestion|Changed from Murph's suggestion|Practice round \d+|Random check|Second look")
 
 Events = dict[str, list[ScreeningEvent]]
 

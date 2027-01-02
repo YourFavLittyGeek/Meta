@@ -3,6 +3,7 @@ import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
 import { Citation, Decide, decisionText, isSettled, nextOpen, RecordList, Status } from './Records'
 import { LookAgain, SuggestionScores } from './LookAgain'
+import { OwnCheck, OwnCheckPaper, useOwnCheck } from './OwnCheck'
 import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
@@ -52,6 +53,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
   useEffect(() => {
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
+  const own = useOwnCheck(project.id, 'abstract', reviewerId, records, current, open, () => { void api.screening(project.id, reviewerId).then(setRecords, (e) => setError(message(e))); void reload() })
   const page = useRef<HTMLElement>(null)
   useEffect(() => void page.current?.scrollTo(0, 0), [current])
 
@@ -62,10 +64,12 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
     <div className="columns with-list">
       {records && total > 0 && <RecordList records={records} current={current ?? null} todo={todo} status={decisionText} onOpen={open} />}
       <main ref={page}>
-        <LookAgain pid={project.id} stage="abstract" when={records} onOpen={(id) => open(id)} />
+        {!own.paper && <LookAgain pid={project.id} stage="abstract" when={records} onOpen={(id) => open(id)} />}
+        <OwnCheck own={own} stage="abstract" offer={done === total && !waiting} onOpen={(id) => open(id)} />
         {error && <p className="error" role="alert">{error}</p>}
         {records && !total && <div className="blank"><h2>Nothing to screen yet</h2><p>Records appear here once you have searched.</p><a className="button primary" href={`#/p/${project.id}/search`}>Search</a></div>}
-        {record && (
+        {record && own.paper && <OwnCheckPaper own={own} record={record} words={words} />}
+        {record && !own.paper && (
           <article className="abstract" key={record.id}>
             <h2><Marked text={record.title || 'Untitled'} words={words} /></h2>
             <Status record={record} />
