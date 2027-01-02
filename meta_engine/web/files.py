@@ -39,6 +39,7 @@ from meta_engine.web import (
     slides,
     study_table,
     summary,
+    visual_summary,
 )
 from meta_engine.web.autopilot import _cell
 from meta_engine.web.common import NotFound, file_name, require_project
@@ -77,34 +78,34 @@ def _picture(key: str) -> bytes:
 _DOTS = 500  # per inch: more than the 300 that journals ask of pictures, so a full page still has enough
 
 
-def _tiff(png: bytes) -> bytes:
+def _tiff(png: bytes, dots: float = _DOTS) -> bytes:
     from PIL import Image
 
     out = io.BytesIO()
-    Image.open(io.BytesIO(png)).convert("RGB").save(out, "TIFF", compression="tiff_lzw", dpi=(_DOTS, _DOTS))
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "TIFF", compression="tiff_lzw", dpi=(dots, dots))
     return out.getvalue()
 
 
-def _jpg(png: bytes) -> bytes:
+def _jpg(png: bytes, dots: float = _DOTS) -> bytes:
     from PIL import Image
 
     out = io.BytesIO()
-    Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=95, subsampling=0, dpi=(_DOTS, _DOTS))
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=95, subsampling=0, dpi=(dots, dots))
     return out.getvalue()
 
 
-def _pdf(png: bytes) -> bytes:
+def _pdf(png: bytes, dots: float = _DOTS) -> bytes:
     """One page as large as the picture. The dots are packed without loss, because lines and letters look bad as JPEG."""
     from PIL import Image
 
     image = Image.open(io.BytesIO(png)).convert("RGB")
-    w, h = (n * 72 / _DOTS for n in image.size)
-    dots, draw = zlib.compress(image.tobytes(), 6), f"q {w:.3f} 0 0 {h:.3f} 0 0 cm /P Do Q".encode()
+    w, h = (n * 72 / dots for n in image.size)
+    data, draw = zlib.compress(image.tobytes(), 6), f"q {w:.3f} 0 0 {h:.3f} 0 0 cm /P Do Q".encode()
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.3f} {h:.3f}] /Contents 4 0 R /Resources << /XObject << /P 5 0 R >> >> >>".encode(),
         b"<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw),
-        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (*image.size, len(dots), dots),
+        b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream" % (*image.size, len(data), data),
     ]
     out, places = bytearray(b"%PDF-1.4\n"), []
     for n, body in enumerate(objects, 1):
@@ -115,7 +116,15 @@ def _pdf(png: bytes) -> bytes:
     return bytes(out) + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % start
 
 
-_FORMATS: dict[str, tuple[str, Callable[[bytes], bytes]]] = {"png": ("image/png", bytes), "jpg": ("image/jpeg", _jpg), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
+def _png(png: bytes, dots: float = _DOTS) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "PNG", dpi=(dots, dots))
+    return out.getvalue()
+
+
+_FORMATS: dict[str, tuple[str, Callable[..., bytes]]] = {"png": ("image/png", _png), "jpg": ("image/jpeg", _jpg), "tiff": ("image/tiff", _tiff), "pdf": ("application/pdf", _pdf)}
 
 
 def get_picture(db: Database, request: Request, body: Any) -> Response:
@@ -123,7 +132,14 @@ def get_picture(db: Database, request: Request, body: Any) -> Response:
     if ending not in _FORMATS:
         raise NotFound("There is no such file.")
     kind, turn = _FORMATS[ending]
-    return export._file(turn(_picture(request.path_params["key"])), kind, f"{file_name(stem, 'picture')}.{ending}")
+    picture, width = _picture(request.path_params["key"]), request.query_params.get("mm")
+    if width is None:
+        made = picture if ending == "png" else turn(picture)
+    elif width.isdigit() and 20 <= int(width) <= 500:  # printed this wide, so the file says how many dots make an inch
+        made = turn(picture, int.from_bytes(picture[16:20], "big") / (int(width) / 25.4))
+    else:
+        raise ValueError("Choose a width from 20 to 500 mm.")
+    return export._file(made, kind, f"{file_name(stem, 'picture')}.{ending}")
 
 
 def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
@@ -148,6 +164,9 @@ def list_files(db: Database, pid: str) -> list[dict[str, Any]]:
     latest = {same[r.analysis_id]: r.analysis_id for r in results}
     # The newest ones get the plain file names
     results = sorted(results, key=lambda r: latest[same[r.analysis_id]] != r.analysis_id)
+
+    if results:
+        add("picture", "Visual summary", "The review on one page: question, studies, people, main results and certainty. By fixed rules, without an AI", "visual-summary.svg", "visual-summary", "svg")
 
     def state(r: Any) -> str:
         return "Out of date. " if r.analysis_id in old else "An earlier run. " if latest[same[r.analysis_id]] != r.analysis_id else ""
@@ -342,7 +361,7 @@ def _content(db: Database, request: Request, path: str) -> bytes:
     if parts[0] == "citations":
         return ask(citations.get_file, b"set=all", format="csv")
     return ask({
-        "prisma.svg": analysis.get_prisma, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
+        "prisma.svg": analysis.get_prisma, "visual-summary.svg": visual_summary.get_file, "extracted.xlsx": export.get_workbook, "extracted.csv": export.get_statistics_file,
         "search-report.docx": search_report.get_report, "draft.docx": draft.get_document, "slides.pptx": slides.get_file, "protocol.docx": protocol_report.get_report, "included-studies.docx": study_table.get_table, "reviewers.xlsx": double.get_table, "excluded-studies.docx": excluded_table.get_table,
         "review.rm5": get_revman, "prisma-checklist.docx": checklists.get_prisma_file, "amstar-2.docx": checklists.get_amstar_file, "use-of-ai.docx": ai_statement.get_file, "risk-of-bias.xlsx": get_rob_table, "summary.xlsx": summary.get_summary_file, "summary.docx": summary.get_document,
     }[parts[0]])

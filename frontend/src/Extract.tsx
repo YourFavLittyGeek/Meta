@@ -68,6 +68,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const [openId, setOpenId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   // A value opened from the table of all values: its result and its field
+  const [odd, setOdd] = useState<PaperData['odd_numbers'][number] | null>(null)
   const [wanted] = useState<{ key: string; result: string | null; field: string } | null>(() => { const w = JSON.parse(sessionStorage.getItem(OPEN_VALUE) ?? 'null'); return w?.key === paper?.key ? w : null })
   const asked = useRef(wanted?.field ?? '')
   const [result, setResult] = useState<string | null>(wanted?.result ?? null)
@@ -80,6 +81,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
   const key = paper?.has_pdf ? paper.key : null
 
   const show = (field: Field | undefined, draft?: Draft) => {
+    setOdd(null)
     setOpenId(field?.id ?? null)
     const target = draft?.page ?? field?.page
     if (target) setPage(target)
@@ -207,6 +209,13 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
             onChanged={(id) => { setDrafts({}); setResult(id); void api.paper(pid, key, id, reviewerId).then((d) => { setData(d); show(unchecked(d.fields)) }, (e) => setError(message(e))) }} />
         )}
         {paper && !!data?.orders.length && <p className="warn">This paper contains text that gives orders to an AI: “{data.orders[0]}”. Murph is told not to follow it, but check every value with care.</p>}
+        {paper && !!data?.odd_numbers.length && (
+          <details className="odd-numbers">
+            <summary className="warn">Some printed numbers in this paper do not fit together ({data.odd_numbers.length})</summary>
+            <p className="muted">Murph calculated them again. This is no proof of a mistake: missing people, weights or a special test can explain it. Look before you use these numbers.</p>
+            <ul>{data.odd_numbers.map((n) => <li key={n.text + n.page}>{n.text} <button type="button" className="link" onClick={() => { setOdd(n); setPage(n.page) }}>Page {n.page}</button></li>)}</ul>
+          </details>
+        )}
         {paper && key && (
           <div className="split">
             <Suspense fallback={<section className="pdf" />}>
@@ -214,7 +223,7 @@ function PaperView({ project, paper, reviewerId, reload, go, nextPaper, panel, r
                 url={api.pdfUrl(pid, key)}
                 page={page}
                 onPage={setPage}
-                quote={draft && draft.page === page ? draft.quote : null}
+                quote={odd?.page === page ? odd.quote : draft && draft.page === page ? draft.quote : null}
                 scanned={!!data?.scanned_pages.includes(page)}
                 target={open?.label ?? null}
                 marks={measuring ? marksIn(measuring) : undefined}

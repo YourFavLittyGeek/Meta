@@ -74,6 +74,7 @@ from meta_engine.pipeline.pdf_parser import (
     parse_pdf,
 )
 from meta_engine.pipeline.planted import planted_orders
+from meta_engine.pipeline.number_checks import about_quote, check_printed_numbers
 from meta_engine.pipeline.quote_checks import check_quotes, units_elsewhere
 from meta_engine.pipeline.results import (
     Result,
@@ -147,6 +148,7 @@ from meta_engine.web import (
     summary,
     today,
     variables,
+    visual_summary,
 )
 from meta_engine.web.common import NotFound, require_project
 
@@ -367,6 +369,7 @@ def _views(
         {f: v for (owner, f), v in others.items() if owner == r.id} for r in list_results(db, pid).get(rid, []) if r.separate
     ]
     sums = check_numbers(fields, mine, result=result, parts=parts)
+    printed = check_printed_numbers(doc)
     fits = check_quotes(fields, mine, doc, units_elsewhere(fields, values, rid))
     second = second_readings(db, pid).get(result.id if result else rid)
     calculated, stood = conversions.saved(db, pid), bring.cells(db, pid)
@@ -378,6 +381,8 @@ def _views(
         view = _field_view(f, history, doc)
         agrees, difference = compare_readings(mine.get(f.field_id), (second or {}).get(f.field_id))
         view["checks"] = [*([difference] if difference else []), *sums.get(f.field_id, []), *fits.get(f.field_id, [])]
+        if (now := mine.get(f.field_id)) and not now.is_human_verified:
+            view["checks"] += [f"The numbers in this passage do not fit together. {x}" for x in about_quote(printed, now.source_quote, now.page_number)]
         group = conversions.group_of(f, fields)
         people = mine.get(group["N"].field_id) if group else None
         view["convertible"] = {"n": people.raw_value if people and people.normalized_value is not None else ""} if group else None
@@ -413,6 +418,7 @@ def get_paper(db: Database, request: Request, body: Any) -> Any:
         "pages": doc.total_pages,
         "scanned_pages": doc.ocr_needed_pages,
         "orders": planted_orders(doc.full_markdown()),
+        "odd_numbers": check_printed_numbers(doc),
         "fields": [view for _, _, view in _views(db, pid, rid, result, doc, request.query_params.get("reviewer", ""))],
     }
 
@@ -919,6 +925,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/fields/{fid}", variables.change, "POST"),
             route(p + "/reviewers", add_reviewer, "POST"),
             route(p + "/protocol.docx", protocol_report.get_report),
+            route(p + "/visual-summary.svg", visual_summary.get_file),
             route(p + "/slides.pptx", slides.get_file),
             route(p + "/ask-papers", ask_papers.get_questions),
             route(p + "/ask-papers", ask_papers.start, "POST"),

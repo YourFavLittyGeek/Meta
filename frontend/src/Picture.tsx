@@ -6,14 +6,47 @@ import { askAbout } from './History'
 const WIDTH = 3600 // enough for a full page at 500 dots per inch
 const MOST_PIXELS = 60_000_000
 
-/** Draws an SVG as a sharp PNG on white, which Word, PowerPoint and most journals accept. */
-export async function drawPng(url: string): Promise<Blob> {
+async function load(url: string) {
   const answer = await fetch(url)
   if (!answer.ok) throw new Error('The picture could not be loaded.')
   const svg = new DOMParser().parseFromString(await answer.text(), 'image/svg+xml').documentElement
   const [w, h] = (svg.getAttribute('viewBox') ?? '').split(/[\s,]+/).slice(2).map(Number)
   if (!w || !h) throw new Error('The picture could not be read.')
-  const scale = Math.min(WIDTH / w, Math.sqrt(MOST_PIXELS / (w * h)), 16000 / h)
+  return { svg, w, h }
+}
+
+const SIZES = [[0, 'Largest'], [89, 'One column, 89 mm'], [183, 'Two columns, 183 mm']] as const
+const PAGE = 247 // mm, about the height of the text on a journal page
+
+/** What a reader would see on paper: the smallest letters, text on text, and the height. */
+async function onPaper(url: string, mm: number) {
+  const { svg, w, h } = await load(url)
+  const box = document.createElement('div')
+  box.style.cssText = `position:fixed;left:0;top:0;width:${w}px;visibility:hidden;pointer-events:none`
+  svg.setAttribute('width', String(w))
+  svg.setAttribute('height', String(h))
+  box.append(document.importNode(svg, true))
+  document.body.append(box)
+  try {
+    const texts = [...box.querySelectorAll('text')].filter((t) => t.textContent?.trim())
+    const smallest = Math.min(...texts.map((t) => parseFloat(getComputedStyle(t).fontSize)))
+    const at = texts.map((t) => t.getBoundingClientRect())
+    let over = 0
+    at.forEach((a, i) => at.slice(i + 1).forEach((b) => {
+      const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left), high = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+      if (wide > 2 && high > 0.35 * Math.min(a.height, b.height)) over++
+    }))
+    return { points: texts.length ? (smallest * mm * 72) / 25.4 / w : null, over, height: (h * mm) / w }
+  } finally {
+    box.remove()
+  }
+}
+type Paper = Awaited<ReturnType<typeof onPaper>>
+
+/** Draws an SVG as a sharp PNG on white. With a width in mm it has 600 dots per inch at that width. */
+export async function drawPng(url: string, mm = 0): Promise<Blob> {
+  const { svg, w, h } = await load(url)
+  const scale = Math.min((mm ? (mm / 25.4) * 600 : WIDTH) / w, Math.sqrt(MOST_PIXELS / (w * h)), 16000 / h)
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(w * scale)
   canvas.height = Math.round(h * scale)
@@ -100,12 +133,19 @@ export function RCode({ url, name, label = 'R code', round }: { url: string; nam
 export function SaveMenu({ url, name, data = [], code }: { url?: string; name: string; data?: DataFile[]; code?: string }) {
   const [busy, setBusy] = useState<Format | null>(null)
   const [error, setError] = useState('')
+  const [mm, setMm] = useState(0)
+  const [paper, setPaper] = useState<Paper | null>(null)
+  const resize = (to: number) => {
+    setMm(to)
+    setPaper(null)
+    if (url && to) void onPaper(url, to).then(setPaper, (e) => setError(message(e)))
+  }
   const save = async (format: Format) => {
     if (!url) return
     setBusy(format)
     setError('')
     try {
-      await savePicture(await drawPng(url), name, format)
+      await savePicture(await drawPng(url, mm), name, format, mm)
     } catch (e) {
       setError(message(e))
     }
@@ -117,7 +157,9 @@ export function SaveMenu({ url, name, data = [], code }: { url?: string; name: s
         <IconMenu label={busy ? 'Drawing the picture…' : 'Save as'} icon="export" round>
           {url && <>
             <h2>Picture</h2>
-            {FORMATS.map(([id, label, about]) => <button key={id} className="save-item" disabled={!!busy} onClick={() => void save(id)}><Item label={label} about={about} /></button>)}
+            <label className="save-size">Size in print <select value={mm} onChange={(e) => resize(Number(e.target.value))}>{SIZES.map(([n, label]) => <option key={n} value={n}>{label}</option>)}</select></label>
+            {mm > 0 && <div className="save-check" role="status">{paper ? <PaperCheck paper={paper} mm={mm} /> : 'Checking…'}</div>}
+            {FORMATS.map(([id, label, about]) => <button key={id} className="save-item" disabled={!!busy} onClick={() => void save(id)}><Item label={label} about={mm && id !== 'jpg' ? `${mm} mm wide, 600 dots per inch` : about} /></button>)}
             <a className="save-item" href={url} download={`${plain(name)}.svg`}><Item label="SVG" about="Stays sharp at every size" /></a>
           </>}
           {data.length > 0 && <>
@@ -132,6 +174,16 @@ export function SaveMenu({ url, name, data = [], code }: { url?: string; name: s
   )
 }
 
+function PaperCheck({ paper, mm }: { paper: Paper; mm: number }) {
+  const tiny = paper.points !== null && paper.points < 5, small = paper.points !== null && paper.points < 7
+  const doubts = [
+    small && `The smallest letters are ${paper.points!.toFixed(1)} points. ${tiny ? 'That is too small to read in print' : 'You can read that, but some journals want 7 or more'}.${mm < 183 ? ' Try two columns.' : ''}`,
+    paper.over > 0 && `Text may touch other text in ${paper.over} ${paper.over === 1 ? 'place' : 'places'}. Look at the picture.`,
+    paper.height > PAGE && `It is ${Math.round(paper.height)} mm high, more than most journal pages.`,
+  ].filter(Boolean)
+  return <>{doubts.length ? doubts.map((d) => <p className="warn" key={String(d)}>{d}</p>) : <p>Good: letters of {paper.points?.toFixed(1)} points or more, and no text on text.</p>}<p className="muted">Journals differ. Check their own rules.</p></>
+}
+
 const plain = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 80) || 'picture'
 
 export function saveFrom(url: string, name: string) {
@@ -144,9 +196,9 @@ export function saveFrom(url: string, name: string) {
 }
 
 /** Goes through Murph's own address, because the app window cannot save a file that exists only in the page. */
-export async function savePicture(picture: Blob, name: string, format: Format = 'png') {
+export async function savePicture(picture: Blob, name: string, format: Format = 'png', mm = 0) {
   const { id } = await api.keepPicture(picture)
-  saveFrom(api.pictureUrl(id, `${plain(name)}.${format}`), `${plain(name)}.${format}`)
+  saveFrom(api.pictureUrl(id, `${plain(name)}.${format}`, mm), `${plain(name)}.${format}`)
 }
 
 export const SavePicture = ({ url, name }: { url: string; name: string }) => <SaveMenu url={url} name={name} />

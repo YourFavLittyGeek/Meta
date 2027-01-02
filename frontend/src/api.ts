@@ -41,6 +41,8 @@ export interface PaperData {
   scanned_pages: number[]
   /** Passages that give orders to an AI */
   orders: string[]
+  /** Printed numbers that do not fit together */
+  odd_numbers: { text: string; quote: string; page: number }[]
   /** The result shown. Null is the whole study */
   result: string | null
   results: PaperResult[]
@@ -1106,7 +1108,7 @@ export const api = {
   dropBackup: (id: string) => post<object>(`/api/backups/${id}`, { cancel: true }),
   zipUrl: (pid: string, pictures: string[]) => `${project(pid)}/files.zip?png=${pictures.join(',')}`,
   keepPicture: (picture: Blob) => request<{ id: string }>('/api/pictures', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: picture }),
-  pictureUrl: (id: string, name: string) => `/api/pictures/${id}/${encodeURIComponent(name)}`,
+  pictureUrl: (id: string, name: string, mm = 0) => `/api/pictures/${id}/${encodeURIComponent(name)}${mm ? `?mm=${mm}` : ''}`,
   prismaUrl: (pid: string) => `${project(pid)}/prisma.svg`,
   projects: () => request<ProjectSummary[]>('/api/projects'),
   project: (pid: string) => request<Project>(project(pid)),

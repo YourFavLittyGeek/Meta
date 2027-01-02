@@ -1944,3 +1944,11 @@ button.ref { cursor: pointer; min-height: 0; vertical-align: 1px; }
 .points p { margin: 0 0 4px; }
 .new-papers { margin: 0; padding-left: 18px; }
 @media (max-width: 1150px) { .ask-papers.with-pdf { grid-template-columns: minmax(0, 1fr); } .asked-pdf { position: static; order: -1; } }
+
+/* Size in print, in the Save menu */
+.save-size { display: grid; gap: 4px; padding: 4px 9px; font-size: 13px; }
+.save-check { max-width: 290px; padding: 2px 9px 6px; font-size: 12.5px; }
+.save-check p { margin: 0 0 4px; }
+.odd-numbers { flex: none; }
+.odd-numbers summary { cursor: pointer; }
+.odd-numbers ul { margin: 6px 0; padding-left: 18px; max-height: 180px; overflow: auto; }
