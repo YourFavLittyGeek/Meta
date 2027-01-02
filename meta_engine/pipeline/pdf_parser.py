@@ -227,6 +227,7 @@ class PyPDFParser(PDFParser):
 
         import pypdf
         from meta_engine.pipeline.ocr import is_picture
+        from meta_engine.pipeline.symbols import mend
         from pypdf.errors import FileNotDecryptedError, PdfReadError
 
         try:
@@ -281,6 +282,10 @@ class PyPDFParser(PDFParser):
             page_no = idx + 1
             try:
                 page = reader.pages[idx]
+                try:
+                    mend(page)
+                except Exception:  # an odd font is read as before
+                    pass
                 raw_text = (page.extract_text() or "").strip()
                 has_images = _page_has_images(page)
                 char_count = len(raw_text)

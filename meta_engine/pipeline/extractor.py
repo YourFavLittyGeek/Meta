@@ -42,6 +42,7 @@ from meta_engine.core.models import (
 from meta_engine.core.normalize import strip_code_fences
 from meta_engine.pipeline.pdf_parser import ParsedDocument
 from meta_engine.pipeline.planted import IS_DATA
+from meta_engine.pipeline.symbols import find_as_called
 from meta_engine.pipeline.screener import (
     PAPER_ENDS,
     GeminiBackend,
@@ -182,6 +183,8 @@ def find_exact_quote(page_text: str, selected: str) -> str | None:
     haystack, origin = compact(page_text)
     needle, _ = compact(selected)
     start = haystack.find(needle) if needle else -1
+    if start < 0 and needle:  # a PDF viewer copies some signs under their wrong names
+        start = find_as_called(haystack, needle)
     return page_text[origin[start] : origin[start + len(needle) - 1] + 1] if start >= 0 else None
 
 
@@ -566,6 +569,16 @@ _A_REFERENCE = re.compile(r"\b(?:19|20)\d\d\b.*?\b(?:19|20)\d\d\b", re.DOTALL)
 _AFTER_REFERENCES = re.compile(r"^[^\w\n]{0,4}(?:A(?:ppendix|PPENDIX)|S(?:upplement|UPPLEMENT|upporting [Ii]nformation)|(?:Figure|FIGURE|Table|TABLE)[sS]?\b|Fig\.)", re.MULTILINE)  # with a capital: a long title can go on in a new line with such a word
 
 
+def _more_references(text: str) -> int | None:
+    """Where the list goes on: at least four numbered entries one after the other, with the years of papers."""
+    entries = list(re.finditer(r"^(\d{1,3})\.\s+[A-Z]", text, re.MULTILINE))
+    for four in zip(entries, entries[1:], entries[2:], entries[3:]):
+        e = four[0]
+        if [int(x[1]) - int(e[1]) for x in four] == [0, 1, 2, 3] and len(re.findall(r"\b(?:19|20)\d\d\b", text[e.start() : four[3].start() + 300])) >= 4:
+            return e.start()
+    return None
+
+
 def _without_references(doc: ParsedDocument) -> ParsedDocument:
     """The paper without its list of references: about a sixth of the text, and its numbers belong to other papers.
 
@@ -584,6 +597,8 @@ def _without_references(doc: ParsedDocument) -> ParsedDocument:
     for i in range(start[0], len(doc.pages)):
         page = doc.pages[i]
         head, rest = (page.markdown[: start[1]], page.markdown[start[2]:]) if i == start[0] else ("", page.markdown)
+        if not cutting and (more := _more_references(rest)) is not None:  # a table stood between two parts of the list
+            head, rest, cutting = head + rest[:more], rest[more:], True
         if cutting and (end := _AFTER_REFERENCES.search(rest)):
             cutting, rest = False, rest[end.start():]
         pages.append(page.model_copy(update={"markdown": head + ("" if cutting else rest)}))

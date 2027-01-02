@@ -146,11 +146,13 @@ def page_tables(page: Any) -> list[str]:
 def tables_by_page(path: str | Path, pages: list[int]) -> dict[int, list[str]]:
     """Tables on these pages. A page that cannot be read has none: its plain text is still there."""
     import pdfplumber
+    from meta_engine.pipeline.symbols import mend_characters
 
     found: dict[int, list[str]] = {}
     with pdfplumber.open(str(path)) as pdf:
         for number in pages:
             try:
+                mend_characters(pdf.pages[number - 1].chars)
                 if tables := page_tables(pdf.pages[number - 1]):
                     found[number] = tables
                 pdf.pages[number - 1].close()

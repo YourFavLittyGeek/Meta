@@ -20,6 +20,9 @@ interface Box {
 
 const compact = (text: string) => text.normalize('NFKC').replace(/[\s\u00ad\u200b|]/g, '')
 
+/** Some journals name these signs wrong inside the PDF, so the viewer has another character there, or none. The server mends them. */
+const SIGNS = /[<>−–×=±≤≥+~δμχ-]/
+
 /** Rectangles covering `quote` in the text layer. Spacing is ignored, as in the server's quote check. */
 function findQuote(layer: HTMLElement, quote: string): Box[] {
   const needle = compact(quote).toLowerCase()
@@ -35,14 +38,20 @@ function findQuote(layer: HTMLElement, quote: string): Box[] {
       }
     }
   }
-  const start = text.indexOf(needle)
+  let start = text.indexOf(needle)
+  let length = needle.length
+  if (start < 0 && SIGNS.test(needle)) {
+    const any = [...needle].map((c) => (SIGNS.test(c) ? '.?' : c.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'))).join('')
+    const hit = new RegExp(any, 's').exec(text)
+    if (hit) [start, length] = [hit.index, hit[0].length]
+  }
   if (start < 0) return []
   const base = layer.getBoundingClientRect()
   const boxes: Box[] = []
   // One range per text node: a range across nodes would also cover the gaps between columns
-  for (let i = start; i < start + needle.length; ) {
+  for (let i = start; i < start + length; ) {
     let end = i
-    while (end + 1 < start + needle.length && at[end + 1].node === at[i].node) end++
+    while (end + 1 < start + length && at[end + 1].node === at[i].node) end++
     const range = document.createRange()
     range.setStart(at[i].node, at[i].offset)
     range.setEnd(at[end].node, at[end].offset + 1)
