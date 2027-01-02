@@ -20,6 +20,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 from meta_engine import __version__
+from meta_engine.analysis.forest_table import side_words
 from meta_engine.analysis.models import EffectMeasure, MetaAnalysisResult, OutcomeType
 
 _MOST = 30_000_000  # bytes
@@ -142,8 +143,8 @@ def _sid(label: str, used: set[str]) -> str:
     return sid
 
 
-def write(title: str, results: list[MetaAnalysisResult], references: dict[str, dict[str, str]]) -> bytes:
-    """A RevMan 5 file with the included studies and the newest analysis of each outcome. `references`: by label, title, authors, journal, year and DOI."""
+def write(title: str, results: list[MetaAnalysisResult], references: dict[str, dict[str, str]], better: dict[str, str | None] | None = None) -> bytes:
+    """A RevMan 5 file with the included studies and the newest analysis of each outcome. `references`: by label, title, authors, journal, year and DOI. `better`: by analysis id, whether more of the outcome is good."""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S +0000")
     root = ET.Element("COCHRANE_REVIEW", {
         "DESCRIPTION": f"Made with Murph {__version__}", "DOI": "", "GROUP_ID": "", "ID": "", "MERGED_FROM": "", "MODIFIED": now, "MODIFIED_BY": "Murph",
@@ -194,8 +195,9 @@ def write(title: str, results: list[MetaAnalysisResult], references: dict[str, d
         ET.SubElement(outcome, "NAME").text = c.outcome_name
         ET.SubElement(outcome, "GROUP_LABEL_1").text = "Treatment"
         ET.SubElement(outcome, "GROUP_LABEL_2").text = "Control"
-        ET.SubElement(outcome, "GRAPH_LABEL_1").text = "Favours treatment"
-        ET.SubElement(outcome, "GRAPH_LABEL_2").text = "Favours control"
+        left, right = side_words((better or {}).get(result.analysis_id), "treatment", "control")
+        ET.SubElement(outcome, "GRAPH_LABEL_1").text = left
+        ET.SubElement(outcome, "GRAPH_LABEL_2").text = right
         for e in result.included_studies:
             raw, row = e.raw_inputs, {"STUDY_ID": ids[e.label], "ESTIMABLE": "YES", "MODIFIED": now, "ORDER": "0", "WEIGHT": f"{(e.weight_fixed if fixed else e.weight_random):.6g}"}
             if kind == "DICH":

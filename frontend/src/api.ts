@@ -472,6 +472,9 @@ export interface Result {
   bias_valid: boolean
   style: string
   styles: { id: string; name: string }[]
+  /** Is more of the outcome good ("more") or bad ("less")? Null until a person says */
+  better: 'more' | 'less' | null
+  has_sides: boolean
   trimmed: { added: number; side: string; estimate: string } | null
   without_high_risk: { studies: number; estimate: string }[]
   grade: GradeData
@@ -1087,6 +1090,7 @@ export const api = {
   stillFits: (pid: string, version: number, reviewer_id: string) => post<object>(`${project(pid)}/still-fits`, { version, reviewer_id }),
   summary: (pid: string) => request<SummaryRow[]>(`${project(pid)}/summary`),
   summaryDocument: (pid: string) => `${project(pid)}/summary.docx`,
+  setDirection: (pid: string, id: string, better: string | null, reviewer_id: string) => post<{ better: 'more' | 'less' | null }>(`${project(pid)}/analysis/${id}/direction`, { better, reviewer_id }),
   baseline: (pid: string, id: string, body: object) => post<SummaryRow[]>(`${project(pid)}/analysis/${id}/baseline`, body),
   summaryFile: (pid: string) => `${project(pid)}/summary.xlsx`,
   rob: (pid: string, outcome: string, reviewer: string, kind: RobKind) => request<RobData>(`${project(pid)}/risk-of-bias?outcome=${encodeURIComponent(outcome)}&reviewer=${reviewer}&kind=${kind}`),

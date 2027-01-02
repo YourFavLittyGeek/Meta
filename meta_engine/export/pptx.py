@@ -121,6 +121,13 @@ def _rels(*rows: tuple[str, str, str]) -> str:
     return f'{_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + "".join(f'<Relationship Id="{i}" Type="{t}" Target="{to}"/>' for i, t, to in rows) + "</Relationships>"
 
 
+def _entry(name: str) -> zipfile.ZipInfo:
+    """Without the time of saving, so that the same slides are the same file."""
+    info = zipfile.ZipInfo(name, (2000, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
+
+
 def write(slides: list[Slide], title: str) -> bytes:
     """The file. Slide numbers are in the corner of every slide."""
     place = f'<p:spPr><a:xfrm><a:off x="{_emu(0.6)}" y="{_emu(0.35)}"/><a:ext cx="{_emu(12.1)}" cy="{_emu(0.85)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
@@ -153,5 +160,5 @@ def write(slides: list[Slide], title: str) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in files.items():
-            z.writestr(name, text)
+            z.writestr(_entry(name), text)
     return buffer.getvalue()

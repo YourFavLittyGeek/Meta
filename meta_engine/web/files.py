@@ -28,6 +28,7 @@ from meta_engine.web import (
     appraisal,
     checklists,
     dependencies,
+    direction,
     double,
     draft,
     excluded_table,
@@ -274,7 +275,7 @@ def get_revman(db: Database, request: Request, body: Any) -> Response:
         e.label: {"title": s.title, "authors": ", ".join(s.authors), "journal": s.journal or "", "year": str(s.year or ""), "doi": s.doi or ""}
         for r in newest.values() for e in r.included_studies if (s := studies.get(e.study_id))
     }
-    body_ = revman.write(project.title, list(newest.values()), refs)
+    body_ = revman.write(project.title, list(newest.values()), refs, {r.analysis_id: direction.better(db, project.project_id, r) for r in newest.values()})
     name = file_name(project.title, "project")
     return Response(body_, media_type="application/xml", headers={"Content-Disposition": f'attachment; filename="review-{name}.rm5"'})
 

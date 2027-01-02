@@ -22,7 +22,7 @@ PROJECTS: list[dict[str, Any]] = [
         "elements": {"population": "Adults with probable cerebral amyloid angiopathy and a lobar haemorrhage", "intervention": "Strict blood pressure control", "comparison": "Usual blood pressure targets", "outcome": "New brain bleed"},
         "include": ["Adults with probable cerebral amyloid angiopathy", "Randomised trials"],
         "exclude": ["Other causes of brain bleeding", "No blood pressure treatment", "Not a randomised trial"],
-        "outcome": ("New brain bleed", "binary"), "treatment": "strict control", "control": "usual targets", "event": "A new brain bleed happened",
+        "outcome": ("New brain bleed", "binary", "less"), "treatment": "strict control", "control": "usual targets", "event": "A new brain bleed happened",
         "numbers": [(9, 142, 17, 139), (6, 98, 13, 101), (14, 230, 22, 226), (4, 61, 9, 60), (11, 177, 15, 181), (7, 120, 16, 118), (5, 88, 7, 85), (12, 205, 21, 199)],
         "topics": [
             ("Strict blood pressure control", "Strict blood pressure control may protect fragile vessels after a lobar bleed", "systolic blood pressure at home and new bleeds", "strict blood pressure control was followed by fewer bleeds than usual targets", (
@@ -51,7 +51,7 @@ PROJECTS: list[dict[str, Any]] = [
         "elements": {"population": "Adults with drug-resistant epilepsy", "intervention": "Ketogenic diet", "comparison": "Usual diet", "outcome": "Seizures cut by at least half"},
         "include": ["Adults with drug-resistant epilepsy", "Randomised trials"],
         "exclude": ["Children only", "No ketogenic diet", "Not a randomised trial"],
-        "outcome": ("Seizures cut by half", "binary"), "treatment": "ketogenic diet", "control": "usual diet", "event": "Seizures fell by at least half",
+        "outcome": ("Seizures cut by half", "binary", "more"), "treatment": "ketogenic diet", "control": "usual diet", "event": "Seizures fell by at least half",
         "numbers": [(18, 52, 7, 50), (23, 71, 11, 69), (12, 40, 6, 41), (31, 94, 14, 96), (15, 48, 9, 47), (20, 63, 8, 60), (9, 34, 5, 35)],
         "topics": [
             ("Ketogenic diet", "The ketogenic diet replaces most sugar with fat, and the body then makes ketones", "seizure diaries and ketones in blood", "the ketogenic diet halved seizures in more people than the usual diet", (
@@ -81,7 +81,7 @@ PROJECTS: list[dict[str, Any]] = [
         "elements": {"population": "People with early Alzheimer's disease", "intervention": "Supervised exercise", "comparison": "Usual care", "outcome": "Memory score"},
         "include": ["People with early Alzheimer's disease", "Randomised trials"],
         "exclude": ["Another type of dementia", "No supervised exercise", "Not a randomised trial"],
-        "outcome": ("Memory score", "continuous"), "treatment": "exercise", "control": "usual care", "event": "",
+        "outcome": ("Memory score", "continuous", "more"), "treatment": "exercise", "control": "usual care", "event": "",
         "numbers": [("22.4", "3.1", 58, "21.0", "3.3", 57), ("23.1", "2.8", 74, "22.3", "2.9", 71), ("20.9", "3.6", 45, "19.2", "3.5", 46), ("21.7", "3.0", 102, "20.9", "3.2", 99), ("22.8", "2.7", 38, "21.9", "3.0", 40), ("21.2", "3.4", 66, "19.9", "3.3", 64)],
         "topics": [
             ("Supervised exercise", "Supervised exercise may keep people with early memory loss active", "a memory test after six months of supervised exercise", "supervised exercise was followed by a slightly better memory score than usual care", (
@@ -110,7 +110,7 @@ PROJECTS: list[dict[str, Any]] = [
         "elements": {"population": "People with essential tremor", "intervention": "Focused ultrasound of the thalamus", "comparison": "Sham procedure", "outcome": "Hand tremor score"},
         "include": ["People with essential tremor", "Randomised trials"],
         "exclude": ["Tremor from Parkinson's disease only", "No focused ultrasound", "Not a randomised trial"],
-        "outcome": ("Hand tremor score", "continuous"), "treatment": "focused ultrasound", "control": "sham", "event": "",
+        "outcome": ("Hand tremor score", "continuous", "less"), "treatment": "focused ultrasound", "control": "sham", "event": "",
         "numbers": [("9.6", "4.2", 36, "16.1", "4.4", 34), ("10.3", "4.6", 28, "15.4", "4.1", 27), ("8.9", "3.9", 41, "16.8", "4.7", 40), ("11.2", "4.8", 25, "15.9", "4.5", 26), ("9.9", "4.1", 52, "15.7", "4.3", 50), ("10.8", "4.4", 31, "16.3", "4.6", 30), ("9.2", "4.0", 47, "16.0", "4.2", 45)],
         "topics": [
             ("Focused ultrasound", "Focused ultrasound heats a tiny spot in the thalamus without opening the skull", "hand tremor three months after focused ultrasound", "focused ultrasound lowered hand tremor more than the sham procedure", (

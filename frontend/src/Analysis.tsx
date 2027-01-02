@@ -458,6 +458,7 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
   const [r, setResult] = useState<Result | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('forest')
+  const [sideError, setSideError] = useState('')
   useEffect(() => {
     api.result(pid, id).then(setResult, (e) => setError(message(e)))
   }, [pid, id])
@@ -503,7 +504,16 @@ function ResultView({ pid, id, reviewerId, asks }: { pid: string; id: string; re
               {r.styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
-          <Picture url={`${file('forest.svg')}?look=${r.style}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} code={file('forest.R')} />
+          {r.has_sides && (
+            <label className="inline-field"><span>Is more of “{r.outcome}” good or bad?</span>
+              <select value={r.better ?? ''} onChange={(e) => { setSideError(''); api.setDirection(pid, id, e.target.value || null, reviewerId).then(({ better }) => setResult({ ...r, better }), (x) => setSideError(message(x))) }}>
+                <option value="">Not said yet</option><option value="more">Good, like recovery</option><option value="less">Bad, like death</option>
+              </select>
+            </label>
+          )}
+          {sideError && <p className="error" role="alert">{sideError}</p>}
+          {r.has_sides && !r.better && r.style !== 'dalil' && <p className="muted">Until you choose, the plot says only which side is lower or higher, not which treatment is better.</p>}
+          <Picture url={`${file('forest.svg')}?look=${r.style}&better=${r.better ?? ''}`} name={`forest-${r.outcome}`} alt={`Forest plot. Pooled result: ${r.main}`} data={dataFiles(file, 'analysis')} code={file('forest.R')} />
           {r.style === 'dalil' || <p className="muted">The Murph look also shows each study's risk of bias beside the plot.</p>}
           {r.subgroups.length > 0 && (
             <>

@@ -2,7 +2,7 @@
 
 Cochrane: Arial, "Study or Subgroup", Experimental and Control with Events and Total, the weight before the result,
 "Risk Ratio M-H, Random, 95% CI" over both the numbers and the plot, blue squares for counts and green for means, a black diamond,
-a "Total events" row, an axis even on both sides of no effect, "Favours [experimental]" and "Favours [control]" under it,
+a "Total events" row, an axis even on both sides of no effect, the side that is better under it (once a person has said whether more of the outcome is good),
 and the heterogeneity and the test for the overall effect in the bottom left corner.
 JAMA: sans serif, "Source", events as No./total, the result as "(95% CI)" with "to", the weight in its own column at the right,
 "Favors" with arrows under the axis, P without a zero before the point, and "Overall" for the pooled row.
@@ -102,7 +102,16 @@ def _limits(values: list[float], log: bool, null: float | None) -> tuple[float, 
     return low - room, high + room
 
 
-def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
+def side_words(better: str | None, treatment: str, control: str, favours: str = "Favours") -> tuple[str, str]:
+    """What stands left and right of no effect. Without an answer to "is more of this good?" it only says what is always true."""
+    if better is None:
+        return "Lower with treatment", "Higher with treatment"
+    sides = (f"{favours} {treatment}", f"{favours} {control}")
+    return sides if better == "less" else (sides[1], sides[0])
+
+
+def render_forest_table_svg(result: MetaAnalysisResult, style: str, better: str | None = None) -> str:
+    """`better` is "more" when more of the outcome is good, "less" when it is bad, and None when nobody said."""
     c, jama = result.config, style == "jama"
     cochrane = not jama
     measure, fixed = c.effect_measure, c.estimator == Estimator.FE
@@ -266,7 +275,7 @@ def render_forest_table_svg(result: MetaAnalysisResult, style: str) -> str:
         if measure == M.ZCOR:
             less, more = "Negative", "Positive"
         else:
-            less, more = ("Favors treatment", "Favors control") if jama else ("Favours [experimental]", "Favours [control]")
+            less, more = side_words(better, "treatment", "control", "Favors") if jama else side_words(better, "[experimental]", "[control]")
         foot += 18
         out += [text(sx(null) - 10, foot, less, "end", size=11), text(sx(null) + 10, foot, more, size=11)]
         if jama and measure != M.ZCOR:  # arrows point away from no effect

@@ -63,7 +63,7 @@ from meta_engine.core.config import get_settings
 from meta_engine.core.db import Database
 from meta_engine.export.prisma import compute_prisma_counts, render_prisma_svg
 from meta_engine.pipeline import trials
-from meta_engine.web import accuracy, conversions, dependencies, design, figures, models
+from meta_engine.web import accuracy, conversions, dependencies, design, direction, figures, models
 from meta_engine.web.common import NotFound, file_name, require_project, table_csv
 from meta_engine.web.methods import is_on, need, need_for, offered
 
@@ -388,6 +388,7 @@ def get_result(db: Database, request: Request, body: Any) -> Any:
             {"studies": s.k_studies, "estimate": f"{format_effect(measure, s.display_estimate)} (95% CI {format_effect(measure, s.display_ci_lower)} to {format_effect(measure, s.display_ci_upper)})"}
             for s in result.sensitivity_rob
         ] if not fixed else [],
+        "better": direction.better(db, request.path_params["pid"], result), "has_sides": direction.asked(result),
         "style": get_settings().forest_style, "styles": [{"id": k, "name": v} for k, v in STYLES.items()],
         "grade": grade_view(db, request.path_params["pid"], result),
         "egger_p": bias.egger_p, "min_bias_studies": bias.min_studies_required,
@@ -447,7 +448,7 @@ def get_result_file(db: Database, request: Request, body: Any) -> Response:
     saved = f"{kind}-{file_name(result.config.outcome_name, 'outcome')}.{ending}"
     if name == "forest.svg":
         style = get_settings().forest_style
-        return _download((render_forest_plot_svg(result) if style == "dalil" else render_forest_table_svg(result, style)).encode(), "image/svg+xml", saved)
+        return _download((render_forest_plot_svg(result) if style == "dalil" else render_forest_table_svg(result, style, direction.better(db, request.path_params["pid"], result))).encode(), "image/svg+xml", saved)
     if name == "funnel.svg":
         return _download(render_funnel_plot_svg(result).encode(), "image/svg+xml", saved)
     if name == "funnel-filled.svg":

@@ -35,7 +35,7 @@ from meta_engine.core.services import create_project_with_protocol
 from meta_engine.pipeline.deduplicator import deduplicate_project
 from meta_engine.pipeline.extractor import record_human_verification
 from meta_engine.pipeline.fulltext import add_study_pdf, decide, record_retrieval
-from meta_engine.web import analysis, autopilot, conversations, libraries, planner, practice, setup
+from meta_engine.web import analysis, autopilot, conversations, direction, libraries, planner, practice, setup
 from meta_engine.web.example_texts import FAMILIES, PLACES, PROJECTS
 
 FOLDER, STATE = "example", "shown.json"
@@ -354,6 +354,7 @@ def _judge(db: Database, pid: str, reviewer: str, about: dict[str, Any], include
         answers = [low, some if n % 3 == 1 else low, high if n == 4 else low, some if n % 4 == 2 else low, low]
         save_risk_of_bias(db, pid, study, RiskOfBias(tool="rob2", answers=answers, overall=suggest_overall("rob2", answers) or some, reviewer_id=reviewer, note="Judgement for the example."))
     found = analysis.run_analysis(db, _ask(pid), {"outcome": about["outcome"][0], "type": about["outcome"][1], "measure": "RR"})
+    direction.save(db, pid, about["outcome"][0], about["outcome"][2], reviewer)
     save_grade(db, pid, found["id"], Grade(start="high", reviewer_id=reviewer, ratings={
         "risk_of_bias": Rating(levels=-1, reason="People knew which group they were in"), "inconsistency": Rating(levels=0), "indirectness": Rating(levels=0),
         "imprecision": Rating(levels=-1, reason="Few people had the outcome"), "publication_bias": Rating(levels=0),
