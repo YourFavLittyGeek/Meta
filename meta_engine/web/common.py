@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 from meta_engine.core.db import Database
@@ -40,3 +41,12 @@ def table_csv(rows: list[dict[str, object]]) -> bytes:
     for row in rows:
         w.writerow([safe(row.get(h)) for h in heads])
     return ("\ufeff" + out.getvalue()).encode("utf-8")
+
+
+def interval(hits: int, of: int) -> list[float]:
+    """95% interval of a share, by Wilson's method, which also holds near 100%."""
+    if not of:
+        return [0.0, 1.0]
+    z, p = 1.959964, hits / of
+    middle, half, whole = p + z * z / (2 * of), z * math.sqrt(p * (1 - p) / of + z * z / (4 * of * of)), 1 + z * z / of
+    return [max(0.0, (middle - half) / whole), min(1.0, (middle + half) / whole)]

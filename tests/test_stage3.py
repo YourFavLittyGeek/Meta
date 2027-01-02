@@ -67,7 +67,8 @@ class FakeBatchBackend:
                         "study_id": sid,
                         "decision": "exclude",
                         "rule_code": "E1",
-                        "evidence_quote": "in-vitro mouse model",
+                        "checks": [{"part": "Other reason", "met": "no", "finding": "Animals."}],
+                        "evidence_quote": "Abstract text for study",
                         "rationale": "Preclinical animal study.",
                     }
                 )

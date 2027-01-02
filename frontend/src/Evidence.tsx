@@ -42,12 +42,14 @@ export function Verdicts({ value, label, disabled, keys, only, onChoose }: { val
 export function reasons(text: string | null) {
   const checks: { part: string; met: string; finding: string }[] = []
   const rest: string[] = []
+  let settle = ''
   for (const line of (text ?? '').split('\n')) {
     const m = line.match(/^(.{1,80}?): (met|not met|unclear)\. (.+)$/)
     if (m) checks.push({ part: m[1], met: m[2], finding: m[3] })
+    else if (line.startsWith('To settle: ')) settle = line.slice(11)
     else if (line.trim()) rest.push(line.trim())
   }
-  return { checks, conclusion: rest.join(' ') }
+  return { checks, conclusion: rest.join(' '), settle }
 }
 const SIGN: Record<string, string> = { met: '✓', 'not met': '×', unclear: '?' }
 
@@ -64,7 +66,7 @@ export function Why({ record: r, rules, words, ai, choice }: { record: StudyReco
   const rule = (code: string | null) => rules.find((c) => c.code === code)?.text ?? code
   const told = ai ? r.ai : null
   const side = decided ?? choice ?? told?.decision
-  const { checks, conclusion } = reasons(told?.why ?? null)
+  const { checks, conclusion, settle } = reasons(told?.why ?? null)
   if (!decided && !told && !found.include.length && !found.exclude.length) return null
   return (
     <section className="why" data-bare={(!decided && !told) || undefined} data-verdict={side} aria-label={`Reason: ${r.title}`}>
@@ -73,6 +75,7 @@ export function Why({ record: r, rules, words, ai, choice }: { record: StudyReco
         <>
           <p>{decided || (choice && choice !== told.decision) ? <span className="muted">Murph suggested {VERDICT[told.decision].toLowerCase()}</span> : <><span className="muted">Murph suggests </span><b>{VERDICT[told.decision]}</b></>}{told.decision === 'exclude' && told.reason && !(decided === 'exclude' && r.reason === told.reason) && `: ${rule(told.reason)}`}</p>
           {conclusion ? <p>{conclusion}</p> : !checks.length && <p className="muted">It gave no reason.</p>}
+          {settle && !decided && <p className="to-settle"><strong>Look for:</strong> {settle}</p>}
           {checks.length > 0 && (
             <ul className="checks">
               {checks.map((c, i) => <li key={i} data-met={c.met}><span aria-hidden="true">{SIGN[c.met]}</span><div><strong>{c.part}</strong>{c.met === 'met' ? <span className="unseen"> met</span> : <span className="muted"> {c.met}</span>}: {c.finding}</div></li>)}

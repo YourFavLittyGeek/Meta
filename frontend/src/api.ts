@@ -102,6 +102,16 @@ export interface FullText extends StudyRecord {
   /** Murph has read it, or why it could not */
   read: boolean
   failed: string | null
+  /** What the suggestion for the abstract left open */
+  to_settle: string
+  /** What the full text says about each criterion. `old`: the rules or the PDF changed since */
+  checked: {
+    points: { kind: 'part' | 'include' | 'exclude'; name: string; text: string; answer: string; quote: string | null; page: number | null }[]
+    decision: Verdict
+    reason: string | null
+    orders: boolean
+    old: boolean
+  } | null
 }
 
 export interface Job {
@@ -505,7 +515,7 @@ export interface AdviceItem {
   do: { kind: 'open' | 'job' | 'search'; label: string; view?: string; what?: AutoWork; sends?: boolean; source?: string; query?: string } | null
 }
 export interface AdviceData { mode: 'quiet' | 'advice' | 'work'; agreed: boolean; items: AdviceItem[]; hidden: number; job: Job }
-export type AutoWork = 'search' | 'screen' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review'
+export type AutoWork = 'search' | 'screen' | 'screen_again' | 'practice' | 'pdfs' | 'read' | 'read_new' | 'practice_read' | 'fill' | 'bias' | 'review'
 export interface Review { date: string; changed: boolean; remarks: { text: string; advice: string; facts: string[] }[] }
 export interface PrismaRow { item: string; topic: string; text: string; where: string; ready: boolean; left: string; draft: string; own: string }
 
@@ -557,6 +567,8 @@ export interface Preferences {
   library_link: string
   /** Look for free PDFs without being asked, once screening is done */
   fulltext_auto: boolean
+  /** What the AI would exclude is read a second time */
+  screen_twice: boolean
   /** The made-up example library is shown, and the user's own projects are out of sight */
   example: boolean
 }
@@ -710,6 +722,10 @@ export interface AutoState {
   papers: AutoPaper[]
   field_count: number
   known_missing: string[]
+  /** Suggestions worth a new reading: from before the rules changed, or from before the reviewer corrected some */
+  again: { old: number; corrections: number; ids: number }
+  /** A random part of what would be excluded. `most` is the upper end of the 95% interval of the share that is wrong */
+  check: { status: '' | 'offer' | 'open' | 'done'; left: string[]; total: number; kept: number; others: number; most: number | null } | null
   practice: {
     status: '' | 'offer' | 'decide' | 'waiting' | 'compare'
     round: number
@@ -893,6 +909,8 @@ export const api = {
   autoValues: (pid: string, key: string) => request<{ fields: AutoField[]; results: string[] }>(`${project(pid)}/auto/papers/${key}`),
   autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>, checked: string[]) =>
     post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen, checked }),
+  excludeCheck: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/check`, body),
+  checkCriteria: (pid: string, id: string | null, consent: boolean) => post<object>(`${project(pid)}/fulltext/criteria`, { id, consent }),
   practice: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice`, body),
   practicePapers: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice-papers`, body),
   checkSearch: (pid: string, papers: string, searches: { source: string; query: string }[]) =>

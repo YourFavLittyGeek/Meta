@@ -47,7 +47,7 @@ export function Murph({ mood = 'rest', size = 38 }: { mood?: Mood; size?: number
     if (mood === 'rest' || !el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let live = true, time = 0, now = [...MOODS.rest]
     const at = { ...FIRST }, to = MOODS[mood], draw = (dt: number) => {
-      if (!board || document.hidden) return
+      if (!board || document.hidden || !el.parentElement) return // taken off the page between two pictures
       if ((time += dt) > STAYS && mood !== 'thinking' && mood !== 'reading') shown.delete(draw)
       now = now.map((v, i) => v + (to[i] - v) * (1 - Math.exp(-dt * 3.2)))
       const [speed, siri, wide, amber, green, run, pulse] = now, light = document.documentElement.dataset.theme === 'light'
@@ -60,7 +60,7 @@ export function Murph({ mood = 'rest', size = 38 }: { mood?: Mood; size?: number
       c.imageSmoothingQuality = 'high'
       c.filter = light ? 'brightness(1.75) saturate(1.5)' : 'brightness(1.6) saturate(1.2)'
       c.drawImage(board.canvas, (n - z) / 2, (n - z) / 2, z, z)
-      el.parentElement!.dataset.live = ''
+      el.parentElement.dataset.live = ''
     }
     void ready().then(() => { if (!live) return; shown.add(draw); if (!frame) { last = performance.now(); frame = requestAnimationFrame(step) } })
     return () => { live = false; shown.delete(draw); if (el.parentElement) delete el.parentElement.dataset.live }

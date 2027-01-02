@@ -81,30 +81,31 @@ from meta_engine.pipeline.results import (
     list_results,
     remove_result,
 )
-from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state
+from meta_engine.pipeline.screener import DerivedScreeningState, derive_screening_state, open_question
 from meta_engine.web import (
     accuracy,
+    advice,
     ai_statement,
     analysis,
     appraisal,
     assistant,
     autopilot,
-    advice,
     backup,
     bring,
     checklists,
     citation_search,
     citations,
     conversations,
-    example,
-    excluded_table,
     conversions,
+    criteria_check,
     dependencies,
     double,
     double_values,
-    drafts,
     draft,
+    drafts,
     dropbox,
+    example,
+    excluded_table,
     export,
     figures,
     files,
@@ -128,6 +129,7 @@ from meta_engine.web import (
     readiness,
     ref_check,
     references,
+    screen_help,
     screening_test,
     search_again,
     search_report,
@@ -584,6 +586,12 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
     require_project(db, pid)
     read, failed = autopilot.reading(db, pid)
     items = list_fulltext_items(db, pid)
+    looked = criteria_check.saved(db, pid)
+    asked: dict[str, str] = {}  # what the suggestion for the abstract left open
+    if not db.double_screening(pid):
+        for e in db.list_screening_events(pid, stage=ScreeningStage.ABSTRACT):
+            if e.study_id and e.source_type == ScreeningEventSource.AI_PROPOSAL:
+                asked[e.study_id] = open_question(e.rationale)
     registered = _registrations(db, pid, [i.study for i in items])
     mark, names, mine = paper_check.marks(db, pid, [i.study for i in items]), _names(db, pid), double.decided_by(db, pid, ScreeningStage.FULLTEXT, request.query_params.get("reviewer"))
     return [
@@ -597,6 +605,8 @@ def get_fulltext(db: Database, request: Request, body: Any) -> Any:
             "trial": registered.get(item.study.study_id),
             "read": bool(item.report and item.report.report_id in read),
             "failed": failed.get(item.report.report_id) if item.report else None,
+            "to_settle": asked.get(item.study.study_id, ""),
+            "checked": {**d, "old": d["old"] or d["file"] != item.report.pdf_path} if item.report and (d := looked.get(item.study.study_id)) else None,
         }
         for item in items
     ]
@@ -818,6 +828,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/auto/run", autopilot.run, "POST"),
             route(p + "/auto/stop", autopilot.stop, "POST"),
             route(p + "/auto/screening", autopilot.confirm_screening, "POST"),
+            route(p + "/auto/check", screen_help.change_check, "POST"),
             route(p + "/auto/practice", practice.change_abstracts, "POST"),
             route(p + "/auto/practice-papers", practice.change_papers, "POST"),
             route(p + "/known-papers", known.check, "POST"),
@@ -906,6 +917,7 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/advice", advice.say, "POST"),
             route(p + "/ai-mode", advice.change_mode, "POST"),
             route(p + "/prepare", autopilot.prepare, "POST"),
+            route(p + "/fulltext/criteria", criteria_check.start, "POST"),
             route(p + "/risk-of-bias/draft", drafts.start_bias, "POST"),
             route(p + "/review", drafts.get_review),
             route(p + "/prisma-checklist", sentences.get),

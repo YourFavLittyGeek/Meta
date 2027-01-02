@@ -21,6 +21,7 @@ from meta_engine.web.search_report import DOCX, _BLANK, _docx
 # What happened with what the AI said, for each task in the log
 _CHECKED = {
     "Suggesting include or exclude": "to suggest whether to include or exclude papers. A reviewer decided on every paper",
+    "Checking the criteria in full texts": "to find what the full text says about each criterion, with a quote and its page. The software checked that the quote stands in the paper, and a reviewer decided on every paper",
     "Reading values from papers": "to suggest values from the papers, each with a quote and its page. The software checked that the quote stands on that page, and a reviewer confirmed or corrected every value that was used",
     "Finding subgroups in papers": "to look for groups and time points with results of their own. A reviewer added those that were used",
     "Planning the review": "to help write the plan of the review. The authors confirmed the plan",

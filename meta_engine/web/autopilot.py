@@ -66,7 +66,7 @@ from meta_engine.pipeline.screener import (
     derive_screening_state,
     screen_abstracts,
 )
-from meta_engine.web import assistant, known, paper_check, practice, setup, starmap
+from meta_engine.web import assistant, known, paper_check, practice, screen_help, setup, starmap
 from meta_engine.web.common import NotFound, require_project
 
 SOURCES = ("pubmed", "openalex", "europepmc")
@@ -236,7 +236,7 @@ class Job:
         if (asking := self.asking) and share:
             # Nobody knows how long an answer takes, so the bar slows down before the next step, and never reaches it
             share += 0.8 * max(0.0, self._after(self.asked + 1) - share) * (1 - math.exp(-(now - asking) / 90))
-        if self.kind in ("read", "read_new", "practice_read", "fill", "bias", "prepare") and self.running and self.done:
+        if self.kind in ("read", "read_new", "practice_read", "fill", "bias", "prepare", "criteria") and self.running and self.done:
             pace = (self.paper_began - self.began) / self.done
             left = max(0, round(pace * (self.total - self.done) - (now - self.paper_began)))
         return {
@@ -297,16 +297,18 @@ def get_job(db: Database, request: Request, body: Any) -> Any:
     return (job or Job("")).view()
 
 
-def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | None = None) -> None:
+def _screen(db: Database, job: Job, pid: str, consent: bool, only: set[str] | None = None, rescreen: bool = False) -> None:
     settings = _require_ai(consent)
-    left = assistant._unscreened(db, pid) if only is None else len(only - set(_events(db, pid)))
+    events = _events(db, pid)
+    left = len(only or ()) if rescreen else assistant._unscreened(db, pid) if only is None else len(only - set(events))
     if not left:
         return
     job.show("Reading the abstracts", 0, left)
     backend = build_screening_backend(settings, cloud_consent_granted=consent)
     try:
         screen_abstracts(
-            db, pid, backend=job.watch(backend), settings=settings, only=only, cloud_consent_granted=consent,
+            db, pid, backend=job.watch(backend), settings=settings, only=only, rescreen=rescreen, cloud_consent_granted=consent,
+            twice=settings.screen_twice, examples=screen_help.examples(db, pid, events)[0],
             max_retries=4, backoff_seconds=6.0,
             sleep_fn=job.wait, progress_callback=lambda _b, _t, done: job.show("Reading the abstracts", done, left),
         )
@@ -553,6 +555,7 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         step = "papers"
     else:
         step = "table"
+    redo = screen_help.again(db, pid, events) if step == "screen" and not running else {"old": [], "corrections": 0, "ids": []}
     return {
         "step": step,
         "records": records,
@@ -560,6 +563,8 @@ def get_state(db: Database, request: Request, body: Any) -> Any:
         "duplicates": find_open_duplicate_studies(db, pid)[1] if records and not running and step != "table" else 0,
         "waiting": sum(1 for r in undecided if r["ai"] is None),
         "papers": papers,
+        "again": {k: len(v) if isinstance(v, list) else v for k, v in redo.items()},
+        "check": screen_help.check(db, pid, events) if step == "screen" else None,
         "practice": practice.abstracts(db, pid, events, running),
         "paper_practice": paper_practice,
         "known_missing": known.saved(db, pid)["missing"] if step in ("screen", "papers") and not running else [],
@@ -602,6 +607,12 @@ def run(db: Database, request: Request, body: Any) -> Any:
     elif what == "screen":
         _require_ai(consent)
         _start(db, pid, what, lambda own, job: _screen(own, job, pid, consent))
+    elif what == "screen_again":
+        _require_ai(consent)
+        some = set(screen_help.again(db, pid, _events(db, pid))["ids"])
+        if not some:
+            raise ValueError("All suggestions are up to date.")
+        _start(db, pid, what, lambda own, job: _screen(own, job, pid, consent, some, rescreen=True))
     elif what == "practice":
         _require_ai(consent)
         only = practice.open_ids(db, pid)

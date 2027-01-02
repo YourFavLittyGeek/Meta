@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     wiley_enabled: bool = Field(default=True)
     wiley_api_key: str | None = Field(default=None)
     fulltext_auto: bool = Field(default=True)  # look for free PDFs without being asked, once screening is done
+    screen_twice: bool = Field(default=True)  # read what the AI would exclude a second time
     library_link: str | None = Field(default=None)  # the user's university, with {doi} in it
 
     # --- Gated Institutional API Connectors (OFF by default) ---

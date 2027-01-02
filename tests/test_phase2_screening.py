@@ -104,7 +104,7 @@ class TestStateMachineAndDualReviewer:
                     json.dumps(
                         {
                             "decisions": [
-                                {"study_id": s0.study_id, "decision": "exclude", "rule_code": "E1", "evidence_quote": "q0", "rationale": "r0"},
+                                {"study_id": s0.study_id, "checks": [{"part": "Population", "met": "no", "finding": "f"}], "decision": "exclude", "rule_code": "E1", "evidence_quote": s0.abstract, "rationale": "r0"},
                                 {"study_id": s1.study_id, "decision": "include", "rule_code": "I1", "evidence_quote": "q1", "rationale": "r1"},
                             ]
                         }

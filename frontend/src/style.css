@@ -601,6 +601,7 @@ mark[data-side='exclude'] { color: var(--no-ink); text-decoration-color: color-m
 .why b { font-weight: 600; color: var(--is-ink); }
 .why blockquote mark[data-side] { color: inherit; }
 .why blockquote { margin: 0; padding: 0; background: none; color: var(--soft); font-size: 13px; }
+.to-settle { padding: 7px 10px; border-left: 3px solid var(--maybe-ink); background: var(--field); border-radius: 0 6px 6px 0; }
 .why blockquote::before { content: '“'; }
 .why blockquote::after { content: '”'; }
 .checks { list-style: none; display: grid; gap: 5px; padding: 8px 0; border: solid var(--line); border-width: 1px 0; }

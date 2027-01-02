@@ -50,6 +50,10 @@ class FakeAi:
     talk: dict = TALK
     plan: dict = PLAN
     change: dict = {}
+    answers: list = []
+
+    def second(self, title) -> str:
+        return "exclude"
 
     def generate_json(self, prompt, schema) -> str:
         self.prompts.append(prompt)
@@ -62,11 +66,15 @@ class FakeAi:
         if schema.__name__ == "PlanAnswer":
             return json.dumps({k: v for k, v in self.plan.items() if k in schema.model_fields})
         ids = re.findall(r"STUDY_ID: (\S+)\nTitle: (.*)", prompt)
+        if schema.__name__ == "SecondReadingBatch":
+            return json.dumps({"readings": [{"study_id": i, "reason": "It reports own data.", "verdict": self.second(t)} for i, t in ids]})
         if ids:
             return json.dumps({"decisions": [
-                {"study_id": i, "decision": "exclude" if "review" in t else "include", "rule_code": "E1" if "review" in t else "I1", "evidence_quote": t, "rationale": "because"}
+                {"study_id": i, "checks": [{"part": "Other reason", "met": "no", "finding": "A review."}] if "review" in t else [], "decision": "exclude" if "review" in t else "include", "rule_code": "E1" if "review" in t else "I1", "evidence_quote": t, "rationale": "because"}
                 for i, t in ids
             ]})
+        if schema.__name__ == "_Answers":
+            return json.dumps({"answers": self.answers})
         cell = {"source_quote": QUOTE, "page_number": 2, "confidence": 0.9}
         return json.dumps({
             "hypertension_events": {"raw_value": "12", **cell}, "hypertension_total": {"raw_value": "999", **cell},

@@ -633,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
                         settings=settings,
                         batch_size=args.batch_size,
                         rescreen=args.rescreen,
+                        twice=settings.screen_twice,
                         cloud_consent_granted=args.allow_cloud,
                     )
                     _print_json(summary.__dict__)

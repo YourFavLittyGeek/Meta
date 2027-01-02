@@ -190,7 +190,7 @@ def test_an_answer_that_cannot_be_read_does_not_stop_the_protocol(auto, monkeypa
 
 def _item(decision, *met):
     parts = ["Population", "Intervention", "Comparison", "Outcome", "Study design"]
-    return ScreeningResultItem(study_id="s", decision=decision, rationale="Because.", checks=[{"part": p, "met": m, "finding": "f"} for p, m in zip(parts, met)])
+    return ScreeningResultItem(study_id="s", decision=decision, rationale="Because.", evidence_quote="We randomised 320 women", checks=[{"part": p, "met": m, "finding": "f"} for p, m in zip(parts, met)])
 
 
 @pytest.mark.parametrize("decision,met,expected", [

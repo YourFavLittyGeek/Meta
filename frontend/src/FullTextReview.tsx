@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type FullText, type Job } from './api'
 import { Marked, Why } from './Evidence'
+import { CriteriaCheck } from './CriteriaCheck'
 import { FreePdfs } from './FreePdfs'
 import { Expand } from './icons'
 import { Reader } from './Reader'
@@ -25,12 +26,13 @@ interface Props extends ViewProps {
 }
 
 /** The papers on the left, the abstract and the decision in the middle, the PDF on the right. */
-export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision, tips }: Props) {
+export function FullTextReview({ project, itemKey, reviewerId, reload, open, panel, top, job, onChanged, revision, tips, agreed, preparing, refreshAdvice }: Props) {
   const [records, setRecords] = useState<FullText[] | null>(null)
   const [error, setError] = useState('')
   const [trail, setTrail] = useState<string[]>([])
   const [side, setSide] = useState<'pdf' | 'panel' | null>(reviewerId ? 'pdf' : 'panel')
   const [full, setFull] = useState(false)
+  const [target, setTarget] = useState<{ page: number; quote: string } | null>(null)
   const [version, setVersion] = useState(0) // a changed PDF keeps its address
   const load = useCallback(() => api.fulltext(project.id, reviewerId).then((list) => { setRecords(list); setError('') }, (e) => setError(message(e))), [project.id, reviewerId])
   useEffect(() => void load(), [load, revision])
@@ -43,6 +45,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
 
   const record = records && (records.find((r) => r.id === itemKey) ?? records.find((r) => todo(r) && r.has_pdf) ?? records.find(todo) ?? records[0])
   const current = record?.id
+  useEffect(() => setTarget(null), [current])
   useEffect(() => {
     if (current && current !== itemKey) open(current, true)
   }, [current, itemKey, open])
@@ -77,6 +80,11 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
             <section className="abstract-box" aria-label="Abstract">
               {record.abstract ? <p><Marked text={record.abstract} words={project.keywords} /></p> : <p className="muted">There is no abstract.</p>}
             </section>
+            <CriteriaCheck
+              key={`check ${record.id}`} project={project} record={record} waiting={records!.filter((r) => todo(r) && r.has_pdf && (!r.checked || r.checked.old)).length}
+              ai={project.ai.ready && !project.double ? { name: project.ai.name, agreed, preparing: preparing || !!job?.running, onStart: () => { refreshAdvice(); void onChanged?.() } } : null}
+              onShow={(at) => { setTarget(at); setSide('pdf') }}
+            />
             {record.retrieval === 'retrieved' ? (
               <Decide
                 record={record}
@@ -117,7 +125,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
             {side === 'pdf' && url && <button className="icon" title="Full screen" aria-label="Full screen" onClick={() => setFull(true)}><Expand /></button>}
             <button onClick={() => setSide(null)}>Hide</button>
           </div>
-          {side === 'panel' ? panel : url && !full ? <Suspense fallback={<progress aria-label="Opening the PDF" />}><Pages key={url} url={url} /></Suspense>
+          {side === 'panel' ? panel : url && !full ? <Suspense fallback={<progress aria-label="Opening the PDF" />}><Pages key={url} url={url} target={target} /></Suspense>
             : !full && <div className="blank"><h2>No PDF yet</h2><p>The PDF opens here once you add it.</p></div>}
         </aside>
       ) : <button className="show-side" onClick={() => setSide('pdf')}>Show the PDF or the overview</button>}
@@ -126,9 +134,10 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
   )
 }
 
-function Pages({ url }: { url: string }) {
-  const [page, setPage] = useState(1)
-  return <PdfPane url={url} page={page} onPage={setPage} quote={null} scanned={false} target={null} onUseQuote={() => {}} />
+function Pages({ url, target }: { url: string; target: { page: number; quote: string } | null }) {
+  const [page, setPage] = useState(target?.page ?? 1)
+  useEffect(() => { if (target) setPage(target.page) }, [target])
+  return <PdfPane url={url} page={page} onPage={setPage} quote={target && target.page === page ? target.quote : null} scanned={false} target={null} onUseQuote={() => {}} />
 }
 
 function PaperList({ records, current, job, onOpen }: { records: FullText[]; current: string | null; job?: Job; onOpen: (id: string) => void }) {

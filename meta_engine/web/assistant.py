@@ -456,7 +456,12 @@ def apply(db: Database, request: Request, body: Any) -> Any:
     if not settings.llm_stays_local and body.get("consent") is not True:
         raise ValueError(f"Agree to send the abstracts to {provider_name()} first.")
     try:
-        done = screen_abstracts(db, project.project_id, settings=settings, limit=SCREEN_AT_ONCE, cloud_consent_granted=body.get("consent") is True)
+        from meta_engine.web import autopilot, screen_help
+
+        told = screen_help.examples(db, project.project_id, autopilot._events(db, project.project_id))[0]
+        done = screen_abstracts(
+            db, project.project_id, settings=settings, limit=SCREEN_AT_ONCE, cloud_consent_granted=body.get("consent") is True, twice=settings.screen_twice, examples=told,
+        )
     except Exception as exc:
         raise ValueError(explain(exc)) from exc
     left = f" {len(done.unresolved_ids)} got no usable answer." if done.unresolved_ids else ""

@@ -360,7 +360,7 @@ def _render_tab_screen(db: Database, project: Project) -> None:
     )
     if st.button("Run AI Screening Batch (Proposals Only)"):
         try:
-            summary = screen_abstracts(db, project.project_id, settings=settings, cloud_consent_granted=consent)
+            summary = screen_abstracts(db, project.project_id, settings=settings, cloud_consent_granted=consent, twice=settings.screen_twice)
             st.success(f"Screened {summary.studies_screened} studies ({summary.batches_completed} batches). Unresolved: {len(summary.unresolved_study_ids)}.")
         except CloudLLMConsentError as exc:
             st.error(str(exc))

@@ -54,7 +54,7 @@ export function Auto(props: ViewProps) {
         const job = await api.autoJob(pid)
         // Everything else is large, so it is loaded again only when a paper is done, or the work has ended
         const now = `${job.kind} ${job.done}`
-        if (!job.running || (seen && now !== seen && (job.kind !== 'screen' || Date.now() - last > 8000))) { last = Date.now(); await refresh() } else setState((s) => s && { ...s, job })
+        if (!job.running || (seen && now !== seen && (!job.kind.startsWith('screen') || Date.now() - last > 8000))) { last = Date.now(); await refresh() } else setState((s) => s && { ...s, job })
         seen = now
       } catch { /* the next look tries again */ }
       asking = false
@@ -210,11 +210,61 @@ function TwoDecide({ project, state, act, busy, agreed, consent }: StepProps) {
         </section>
       )}
       <div><a className="button primary" href={`#/p/${project.id}/screen`}>Open the Screening page</a></div>
+      <Again {...{ project, state, act, busy, agreed, consent }} />
     </>
   )
 }
 
-function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, onUnsaved }: StepProps) {
+/** Suggestions that no longer fit the rules, or that were made before the reviewer corrected some. */
+function Again({ project, state, act, busy, agreed, consent }: Pick<StepProps, 'project' | 'state' | 'act' | 'busy' | 'agreed' | 'consent'>) {
+  const { old, corrections, ids } = state.again
+  if (!ids || busy) return null
+  return (
+    <section className="sheet" aria-label="Read again">
+      {old > 0 && <p><strong>{old} {old === 1 ? 'suggestion is' : 'suggestions are'} out of date.</strong> You changed the protocol after Murph read {old === 1 ? 'this paper' : 'these papers'}.</p>}
+      {corrections > 0 && <p>You decided differently from Murph on {corrections} papers. It can read the others again with your decisions as examples.</p>}
+      {consent}
+      <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen_again', { consent: agreed }))}>Read {ids} {ids === 1 ? 'paper' : 'papers'} again</button></div>
+    </section>
+  )
+}
+
+/** The reviewer judges a random part of what Murph would exclude, before the rest is confirmed in one go. */
+function RandomCheck({ project, state, act, busy, reviewerId }: StepProps) {
+  const check = state.check
+  if (!check?.status) return null
+  const share = (x: number) => `${Math.ceil(100 * x)}%`
+  if (check.status === 'offer') {
+    return (
+      <section className="sheet" aria-label="Random check">
+        <p><strong>Check some exclusions first.</strong> Murph would exclude {check.others} papers. Judge {check.total} of them yourself, picked at random, to see how often it is wrong. Your decisions count.</p>
+        <div><button className="primary" disabled={busy || !reviewerId} onClick={() => void act(() => api.excludeCheck(project.id, { action: 'start' }))}>Check {check.total} papers</button></div>
+      </section>
+    )
+  }
+  if (check.status === 'done') {
+    return (
+      <section className="sheet" aria-label="Random check">
+        <p className={check.kept ? 'warn' : undefined}><strong>You kept {check.kept} of the {check.total} papers you checked.</strong> {check.kept ? check.others ? 'So Murph would have lost papers. Go through the other exclusions one by one, or make your rules clearer and let it read them again.' : 'They are saved as you decided.' : 'Murph was right each time.'}</p>
+        {check.others > 0 && <p className="muted">This is a sample, not proof: among the other {check.others}, up to about {share(check.most ?? 1)} could still be wrong.</p>}
+      </section>
+    )
+  }
+  const r = state.records.find((x) => x.id === check.left[0])
+  const done = check.total - check.left.length
+  return (
+    <section className="sheet" aria-label="Random check">
+      <h3>Random check: {done + 1} of {check.total}</h3>
+      <progress value={done} max={check.total} aria-label="Papers checked" />
+      <p className="muted">Murph would exclude this paper. Its reason is hidden, so that you judge for yourself.</p>
+      {r && <article className="practice"><h3><Marked text={r.title || 'Untitled'} words={project.keywords} /></h3><p className="muted">{[r.authors[0], r.journal, r.year].filter(Boolean).join(', ')}</p><p><Marked text={r.abstract ?? 'No abstract'} words={project.keywords} /></p></article>}
+      <div className="decide"><Verdicts label="Your decision" value={null} disabled={busy || !reviewerId} onChoose={(v) => void act(() => api.excludeCheck(project.id, { action: 'answer', id: check.left[0], decision: v, reviewer_id: reviewerId }))} /></div>
+    </section>
+  )
+}
+
+function Suggestions(props: StepProps) {
+  const { project, state, act, busy, agreed, consent, reviewerId, onUnsaved } = props
   const [changes, setChanges] = useState<Record<string, Verdict>>({})
   const [ahead, setAhead] = useState(false)
   const changed = Object.keys(changes).length > 0
@@ -243,7 +293,9 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
           <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen', { consent: agreed }))}>Let Murph read {state.waiting === 1 ? 'it' : 'them'}</button></div>
         </section>
       )}
-      {GROUPS.map(([id, name]) => {
+      <Again {...props} />
+      <RandomCheck {...props} />
+      {state.check?.status !== 'open' && GROUPS.map(([id, name]) => {
         const rows = open.filter((r) => (r.ai?.decision ?? 'none') === id)
         if (!rows.length) return null
         return (
@@ -253,15 +305,15 @@ function Suggestions({ project, state, act, busy, agreed, consent, reviewerId, o
           </section>
         )
       })}
-      <div className="bar">
-        <button className="primary" disabled={busy || !reviewerId || !ready.length} onClick={() => void act(async () => {
+      {state.check?.status !== 'open' && <div className="bar">
+        <button className={state.check?.status === 'offer' ? undefined : 'primary'} disabled={busy || !reviewerId || !ready.length} onClick={() => void act(async () => {
           const next = await api.autoScreening(project.id, reviewerId, ready.map((r) => ({ id: r.id, decision: choice(r)! })), ahead && mayRead, agreed)
           setChanges({})
           return next
-        })}>Confirm {ready.length} and get the PDFs</button>
+        })}>Confirm {ready.length}{state.check?.status === 'offer' && ' without the check'} and get the PDFs</button>
         {mayRead && <label className="confirm"><input type="checkbox" checked={ahead} onChange={(e) => setAhead(e.target.checked)} /><span>Then read them right away<span className="muted"> · No waiting later, but it skips the practice papers</span></span></label>}
         <span className="tally">{([['include', 'include'], ['uncertain', 'unsure'], ['exclude', 'exclude']] as const).map(([v, word]) => <span key={v}><i className="bead" data-verdict={v} />{count(v)} {word}</span>)}</span>
-      </div>
+      </div>}
     </>
   )
 }

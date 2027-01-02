@@ -38,11 +38,13 @@ class FakeAI:
         self.prompts.append(prompt)
         if self.gate:
             self.gate(len(self.prompts))
+        if schema.__name__ == "SecondReadingBatch":
+            return json.dumps({"readings": [{"study_id": sid, "reason": "", "verdict": "exclude"} for sid in re.findall(r"### STUDY_ID: (\w+)", prompt)]})
         out = []
         for sid, pmid in re.findall(r"### STUDY_ID: (\w+)\nTitle: Paper number (\d+)", prompt):
             decision = self.says(pmid)
             if decision:
-                out.append({"study_id": sid, "checks": [], "decision": decision, "evidence_quote": f"Made up text {pmid}", "rationale": f"Because of {pmid}.", "rule_code": "E1" if decision == "exclude" else None})
+                out.append({"study_id": sid, "checks": [{"part": "Population", "met": "no", "finding": "Other people."}] if decision == "exclude" else [], "decision": decision, "evidence_quote": f"Paper number {pmid}", "rationale": f"Because of {pmid}.", "rule_code": "E1" if decision == "exclude" else None})
         return json.dumps({"decisions": out})
 
     def close(self):

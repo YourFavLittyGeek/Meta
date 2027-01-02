@@ -91,7 +91,7 @@ class ScreeningCheck(BaseModel):
 
 def _checks_required(schema: dict[str, Any]) -> None:
     # Models skip what is optional. An answer without them is still accepted.
-    schema["required"] = [*schema.get("required", []), "checks", "evidence_quote", "rationale", "rule_code"]
+    schema["required"] = [*schema.get("required", []), "checks", "evidence_quote", "rationale", "rule_code", "question"]
 
 
 class ScreeningResultItem(BaseModel):
@@ -104,13 +104,28 @@ class ScreeningResultItem(BaseModel):
     decision: ScreeningVerdict
     evidence_quote: str | None = None
     rationale: str = ""
-    rule_code: str | None = None  # last, so that it follows from the rationale
+    rule_code: str | None = None  # after the rationale, so that it follows from it
+    question: str = ""  # what would settle a paper that is left open
 
 
 class ScreeningBatchPayload(BaseModel):
     """Structured JSON array wrapper for batched screening calls."""
 
     decisions: list[ScreeningResultItem] = Field(default_factory=list)
+
+
+class SecondReading(BaseModel):
+    """What a second reading says about a paper that the first one would exclude."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    study_id: str
+    reason: str = ""  # before the verdict, so that it follows from it
+    verdict: Literal["keep", "unsure", "exclude"]
+
+
+class SecondReadingBatch(BaseModel):
+    readings: list[SecondReading]
 
 
 class ScreeningBackend(Protocol):
@@ -1032,27 +1047,22 @@ def _no_headings(text: str) -> str:
     return re.sub(r"#{2,}|STUDY_ID", " ", text)
 
 
-def build_screening_prompt(project: Project, batch: list[CanonicalStudy]) -> str:
-    """Construct a high-recall, 3-state screening prompt for a batch of studies."""
+def paper_block(study: CanonicalStudy) -> str:
+    abstract = (study.abstract or "").strip() or "(MISSING ABSTRACT)"
+    return f"### STUDY_ID: {study.study_id}\nTitle: {_no_headings(study.title)}\nYear: {study.year or 'unknown'}\nAbstract: {_no_headings(abstract)}\n"
+
+
+def build_screening_prompt(project: Project, batch: list[CanonicalStudy], examples: str = "") -> str:
+    """Construct a high-recall, 3-state screening prompt for a batch of studies. `examples`: what the reviewer corrected before."""
     pico = project.pico
     inc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.inclusion) or "  - (none specified)"
     exc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.exclusion) or "  - (none specified)"
 
     parts = [name for name, value in pico.elements() if value] + ["Study design"]
-    papers_block = []
-    for study in batch:
-        abstract_text = study.abstract.strip() if study.abstract and study.abstract.strip() else "(MISSING ABSTRACT)"
-        papers_block.append(
-            f"### STUDY_ID: {study.study_id}\n"
-            f"Title: {_no_headings(study.title)}\n"
-            f"Year: {study.year or 'unknown'}\n"
-            f"Abstract: {_no_headings(abstract_text)}\n"
-        )
-
     return prompts.text(
         "screening", title=project.title, question=project.research_question, framework=pico.framework_name,
         elements="".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements()), include=inc_rules, exclude=exc_rules,
-        parts=", ".join(parts), is_data=IS_DATA, papers="\n".join(papers_block),
+        parts=", ".join(parts), is_data=IS_DATA, examples=examples, papers="\n".join(paper_block(s) for s in batch),
     )
 
 
@@ -1122,6 +1132,13 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
+SETTLE = "To settle: "  # begins the line with the question that is still open
+
+
+def open_question(rationale: str | None) -> str:
+    return next((line.removeprefix(SETTLE) for line in (rationale or "").splitlines() if line.startswith(SETTLE)), "")
+
+
 def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False, rule: str = "", outcome: str = "") -> ScreeningResultItem:
     """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part.
 
@@ -1144,12 +1161,23 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
+    # Leaving out a paper by mistake cannot be seen later, so an exclusion has to be proven
+    if decision == ScreeningVerdict.EXCLUDE:
+        doubt = (
+            "there is no abstract, and a title alone is too little" if not (study.abstract or "").strip()
+            else "it could not show a sentence of the paper that proves it" if not quote
+            else "its own checks found no part that is clearly wrong" if not against
+            else ""
+        )
+        if doubt:
+            decision = ScreeningVerdict.UNCERTAIN
+            why = f"Murph would exclude it, but {doubt}, so please look at this one yourself. {why}".strip()
     planted = planted_orders(f"{study.title}\n{study.abstract or ''}")
     if planted:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"This abstract contains text that gives orders to an AI, so please judge it yourself. {why}".strip()
     # One open part is settled in the full text. The study design is judged, but is not one of the parts of the question.
-    parts = [c for c in item.checks if not c.part.strip().lower().startswith("study design")]
+    parts = [c for c in item.checks if not c.part.strip().lower().startswith(("study design", "other reason"))]
     unclear = [c.part.strip().lower() for c in parts if c.met == "unclear"]
     if item.decision == ScreeningVerdict.UNCERTAIN and not planted and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
         decision = ScreeningVerdict.INCLUDE
@@ -1158,10 +1186,59 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The abstract leaves {len(unclear)} parts open ({', '.join(unclear)}), so please look at this one yourself. {why}".strip()
     lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}" for c in item.checks if c.finding.strip()]
+    question = " ".join(item.question.split())[:200]
+    if decision == ScreeningVerdict.EXCLUDE or (decision == ScreeningVerdict.INCLUDE and not unclear) or not re.search(r"\w", question):
+        question = ""
+    if not question and decision == ScreeningVerdict.UNCERTAIN:
+        question = (
+            "Who was studied, and what was done? There is no abstract, so look in the paper itself." if not (study.abstract or "").strip()
+            else f"Does this reason to exclude really apply: {rule.rstrip('.')}?" if item.decision == ScreeningVerdict.EXCLUDE and rule
+            else f"What does the paper say about the {' and the '.join(unclear)}?" if unclear else ""
+        )
+    asked = [f"{SETTLE}{question}"] if question else []
     return item.model_copy(update={
-        "decision": decision, "evidence_quote": quote or None, "rationale": "\n".join([*lines, " ".join(why.split())]).strip(),
+        "decision": decision, "evidence_quote": quote or None, "rationale": "\n".join([*lines, " ".join(why.split()), *asked]).strip(),
         "rule_code": item.rule_code if decision == item.decision and not unlisted else None,
     })
+
+
+def read_again(llm: ScreeningBackend, project: Project, first: list[tuple[ScreeningResultItem, CanonicalStudy]], *, max_retries: int, backoff_seconds: float, sleep_fn: Callable[[float], None]) -> list[ScreeningResultItem]:
+    """A second reading looks for what speaks for the papers that the first one would exclude. Only when both agree is an exclusion suggested."""
+    names = {sid: name for name, sid in _short_names([s.study_id for _, s in first]).items()}
+    rules = {c.code: c.description for c in project.criteria.exclusion}
+    said: dict[str, SecondReading] = {}
+    for _ in range(2):  # one more try for papers that got no usable answer
+        left = [(i, s) for i, s in first if s.study_id not in said]
+        if not left:
+            break
+        papers = [
+            f"{paper_block(s).replace(s.study_id, names[s.study_id], 1)}First reader: exclude, because: {rules.get(i.rule_code or '', i.rule_code or 'no reason given')}\n" for i, s in left
+        ]
+        prompt = prompts.text(
+            "second_reading", question=project.research_question, elements="".join(f"- {n}: {v or 'Any'}\n" for n, v in project.pico.elements()),
+            include="\n".join(f"  - {c.description}" for c in project.criteria.inclusion) or "  - (none specified)", is_data=IS_DATA, papers="\n".join(papers),
+        )
+        raw = _call_with_retries(llm, prompt, SecondReadingBatch, max_retries=max_retries, backoff_seconds=backoff_seconds, sleep_fn=sleep_fn)
+        try:
+            answers = SecondReadingBatch.model_validate(json.loads(strip_code_fences(raw))).readings
+        except ValueError:
+            continue
+        for _item, s in left:
+            mine = [a for a in answers if a.study_id.strip() in (names[s.study_id], s.study_id)]
+            if len(mine) == 1:
+                said[s.study_id] = mine[0]
+    out = []
+    for item, study in first:
+        second = said.get(study.study_id)
+        if second and second.verdict == "exclude":
+            out.append(item.model_copy(update={"rationale": f"{item.rationale} A second reading also found no reason to keep it."}))
+            continue
+        reason = " ".join(second.reason.split())[:400] if second else ""
+        told = f"Two readings disagree, so please look at this one yourself. The first would exclude it. The second says: {reason or 'it may fit'}" if second else "Murph would exclude it, but a second reading gave no usable answer, so please look at this one yourself."
+        rule = rules.get(item.rule_code or "", "")
+        asked = f"\n{SETTLE}Does this reason to exclude really apply: {rule.rstrip('.')}?" if rule else ""
+        out.append(item.model_copy(update={"decision": ScreeningVerdict.UNCERTAIN, "rule_code": None, "rationale": f"{item.rationale}\n{told}{asked}"}))
+    return out
 
 
 @dataclass
@@ -1247,6 +1324,8 @@ def screen_abstracts(
     backoff_seconds: float | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     progress_callback: Any = None,
+    twice: bool = False,
+    examples: str = "",
 ) -> ScreeningSummary:
     """Run batched, checkpointed Title & Abstract screening with full validation & retry.
 
@@ -1254,6 +1333,7 @@ def screen_abstracts(
     - Never overwrites human decisions or adjudications.
     - Retries transient failures and ONLY unresolved IDs on partial batches.
     - Leaves unresolved items pending (never converts missing items to exclude).
+    - `twice`: what would be excluded is read a second time. `examples`: earlier corrections, see `web/screen_help.py`.
     """
     if not (1 <= batch_size <= 25):
         raise ValueError(f"batch_size must be between 1 and 25 (recommended 10-15); got {batch_size}.")
@@ -1330,7 +1410,7 @@ def screen_abstracts(
         provider = "ollama" if isinstance(llm, OllamaBackend) else "gemini" if isinstance(llm, GeminiBackend) else "custom"
         made_by = {
             "provider": provider, "model": str(getattr(llm, "model", "unknown")), "model_version": llm.model_version() if isinstance(llm, OllamaBackend) else None,
-            "app": prompts.app_version(), "prompts": prompts.prompts_used("screening"),
+            "app": prompts.app_version(), "prompts": prompts.prompts_used("screening", *(["second_reading"] if twice else [])),
         }
         for batch_idx in range(total_batches):
             batch = pending[batch_idx * batch_size : (batch_idx + 1) * batch_size]
@@ -1344,7 +1424,7 @@ def screen_abstracts(
             while remaining_ids:
                 sub_batch = [study_by_id[sid] for sid in remaining_ids]
                 expected_ids = set(remaining_ids)
-                prompt = build_screening_prompt(project, sub_batch) + wrong
+                prompt = build_screening_prompt(project, sub_batch, examples) + wrong
                 for name, sid in names.items():
                     prompt = prompt.replace(f"### STUDY_ID: {sid}\n", f"### STUDY_ID: {name}\n")
                 raw_json = _call_with_retries(
@@ -1368,8 +1448,15 @@ def screen_abstracts(
                 val.invalid_items = [e for e in val.invalid_items if e.get("study_id") not in rescued]
 
                 # Checkpoint all valid items atomically
-                for sid, item in (val.valid_items | rescued).items():
-                    item = settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome)
+                settled = [
+                    settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome)
+                    for sid, item in (val.valid_items | rescued).items()
+                ]
+                out = [i for i in settled if i.decision == ScreeningVerdict.EXCLUDE]
+                if twice and out:
+                    checked = read_again(llm, project, [(i, study_by_id[i.study_id]) for i in out], max_retries=retries, backoff_seconds=backoff, sleep_fn=sleep_fn)
+                    settled = [next((c for c in checked if c.study_id == i.study_id), i) for i in settled]
+                for item in settled:
                     effective = _checkpoint_ai_item(
                         db, project_id, item, ai_reviewer_id=ai_reviewer.reviewer_id, protocol_version_id=pv_id
                     )

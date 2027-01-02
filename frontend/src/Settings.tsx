@@ -52,6 +52,14 @@ export function Settings() {
           <p className="muted">Powers the assistant and the suggestions. Murph works without it, and every suggestion waits for your approval.</p>
           <Local provider={data.ai.provider} onChanged={load} />
           <Gemini data={data} onSaved={setData} />
+          <ul className="options">
+            <li>
+              <label className="option">
+                <div className="grow"><strong>Read suggested exclusions twice</strong><p className="muted">In screening, a second reading looks for reasons to keep each paper that Murph would exclude. If the two readings disagree, the paper becomes Unsure. This is safer, but screening takes longer.</p></div>
+                <input type="checkbox" role="switch" className="switch" aria-label="Read suggested exclusions twice" checked={data.screen_twice} onChange={(e) => api.savePreferences({ screen_twice: e.target.checked }).then(setData, (x) => setError(message(x)))} />
+              </label>
+            </li>
+          </ul>
           <ModelTest />
           <ScreeningTest />
         </section>

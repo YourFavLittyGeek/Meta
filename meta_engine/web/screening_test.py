@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import threading
 import time
 from functools import cache
@@ -26,6 +25,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import PICO, CanonicalStudy, Criteria, Criterion, Project, ScreeningStage, utc_now_iso
 from meta_engine.pipeline.screener import build_screening_backend, screen_abstracts
 from meta_engine.web import assistant, autopilot, local_ai
+from meta_engine.web.common import interval
 
 _SAVED = "screening-test.json"
 _DATA = Path(__file__).parents[1] / "ai" / "screening_test.json"
@@ -78,7 +78,8 @@ def _save(folder: Path, model: str, **changes: Any) -> None:
 
 def _rules() -> str:
     """Changes with the instructions for screening and with the papers. Results before and after cannot be compared."""
-    return f"{data()['version']}|{prompts.prompts_used('screening')[0]['sha256']}"
+    used = prompts.prompts_used("screening", *(["second_reading"] if get_settings().screen_twice else []))
+    return "|".join([str(data()["version"]), *(p["sha256"] for p in used)])
 
 
 def _work_file(folder: Path, settings: Settings) -> Path:
@@ -124,15 +125,6 @@ def _fill(work: Database, settings: Settings) -> None:
                 work.upsert_canonical_study(CanonicalStudy(
                     study_id=hashlib.sha256(f"{review['key']}:{pmid}".encode()).hexdigest()[:32], project_id=review["key"], pmid=pmid, title=paper.title, abstract=paper.abstract, year=paper.year,
                 ))
-
-
-def interval(hits: int, of: int) -> list[float]:
-    """95% interval of a share, by Wilson's method, which also holds near 100%."""
-    if not of:
-        return [0.0, 1.0]
-    z, p = 1.959964, hits / of
-    middle, half, whole = p + z * z / (2 * of), z * math.sqrt(p * (1 - p) / of + z * z / (4 * of * of)), 1 + z * z / of
-    return [max(0.0, (middle - half) / whole), min(1.0, (middle + half) / whole)]
 
 
 def score(work: Database) -> dict[str, Any]:
@@ -201,7 +193,7 @@ def _test(state: _State, folder: Path, settings: Settings, consent: bool) -> Non
             for review in data()["reviews"]:
                 before = _done(work)
                 screen_abstracts(
-                    work, review["key"], backend=asked, settings=settings, cloud_consent_granted=consent, max_retries=4, backoff_seconds=6.0, sleep_fn=job.wait,
+                    work, review["key"], backend=asked, settings=settings, cloud_consent_granted=consent, max_retries=4, backoff_seconds=6.0, sleep_fn=job.wait, twice=settings.screen_twice,
                     progress_callback=lambda _b, _t, done, before=before: job.show("Reading the abstracts", before + done, everything),
                 )
         finally:
