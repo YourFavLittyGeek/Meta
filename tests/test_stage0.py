@@ -55,6 +55,10 @@ class TestConnectorGating:
             "scopus": False,
             "wos": False,
             "embase": False,
+            "semantic": False,
+            "arxiv": False,
+            "crossref_search": False,
+            "datacite": False,
         }
         assert settings.llm_provider == "gemini"
         assert settings.gemini_screening_model == "gemini-3.5-flash-lite"

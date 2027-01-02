@@ -12,7 +12,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_ON_CONNECTORS = ("pubmed", "openalex", "europepmc", "clinicaltrials")
 GATED_CONNECTORS = ("scopus", "wos", "embase")
-ALL_CONNECTORS = DEFAULT_ON_CONNECTORS + GATED_CONNECTORS
+EXTRA_CONNECTORS = ("semantic", "arxiv", "crossref_search", "datacite")  # free, and off until they are turned on
+ALL_CONNECTORS = DEFAULT_ON_CONNECTORS + GATED_CONNECTORS + EXTRA_CONNECTORS
 
 
 class ConnectorDisabledError(RuntimeError):
@@ -93,6 +94,11 @@ class Settings(BaseSettings):
     europepmc_enabled: bool = Field(default=True)  # needs no key
     clinicaltrials_enabled: bool = Field(default=True)  # needs no key
 
+    semantic_enabled: bool = Field(default=False)  # its key is the one for full texts
+    arxiv_enabled: bool = Field(default=False)
+    crossref_search_enabled: bool = Field(default=False)
+    datacite_enabled: bool = Field(default=False)
+
     # --- Full text, beside PubMed Central and OpenAlex ---
     unpaywall_enabled: bool = Field(default=True)  # works once there is an email, which the service asks for
     unpaywall_email: str | None = Field(default=None)
@@ -137,6 +143,8 @@ class Settings(BaseSettings):
             return bool(self.europepmc_enabled)
         if key == "clinicaltrials":
             return bool(self.clinicaltrials_enabled)
+        if key in EXTRA_CONNECTORS:
+            return bool(getattr(self, f"{key}_enabled"))
         if key == "scopus":
             return bool(self.scopus_enabled and _has_non_empty_key(self.scopus_api_key))
         if key == "wos":

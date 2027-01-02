@@ -22,10 +22,11 @@ import streamlit.components.v1 as components
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
 from meta_engine.connectors.europepmc import EuropePMCClient
+from meta_engine.connectors.more_sources import EXTRA_CLIENTS
 from meta_engine.connectors.openalex import OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import build_query_translation
-from meta_engine.core.config import CloudLLMConsentError, ConnectorDisabledError, get_settings
+from meta_engine.core.config import EXTRA_CONNECTORS, CloudLLMConsentError, ConnectorDisabledError, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.frameworks import FRAMEWORKS
 from meta_engine.core.models import (
@@ -256,6 +257,9 @@ def _render_tab_search(db: Database, project: Project) -> None:
                             run, recs = ep.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
                     elif src == SourceDB.SCOPUS:
                         with ScopusConnector(settings=settings) as conn:
+                            run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
+                    elif src.value in EXTRA_CONNECTORS:
+                        with EXTRA_CLIENTS[src](settings=settings) as conn:
                             run, recs = conn.fetch_and_store(db, project.project_id, tr.translated_query, max_records=int(max_rec))
                     elif src == SourceDB.WOS:
                         with WoSConnector(settings=settings) as conn:

@@ -1857,3 +1857,44 @@ body[data-sheet] > #root { filter: blur(7px) saturate(.9); transition: filter .1
 details.judgements { margin-top: 6px; font-size: 14px; }
 details.judgements summary { cursor: pointer; color: var(--accent, inherit); }
 details.judgements ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Steps that improve a search */
+.improve { display: grid; gap: 9px; padding-top: 11px; border-top: 1px solid var(--line); }
+.improve .rounds { list-style: none; display: grid; gap: 9px; }
+.improve .rounds li { display: grid; gap: 4px; justify-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
+.improve .rounds details { width: 100%; }
+.improve code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
+
+/* Numbers about the papers. One colour for amounts; names and numbers stay in the colours of text */
+.numbers { --bar: #338ced; }
+[data-theme='light'] .numbers { --bar: #257de0; }
+.numbers .year-said { font-variant-numeric: tabular-nums; }
+.years { display: flex; align-items: stretch; gap: 2px; height: 170px; }
+.years button { flex: 1 1 0; min-width: 0; max-width: 46px; min-height: 0; padding: 0; border-radius: 0; background: none; display: grid; grid-template: minmax(0, 1fr) 20px / minmax(0, 1fr); }
+.years button:hover:not(:disabled) { background: none; }
+.years i { align-self: end; justify-self: stretch; border-radius: 4px 4px 0 0; background: var(--bar); opacity: .72; }
+.years button[data-on] i { opacity: 1; }
+.years span { align-self: stretch; overflow: visible; white-space: nowrap; border-top: 1px solid var(--edge); font-size: 11.5px; color: var(--soft); text-align: left; line-height: 20px; }
+.bars { list-style: none; display: grid; gap: 7px; }
+.bars li { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) 52px; align-items: center; gap: 10px; }
+.bars li > span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bars i { display: block; height: 10px; }
+.bars b { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--bar); }
+.bars em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.numbers details { display: grid; gap: 6px; }
+.numbers details p { margin-top: 6px; }
+table.figures-table { width: 100%; border-collapse: collapse; }
+table.figures-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+table.figures-table :is(th, td):first-child { text-align: left; }
+table.figures-table th { color: var(--soft); font-size: 12.5px; font-weight: 500; }
+
+/* Checking references */
+.check-refs progress { flex: 1; accent-color: var(--amber); }
+.check-refs .outcome button { gap: 7px; }
+.check-refs .outcome button[aria-pressed='true'] { background: var(--hover); outline: 1px solid var(--edge); }
+.check-refs .checked { list-style: none; display: grid; gap: 9px; }
+.check-refs .checked .sheet { gap: 5px; overflow-wrap: anywhere; }
+.check-refs .state { display: flex; align-items: center; gap: 8px; }
+.check-refs .state small { margin-left: auto; color: var(--soft); }
+.button.off { opacity: .55; pointer-events: none; }
+.setup label.row { display: flex; }

@@ -39,6 +39,10 @@
   "version": 1,
   "sha256": "67c9ac6b858e61938b2d00b4396aadbdcbd53b9eabbf2c9258a2d324e07c19a8"
  },
+ "search_rounds": {
+  "version": 1,
+  "sha256": "0d380fa741217c6519565b0159ff228365489cafc42d1b051e282bd02372a11f"
+ },
  "subgroups": {
   "version": 1,
   "sha256": "61d8badc128d5c54be71ced1174a9b67dc73296d4da4b692d6fae1a30db3cb8a"

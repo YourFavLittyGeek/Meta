@@ -50,7 +50,10 @@ def test_every_database_gets_a_valid_search_with_the_years() -> None:
         if source == SourceDB.SCHOLAR:  # a few words of each part, in at most 256 characters
             assert len(query) <= 256 and "(early OR late) onset" in query
             continue
-        assert ("20" in query or source == SourceDB.CENTRAL) and "(early OR late) onset" in query and re.search("child", query)  # CENTRAL takes the years in its date box
+        if source == SourceDB.CROSSREF:  # it knows no brackets and no operators
+            assert "early late onset" in query and "(" not in query and query.endswith("year:2010-2020")
+            continue
+        assert ("20" in query or source == SourceDB.CENTRAL) and ("(early | late) onset" if source == SourceDB.SEMANTIC else "(early OR late) onset") in query and re.search("child", query)  # CENTRAL takes the years in its date box
         assert suggest(PICO(), source)["query"] == ""
 
 

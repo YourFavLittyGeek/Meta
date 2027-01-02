@@ -659,6 +659,18 @@ export interface References {
   searches: { id: string; name: string; look: Record<string, string> }[]
 }
 export type CiteStyle = 'vancouver' | 'ama' | 'apa' | 'harvard'
+export interface SearchStep { done: boolean; query: string; count: number; why: string; by: '' | 'ai' | 'rule'; known: number; missed: number; size: 'few' | 'fine' | 'many' }
+export interface TypedReference { text: string; title: string; authors: string[]; year: number | null; journal: string; doi: string | null; pmid: string | null }
+export interface ReferenceList { entries: TypedReference[]; left: number }
+export interface FoundPaper { title: string; authors: string[]; year: number | null; journal: string | null; doi: string | null; pmid: string | null; volume: string | null; issue: string | null; pages: string | null; retracted: boolean; from: string }
+export interface CheckedReference { state: 'ok' | 'differs' | 'near' | 'none' | 'failed'; notes: string[]; differs: { what: string; here: string; there: string }[]; paper: FoundPaper | null; failed: string[] }
+export interface Counted { name: string; count: number }
+export interface PaperNumbers {
+  scope: 'include' | 'screened' | 'open'; scopes: Record<'include' | 'screened' | 'open', number>; date: string | null; papers: number; known: number; without: number; free: number
+  years: Counted[]; authors: Counted[]; countries: Counted[]; topics: Counted[]
+  journals: { id: string; name: string; count: number; cites: number | null; h: number | null; doaj: boolean }[]
+  cited: { id: string; title: string; year: number | null; count: number }[]
+}
 export interface ReferenceText { abstract: string | null; keywords: Keywords; details: Record<string, string>; kind: string; kinds: Record<string, string>; references: Record<CiteStyle, string> }
 export type FoundText = { found: true; pdf: { project: string; key: string }; source?: string; version?: string; file?: string } | { found: false; why: string }
 
@@ -938,6 +950,13 @@ export const api = {
   addCitations: (pid: string, ways: { back: boolean; forward: boolean }) => post<SearchData>(`${project(pid)}/search/citations`, ways),
   searchAgain: (pid: string, source: string) => post<SearchData>(`${project(pid)}/search/again`, { source }),
   likelyFirst: (pid: string, reviewer: string) => request<{ ids: string[]; learned: number }>(`${project(pid)}/screening/order?reviewer=${reviewer}`),
+  searchStep: (pid: string, body: { source: string; query?: string; tried: { query: string; count: number }[]; consent: boolean }) => post<SearchStep>(`${project(pid)}/search/step`, body),
+  paperNumbers: (pid: string, papers = '') => request<PaperNumbers>(`${project(pid)}/numbers${papers && `?papers=${papers}`}`),
+  lookUpNumbers: (pid: string, papers = '') => post<PaperNumbers>(`${project(pid)}/numbers${papers && `?papers=${papers}`}`, {}),
+  readReferences: (text: string) => post<ReferenceList>('/api/reference-check/read', { text }),
+  readReferenceFile: (file: File) => request<ReferenceList>(`/api/reference-check/file?${new URLSearchParams({ name: file.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }),
+  checkReferences: (entries: TypedReference[]) => post<{ results: CheckedReference[] }>('/api/reference-check', { entries }),
+  keepReferences: (name: string, papers: FoundPaper[]) => post<{ library: string; added: number }>('/api/reference-check/keep', { name, papers }),
   runSearch: (pid: string, source: string, query: string, limit: number) => post<SearchData>(`${project(pid)}/search`, { source, query, limit }),
   editRun: (pid: string, rid: string, query: string, date: string) => post<SearchData>(`${project(pid)}/search/runs/${rid}`, { query, date }),
   importFile: (pid: string, source: string, file: File) =>
@@ -1034,7 +1053,7 @@ export const api = {
   },
 }
 
-export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', central: 'Cochrane CENTRAL', cinahl: 'CINAHL', psycinfo: 'APA PsycInfo', lilacs: 'LILACS', scholar: 'Google Scholar', library: 'Reference library' }
+export const SOURCES: Record<string, string> = { pubmed: 'PubMed', openalex: 'OpenAlex', europepmc: 'Europe PMC', scopus: 'Scopus', wos: 'Web of Science', embase: 'Embase', clinicaltrials: 'ClinicalTrials.gov', ictrp: 'WHO ICTRP', central: 'Cochrane CENTRAL', cinahl: 'CINAHL', psycinfo: 'APA PsycInfo', lilacs: 'LILACS', scholar: 'Google Scholar', semantic: 'Semantic Scholar', arxiv: 'arXiv', crossref_search: 'Crossref', datacite: 'DataCite', library: 'Reference library' }
 
 export const TYPES: Record<string, string> = {
   proportion: 'Proportion, one group',

@@ -28,6 +28,8 @@ _NAMES = {
     SourceDB.CTGOV: ("ClinicalTrials.gov", "ClinicalTrials.gov API"), SourceDB.ICTRP: ("WHO ICTRP", "the search portal of the WHO"),
     SourceDB.CENTRAL: ("Cochrane Central Register of Controlled Trials (CENTRAL)", "the Cochrane Library"), SourceDB.CINAHL: ("CINAHL", "EBSCOhost"),
     SourceDB.PSYCINFO: ("APA PsycInfo", "EBSCOhost or Ovid"), SourceDB.LILACS: ("LILACS", "the BVS portal"), SourceDB.SCHOLAR: ("Google Scholar", "Google Scholar"),
+    SourceDB.SEMANTIC: ("Semantic Scholar", "Semantic Scholar API, bulk search"), SourceDB.ARXIV: ("arXiv", "arXiv API"), SourceDB.DATACITE: ("DataCite", "DataCite REST API"),
+    SourceDB.CROSSREF: ("Crossref", "Crossref REST API, which sorts by how well a record fits, so that only the first records were taken"),
 }
 # Where a database that is searched on its own site is reached, when that is not a site of its own name
 _SITES = {SourceDB.CENTRAL: "the Cochrane Library", SourceDB.CINAHL: "EBSCOhost", SourceDB.PSYCINFO: "EBSCOhost or Ovid", SourceDB.LILACS: "the BVS portal (bvsalud.org)",

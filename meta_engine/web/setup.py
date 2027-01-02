@@ -17,6 +17,7 @@ from meta_engine.connectors.clinicaltrials import ClinicalTrialsClient
 from meta_engine.connectors.europepmc import EuropePMCClient
 from meta_engine.connectors.file_importer import import_records_from_path
 from meta_engine.connectors.gated import EmbaseConnector, ScopusConnector, WoSConnector
+from meta_engine.connectors.more_sources import EXTRA_CLIENTS
 from meta_engine.connectors.openalex import KEYLESS_PREVIEW_LIMIT, OpenAlexClient
 from meta_engine.connectors.pubmed import PubMedClient
 from meta_engine.connectors.query_builder import translate_raw_query
@@ -60,6 +61,7 @@ _CLIENTS = {
     SourceDB.SCOPUS: ScopusConnector,
     SourceDB.WOS: WoSConnector,
     SourceDB.EMBASE: EmbaseConnector,
+    **EXTRA_CLIENTS,
 }
 
 

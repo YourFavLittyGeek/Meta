@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, message, SOURCES, type RawRecord, type CitationLook, type SearchData } from './api'
+import { api, message, SOURCES, type Project, type RawRecord, type CitationLook, type SearchData } from './api'
+import { Improve } from './Improve'
 import { KnownPapers, type Checked } from './Known'
 import { SourceTile } from './Tile'
 import { Words } from './Words'
@@ -31,7 +32,7 @@ export function Search({ project, reload, panel, revision }: ViewProps) {
               {data.duplicates.total > 0 && <Duplicates pid={project.id} data={data} onDone={update} />}
               <Words pid={project.id} data={data} onChange={setData} />
               {data.again.length > 0 && <Again pid={project.id} data={data} onDone={update} />}
-              {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} pid={project.id} source={s} last={data.runs.find((r) => r.source === s.id && !r.file && !r.citations)} onDone={update} />)}
+              {data.sources.filter((s) => s.online).map((s) => <Source key={s.id} project={project} source={s} last={data.runs.find((r) => r.source === s.id && !r.file && !r.citations)} onDone={update} />)}
               {data.cite && <Citations pid={project.id} onDone={update} />}
               <Known pid={project.id} data={data} />
               <Zotero pid={project.id} onDone={update} />
@@ -172,10 +173,11 @@ function Citations({ pid, onDone }: { pid: string; onDone: (d: SearchData) => vo
   )
 }
 
-function Source({ pid, source, last, onDone }: { pid: string; source: SearchData['sources'][number]; last?: SearchData['runs'][number]; onDone: (d: SearchData) => void }) {
+function Source({ project, source, last, onDone }: { project: Project; source: SearchData['sources'][number]; last?: SearchData['runs'][number]; onDone: (d: SearchData) => void }) {
+  const pid = project.id
   const [typed, setQuery] = useState<string | null>(null)
   const query = typed ?? source.last_query ?? source.query // follows the protocol until someone types
-  const [limit, setLimit] = useState('2000')
+  const [limit, setLimit] = useState(source.id === 'crossref_search' ? '200' : '2000')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const run = async () => {
@@ -200,9 +202,13 @@ function Source({ pid, source, last, onDone }: { pid: string; source: SearchData
         </div>
         {source.id === 'europepmc' && <p className="muted">Adds preprints and papers that PubMed does not have. The last part, NOT SRC:MED, leaves out what PubMed has. Remove it if you do not search PubMed.</p>}
         {source.id === 'clinicaltrials' && <p className="muted">Finds trials that were never published, which matters for the risk of missing results. The years of the protocol are left out, because a trial is registered long before its paper.</p>}
+        {source.id === 'semantic' && <p className="muted">Here + means and, | means or, and - means not.</p>}
+        {source.id === 'crossref_search' && <p className="muted">Crossref puts the best matches first and finds something for almost any words. So save only the first few hundred, and say in your paper that you used it as an extra source.</p>}
+        {source.id === 'datacite' && <p className="muted">Finds datasets, theses and reports too, so expect more that does not fit.</p>}
         {source.cap && <p className="warn">Only the first {source.cap} records are saved without an {SOURCES[source.id]} key. Get a free key at openalex.org and add it in <a href="#/plugins">Plugins</a>.</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>
+      {['pubmed', 'openalex', 'europepmc', 'clinicaltrials', 'semantic', 'arxiv', 'datacite'].includes(source.id) && query.trim() && <Improve key={source.id} project={project} source={source.id} query={query} onUse={setQuery} />}
     </section>
   )
 }
@@ -230,7 +236,8 @@ const today = () => new Date().toISOString().slice(0, 10)
 /** One button for each database. Each opens its export steps, the search to run there, and the file from it. */
 function Import({ pid, data, onDone }: { pid: string; data: SearchData; onDone: (d: SearchData) => void }) {
   const [open, setOpen] = useState<string | null>(null)
-  const sources = [...data.sources.filter((s) => !s.online), ...data.sources.filter((s) => s.online), { id: 'library', online: false, query: '' }]
+  const offered = data.sources.filter((s) => !['semantic', 'arxiv', 'crossref_search', 'datacite'].includes(s.id)) // these have no export of their own
+  const sources = [...offered.filter((s) => !s.online), ...offered.filter((s) => s.online), { id: 'library', online: false, query: '' }]
   return (
     <section className="sheet import-sources">
       <h3>Import from a database</h3>

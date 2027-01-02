@@ -15,6 +15,7 @@ import { ASK, ASK_ABOUT, OPEN_CHAT } from './History'
 import { Journey, Locked, nextStage, pageOf, stageOf } from './Journey'
 import { Murph, type Mood } from './Murph'
 import { Overview } from './Panel'
+import { Numbers } from './Numbers'
 import { Prisma } from './Prisma'
 import { ProtocolView } from './Protocol'
 import { RiskOfBias } from './RiskOfBias'
@@ -47,7 +48,7 @@ export interface ViewProps {
   refreshAdvice: () => void
 }
 
-const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'check', 'files', 'brought', 'compare'] as const
+const VIEWS = ['chat', 'auto', 'pdfs', 'protocol', 'search', 'screen', 'fulltext', 'extract', 'rob', 'analysis', 'prisma', 'map', 'numbers', 'check', 'files', 'brought', 'compare'] as const
 
 function startView(project: Project): string {
   if (project.draft) return 'chat'
@@ -137,7 +138,7 @@ export function Workspace({ pid, view, itemKey }: { pid: string; view: string | 
   const listed = project.reviewers.some((r) => r.id === reviewer) ? reviewer : ''
   const reviewerId = project.double ? (project.double.includes(listed) ? listed : '') : listed || project.reviewers[0]?.id || ''
   const Current = {
-    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, check: FinalCheck, files: Files, brought: Brought, compare: Compare,
+    auto: Auto, pdfs: AddPdfs, protocol: ProtocolView, search: Search, screen: Screen, fulltext: FullTextReview, extract: Extract, rob: RiskOfBias, analysis: Analysis, prisma: Prisma, map: StarMap, numbers: Numbers, check: FinalCheck, files: Files, brought: Brought, compare: Compare,
   }[known]
   const stage = stageOf(project, known, itemKey)
   // Murph sends a paper it could not read to its own page, and adding PDFs early does no harm

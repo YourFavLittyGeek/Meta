@@ -40,6 +40,11 @@ class SourceDB(str, Enum):
     PSYCINFO = "psycinfo"
     LILACS = "lilacs"
     SCHOLAR = "scholar"
+    # Off until they are turned on. The names differ from the settings for full texts, which have their own switches
+    SEMANTIC = "semantic"
+    ARXIV = "arxiv"
+    CROSSREF = "crossref_search"
+    DATACITE = "datacite"
 
 
 # Registers of trials. PRISMA counts them apart from databases
@@ -49,6 +54,7 @@ SOURCE_NAMES: dict[str, str] = {  # a SourceDB is also its text
     SourceDB.PUBMED: "PubMed", SourceDB.OPENALEX: "OpenAlex", SourceDB.SCOPUS: "Scopus", SourceDB.WOS: "Web of Science", SourceDB.EMBASE: "Embase",
     SourceDB.EUROPEPMC: "Europe PMC", SourceDB.LIBRARY: "Reference library", SourceDB.CTGOV: "ClinicalTrials.gov", SourceDB.ICTRP: "WHO ICTRP",
     SourceDB.CENTRAL: "Cochrane CENTRAL", SourceDB.CINAHL: "CINAHL", SourceDB.PSYCINFO: "APA PsycInfo", SourceDB.LILACS: "LILACS", SourceDB.SCHOLAR: "Google Scholar",
+    SourceDB.SEMANTIC: "Semantic Scholar", SourceDB.ARXIV: "arXiv", SourceDB.CROSSREF: "Crossref", SourceDB.DATACITE: "DataCite",
 }
 
 

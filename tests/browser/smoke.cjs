@@ -56,6 +56,19 @@ const check = (ok, text) => {
     await page.reload()
     await page.waitForSelector('.plan')
     check(page.url().includes(pid), 'the plan is still there after a reload')
+
+    // The outside services are not asked here: their answers are made up
+    const real = { state: 'ok', notes: [], differs: [], failed: [], paper: { title: 'Paper one', authors: ['Haddad R'], year: 2019, journal: 'Heart', doi: '10.1000/one', pmid: null, retracted: true } }
+    await page.route('**/api/reference-check', (route) => route.fulfill({ json: { results: [real, { state: 'none', notes: ['This DOI does not exist.'], differs: [], failed: [], paper: null }] } }))
+    await page.goto(`${base}/#/references`)
+    await page.fill('.check-refs textarea', '1. Haddad R. Paper one. Heart 2019.\n2. Nobody N. Paper two. Nowhere 2020. doi:10.1000/two')
+    await page.click('button:has-text("Check them")')
+    await page.waitForSelector('.checked li >> nth=1')
+    check((await page.innerText('.checked li >> nth=0')).includes('Real, but retracted'), 'a retracted reference is marked')
+    await page.click('.outcome button:has-text("Not found")')
+    check((await page.locator('.checked li').count()) === 1, 'the references can be filtered by their result')
+    await page.reload()
+    check(await page.waitForSelector('.checked li >> nth=1'), 'the last check is still there after a reload')
     check(!errors.length, `no errors in the browser ${errors.join(' | ')}`)
   } catch (e) {
     await page.screenshot({ path: 'smoke-failed.png' }).catch(() => {})

@@ -13,13 +13,13 @@ from starlette.requests import Request
 from meta_engine import __version__
 from meta_engine.analysis.forest_table import STYLES
 from meta_engine.core import network
-from meta_engine.core.config import get_settings
+from meta_engine.core.config import EXTRA_CONNECTORS, get_settings
 from meta_engine.core.db import Database
 from meta_engine.web.methods import METHODS, setting
 
 ENV_FILE = Path(".env")  # the same file as in Settings.model_config
-_PLUGINS = ("pubmed", "openalex", "europepmc", "clinicaltrials", "scopus", "wos", "embase")
-_KEYLESS = ("europepmc", "clinicaltrials")
+_PLUGINS = ("pubmed", "openalex", "europepmc", "clinicaltrials", "scopus", "wos", "embase", *EXTRA_CONNECTORS)
+_KEYLESS = ("europepmc", "clinicaltrials", *EXTRA_CONNECTORS)
 _KEYS = {"gemini_api_key", *(f"{p}_api_key" for p in _PLUGINS if p not in _KEYLESS)}
 # Where full texts are looked for: what each one needs, and whether it cannot work without that
 FULLTEXT: dict[str, tuple[str, bool]] = {

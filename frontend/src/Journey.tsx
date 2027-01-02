@@ -112,6 +112,7 @@ export function Now({ project, view, item }: { project: Project; view: string; i
       <a className="next-link" href={`#/p/${project.id}/check`}>Final check</a>
       {lesson && <a className="next-link" href={`#/galaxy/${lesson[0]}`}>Learn: {lesson[1]}</a>}
       {view !== 'map' && project.has_records && <a className="next-link" href={`#/p/${project.id}/map`}>Star map of the papers</a>}
+      {view !== 'numbers' && project.has_records && <a className="next-link" href={`#/p/${project.id}/numbers`}>Numbers about your papers</a>}
     </section>
   )
 }

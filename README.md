@@ -10,6 +10,8 @@ Download the file for your computer from the [Releases page](https://github.com/
 
 When Murph finds no AI at the start, it shows a list to choose from and downloads the one you pick. **Settings** in the left sidebar can download an AI model and run it on your computer, or save a Gemini key. **Plugins** turns the databases on and off and saves their keys.
 
+**Check references** in the left sidebar looks up a list of references in Crossref, DataCite, doi.org, Europe PMC and OpenAlex, and shows which are real, which have a wrong detail and which nobody knows. Inside a project, **Test and improve this search** counts what a search finds and changes it step by step, and **Numbers about your papers** shows years, journals, countries, topics and citations. Journal numbers come from OpenAlex. They are not the official impact factor and never decide about a paper. **Plugins** also has four extra free databases, which are off until you turn them on: Semantic Scholar, arXiv, Crossref and DataCite.
+
 ### Build the Mac app yourself
 
 You need [Python 3.12](https://www.python.org/downloads/) and Git. In Terminal:

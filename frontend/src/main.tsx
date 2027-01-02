@@ -8,6 +8,7 @@ import { Bring } from './Bring'
 import { bendLight } from './glass'
 import { glassSelects } from './select'
 import { HistoryPage } from './History'
+import { CheckReferences } from './CheckReferences'
 import { Home } from './Home'
 import { Plugins } from './Plugins'
 import { Preparing } from './Preparing'
@@ -41,7 +42,7 @@ function App() {
       <Sidebar area={area === 'p' ? pid : (area ?? '')} view={area === 'p' ? (view ?? '') : ''} item={item ?? null} inProject={(area === 'p' && !!view && view !== 'chat') || area === 'papers' || area === 'galaxy'} onNew={() => setFresh((n) => n + 1)} />
       <div className="stage">
       {area === 'p' && pid ? <Workspace key={pid} pid={pid} view={view ?? null} itemKey={item ?? null} />
-        : area === 'settings' ? <Settings /> : area === 'bring' ? <Bring key={pid ?? ''} id={pid ?? null} /> : area === 'plugins' ? <Plugins /> : area === 'galaxy' ? <Suspense fallback={<main />}><GalaxyPage planet={pid ?? null} lesson={view ?? null} more={item ?? null} /></Suspense> : area === 'today' ? <Today /> : area === 'chats' ? <HistoryPage /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
+        : area === 'settings' ? <Settings /> : area === 'bring' ? <Bring key={pid ?? ''} id={pid ?? null} /> : area === 'plugins' ? <Plugins /> : area === 'galaxy' ? <Suspense fallback={<main />}><GalaxyPage planet={pid ?? null} lesson={view ?? null} more={item ?? null} /></Suspense> : area === 'today' ? <Today /> : area === 'chats' ? <HistoryPage /> : area === 'references' ? <CheckReferences /> : area === 'papers' ? <ReferencesPage item={pid ?? null} /> : area === 'library' ? <Suspense fallback={<main><p className="muted">Loading…</p></main>}><LibraryPage /></Suspense> : <Home key={fresh} />}
       </div>
     </div>
   )

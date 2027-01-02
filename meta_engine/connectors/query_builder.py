@@ -426,6 +426,10 @@ def build_query(
         return build_wos_query(pico)
     if db == SourceDB.EMBASE:
         return build_embase_query(pico, include_emtree=include_controlled_vocab)
+    if db in (SourceDB.SEMANTIC, SourceDB.ARXIV, SourceDB.CROSSREF, SourceDB.DATACITE):
+        from meta_engine.connectors.search_builder import suggest  # it uses this module
+
+        return str(suggest(pico, db)["query"])
     if db in (SourceDB.CENTRAL, SourceDB.CINAHL, SourceDB.PSYCINFO, SourceDB.LILACS, SourceDB.SCHOLAR):
         return build_site_query(pico, db)
     raise ValueError(f"Unsupported database: {source_db}")

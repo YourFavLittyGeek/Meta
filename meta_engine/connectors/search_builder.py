@@ -143,6 +143,14 @@ def loose_parts(pico: PICO, names: Names, counts: dict[str, int]) -> list[str]:
     return [b["part"] for b in found if b["part"] not in known and not any(_contains_boolean_group(t) for t in b["terms"])]
 
 
+def _symbols(query: str) -> str:
+    """AND, OR and NOT as Semantic Scholar writes them. Words in quotes stay as they are."""
+    pieces = re.split(r'("[^"]*")', query)
+    for at in range(0, len(pieces), 2):
+        pieces[at] = re.sub(r"\s+NOT\s+", " -", re.sub(r"\s+AND\s+", " + ", re.sub(r"\s+OR\s+", " | ", pieces[at])))
+    return "".join(pieces)
+
+
 def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Collection[str] = ()) -> dict[str, Any]:
     """The search for one database, its blocks one by one, and the parts it leaves out. `skip`: parts not to search for."""
     names = names or {}
@@ -164,6 +172,8 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
             words = [f"{_ending(t)}[tiab]" for t in dict.fromkeys(terms)] + headings if block["group"] else _pubmed(terms, names)
         elif source == SourceDB.EUROPEPMC:
             words = [f"TITLE_ABS:{_quoted(p)}" for p in phrases]
+        elif source == SourceDB.ARXIV:
+            words = [f"all:{_quoted(p)}" for p in phrases]
         elif source == SourceDB.EMBASE:
             words = [f"'{_escape_single_quoted(p)}':ti,ab,kw" for p in phrases]
         elif source == SourceDB.CENTRAL:
@@ -182,6 +192,9 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
     if source == SourceDB.SCHOLAR:  # Google Scholar reads at most 256 characters and no nested brackets: a few words for each part
         query = " ".join("(" + " OR ".join(t if _contains_boolean_group(t) else _quoted(t) for t in b["terms"][:3]) + ")" for b in found if b["terms"])
         query = query if len(query) <= 256 else " ".join("(" + _quoted(b["terms"][0]) + ")" for b in found if b["terms"])[:256]
+    if source == SourceDB.CROSSREF:  # no brackets and no AND: a few plain words, and the best matches come first
+        words = re.sub(r"\b(?:and|or|not)\b|[()\"]", " ", " ".join(plain(t) for b in found for t in b["terms"][:2]), flags=re.I)
+        query = " ".join(dict.fromkeys(words.split()))
     if source in REGISTERS:  # without the years of the protocol: a trial is registered long before its paper
         return {"query": query, "blocks": parts, "left_out": left}
     start, end = pico.start_year, pico.end_year
@@ -202,5 +215,13 @@ def suggest(pico: PICO, source: SourceDB, names: Names | None = None, skip: Coll
         query += f" AND DT {start or 1900}-{end or 2100}" if years else ""
     elif source == SourceDB.LILACS:
         query += f" AND year_cluster:[{start or 1900} TO {end or 2100}]" if years else ""
+    elif source == SourceDB.DATACITE:
+        query += f" AND publicationYear:[{start or 1900} TO {end or 2100}]" if years else ""
+    elif source == SourceDB.ARXIV:
+        query += f" AND submittedDate:[{start or 1900}01010000 TO {end or 2100}12312359]" if years else ""
+    elif source in (SourceDB.SEMANTIC, SourceDB.CROSSREF):
+        if source == SourceDB.SEMANTIC:
+            query = _symbols(query)
+        query += f" year:{start or ''}-{end or ''}" if years else ""
     # CENTRAL and Google Scholar take the years in their own date boxes
     return {"query": query, "blocks": parts, "left_out": left}
