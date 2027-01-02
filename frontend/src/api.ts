@@ -111,8 +111,16 @@ export interface FullText extends StudyRecord {
     reason: string | null
     orders: boolean
     old: boolean
+    /** The reviewer corrected several papers since */
+    again: boolean
+    /** What a second reading said about excluding it */
+    second: { agrees: boolean; reason: string } | null
   } | null
 }
+
+/** A decision that Murph found strong evidence against */
+export interface Doubt { id: string; stage: 'abstract' | 'fulltext'; title: string; decision: Verdict; why: string; event: string }
+export interface SuggestionScore { papers: number; kept: number; found: number; interval: [number, number] | null; out: number; set_aside: number; same: number; kappa: number | null }
 
 export interface Job {
   running: boolean
@@ -910,6 +918,9 @@ export const api = {
   autoConfirm: (pid: string, key: string, reviewer_id: string, seen: Record<string, string | null>, checked: string[]) =>
     post<{ fields: AutoField[] }>(`${project(pid)}/auto/papers/${key}`, { reviewer_id, seen, checked }),
   excludeCheck: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/check`, body),
+  doubts: (pid: string) => request<Doubt[]>(`${project(pid)}/doubts`),
+  sureAbout: (pid: string, event: string) => post<Doubt[]>(`${project(pid)}/doubts`, { event }),
+  screeningScore: (pid: string) => request<Record<'abstracts' | 'blind' | 'fulltext', SuggestionScore>>(`${project(pid)}/screening-score`),
   checkCriteria: (pid: string, id: string | null, consent: boolean) => post<object>(`${project(pid)}/fulltext/criteria`, { id, consent }),
   practice: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice`, body),
   practicePapers: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/practice-papers`, body),

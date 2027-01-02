@@ -8,6 +8,7 @@ import { DropBox } from './DropBox'
 import { FullTextReview } from './FullTextReview'
 import { Working } from './Working'
 import { Status } from './Records'
+import { LookAgain, SuggestionScores } from './LookAgain'
 import { Words } from './Words'
 import { SourceTile } from './Tile'
 import type { ViewProps } from './Workspace'
@@ -280,7 +281,7 @@ function Suggestions(props: StepProps) {
   if (!state.records.length) return <p>The search found nothing. <a href={`#/p/${project.id}/auto/search`}>Change the search</a> and try again.</p>
   if (!open.length) {
     const kept = state.records.filter((r) => r.decision === 'include' || r.decision === 'uncertain').length
-    return <><h2>Screening is done</h2><p>{kept} of {state.records.length} papers go on to the full text. To change a decision, use the <a href={`#/p/${project.id}/screen`}>Screening page</a>.{!kept && <> Nothing was included, so there is nothing to read. <a href={`#/p/${project.id}/auto/search`}>Search again</a> with other words.</>}</p></>
+    return <><h2>Screening is done</h2><p>{kept} of {state.records.length} papers go on to the full text. To change a decision, use the <a href={`#/p/${project.id}/screen`}>Screening page</a>.{!kept && <> Nothing was included, so there is nothing to read. <a href={`#/p/${project.id}/auto/search`}>Search again</a> with other words.</>}</p><LookAgain pid={project.id} stage="abstract" when={state} onOpen={(id) => { location.hash = `#/p/${project.id}/screen/${id}` }} /><SuggestionScores pid={project.id} when={state} /></>
   }
   return (
     <>

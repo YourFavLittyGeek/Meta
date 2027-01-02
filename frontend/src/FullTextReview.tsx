@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api, message, type FullText, type Job } from './api'
 import { Marked, Why } from './Evidence'
 import { CriteriaCheck } from './CriteriaCheck'
+import { LookAgain, SuggestionScores } from './LookAgain'
 import { FreePdfs } from './FreePdfs'
 import { Expand } from './icons'
 import { Reader } from './Reader'
@@ -59,6 +60,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
       {records && total > 0 && <PaperList records={records} current={current ?? null} job={job} onOpen={open} />}
       <main>
         {top ?? <FreePdfs pid={project.id} onFound={after} revision={revision} />}
+        <LookAgain pid={project.id} stage="fulltext" when={records} onOpen={(id) => open(id)} />
         {error && <p className="error" role="alert">{error}</p>}
         {!records && !error && <p className="muted">Loading…</p>}
         {records && !total && <div className="blank"><h2>No papers to review yet</h2><p>Papers appear here when you include them in screening.</p></div>}
@@ -81,7 +83,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
               {record.abstract ? <p><Marked text={record.abstract} words={project.keywords} /></p> : <p className="muted">There is no abstract.</p>}
             </section>
             <CriteriaCheck
-              key={`check ${record.id}`} project={project} record={record} waiting={records!.filter((r) => todo(r) && r.has_pdf && (!r.checked || r.checked.old)).length}
+              key={`check ${record.id}`} project={project} record={record} waiting={records!.filter((r) => todo(r) && r.has_pdf && (!r.checked || r.checked.old || r.checked.again)).length}
               ai={project.ai.ready && !project.double ? { name: project.ai.name, agreed, preparing: preparing || !!job?.running, onStart: () => { refreshAdvice(); void onChanged?.() } } : null}
               onShow={(at) => { setTarget(at); setSide('pdf') }}
             />
@@ -112,6 +114,7 @@ export function FullTextReview({ project, itemKey, reviewerId, reload, open, pan
               <Retrieve pid={project.id} record={record} onDone={async () => { setSide('pdf'); await after() }} />
             )}
             <Why record={record} rules={project.criteria.exclusion} words={project.keywords} ai />
+            {!left && <SuggestionScores pid={project.id} when={records} />}
             {!left && <div><a className="button next" href={`#/p/${project.id}/${top ? 'auto/values' : 'extract'}`}>Full-text review is done. Next: extract the values</a></div>}
             {!top && records?.some((r) => todo(r) && !r.has_pdf) && <div><a className="button" href={`#/p/${project.id}/pdfs`}>Add many PDFs at once</a></div>}
           </article>

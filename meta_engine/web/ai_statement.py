@@ -46,6 +46,10 @@ def lines(db: Database, pid: str) -> list[Line]:
         tasks[r[0]] = (min(first, r[6]), max(last, r[7]))
     out.append(("Normal", f"The software Murph (version {__version__}) used the AI {'model' if len(models) == 1 else 'models'} {', '.join(models)} in this review:"))
     out += [("Normal", f"– {_CHECKED.get(task, task.lower())} ({first if first == last else f'{first} to {last}'}).") for task, (first, last) in tasks.items()]
+    from meta_engine.web import screen_review
+
+    how = screen_review.sentences(db, pid)
+    out += [("Normal", " ".join(how))] if how else []
     out += [
         ("Normal", "The AI made no decision by itself, calculated no result and wrote no part of the draft of the methods and results. The authors take responsibility for the content of the review."),
         ("Normal", "The model, its version, the instructions it was given and the dates are in the table below. An AI can miss papers or read a number wrongly. How well it worked in this review, for example how often the reviewers corrected it: " + _BLANK + "."),

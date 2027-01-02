@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, message, type StudyRecord } from './api'
 import { Marked, Why } from './Evidence'
 import { Citation, Decide, decisionText, isSettled, nextOpen, RecordList, Status } from './Records'
+import { LookAgain, SuggestionScores } from './LookAgain'
 import { recall, remember } from './store'
 import type { ViewProps } from './Workspace'
 
@@ -61,6 +62,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
     <div className="columns with-list">
       {records && total > 0 && <RecordList records={records} current={current ?? null} todo={todo} status={decisionText} onOpen={open} />}
       <main ref={page}>
+        <LookAgain pid={project.id} stage="abstract" when={records} onOpen={(id) => open(id)} />
         {error && <p className="error" role="alert">{error}</p>}
         {records && !total && <div className="blank"><h2>Nothing to screen yet</h2><p>Records appear here once you have searched.</p><a className="button primary" href={`#/p/${project.id}/search`}>Search</a></div>}
         {record && (
@@ -107,6 +109,7 @@ export function Screen({ project, itemKey, reviewerId, reload, open, panel, revi
             )}
             {done < total && likely && <p className="muted">Sorted by {order?.learned ? 'your decisions and the protocol' : 'the words of your protocol'}, on this computer. It is only an order: papers at the end can be right too, so decide on every one.</p>}
             {done === total && waiting > 0 && <p className="muted">{waiting} {waiting === 1 ? 'paper waits' : 'papers wait'} for the other reviewer.</p>}
+            {done === total && !waiting && <SuggestionScores pid={project.id} when={records} />}
             {done === total && !waiting && <a className="button next" href={`#/p/${project.id}/fulltext`}>Next: review full texts</a>}
           </section>
         )}

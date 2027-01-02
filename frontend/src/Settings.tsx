@@ -55,7 +55,7 @@ export function Settings() {
           <ul className="options">
             <li>
               <label className="option">
-                <div className="grow"><strong>Read suggested exclusions twice</strong><p className="muted">In screening, a second reading looks for reasons to keep each paper that Murph would exclude. If the two readings disagree, the paper becomes Unsure. This is safer, but screening takes longer.</p></div>
+                <div className="grow"><strong>Read suggested exclusions twice</strong><p className="muted">In screening and at the full text, a second reading looks for reasons to keep each paper that Murph would exclude. If the two readings disagree, the paper becomes Unsure. This is safer, but takes longer.</p></div>
                 <input type="checkbox" role="switch" className="switch" aria-label="Read suggested exclusions twice" checked={data.screen_twice} onChange={(e) => api.savePreferences({ screen_twice: e.target.checked }).then(setData, (x) => setError(message(x)))} />
               </label>
             </li>

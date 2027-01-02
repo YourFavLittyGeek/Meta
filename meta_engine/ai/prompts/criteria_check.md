@@ -9,6 +9,6 @@ FULL-TEXT DOCUMENT:
 - The quote has to be about the point, and it must be about this study, not about other studies that the paper cites.
 - Never guess. If the paper does not say it, answer "not reported" and leave the quote empty.
 - Give exactly one answer for each point, with its number in `question`.
-
+{examples}
 POINTS
 {points}

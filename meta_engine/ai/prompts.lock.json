@@ -4,8 +4,12 @@
   "sha256": "9b84f60831c44cc994b7812c67e39edced8de4f662583a7547fd43e5e5218e54"
  },
  "criteria_check": {
+  "version": 2,
+  "sha256": "e6c64230298a83bb8f27a94717afff55696bda85bef859ff847f2a8bf632c9de"
+ },
+ "criteria_second": {
   "version": 1,
-  "sha256": "9bb35ad0e9dc7fbad92bda135944dd384d506ab5cfca46fca2972f2ee9ca59ab"
+  "sha256": "90ddb4054f144313b03360a69bbb33bebe34a69bc4c269ff15d95d992fa5c4f4"
  },
  "extraction": {
   "version": 1,

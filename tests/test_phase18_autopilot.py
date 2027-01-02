@@ -52,6 +52,8 @@ class FakeAi:
     change: dict = {}
     answers: list = []
 
+    again: dict = {"reason": "It is true.", "verdict": "exclude"}
+
     def second(self, title) -> str:
         return "exclude"
 
@@ -73,6 +75,8 @@ class FakeAi:
                 {"study_id": i, "checks": [{"part": "Other reason", "met": "no", "finding": "A review."}] if "review" in t else [], "decision": "exclude" if "review" in t else "include", "rule_code": "E1" if "review" in t else "I1", "evidence_quote": t, "rationale": "because"}
                 for i, t in ids
             ]})
+        if schema.__name__ == "_Second":
+            return json.dumps(self.again)
         if schema.__name__ == "_Answers":
             return json.dumps({"answers": self.answers})
         cell = {"source_quote": QUOTE, "page_number": 2, "confidence": 0.9}

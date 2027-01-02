@@ -601,6 +601,9 @@ mark[data-side='exclude'] { color: var(--no-ink); text-decoration-color: color-m
 .why b { font-weight: 600; color: var(--is-ink); }
 .why blockquote mark[data-side] { color: inherit; }
 .why blockquote { margin: 0; padding: 0; background: none; color: var(--soft); font-size: 13px; }
+.look-again { border-color: var(--maybe-ink); }
+.score h3 small { margin-left: 8px; }
+.score > div { margin-top: 10px; }
 .to-settle { padding: 7px 10px; border-left: 3px solid var(--maybe-ink); background: var(--field); border-radius: 0 6px 6px 0; }
 .why blockquote::before { content: '“'; }
 .why blockquote::after { content: '”'; }
@@ -1756,6 +1759,7 @@ select:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .dock-bar { transition: none; } }
 [data-theme='light'] :is(.pills, .stepper, .chips > button) { background: var(--tint); box-shadow: inset 0 0 0 1px var(--edge); }
 [data-theme='light'] .pills-thumb { background: #fff; box-shadow: 0 2px 8px rgb(0 28 80 / .18), inset 0 0 0 1px var(--edge); }
+[data-theme] .chips > button[aria-pressed='true'], .chips > button[aria-pressed='true']:hover:not(:disabled), [data-black] .chips > button[aria-pressed='true'], [data-glass] .chips > button[aria-pressed='true'] { background: var(--amber-tint); color: var(--amber-ink); box-shadow: inset 0 0 0 1.5px var(--amber); }
 [data-theme='light'] .chips > button[aria-checked='true'] { background: var(--amber-tint); box-shadow: inset 0 0 0 1.5px var(--amber); }
 [data-theme='light'] .icon-button { background: var(--tint); box-shadow: inset 0 0 0 1px var(--edge); }
 .chip-picker { margin-bottom: 12px; }

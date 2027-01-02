@@ -14,7 +14,7 @@ from meta_engine.core.db import Database
 from meta_engine.core.models import FieldDataType, SearchMethod, SourceDB
 from meta_engine.pipeline.deduplicator import find_open_duplicate_studies
 from meta_engine.pipeline.extractor import ValueState, classify_value_state, numbers_in
-from meta_engine.web import accuracy, appraisal, dependencies, known, models, paper_check
+from meta_engine.web import accuracy, appraisal, dependencies, known, models, paper_check, screen_review
 from meta_engine.web.methods import METHODS
 from meta_engine.web.common import require_project
 
@@ -67,6 +67,9 @@ def _search(db: Database, pid: str) -> _Group:
         g.add(True, f"{_n(len(left), 'paper')} {'has' if len(left) == 1 else 'have'} no decision yet", "The PRISMA numbers are not final until every paper is decided on.", "screen")
     elif db.list_canonical_studies(pid):
         g.passed.append("Every paper has a decision")
+    if odd := screen_review.doubts(db, pid):
+        full = [d for d in odd if d["stage"] == "fulltext"]
+        g.add(False, f"{_n(len(odd), 'decision')} to look at again", "Murph found strong evidence against them in the abstract or the full text. You may be right, and then you can say so there.", "fulltext" if full else "screen", [d["title"] for d in odd])
     return g
 
 
