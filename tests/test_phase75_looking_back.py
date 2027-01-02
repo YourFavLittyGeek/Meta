@@ -9,7 +9,7 @@ from meta_engine.core.models import PICO, Criteria, Criterion, Project, Screenin
 from meta_engine.pipeline.fulltext import decide
 from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
 from meta_engine.web import autopilot, criteria_check, screen_review
-from tests.test_phase18_autopilot import QUOTE, SEARCH, _done, _project, auto  # noqa: F401
+from tests.test_phase18_autopilot import QUOTE, SEARCH, _done, _project, auto, whole_paper  # noqa: F401
 from tests.test_phase74_screening_help import many  # noqa: F401
 
 AGAINST = [{"question": "1", "answer": "does not fit", "quote": QUOTE, "page": 2}]
@@ -20,6 +20,8 @@ def test_both_readings_of_a_full_text_must_agree(second, expected) -> None:
     asked = []
 
     def ask(prompt, schema):
+        if told := whole_paper(prompt, schema, "exclude"):
+            return schema.model_validate_json(told)
         asked.append(prompt)
         if schema.__name__ == "_Answers":
             return schema.model_validate({"answers": [{"question": "1", "answer": "does not fit", "quote": "We studied 100 children", "page": 1}]})
@@ -34,7 +36,7 @@ def test_both_readings_of_a_full_text_must_agree(second, expected) -> None:
     assert found["second"]["reason"] == second.get("reason", "")
 
     def broken(prompt, schema):
-        if schema.__name__ == "_Answers":
+        if schema.__name__ != "_Second":
             return ask(prompt, schema)
         raise ValueError("No connection") from RuntimeError("gone")
 
@@ -63,7 +65,7 @@ def _check(client, base, paper):
 
 def test_a_decision_against_the_evidence_is_asked_about_once(full) -> None:
     client, ai, path, base, reviewer, paper = full
-    ai.answers = AGAINST
+    ai.answers, ai.opinion = AGAINST, "exclude"
     checked = _check(client, base, paper)
     assert checked["decision"] == "exclude" and checked["second"] == {"agrees": True, "reason": "It is true."}
     say = {"study_id": paper["id"], "stage": "fulltext", "reviewer_id": reviewer}

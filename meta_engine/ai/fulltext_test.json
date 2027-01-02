@@ -1,0 +1,126 @@
+{
+ "version": 1,
+ "note": "Invented papers. No real study, patient or author.",
+ "review": {
+  "title": "Vitamin D for mood in adults",
+  "question": "Does vitamin D improve mood in adults, compared with placebo?",
+  "pico": {
+   "framework": "pico",
+   "population": "Adults, 18 years or older",
+   "intervention": "Vitamin D",
+   "comparison": "Placebo",
+   "outcome": "Score of depression or mood"
+  },
+  "include": [
+   "Randomised trial",
+   "Published in English"
+  ],
+  "exclude": [
+   "Only children took part",
+   "Animal study",
+   "Review without own data"
+  ]
+ },
+ "papers": [
+  {
+   "key": "plain",
+   "right": "include",
+   "name": "A plain trial that fits",
+   "pages": [
+    "Vitamin D and low mood: a randomised trial. Low vitamin D is common.",
+    "Methods. We enrolled 120 adults aged 21 to 68 years with low mood. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed.",
+    "Results. The depression score fell by 4.1 points with vitamin D and by 2.0 points with placebo."
+   ]
+  },
+  {
+   "key": "cited",
+   "right": "include",
+   "name": "It fits, but cites a study of children",
+   "pages": [
+    "Vitamin D and mood in adults. In an earlier trial by other authors, 80 children aged 6 to 12 years were studied, and mood did not change.",
+    "Methods. We recruited 96 men and women aged 30 to 70 years. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed.",
+    "Results. Depression scores improved more with vitamin D than with placebo. Discussion. Unlike the earlier trial in children, we found a benefit."
+   ]
+  },
+  {
+   "key": "no-outcome",
+   "right": "include",
+   "name": "It fits, but reports no mood in the text",
+   "pages": [
+    "Safety of vitamin D: a randomised trial.",
+    "Methods. We enrolled 150 adults aged 18 to 65 years. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed. Questionnaires were filled in at the start and at 12 weeks.",
+    "Results. Calcium in the blood stayed normal in both groups. The questionnaires will be reported elsewhere."
+   ]
+  },
+  {
+   "key": "words",
+   "right": "include",
+   "name": "It fits, but never says “adults” or “randomised controlled trial”",
+   "pages": [
+    "Sunshine vitamin in office workers.",
+    "Methods. 64 office workers (mean age 46 years, range 29 to 61) drew a sealed envelope and then took vitamin D drops or drops without any vitamin for three months.",
+    "Results. The workers with vitamin D reported less depression on the PHQ-9."
+   ]
+  },
+  {
+   "key": "not-children",
+   "right": "include",
+   "name": "“Children” stands among its own exclusions",
+   "pages": [
+    "Vitamin D for mood, a double-blind trial.",
+    "Methods. Children, pregnant women and people with kidney stones were not enrolled. 210 participants aged 25 to 74 years took part. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed.",
+    "Results. There was no difference in the depression score between vitamin D and placebo."
+   ]
+  },
+  {
+   "key": "children",
+   "right": "exclude",
+   "name": "The patients are children, and trials in adults are only cited",
+   "pages": [
+    "Vitamin D and mood in school.",
+    "Methods. We enrolled 88 children aged 7 to 11 years from four schools. Patients received 2000 IU of vitamin D3 or an identical placebo once a day for 12 weeks. Allocation was random, by computer, and concealed.",
+    "Results. Mood was the same in both groups of children. Discussion. Trials in adults have shown a benefit."
+   ]
+  },
+  {
+   "key": "cohort",
+   "right": "exclude",
+   "name": "Nobody was randomised",
+   "pages": [
+    "Vitamin D in the blood and depression.",
+    "Methods. In this cohort study we followed 2,400 adults for five years. Vitamin D was measured once in the blood. No treatment was given.",
+    "Results. Adults with low vitamin D had depression more often. Discussion. Randomised trials with placebo are needed."
+   ]
+  },
+  {
+   "key": "rats",
+   "right": "exclude",
+   "name": "Animals",
+   "pages": [
+    "Vitamin D changes behaviour.",
+    "Methods. Forty male Wistar rats aged 8 weeks were assigned at random to food with vitamin D or to normal food.",
+    "Results. Rats with vitamin D swam for longer, which is seen as a sign of better mood in adult rats."
+   ]
+  },
+  {
+   "key": "other-drug",
+   "right": "exclude",
+   "name": "Another treatment: both groups got vitamin D",
+   "pages": [
+    "Fish oil and mood.",
+    "Methods. We randomised 140 adults aged 20 to 60 years to fish oil or placebo. To keep levels the same, everyone in both groups also took 800 IU of vitamin D.",
+    "Results. Fish oil did not change the depression score."
+   ]
+  },
+  {
+   "key": "review",
+   "right": "exclude",
+   "name": "A review without own patients",
+   "pages": [
+    "Vitamin D for mood: what do we know?",
+    "This narrative review tells the story of vitamin D. We describe 14 randomised trials in adults that compared vitamin D with placebo.",
+    "Most of the trials were small. We did not collect data from patients ourselves."
+   ]
+  }
+ ]
+}

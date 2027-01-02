@@ -7,6 +7,14 @@
   "version": 2,
   "sha256": "e6c64230298a83bb8f27a94717afff55696bda85bef859ff847f2a8bf632c9de"
  },
+ "criteria_opinion": {
+  "version": 1,
+  "sha256": "fe3c13497690b6bc40b09de6629cedf39fac8a5de85a54b83401044b0a5308ba"
+ },
+ "criteria_proof": {
+  "version": 1,
+  "sha256": "354084490f0066ab76016c4a68e7868a554d740c2248fb275e44aaa5dfb6bd2b"
+ },
  "criteria_second": {
   "version": 1,
   "sha256": "90ddb4054f144313b03360a69bbb33bebe34a69bc4c269ff15d95d992fa5c4f4"
@@ -44,8 +52,8 @@
   "sha256": "19826a7fc134ee7b23c7d1950563343c9d0198f89e2322edd67b70c08ce5b173"
  },
  "screening": {
-  "version": 2,
-  "sha256": "6c6c556534a9ac2b45ecf5f9adfebc509d615ddc9d12b9d30db22a6fff497ff8"
+  "version": 3,
+  "sha256": "c12a4ea18d6c2957f91cddf5f7e70d3067c20c7b013649bfe6a255f7ef18171f"
  },
  "search_rounds": {
   "version": 1,

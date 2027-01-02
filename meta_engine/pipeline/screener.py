@@ -38,6 +38,7 @@ from meta_engine.core.models import (
 )
 from meta_engine.core.network import is_local_address
 from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline import judge
 from meta_engine.pipeline.planted import IS_DATA, planted_orders
 
 DEFAULT_BATCH_SIZE = 12
@@ -86,6 +87,7 @@ class ScreeningCheck(BaseModel):
 
     part: str
     met: Literal["yes", "no", "unclear"]
+    sure: Literal["clear", "hint"] = "clear"
     finding: str
 
 
@@ -1052,16 +1054,21 @@ def paper_block(study: CanonicalStudy) -> str:
     return f"### STUDY_ID: {study.study_id}\nTitle: {_no_headings(study.title)}\nYear: {study.year or 'unknown'}\nAbstract: {_no_headings(abstract)}\n"
 
 
-def build_screening_prompt(project: Project, batch: list[CanonicalStudy], examples: str = "") -> str:
+def build_screening_prompt(project: Project, batch: list[CanonicalStudy], examples: str = "", levels: dict[str, str] | None = None) -> str:
     """Construct a high-recall, 3-state screening prompt for a batch of studies. `examples`: what the reviewer corrected before."""
     pico = project.pico
-    inc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.inclusion) or "  - (none specified)"
-    exc_rules = "\n".join(f"  - [{c.code}] {c.description}" for c in project.criteria.exclusion) or "  - (none specified)"
+    levels = levels or judge.usual_levels(project)
+
+    def mark(key: str) -> str:
+        return f" [{'nice to have' if levels[key] == judge.NICE else levels[key]}]" if key in levels else ""
+
+    inc_rules = "\n".join(f"  - [{c.code}] {c.description}{mark(c.code)}" for c in project.criteria.inclusion) or "  - (none specified)"
+    exc_rules = "\n".join(f"  - [{c.code}] {c.description}{mark(c.code)}" for c in project.criteria.exclusion) or "  - (none specified)"
 
     parts = [name for name, value in pico.elements() if value] + ["Study design"]
     return prompts.text(
         "screening", title=project.title, question=project.research_question, framework=pico.framework_name,
-        elements="".join(f"- {name}: {value or 'Any'}\n" for name, value in pico.elements()), include=inc_rules, exclude=exc_rules,
+        elements="".join(f"- {name}: {value or 'Any'}{mark(name)}\n" for name, value in pico.elements()), include=inc_rules, exclude=exc_rules,
         parts=", ".join(parts), is_data=IS_DATA, examples=examples, papers="\n".join(paper_block(s) for s in batch),
     )
 
@@ -1125,6 +1132,9 @@ def _long_words(text: str) -> set[str]:
     return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 3}
 
 
+_COMPARE_RULE = re.compile(r"\bcompar|\bcontrol|\bplacebo", re.IGNORECASE)
+# Titles that settle it without an abstract
+_TITLE_TELLS = re.compile(r"\b(rats?|mice|mouse|murine|rabbits?|pigs?|piglets?|dogs?|canine|zebrafish|in vitro|cell lines?|erratum|corrigendum|retraction|editorial|letter to the editor|case report|protocol for)\b", re.IGNORECASE)
 _MET = {"yes": "met", "no": "not met", "unclear": "unclear"}
 
 
@@ -1139,15 +1149,22 @@ def open_question(rationale: str | None) -> str:
     return next((line.removeprefix(SETTLE) for line in (rationale or "").splitlines() if line.startswith(SETTLE)), "")
 
 
-def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False, rule: str = "", outcome: str = "") -> ScreeningResultItem:
+def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unlisted: bool = False, rule: str = "", outcome: str = "", levels: dict[str, str] | None = None) -> ScreeningResultItem:
     """Hold a proposal to the paper and to itself, and write its reasons as text, one line for each part.
 
     `unlisted`: its rule_code is missing or is not in the protocol, even after a retry.
-    `rule` is the text of the reason it gives, and `outcome` the outcome in the protocol.
+    `rule` is the text of the reason it gives, and `outcome` the outcome in the protocol. `levels`: how much each criterion counts, see `judge.py`.
+    The opinion of the AI stays as it is, or it becomes a question for the reviewer. No rule turns it into an exclusion.
     """
+    chosen = {k.lower(): v for k, v in (levels or {}).items()}
+
+    def level(part: str) -> str:
+        name = part.strip().lower()  # the study design and other reasons have no level of their own
+        return chosen.get(name) or judge.usual({"kind": "part", "name": name, "text": ""})
+
     quote = item.evidence_quote.strip() if item.evidence_quote else ""
     if quote and _plain(quote) not in _plain(f"{study.title} {study.abstract or ''}"):
-        quote = ""  # not in the paper, so it is no evidence
+        quote = judge.near_quote(f"{study.title}\n\n{study.abstract or ''}", quote) or ""  # not in the paper, so it is no evidence
     decision, why = item.decision, item.rationale.strip()
     if unlisted and decision == ScreeningVerdict.EXCLUDE:
         decision = ScreeningVerdict.UNCERTAIN
@@ -1158,15 +1175,23 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     if decision == ScreeningVerdict.EXCLUDE and against and all(p.lower().startswith("outcome") for p in against) and not about_outcome:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"Murph would exclude it only because of the outcome, but the reason it chose is about something else, so please look at this one yourself. {why}".strip()
+    # It is held back by what clearly does not fit, unless that is only nice to have
+    against = [c.part.strip() for c in item.checks if c.met == "no" and level(c.part) != judge.NICE and (c.sure == "clear" or level(c.part) == judge.MUST)]
     if decision == ScreeningVerdict.INCLUDE and against:
         decision = ScreeningVerdict.UNCERTAIN
         why = f"The checks disagree with including it ({', '.join(against).lower()} not met), so please look at this one yourself. {why}".strip()
     # Leaving out a paper by mistake cannot be seen later, so an exclusion has to be proven
     if decision == ScreeningVerdict.EXCLUDE:
+        no = [c for c in item.checks if c.met == "no"]
+        clear = [c for c in no if c.sure == "clear"]
+        about = bool(_COMPARE_RULE.search(rule))
+        heavy = [c for c in clear if level(c.part) == judge.MUST or (about_outcome and c.part.strip().lower().startswith("outcome")) or (about and c.part.strip().lower().startswith("compar"))]
         doubt = (
-            "there is no abstract, and a title alone is too little" if not (study.abstract or "").strip()
+            "there is no abstract, and a title alone is too little" if not (study.abstract or "").strip() and not (quote and _TITLE_TELLS.search(study.title))
             else "it could not show a sentence of the paper that proves it" if not quote
-            else "its own checks found no part that is clearly wrong" if not against
+            else "its own checks found no part that is clearly wrong" if not clear
+            else f"only the {' and the '.join(c.part.strip().lower() for c in clear)} speaks against it, which is not a must for you" if not heavy
+            else "you did not mark this reason as a must" if chosen.get((item.rule_code or "").lower(), judge.MUST) != judge.MUST
             else ""
         )
         if doubt:
@@ -1179,13 +1204,14 @@ def settle_proposal(item: ScreeningResultItem, study: CanonicalStudy, *, unliste
     # One open part is settled in the full text. The study design is judged, but is not one of the parts of the question.
     parts = [c for c in item.checks if not c.part.strip().lower().startswith(("study design", "other reason"))]
     unclear = [c.part.strip().lower() for c in parts if c.met == "unclear"]
-    if item.decision == ScreeningVerdict.UNCERTAIN and not planted and not against and (study.abstract or "").strip() and len(unclear) == 1 and len(parts) - 1 >= 2:
+    needed = [p for p in unclear if level(p) == judge.MUST]
+    if item.decision == ScreeningVerdict.UNCERTAIN and not planted and not against and (study.abstract or "").strip() and len(unclear) == 1 and not needed and len(parts) - 1 >= 2:
         decision = ScreeningVerdict.INCLUDE
         why = f"Everything fits except the {unclear[0]}, which the abstract leaves open. Check it in the full text. {why}".strip()
-    elif item.decision == ScreeningVerdict.INCLUDE and len(unclear) >= 2 and decision == ScreeningVerdict.INCLUDE:
+    elif item.decision == ScreeningVerdict.INCLUDE and len(needed) >= 2 and decision == ScreeningVerdict.INCLUDE:
         decision = ScreeningVerdict.UNCERTAIN
-        why = f"The abstract leaves {len(unclear)} parts open ({', '.join(unclear)}), so please look at this one yourself. {why}".strip()
-    lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}" for c in item.checks if c.finding.strip()]
+        why = f"The abstract leaves {len(needed)} parts open that are a must ({', '.join(needed)}), so please look at this one yourself. {why}".strip()
+    lines = [f"{' '.join(c.part.split())}: {_MET[c.met]}. {' '.join(c.finding.split())}{' (only a hint)' if c.sure == 'hint' and c.met != 'unclear' else ''}" for c in item.checks if c.finding.strip()]
     question = " ".join(item.question.split())[:200]
     if decision == ScreeningVerdict.EXCLUDE or (decision == ScreeningVerdict.INCLUDE and not unclear) or not re.search(r"\w", question):
         question = ""
@@ -1400,6 +1426,7 @@ def screen_abstracts(
         pv_id = pv.protocol_version_id if pv else None
         inc_codes, exc_codes = _active_rule_codes(project)
         rules = {c.code: c.description for c in project.criteria.exclusion}
+        levels = judge.levels(db, project)
 
         if llm is None:
             llm = build_screening_backend(cfg, cloud_consent_granted=cloud_consent_granted)
@@ -1424,7 +1451,7 @@ def screen_abstracts(
             while remaining_ids:
                 sub_batch = [study_by_id[sid] for sid in remaining_ids]
                 expected_ids = set(remaining_ids)
-                prompt = build_screening_prompt(project, sub_batch, examples) + wrong
+                prompt = build_screening_prompt(project, sub_batch, examples, levels) + wrong
                 for name, sid in names.items():
                     prompt = prompt.replace(f"### STUDY_ID: {sid}\n", f"### STUDY_ID: {name}\n")
                 raw_json = _call_with_retries(
@@ -1449,7 +1476,7 @@ def screen_abstracts(
 
                 # Checkpoint all valid items atomically
                 settled = [
-                    settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome)
+                    settle_proposal(item, study_by_id[sid], unlisted=sid in rescued, rule=rules.get(item.rule_code or "", ""), outcome=project.pico.outcome, levels=levels)
                     for sid, item in (val.valid_items | rescued).items()
                 ]
                 out = [i for i in settled if i.decision == ScreeningVerdict.EXCLUDE]

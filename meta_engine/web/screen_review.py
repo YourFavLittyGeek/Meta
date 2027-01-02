@@ -12,6 +12,7 @@ from starlette.requests import Request
 from meta_engine.analysis.agreement import cohen_kappa
 from meta_engine.core.db import Database
 from meta_engine.core.models import ScreeningEvent, ScreeningEventSource, ScreeningStage, ScreeningVerdict
+from meta_engine.pipeline import judge
 from meta_engine.pipeline.screener import derive_screening_state
 from meta_engine.web import criteria_check, practice
 from meta_engine.web.common import interval, require_project
@@ -59,15 +60,16 @@ def doubts(db: Database, pid: str) -> list[dict[str, Any]]:
         checks = [line for line in (ai.rationale or "").splitlines() if ": met. " in line or ": unclear. " in line or ": not met. " in line]
         if checks and all(": met. " in c for c in checks) and not protocol.since_version(ai.protocol_version_id, ai.created_at):
             add("abstract", study_id, human, "You excluded it, but Murph found in the abstract that every part of your question fits.")
+    levels = judge.levels(db, require_project(db, pid))
     checked, reports = criteria_check.saved(db, pid), db.map_study_reports(pid)
     for study_id, history in _histories(db, pid, ScreeningStage.FULLTEXT).items():
         human, c = _final(history), checked.get(study_id)
         if not human or not c or c["old"] or not (report := reports.get(study_id)) or report.pdf_path != c["file"]:
             continue
         if human.decision == ScreeningVerdict.EXCLUDE and c["decision"] == "include":
-            add("fulltext", study_id, human, "You excluded it, but Murph found a sentence in the full text for everything you need.")
+            add("fulltext", study_id, human, "You excluded it, but Murph thinks that it belongs in the review, and found a sentence in the full text for each of your musts.")
         elif human.decision == ScreeningVerdict.INCLUDE and c["decision"] == "exclude":
-            against = next(p for p in c["points"] if p["answer"] in (criteria_check.APPLIES, criteria_check.NOT))
+            against = criteria_check.against_must(c, levels)[0]
             add("fulltext", study_id, human, f"You included it, but Murph found this against it on page {against['page']}: “{against['quote']}” ({against['name']}: {against['text']})")
     return sorted(found, key=lambda d: d["when"], reverse=True)
 
@@ -132,7 +134,7 @@ def score(db: Database, pid: str) -> dict[str, Any]:
         human = _final(history)
         seen = [c for c in checks.get(study_id, []) if human and c.created_at <= human.created_at]
         if human and seen and human.decision != ScreeningVerdict.UNCERTAIN:
-            full.append((criteria_check.suggestion(seen[-1].payload)[0], human.decision.value))
+            full.append((criteria_check.suggestion(seen[-1].payload, judge.levels(db, require_project(db, pid), human.created_at))[0], human.decision.value))
     return {"abstracts": _score(every), "blind": _score(blind), "fulltext": _score(full)}
 
 

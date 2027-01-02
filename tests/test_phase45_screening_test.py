@@ -13,6 +13,7 @@ import pytest
 from meta_engine.core.config import get_settings
 from meta_engine.web import autopilot, local_ai, screening_test
 from tests.test_phase16_appraisal import web  # noqa: F401
+from tests.test_phase18_autopilot import whole_paper
 
 REVIEWS = screening_test.data()["reviews"]
 RIGHT = {p for r in REVIEWS for p in r["right"]}
@@ -32,9 +33,19 @@ class FakeAI:
     is_cloud = False
 
     def __init__(self, says, gate=None):
-        self.says, self.gate, self.prompts, self.model = says, gate, [], "fake"
+        self.says, self.gate, self.prompts, self.model, self.full = says, gate, [], "fake", []
 
     def generate_json(self, prompt, schema):
+        if "FULL-TEXT DOCUMENT" in prompt:  # the invented papers: this AI goes by one word in each
+            self.full.append(prompt)
+            bad = re.search(r"enrolled 88 children|cohort study we|Wistar|Fish oil|narrative review", prompt)
+            if schema.__name__ == "_Second":
+                return json.dumps({"reason": "", "verdict": "exclude"})
+            if schema.__name__ == "_Answers":
+                quote = re.search(r"Methods\. ([^.]+)\.|(This narrative[^.]+)\.", prompt)
+                said = quote[1] or quote[2]
+                return json.dumps({"answers": [{"question": str(n), "answer": "does not fit" if bad and n == 1 else "fits", "quote": said, "page": 2} for n in range(1, 7)]})
+            return whole_paper(prompt, schema, "exclude" if bad else "include")
         self.prompts.append(prompt)
         if self.gate:
             self.gate(len(self.prompts))
@@ -72,6 +83,7 @@ def bench(web, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setattr(screening_test.PubMedClient, "efetch", efetch)
     monkeypatch.setattr(local_ai, "_models", lambda: ["one:4b", "two:9b", "nomic-embed-text:latest"])
     monkeypatch.setattr(screening_test, "build_screening_backend", lambda settings, **_: b.ai)
+    monkeypatch.setattr(screening_test, "build_extraction_backend", lambda settings, **_: b.ai)
     monkeypatch.setattr(screening_test.prompts, "model_digest", lambda settings, model: f"files of {model}")
     monkeypatch.setattr(screening_test, "_states", {})
 
@@ -107,6 +119,9 @@ def test_a_perfect_ai_and_one_that_excludes_everything(bench):
     bench.ai = FakeAI(lambda p: "include" if p in RIGHT else "exclude")
     row = bench.go()["results"][0]
     assert (row["found"], row["right"], row["set_aside"], row["wrong"], row["none"], row["lost"]) == (60, 60, 60, 60, 0, [])
+    f = row["fulltext"]
+    assert (f["good"], f["kept"], f["included"], f["bad"], f["set_aside"], f["wrongly_included"]) == (5, 5, 5, 5, 5, 0)
+    assert not any(p["name"] in text for p in screening_test.full()["papers"] for text in bench.ai.full)  # the trap is not given away
     assert row["interval"][0] == pytest.approx(0.9398, abs=1e-3) and row["interval"][1] == 1
     assert [n for n in _files(bench)] == ["screening-test.json"]  # the file it worked in is gone
 

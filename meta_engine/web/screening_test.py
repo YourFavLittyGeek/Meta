@@ -1,4 +1,5 @@
 """How many of the right papers does an AI find? It reads abstracts of three published reviews, and is compared with what their authors decided.
+Then it checks a few invented full texts, each with one trap.
 
 The AI is asked in exactly the way Murph screens (`screen_abstracts`), in a file of its own beside the projects, which is deleted at the end.
 After Stop the file stays, so the test goes on where it was. The papers come from PubMed; `ai/screening_test.json` says which.
@@ -23,12 +24,16 @@ from meta_engine.core import network
 from meta_engine.core.config import Settings, get_settings
 from meta_engine.core.db import Database
 from meta_engine.core.models import PICO, CanonicalStudy, Criteria, Criterion, Project, ScreeningStage, utc_now_iso
-from meta_engine.pipeline.screener import build_screening_backend, screen_abstracts
-from meta_engine.web import assistant, autopilot, local_ai
+from meta_engine.core.normalize import strip_code_fences
+from meta_engine.pipeline.extractor import build_extraction_backend
+from meta_engine.pipeline.pdf_parser import ParsedDocument, ParsedPage
+from meta_engine.pipeline.screener import _call_with_retries, build_screening_backend, screen_abstracts
+from meta_engine.web import assistant, autopilot, criteria_check, local_ai
 from meta_engine.web.common import interval
 
 _SAVED = "screening-test.json"
 _DATA = Path(__file__).parents[1] / "ai" / "screening_test.json"
+_FULL = Path(__file__).parents[1] / "ai" / "fulltext_test.json"
 GEMINI = "gemini"
 FEWEST = 0.95  # of the papers must come back from PubMed, or the results of two models would not be about the same thing
 
@@ -36,6 +41,11 @@ FEWEST = 0.95  # of the papers must come back from PubMed, or the results of two
 @cache
 def data() -> dict[str, Any]:
     return dict(json.loads(_DATA.read_text(encoding="utf-8")))
+
+
+@cache
+def full() -> dict[str, Any]:
+    return dict(json.loads(_FULL.read_text(encoding="utf-8")))
 
 
 def total() -> int:
@@ -78,8 +88,8 @@ def _save(folder: Path, model: str, **changes: Any) -> None:
 
 def _rules() -> str:
     """Changes with the instructions for screening and with the papers. Results before and after cannot be compared."""
-    used = prompts.prompts_used("screening", *(["second_reading"] if get_settings().screen_twice else []))
-    return "|".join([str(data()["version"]), *(p["sha256"] for p in used)])
+    used = prompts.prompts_used("screening", "criteria_opinion", "criteria_check", "criteria_proof", *(["second_reading", "criteria_second"] if get_settings().screen_twice else []))
+    return "|".join([str(data()["version"]), str(full()["version"]), *(p["sha256"] for p in used)])
 
 
 def _work_file(folder: Path, settings: Settings) -> Path:
@@ -113,11 +123,7 @@ def _fill(work: Database, settings: Settings) -> None:
     papers = _fetch(settings)
     with work.transaction():
         for review in data()["reviews"]:
-            rules = {kind: [Criterion(code=f"{letter}{n}", kind=kind, description=text) for n, text in enumerate(review[kind], 1)] for kind, letter in (("include", "I"), ("exclude", "E"))}
-            work.create_project(Project(
-                project_id=review["key"], title=review["name"], research_question=review["question"], pico=PICO(**review["pico"]),
-                criteria=Criteria(inclusion=rules["include"], exclusion=rules["exclude"]),
-            ))
+            work.create_project(_project(review["key"], review["name"], review["question"], review))
             for pmid in (*review["right"], *review["wrong"]):
                 if not (paper := papers.get(pmid)):
                     continue
@@ -150,6 +156,48 @@ def score(work: Database) -> dict[str, Any]:
     return {
         "found": found, "right": right_all, "interval": interval(found, right_all), "set_aside": sum(r["set_aside"] for r in reviews), "wrong": sum(r["wrong"] for r in reviews),
         "unsure": sum(r["unsure"] for r in reviews), "none": sum(r["none"] for r in reviews), "reviews": reviews, "lost": lost,
+    }
+
+
+def _project(key: str, title: str, question: str, review: dict[str, Any]) -> Project:
+    rules = {kind: [Criterion(code=f"{letter}{n}", kind=kind, description=text) for n, text in enumerate(review[kind], 1)] for kind, letter in (("include", "I"), ("exclude", "E"))}  # type: ignore[arg-type]
+    return Project(project_id=key, title=title, research_question=question, pico=PICO(**review["pico"]), criteria=Criteria(inclusion=rules["include"], exclusion=rules["exclude"]))
+
+
+def _full_texts(work: Database, backend: Any, settings: Settings, job: Any) -> None:
+    """Each invented paper once. What is done stays in the file, so that the test can go on after a stop."""
+    review, papers, first = full()["review"], full()["papers"], data()["reviews"][0]["key"]
+    done = {e.entity_id for e in work.list_audit_events(first, entity_type="fulltext_test")}
+
+    def ask(prompt: str, schema: Any) -> Any:
+        raw = _call_with_retries(backend, prompt, schema, max_retries=2, backoff_seconds=settings.llm_retry_backoff_seconds, sleep_fn=job.wait)
+        try:
+            return schema.model_validate(json.loads(strip_code_fences(raw)))
+        except ValueError as exc:
+            raise ValueError("The AI gave an answer that could not be read.") from exc
+
+    for n, p in enumerate(papers):
+        job.show("Checking the invented full texts", n, len(papers))
+        if p["key"] in done:
+            continue
+        doc = ParsedDocument(source_path=p["key"], parser_name="test", total_pages=len(p["pages"]), pages=[ParsedPage(page_number=i, markdown=t) for i, t in enumerate(p["pages"], 1)])
+        try:
+            found = criteria_check.look(doc, _project("full", review["title"], review["question"], review), ask, twice=settings.screen_twice)
+            payload = {"said": criteria_check.suggestion(found)[0], "opinion": (found["opinion"] or {}).get("verdict", "none")}
+        except ValueError as exc:
+            if not isinstance(exc.__cause__, ValueError):
+                raise
+            payload = {"said": "none", "opinion": "none"}
+        work.append_audit_event(project_id=first, entity_type="fulltext_test", entity_id=p["key"], action="checked", payload=payload)
+
+
+def full_score(work: Database) -> dict[str, Any]:
+    said = {e.entity_id: e.payload for e in work.list_audit_events(data()["reviews"][0]["key"], entity_type="fulltext_test")}
+    rows = [{"name": p["name"], "right": p["right"], "said": said.get(p["key"], {}).get("said", "none")} for p in full()["papers"]]
+    good, bad = [r for r in rows if r["right"] == "include"], [r for r in rows if r["right"] == "exclude"]
+    return {
+        "good": len(good), "kept": sum(r["said"] in ("include", "uncertain") for r in good), "included": sum(r["said"] == "include" for r in good),
+        "bad": len(bad), "set_aside": sum(r["said"] == "exclude" for r in bad), "wrongly_included": sum(r["said"] == "include" for r in bad), "papers": rows,
     }
 
 
@@ -199,8 +247,13 @@ def _test(state: _State, folder: Path, settings: Settings, consent: bool) -> Non
         finally:
             backend.close()  # type: ignore[attr-defined]
             _save(folder, state.model, so_far=_done(work), file=path.name, rules=_rules())
+        backend = build_extraction_backend(settings, cloud_consent_granted=consent)
+        try:
+            _full_texts(work, _timed(state, work, job.watch(backend)), settings, job)
+        finally:
+            backend.close()  # type: ignore[attr-defined]
         result = {
-            **score(work), "date": utc_now_iso(), "seconds": round(state.seconds), "app": prompts.app_version(), "rules": _rules(),
+            **score(work), "fulltext": full_score(work), "date": utc_now_iso(), "seconds": round(state.seconds), "app": prompts.app_version(), "rules": _rules(),
             "model": prompts.made_by(settings, screening=True)["model"], "model_version": prompts.made_by(settings, screening=True)["model_version"],
         }
     _save(folder, state.model, result=result, so_far=0, file="")
@@ -236,7 +289,7 @@ def _choose(model: str, consent: bool) -> Settings:
         if not settings.llm_ready:
             raise ValueError("Add a key for Google Gemini first.")
     else:
-        settings = settings.model_copy(update={"llm_provider": "ollama", "ollama_screening_model": model})
+        settings = settings.model_copy(update={"llm_provider": "ollama", "ollama_screening_model": model, "ollama_extraction_model": model})
         ready = local_ai._models()
         if ready is None:
             raise ValueError("The local AI is not running. Start it above.")
@@ -257,7 +310,7 @@ def get(db: Database, request: Request, body: Any) -> Any:
         "running": job.running, "model": state.model, "step": job.step, "done": job.done, "total": job.total, "left": left, "waiting": state.waiting,
         "stopping": job.running and job.stop.is_set(), "error": state.error, "results": results(folder), "started": {k: v["so_far"] for k, v in _saved(folder).items() if v.get("so_far") and v.get("rules") == _rules()},
         "models": [m for m in local_ai._models() or [] if "embed" not in m], "gemini": settings.model_copy(update={"llm_provider": "gemini"}).llm_ready,
-        "local": settings.model_copy(update={"llm_provider": "ollama"}).llm_stays_local, "source": data()["source"], "papers": total(),
+        "local": settings.model_copy(update={"llm_provider": "ollama"}).llm_stays_local, "source": data()["source"], "papers": total(), "fulltexts": len(full()["papers"]),
         "reviews": [{"name": r["name"], "cite": r["cite"], "doi": r["doi"], "right": len(r["right"]), "wrong": len(r["wrong"])} for r in data()["reviews"]],
     }
 

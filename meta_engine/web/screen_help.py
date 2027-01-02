@@ -12,6 +12,7 @@ from starlette.requests import Request
 
 from meta_engine.core.db import Database
 from meta_engine.core.models import ScreeningEvent, ScreeningStage, ScreeningVerdict
+from meta_engine.pipeline import judge
 from meta_engine.pipeline.fulltext import decide
 from meta_engine.pipeline.planted import planted_orders
 from meta_engine.pipeline.screener import _no_headings, derive_screening_state
@@ -72,7 +73,8 @@ def _undecided(db: Database, pid: str, events: Events) -> dict[str, ScreeningEve
 def again(db: Database, pid: str, events: Events) -> dict[str, Any]:
     """Which suggestions are worth a new reading: those from before the protocol changed, and those from before the reviewer corrected some."""
     protocol, waiting = _Protocol(db, pid), _undecided(db, pid, events)
-    old = [i for i, e in waiting.items() if protocol.since_version(e.protocol_version_id, e.created_at)]
+    weighed = judge.changed_at(db, pid)
+    old = [i for i, e in waiting.items() if e.created_at < weighed or protocol.since_version(e.protocol_version_id, e.created_at)]
     first = min((e.created_at for e in waiting.values()), default="")
     newer = [h.created_at for _, h in _corrections(db, pid, events, protocol) if h.created_at > first]
     unaware = [i for i, e in waiting.items() if len(newer) >= WORTH and e.created_at < newer[0]]

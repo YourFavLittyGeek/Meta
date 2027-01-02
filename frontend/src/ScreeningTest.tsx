@@ -13,6 +13,7 @@ function Details({ r }: { r: ScreeningResult }) {
       <ul>
         {r.reviews.map((v) => <li key={v.name}>{v.name}: found {v.included + v.unsure} of {v.right}{v.unsure > 0 && `, ${v.unsure} of them as “not sure”`}. Set aside {v.set_aside} of {v.wrong} wrong ones{v.none > 0 && `. No usable answer for ${v.none}`}.</li>)}
       </ul>
+      {r.fulltext && <><p>Invented full texts, each with a trap: kept {r.fulltext.kept} of {r.fulltext.good} right ones ({r.fulltext.included} as “include”), set aside {r.fulltext.set_aside} of {r.fulltext.bad} wrong ones.</p><ul>{r.fulltext.papers.filter((p) => p.said !== p.right).map((p) => <li key={p.name}>{p.name}: right is {p.right}, it said {p.said === 'uncertain' ? 'unsure' : p.said === 'none' ? 'nothing usable' : p.said}.</li>)}</ul></>}
       {r.lost.length > 0 && <><p>Right papers it would have excluded:</p><ul>{r.lost.map((p) => <li key={p.pmid}><span><a href={`https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/`} target="_blank" rel="noreferrer">{p.title}</a> {p.why[0]}</span></li>)}</ul></>}
     </details>
   )
@@ -37,7 +38,7 @@ export function ScreeningTest() {
   const model = all.includes(picked) ? picked : (all[0] ?? '')
   const act = async (action: 'start' | 'stop') => {
     const sent = model === 'gemini' || !test.local
-    if (action === 'start' && sent && !confirm(`The test sends ${test.papers} published abstracts from PubMed to ${model === 'gemini' ? 'Google' : 'the computer that runs your AI'}, and counts towards the limit of your plan. Nothing from your projects is sent. Go on?`)) return
+    if (action === 'start' && sent && !confirm(`The test sends ${test.papers} published abstracts from PubMed and ${test.fulltexts} invented texts to ${model === 'gemini' ? 'Google' : 'the computer that runs your AI'}, and counts towards the limit of your plan. Nothing from your projects is sent. Go on?`)) return
     setBusy(true)
     setError('')
     try {
@@ -52,7 +53,7 @@ export function ScreeningTest() {
     <ul className="options screening-test">
       <li>
         <strong>Test on real reviews</strong>
-        <p className="muted">Which AI finds the right papers? It screens {test.papers} abstracts of three published reviews the way it screens yours. Their authors included {right} and rejected {test.papers - right}. You can go on working: your own work goes first.</p>
+        <p className="muted">Which AI finds the right papers? It screens {test.papers} abstracts of three published reviews the way it screens yours. Their authors included {right} and rejected {test.papers - right}. Then it checks {test.fulltexts} short invented full texts. You can go on working: your own work goes first.</p>
         {!running && all.length > 0 && (
           <form onSubmit={(e) => { e.preventDefault(); void act('start') }}>
             <select className="grow" aria-label="AI to test" value={model} onChange={(e) => setPicked(e.target.value)}>{all.map((m) => <option key={m} value={m}>{name(m)}</option>)}</select>

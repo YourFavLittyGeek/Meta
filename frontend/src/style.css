@@ -1905,3 +1905,10 @@ table.figures-table th { color: var(--soft); font-size: 12.5px; font-weight: 500
 .setup label.row { display: flex; }
 .settle-list { display: grid; gap: 14px; padding: 0; list-style: none; }
 .settle-list .link { padding: 0; text-align: left; white-space: normal; height: auto; }
+.weights ul { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
+.weights li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.weights li > span { flex: 1 1 220px; }
+.weights .seg { flex: none; }
+.opinion { display: grid; gap: 6px; }
+.opinion ul { margin: 0; padding-left: 18px; }
+.checks-head { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; }

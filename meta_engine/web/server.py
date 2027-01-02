@@ -924,6 +924,8 @@ def create_app(db_path: str | Path) -> Starlette:
             route(p + "/own-check", own_check.get),
             route(p + "/own-check", own_check.change, "POST"),
             route(p + "/screening-score", screen_review.get_score),
+            route(p + "/weights", criteria_check.get_weights),
+            route(p + "/weights", criteria_check.set_weight, "POST"),
             route(p + "/fulltext/criteria", criteria_check.start, "POST"),
             route(p + "/risk-of-bias/draft", drafts.start_bias, "POST"),
             route(p + "/review", drafts.get_review),

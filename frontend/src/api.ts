@@ -106,7 +106,11 @@ export interface FullText extends StudyRecord {
   to_settle: string
   /** What the full text says about each criterion. `old`: the rules or the PDF changed since */
   checked: {
-    points: { kind: 'part' | 'include' | 'exclude'; name: string; text: string; answer: string; quote: string | null; page: number | null }[]
+    points: { kind: 'part' | 'include' | 'exclude'; name: string; text: string; answer: string; quote: string | null; page: number | null; level: Level; holds?: 'clear' | 'hint' | 'wrong'; /** What a rejected sentence really says */ doubt?: string }[]
+    /** What the AI thinks of the whole paper */
+    opinion: { verdict: 'include' | 'unsure' | 'exclude'; study: string; reason: string; for: string[]; against: string[] } | null
+    /** Why the reviewer has to look */
+    why: string
     decision: Verdict
     reason: string | null
     orders: boolean
@@ -117,6 +121,10 @@ export interface FullText extends StudyRecord {
     second: { agrees: boolean; reason: string } | null
   } | null
 }
+
+/** How much a criterion counts */
+export type Level = 'must' | 'important' | 'nice'
+export interface Weight { kind: 'part' | 'include' | 'exclude'; key: string; name: string; text: string; level: Level; usual: Level }
 
 /** A decision that Murph found strong evidence against */
 export interface Doubt { id: string; stage: 'abstract' | 'fulltext'; title: string; decision: Verdict; why: string; event: string }
@@ -593,6 +601,8 @@ export interface Connection {
 }
 
 export interface ScreeningResult {
+  /** Invented full texts. Missing in results of older versions */
+  fulltext?: { good: number; kept: number; included: number; bad: number; set_aside: number; wrongly_included: number; papers: { name: string; right: Verdict; said: Verdict | 'none' }[] }
   id: string
   model: string
   date: string
@@ -626,6 +636,7 @@ export interface ScreeningTest {
   gemini: boolean
   local: boolean
   source: string
+  fulltexts: number
   papers: number
   reviews: { name: string; cite: string; doi: string; right: number; wrong: number }[]
 }
@@ -922,6 +933,8 @@ export const api = {
   excludeCheck: (pid: string, body: object) => post<AutoState>(`${project(pid)}/auto/check`, body),
   doubts: (pid: string) => request<Doubt[]>(`${project(pid)}/doubts`),
   sureAbout: (pid: string, event: string) => post<Doubt[]>(`${project(pid)}/doubts`, { event }),
+  weights: (pid: string) => request<Weight[]>(`${project(pid)}/weights`),
+  setWeight: (pid: string, key: string, level: Level) => post<Weight[]>(`${project(pid)}/weights`, { key, level }),
   ownCheck: (pid: string, stage: string, reviewer: string) => request<OwnCheckState>(`${project(pid)}/own-check?stage=${stage}&reviewer=${encodeURIComponent(reviewer)}`),
   changeOwnCheck: (pid: string, body: object) => post<OwnCheckState>(`${project(pid)}/own-check`, body),
   screeningScore: (pid: string) => request<Record<'abstracts' | 'blind' | 'fulltext', SuggestionScore>>(`${project(pid)}/screening-score`),

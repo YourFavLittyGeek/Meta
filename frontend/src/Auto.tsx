@@ -222,7 +222,7 @@ function Again({ project, state, act, busy, agreed, consent }: Pick<StepProps, '
   if (!ids || busy) return null
   return (
     <section className="sheet" aria-label="Read again">
-      {old > 0 && <p><strong>{old} {old === 1 ? 'suggestion is' : 'suggestions are'} out of date.</strong> You changed the protocol after Murph read {old === 1 ? 'this paper' : 'these papers'}.</p>}
+      {old > 0 && <p><strong>{old} {old === 1 ? 'suggestion is' : 'suggestions are'} out of date.</strong> You changed the protocol or how much a criterion counts after Murph read {old === 1 ? 'this paper' : 'these papers'}.</p>}
       {corrections > 0 && <p>You decided differently from Murph on {corrections} papers. It can read the others again with your decisions as examples.</p>}
       {consent}
       <div><button disabled={!agreed || !project.ai.ready} onClick={() => void act(() => api.autoRun(project.id, 'screen_again', { consent: agreed }))}>Read {ids} {ids === 1 ? 'paper' : 'papers'} again</button></div>

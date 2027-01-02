@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, message, type Protocol } from './api'
 import { SetupForm } from './SetupForm'
+import { Weights } from './Weights'
 import type { ViewProps } from './Workspace'
 import { SaveFiles } from './Picture'
 
@@ -40,6 +41,7 @@ export function ProtocolView({ project, reload, panel, revision, onUnsaved }: Vi
             )}
           </form>
         )}
+        {saved && !changed && <div className="setup"><Weights pid={project.id} when={saved} /></div>}
         {error && <p className="error" role="alert">{error}</p>}
       </main>
       <aside aria-label="Project status">

@@ -42,7 +42,17 @@ TALK = {
 }
 
 
+def whole_paper(prompt, schema, verdict, holds="clear"):
+    """The opinion of a pretend AI about a full text, and its check of each quoted sentence."""
+    if schema.__name__ == "_Opinion":
+        return json.dumps({"study": "A trial.", "speaks_for": ["It is a trial."], "speaks_against": [], "reason": "My reason.", "verdict": verdict})
+    if schema.__name__ == "_Proofs":
+        return json.dumps({"proofs": [{"number": int(n), "shows": "Something else.", "holds": holds} for n in re.findall(r"^(\d+)\. .* Proof on page", prompt, re.M)]})
+    return None
+
+
 class FakeAi:
+    opinion: str = "include"
     is_cloud = True
     model = "fake"
     prompts: list[str] = []
@@ -75,6 +85,8 @@ class FakeAi:
                 {"study_id": i, "checks": [{"part": "Other reason", "met": "no", "finding": "A review."}] if "review" in t else [], "decision": "exclude" if "review" in t else "include", "rule_code": "E1" if "review" in t else "I1", "evidence_quote": t, "rationale": "because"}
                 for i, t in ids
             ]})
+        if told := whole_paper(prompt, schema, self.opinion):
+            return told
         if schema.__name__ == "_Second":
             return json.dumps(self.again)
         if schema.__name__ == "_Answers":

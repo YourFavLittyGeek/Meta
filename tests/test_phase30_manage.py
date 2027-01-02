@@ -197,7 +197,9 @@ def _item(decision, *met):
     ("uncertain", ("yes", "yes", "yes", "unclear", "yes"), "include"),  # 3 of 4 fit and one is open
     ("uncertain", ("yes", "yes", "yes", "unclear", "unclear"), "include"),  # the design is not one of the four parts
     ("uncertain", ("yes", "yes", "unclear", "unclear", "yes"), "uncertain"),
-    ("include", ("yes", "yes", "unclear", "unclear", "yes"), "uncertain"),
+    ("include", ("yes", "yes", "unclear", "unclear", "yes"), "include"),  # neither is a must, and the full text will tell
+    ("include", ("unclear", "unclear", "yes", "yes", "yes"), "uncertain"),  # two musts are open
+    ("uncertain", ("unclear", "yes", "yes", "yes", "yes"), "uncertain"),  # a must is open and the AI is not sure: its opinion stays
     ("include", ("yes", "yes", "yes", "unclear", "yes"), "include"),
     ("uncertain", ("yes", "yes", "no", "unclear", "yes"), "uncertain"),
     ("include", ("yes", "yes", "no", "yes", "yes"), "uncertain"),
